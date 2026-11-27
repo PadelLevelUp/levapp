@@ -483,8 +483,9 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
       bar fails everyone closed (PAD-86);
     - `restrictions.maxInvitesPerStudentPerDay` → the store's `postponed`; `restrictions.noSameDayClass`,
       `excludedPlayers` and `excludeUnpaidSubscription` → the store's `pool` gates;
-    - `autoNotifyEnabled` off, or a class's `auto_invites` or `notifications_enabled` off → the store
-      lists none of those sessions;
+    - `autoNotifyEnabled` off, or a class's `notifications_enabled` off → the store lists none of those
+      sessions; a class's effective `auto_invites` off → the store lists the session for its attendance
+      requests and never plans it (`notifications.engine-store` rule 18: it asks and does not fill);
     - `openSpotsVisible`, `notificationGroups` and `messageTemplates` stay the app's.
     The owner's answers (2026-11-11, PAD-912 decisions 2–5):
     - `invitationMode` → carried as stored; `semi_automatic` turns on the engine's hold
@@ -928,9 +929,11 @@ Given a coach with an eligibility rule, when the store builds the coach's `Engin
 engine's own bar admits every student, so the rule acts only through `pool` (CONFIG-53).
 test: `backend/padel_app/tests/test_engine_settings_mapping.py` › `test_the_engine_bar_is_wide_open`
 
-#### NOTIFICATIONS-CONFIG-54: A session the coach or class turned off is never listed (rule 19)
-Given a new-engine coach with `autoNotifyEnabled` off, and another with one class's `auto_invites` off,
-when the store lists sessions, then none of the first coach's sessions and not that class's are listed.
+#### NOTIFICATIONS-CONFIG-54: A session the coach or class turned off is never listed; one with automatic invitations off is listed and never planned (rule 19)
+Given a new-engine coach with `autoNotifyEnabled` off, and another with one class's `notifications_enabled`
+off and another class's `auto_invites` off, when the store lists sessions, then none of the first coach's
+sessions and not the class with notifications off are listed, and the class with `auto_invites` off is
+listed and does not plan (`plans` false).
 test: `backend/padel_app/tests/test_engine_settings_mapping.py` › `test_sessions_turned_off_are_not_listed`
 
 #### NOTIFICATIONS-CONFIG-55: A new-engine coach's ordering is the enabled priority criteria, then the enabled tiebreakers (rule 19)
