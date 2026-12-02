@@ -32,7 +32,7 @@ describe("public build env", () => {
     writeFileSync(join(dir, "public-build-env.json"), JSON.stringify({ [KEY]: " from-file " }));
     const run = (env: Record<string, string>) =>
       spawnSync("bash", ["-c", `MOBILE='${dir}' . '${dir}/scripts/public-build-env.sh' && printf '%s' "$${KEY}"`], {
-        env: { PATH: process.env.PATH ?? "", ...env } as NodeJS.ProcessEnv,
+        env: { PATH: process.env.PATH ?? "", ...env } as unknown as NodeJS.ProcessEnv,
         encoding: "utf8",
       });
     expect(run({ [KEY]: "from-the-shell" }).stdout).toBe("from-file");
