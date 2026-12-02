@@ -70,7 +70,13 @@ neither. Every provider ships dark: its button appears only where its client id 
    "Continuar com Google" and "Continuar com a Apple" on the same screens, shown only when the
    build carries both `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and Sign in with Apple is available on the
    device (Guideline 4.8: together or not at all). On `needsProfile`, both shells show a short
-   completion step (role, birth date, country, Terms) pre-filled with the provider's name.
+   completion step (role, birth date, country, Terms) pre-filled with the provider's name (web
+   `/signup/complete`, iOS `signup-complete`). iOS details: Google through expo-auth-session with the
+   iOS client id and the bundle-id redirect `com.padellevelup.app:/oauth2redirect/google` (the app's
+   second URL scheme); Apple through expo-apple-authentication with Apple's own button, a random
+   nonce whose SHA-256 goes to Apple and whose raw value goes to the server; a cancelled sheet is
+   silent. A successful answer takes the screens' shared post-sign-in path (`enterSession`: landing,
+   then a remembered join link or invite claim).
 8. **What is kept from the provider.** Name, email and the provider's account id (`sub`). No
    profile photo, no access or refresh token is stored. Apple may give a private relay email; it is
    stored as given.
@@ -161,19 +167,55 @@ test: `frontend/apps/web/src/components/auth/GoogleSignInButton.test.tsx` › `r
 - **And** an expired ticket, or the page opened with no ticket, explains it and links back to `/signup`
 test: `frontend/apps/web/src/pages/SocialSignUpCompletePage.test.tsx` › `shows the provider's name and email read-only` (+5 more)
 
+#### AUTH-SOCIAL-SIGN-IN-13: The iOS buttons sign in, start a sign-up, or say why not (rules 3, 4, 5, 7)
+- **Given** the iOS sign-in or sign-up screen with the Google iOS client id configured and Sign in with Apple available
+- **When** the person taps Google and the sheet returns an ID token
+- **Then** it is posted as `{provider: "google", idToken}`; a sign-in answer signs the person in and takes them where a password sign-in would, a remembered join link or invite claim included
+- **When** the person taps Apple
+- **Then** Apple gets the SHA-256 of a fresh random nonce and our server gets the raw nonce, with the identity token
+- **And** an answer that asks for a profile opens `signup-complete` with the ticket, the name and the email, and signs nobody in
+- **And** a cancelled sheet shows nothing; a refusal shows its cause beside the buttons, as the web button does
+test: `frontend/apps/mobile/src/features/auth/social-sign-in-buttons.test.tsx` › `posts the id_token of a successful response and hands the answer on` (+6 more)
+
+#### AUTH-SOCIAL-SIGN-IN-14: The iOS completion step asks what the provider did not give, and refuses before sending (rules 4, 7)
+- **Given** `signup-complete` opened with a ticket, a name and an email
+- **Then** it shows the name and the email as given
+- **When** the person submits with a birth date under 18, no birth date or the Terms unticked
+- **Then** each field shows its error and nothing is sent; a server 400 that names a field is shown on that field
+- **When** they choose a role, give a valid date, tick the Terms and submit
+- **Then** the completion is posted with the ticket, the role, the ISO date, the country and the acceptance, and they land where a sign-in does
+- **And** an expired or missing ticket explains it and links back to sign-up; `ALREADY_COMPLETED` says the account exists
+test: `frontend/apps/mobile/src/features/auth/social-screens.test.tsx` › `submits role, ISO birth date, country and terms, then lands as a sign-in does` (+8 more)
+
+#### AUTH-SOCIAL-SIGN-IN-15: An unset iOS client id means no buttons and no crash (rule 7)
+- **Given** an iOS build whose `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` is unset, empty or blank
+- **Then** the sign-in and sign-up screens render without either provider button and without error
+- **And** the value comes from `frontend/apps/mobile/public-build-env.json`, the one place; `scripts/ios-release.sh` exports it and `eas.json` carries the same value for each profile
+test: `frontend/apps/mobile/src/lib/public-build-env.test.ts` › `eas.json carries the value public-build-env.json holds`
+
 ### Notes
 - Owner setup (PAD-618 ticket and the coordinator's list): Google OAuth consent screen and the web +
   iOS client ids (repo variables `GOOGLE_WEB_CLIENT_ID`, `_STAGING`, `GOOGLE_IOS_CLIENT_ID`); Apple
   App ID capability "Sign in with Apple" and the private-relay email domain.
 - The Privacy Policy wording for the data in rule 8 is A's (#672).
-- **Delivered in two steps (coordinator, 2026-10-11).** The server and the web client ship first, dark.
-  iOS (Google and Apple together) follows in its own PR: it needs native modules
-  (expo-auth-session, expo-web-browser, expo-apple-authentication), the "Sign in with Apple"
-  capability on the App ID that only the owner can enable, and a new store build; shipping the
+- **Delivered in two steps (coordinator, 2026-10-11).** The server and the web client shipped first, dark
+  (PR #681). iOS (Google and Apple together) follows in its own PR (PAD-618): it needs native modules
+  (expo-auth-session, expo-web-browser, expo-apple-authentication, expo-crypto), the "Sign in with
+  Apple" capability on the App ID that only the owner can enable, and a new store build; shipping the
   entitlement before the capability exists would break the next release build
-  (`scripts/ios-release.sh` signs with Xcode). Until it lands, iOS shows no provider buttons and
-  nothing changes there.
-- Android (PAD-355) and Apple on the web are later.
+  (`scripts/ios-release.sh` signs with Xcode). Until a Google iOS client id is in
+  `public-build-env.json`, iOS shows no provider buttons and nothing changes there.
+- **State (2026-12-02).** Web: server, button and completion page built and shipped dark. iOS: buttons,
+  completion step and build plumbing built here, dark. Waiting on the owner: the Google iOS client id,
+  the "Sign in with Apple" capability on the App ID, and a device run of both sheets.
+- **Android has no buttons, on purpose.** Guideline 4.8 is an App Store rule, and Sign in with Apple is not
+  offered on Android, so Google-only there would have no store reason and no parity to keep; PAD-355
+  decides it. (The usual rule is web and iOS together; this is the reverse case, a provider iOS must
+  pair, not a capability iOS lacks.)
+- **Redirect.** The Google iOS client is given the redirect `com.padellevelup.app:/oauth2redirect/google`
+  (bundle-id scheme, registered as the app's second URL scheme). Not yet proven against a real client
+  id; if Google refuses it, the scheme becomes the reversed client id.
+- Apple on the web is later.
 - A rejected coach who signed up with a provider has no password, so the re-apply form
   (`auth.coach-approval` rule 12, username + password) is out of reach; the sign-in screen tells them
   they were not approved and gives the contact address. Password recovery can set a password, after
