@@ -78,7 +78,7 @@ export function ClassDeleteDialog({
             accessibilityLabel={t("calendar.deleteDialog.hideKeyboard")}
             hitSlop={8}
             onPress={() => Keyboard.dismiss()}
-            className="absolute right-12 top-4 rounded-sm px-1 py-0.5"
+            className="absolute right-12 top-4 rounded-sm bg-background px-1 py-0.5"
           >
             <Text className="text-xs font-medium text-primary">{t("calendar.deleteDialog.hideKeyboard")}</Text>
           </Pressable>
