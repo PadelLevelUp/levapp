@@ -1,15 +1,34 @@
 ---
 about: "Draft for the owner: Sign in with Google (and Apple) on web and iOS"
 permanence: changing
-verified: "2026-09-10 (told)"
+verified: "2026-12-02 (observed)"
 origin:
   - migrated:atlas/decisions/2026-09-10-sign-in-with-google.md@ef7a5f3
+  - commit:788d0dc76
+  - session:profile-m2-2026-12-02
 aliases:
   - decision.2026-09-10-sign-in-with-google
   - 2026-09-10-sign-in-with-google
 ---
 
 ## Answer
+
+**Status (2026-12-02): built, shipped dark; the iOS half is ready locally and waits on the owner.** The
+recommendation to park it below was not followed: the owner chose Google and Apple together (PAD-618).
+
+- **Server and web: built and live on staging and prod, dark** (PR #681). `POST /api/auth/social`
+  (`backend/padel_app/services/social_auth_service.py`), the web "Continuar com Google" button and the
+  completion page. The button shows only where `VITE_GOOGLE_WEB_CLIENT_ID` is set.
+- **iOS: built on branch `feature/pad-618-ios-2`, not yet merged.** Google and Apple buttons shown
+  together (Guideline 4.8) and only when `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` is in the build; empty means
+  no buttons. The id lives in `frontend/apps/mobile/public-build-env.json`. Spec:
+  `specflow/impl/auth/social-sign-in.spec.md`.
+- **Android: no buttons**, by design (Guideline 4.8 is an App Store rule).
+- **Waits on the owner:** the Google iOS OAuth client id; the "Sign in with Apple" capability on the
+  App ID; a device run of both sheets; whether Google accepts the bundle-id redirect
+  `com.padellevelup.app:/oauth2redirect/google` (otherwise the reversed client id scheme).
+
+The text below is the 2026-09-10 investigation, kept as history.
 
 # Draft for the owner: Sign in with Google (and Apple) on web and iOS
 
