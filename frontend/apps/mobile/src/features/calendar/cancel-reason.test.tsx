@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalendarEvent } from "@levelup/types";
 
 import { renderNative } from "@/test/render-native";
+import { Keyboard, __emitKeyboardEvent } from "@/test/mocks/react-native";
 
 const api = vi.hoisted(() => ({ preview: vi.fn() }));
 vi.mock("@levelup/api/src/resources/classes", async (orig) => ({
@@ -120,7 +121,52 @@ describe("the iOS delete dialog's cancellation reason (PAD-840)", () => {
     expect(screen).toMatch(/removeClass\.mutateAsync\(\{ event, scope, cancel \}\)/);
     const dialog = fs.readFileSync(path.resolve(HERE, "class-delete-dialog.tsx"), "utf8");
     expect(dialog).toMatch(/from "@\/components\/ui\/dialog"/);
-    expect(dialog).toMatch(/<ScrollView style=\{\{ flexShrink: 1 \}\} keyboardShouldPersistTaps="handled">/);
+    expect(dialog).toMatch(/<ScrollView[^>]*style=\{\{ flexShrink: 1 \}\}[^>]*keyboardShouldPersistTaps="handled"/);
+  });
+});
+
+describe("the iOS delete dialog with the keyboard up (PAD-840, build 39)", () => {
+  const showKeyboard = () =>
+    act(() => __emitKeyboardEvent("keyboardWillShow", { endCoordinates: { screenY: 538, height: 336 } }));
+  const hideKeyboard = () =>
+    act(() => __emitKeyboardEvent("keyboardWillHide", { endCoordinates: { screenY: 874, height: 0 } }));
+  type Node = { parent: Node | null };
+  const within = (node: Node, ancestor: unknown): boolean => {
+    for (let n = node.parent; n; n = n.parent) if (n === ancestor) return true;
+    return false;
+  };
+
+  it("[CLASSES-DELETE-22] the title and the fields scroll in one body, and the buttons stay out of it", async () => {
+    for (const isRecurring of [false, true]) {
+      const ui = await open(isRecurring);
+      const body = ui.byTestId("class-delete-body");
+      expect(body.props.keyboardShouldPersistTaps).toBe("handled");
+      expect(body.props.style).toMatchObject({ flexShrink: 1 });
+      const title = ui.root.root.findAll(
+        (n) => typeof n.type === "string" && n.children.length === 1 && n.children[0] === "calendar.deleteDialog.title",
+      )[0];
+      expect(title).toBeDefined();
+      expect(within(title as unknown as Node, body)).toBe(true);
+      expect(within(ui.byTestId("cancel-reason-input") as unknown as Node, body)).toBe(true);
+      const buttons = ["class-delete-cancel", "class-delete-confirm", ...(isRecurring ? ["class-delete-confirm-future"] : [])];
+      for (const id of buttons) expect(within(ui.byTestId(id) as unknown as Node, body)).toBe(false);
+      act(() => ui.root.unmount());
+    }
+  });
+
+  it("[CLASSES-DELETE-22] Ocultar teclado shows only while the keyboard is up and puts it away, the dialog staying open", async () => {
+    const dismiss = vi.fn();
+    (Keyboard as unknown as { dismiss: () => void }).dismiss = dismiss;
+    const ui = await open(true);
+    expect(ui.queryByTestId("class-delete-hide-keyboard")).toBeNull();
+    await showKeyboard();
+    expect(ui.byTestId("class-delete-hide-keyboard").props.accessibilityLabel).toBe("calendar.deleteDialog.hideKeyboard");
+    await ui.press("class-delete-hide-keyboard");
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    await hideKeyboard();
+    expect(ui.queryByTestId("class-delete-hide-keyboard")).toBeNull();
+    expect(ui.queryByTestId("class-delete-body")).not.toBeNull();
+    act(() => ui.root.unmount());
   });
 });
 
