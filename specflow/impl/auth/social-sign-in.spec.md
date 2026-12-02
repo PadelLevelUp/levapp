@@ -75,7 +75,11 @@ neither. Every provider ships dark: its button appears only where its client id 
    iOS client id and the bundle-id redirect `com.padellevelup.app:/oauth2redirect/google` (the app's
    second URL scheme); Apple through expo-apple-authentication with Apple's own button, a random
    nonce whose SHA-256 goes to Apple and whose raw value goes to the server; a cancelled sheet is
-   silent. A successful answer takes the screens' shared post-sign-in path (`enterSession`: landing,
+   silent. Apple's token carries no name; Apple gives it only on the first authorization, in the credential
+   (`fullName`), so the app sends it (given + family) with the Apple sign-in, and the server uses it only
+   for Apple, only when the token has no name, only to pre-fill a NEW sign-up ticket (trimmed, at most
+   120 characters); it never renames or links an existing account. Google's code exchange is done by the
+   app itself, so a failed exchange is an error beside the buttons. A successful answer takes the screens' shared post-sign-in path (`enterSession`: landing,
    then a remembered join link or invite claim).
 8. **What is kept from the provider.** Name, email and the provider's account id (`sub`). No
    profile photo, no access or refresh token is stored. Apple may give a private relay email; it is
@@ -187,11 +191,26 @@ test: `frontend/apps/mobile/src/features/auth/social-sign-in-buttons.test.tsx` �
 - **And** an expired or missing ticket explains it and links back to sign-up; `ALREADY_COMPLETED` says the account exists
 test: `frontend/apps/mobile/src/features/auth/social-screens.test.tsx` › `submits role, ISO birth date, country and terms, then lands as a sign-in does` (+8 more)
 
-#### AUTH-SOCIAL-SIGN-IN-15: An unset iOS client id means no buttons and no crash (rule 7)
+#### AUTH-SOCIAL-SIGN-IN-15: An unset iOS client id means no buttons, no crash and no Apple entitlement (rule 7)
 - **Given** an iOS build whose `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` is unset, empty or blank
 - **Then** the sign-in and sign-up screens render without either provider button and without error
-- **And** the value comes from `frontend/apps/mobile/public-build-env.json`, the one place; `scripts/ios-release.sh` exports it and `eas.json` carries the same value for each profile
-test: `frontend/apps/mobile/src/lib/public-build-env.test.ts` › `eas.json carries the value public-build-env.json holds`
+- **And** the build carries no Sign in with Apple entitlement (`app.config.js` adds `usesAppleSignIn` and the plugin only for a non-empty id)
+- **And** the value comes from `frontend/apps/mobile/public-build-env.json`, the one place; `scripts/ios-release.sh` always exports the file's value (the shell's never wins) and stops if it cannot read it; `eas.json` carries the same value for each profile
+test: `frontend/apps/mobile/src/lib/public-build-env.test.ts` › `eas.json carries the value public-build-env.json holds` (+3 more)
+
+#### AUTH-SOCIAL-SIGN-IN-16: An Apple sign-up keeps the name Apple gave (rules 4, 7)
+- **Given** an Apple sign-in whose token has no name and whose request carries the name Apple returned
+- **When** no account is found for it and a new sign-up starts
+- **Then** the answer and the sign-up ticket carry that name, so the completed account is named by it and not by the email address
+- **And** the name is ignored for Google, when the token has its own name, and for any account that already exists or is linked; it is trimmed and cut to 120 characters
+- **And** the iOS app sends given + family name with the Apple identity token, and nothing when Apple gave none
+test: `backend/padel_app/tests/test_pad618_social_sign_in.py` › `test_apple_sign_up_keeps_the_name_the_app_sends` (+3 more)
+
+#### AUTH-SOCIAL-SIGN-IN-17: A failed Google exchange is shown and can be retried (rule 7)
+- **Given** the Google sheet returned an authorization code
+- **When** exchanging it for the ID token fails (network, refusal)
+- **Then** an error shows beside the buttons and Google can be tapped again
+test: `frontend/apps/mobile/src/features/auth/social-sign-in-buttons.test.tsx` › `a failed code exchange shows an error and Google can be tapped again`
 
 ### Notes
 - Owner setup (PAD-618 ticket and the coordinator's list): Google OAuth consent screen and the web +
@@ -212,6 +231,13 @@ test: `frontend/apps/mobile/src/lib/public-build-env.test.ts` › `eas.json carr
   offered on Android, so Google-only there would have no store reason and no parity to keep; PAD-355
   decides it. (The usual rule is web and iOS together; this is the reverse case, a provider iOS must
   pair, not a capability iOS lacks.)
+- **Order of switching on iOS.** The Apple button shows from the client's Google iOS id alone, while the
+  server answers 503 until the repository variables `APPLE_CLIENT_IDS` and `GOOGLE_IOS_CLIENT_ID` are
+  set. So: server variables first, then the id in the build; App Review must never see an Apple button
+  that answers 503. The Sign in with Apple capability on the App ID comes before any build with an id.
+- **No OTA for this.** The provider modules load when the login screen imports them; a JS bundle on a
+  binary built without them would crash there. `runtimeVersion` is the app version, so no update can
+  reach such a binary today. Keep it that way: bump the version in the same change as any OTA path.
 - **Redirect.** The Google iOS client is given the redirect `com.padellevelup.app:/oauth2redirect/google`
   (bundle-id scheme, registered as the app's second URL scheme). Not yet proven against a real client
   id; if Google refuses it, the scheme becomes the reversed client id.
