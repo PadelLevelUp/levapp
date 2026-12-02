@@ -185,6 +185,13 @@ stored record — the visitor's cookie choice, in localStorage key `levapp.cooki
     "Preferências de cookies" reopens it on every site page, `/contacto` included.
 20. **Contact page widths.** `/contacto` fits every width of rule 8; its fields are full width at
     ≤ 640 px.
+21. **The front page's performance target is read by PageSpeed Insights on the live site (PAD-726).**
+    Mobile performance on `https://levapp.app/` is 90 or more as PageSpeed Insights (pagespeed.web.dev,
+    mobile) reads it. It is a measurement, not a test: five independent captures (different "Captured
+    at" times), the median and the lowest reported, filed under `cortex/history/measurements/`. No CI
+    step asserts a score, so this rule has no acceptance criterion. Local Lighthouse runs are not the
+    ruler: they apply a heavier CPU slowdown (4x against PSI's 1.2x) and serve HTTP/1.1, and read about
+    71 on the same code.
 
 ### Acceptance Criteria
 
@@ -421,7 +428,34 @@ test: `frontend/apps/web/src/site/mockups/CalendarMockup.test.tsx` › `is an im
 - **And** the burger menu holds the three section links, "Entrar" and the demo button, and closes after a link is chosen
 test: `frontend/apps/web/src/site/SiteFrame.theme.test.tsx` › `paints <html> light under a dark system theme while the site is mounted, and lets go after` (+1 more)
 
+### Open questions
+- Which ruler reads rule 21's 90? — decision (the orchestrator, 2026-12-02, under an assumption):
+  PageSpeed Insights, mobile, on the live site; local simulated runs are not the ruler. The owner was
+  asked to confirm it and to close PAD-726 as met.
+
 ### Notes
+- PAD-726 (2026-12-02, profile stream): the prerender of `/` was designed and spiked, **not built**.
+  The PAD-656 line below ("≥ 90 not met") was read by the local method (`npx lighthouse@12`, simulated
+  throttling, 4x CPU, on localhost). PageSpeed Insights on the live `https://levapp.app/`, five captures
+  on 2026-12-02: 91, 100, 100, 100, 100 (median 100, lowest 91), so rule 21 holds today. Why not built:
+  by the local method a crude prerender (react-dom/static, hydrated) gained nothing (median 70 against
+  71 for today's build, 5 kept runs each); on PSI the page is already over 90. Measurements:
+  `cortex/history/measurements/2026-12-02-front-page-pagespeed.md`.
+  - **Margin risk:** the 91 capture had LCP 3.5 s against 0.9 s on the others; locally the LCP element is
+    the cookie banner's paragraph, which opens after the app renders. One slower capture like it reads
+    under 90.
+  - **For a future prerender**, four things the spike found: (1) the first client render must render the
+    coaches page synchronously: `HomeRoute` returns `null` while `AuthContext` starts `loading = true`,
+    and `SitePage` and the coaches page are lazy chunks; React then discards or client-renders the server
+    markup (silently: a parent update reaching a still-dehydrated Suspense boundary re-renders it with no
+    console error), so preload both chunks before `hydrateRoot` and render them without suspending;
+    (2) `npm run dev` and `vite preview` serve `index.html` at `/`, so E2E and measurement need a server
+    that maps `/` to the prerendered document (a preview mapping or the built container); (3) nginx's
+    `location = /index.html` sets `Cache-Control: no-cache` and a location's own `add_header` drops
+    inherited ones, so a `location = /` block must repeat every header the shell gets; (4) the cookie
+    banner must stay out of the static markup (rules 11–12), and once it opens after hydration it is
+    still the largest paint, so LCP follows hydration unless the banner is made smaller than the hero
+    or painted another way. The spike's diff is local only (`docs/plans/profile/pad-726/spike.patch`).
 - PAD-656 (2026-10-21/22, la-2110-SessionE + la-2110-SessionB on feature/pad-656): the new site from
   the FINAL Claude design replaces the Lovable-port landing page. Owner decisions via the coordinator:
   - the design is final;
