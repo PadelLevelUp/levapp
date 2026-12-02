@@ -261,7 +261,9 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
     (`notifications.reminders` rules 13 and 14; `respond_to_reminder`'s `_record_reminder_answer`,
     `cancel_attendance`'s `mark_responded`).** On a new-engine class, when a student's answer is recorded
     (a Yes, rule 13, the repair of rule 13 included; a No through `respond_reminder`; a cancellation or
-    "Não vou" through `cancel_attendance`; an "Afinal vou" the engine places, rules 14 and 15), the
+    "Não vou" through `cancel_attendance`, the availability-block decline included
+    (`blocker_decline_service` → `cancel_attendance`, `attendance.confirm` rule 30, PAD-772); an
+    "Afinal vou" the engine places, rules 14 and 15), the
     student's latest `ReminderAttempt` for the occurrence (`reminder_attempt_service.latest_attempt`) is
     marked answered through `reminder_attempt_service.mark_responded` (`response` `yes` or `no`,
     `responded_at` the answer's time), so its reminder message's metadata reads `responded` true with that
@@ -273,8 +275,14 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
     (`lesson_service.enrol`, PAD-318: the attempt `superseded` and `expired`, its own `message_edited`);
     the settle's `yes` is then written over it, so the bubble reads confirmed. An answer through `respond_reminder` counts as reading the message for the student
     (`_mark_answered_message_read`, after the engine's acknowledgement went out); a cancellation through
-    `cancel_attendance` does not, as on the old path. An answer that changes nothing (`spot_filled`,
-    `duplicate`, a second No, a Cancel the engine does not apply) marks and publishes nothing. A No from a
+    `cancel_attendance`, the availability-block decline included, does not, as on the old path. An answer
+    that changes nothing (`spot_filled`, a second No, a Cancel the engine does not apply) marks and
+    publishes nothing. A Yes the engine already counts (`duplicate`) settles the reminder only when its
+    message does not already read `responded` true (a Yes recorded before this rule, a settle that failed
+    after its unit, a student confirmed another way while the bubble was live): marked `yes` at the
+    attempt's own yes time when it already reads yes, else the tap's, with one `message_edited`; a
+    repeat on a settled bubble marks and publishes nothing. A second No never heals: it is also what the
+    coach's absent mark leaves, and that is no answer (rule 19). A No from a
     student who was never asked creates no attempt; a Yes keeps rule 13's. A coach's mark is no answer
     (rule 19): it reaches the engine through `coach_marks_absent`, never through these paths.
 
@@ -669,7 +677,10 @@ test: `backend/padel_app/tests/test_engine_afinal_vou_presence.py` › `test_a_r
   (for the No then "Afinal vou": one each, ending on `yes`, with the return's PAD-318 retirement edit
   between them); the `spot_filled` return and the coach's mark change the
   attempt and the message in nothing and publish nothing; a repeat of any answer publishes nothing more
-test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_answer_settles_the_reminder_once`
+- **And** a confirmed student whose reminder message still reads unanswered (the attempt yes, the
+  message not settled) who taps Yes again gets `duplicate`, and the message is settled `yes` once, at the
+  attempt's own yes time; a further Yes publishes nothing
+test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_answer_settles_the_reminder_once` (+ `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_a_no_then_afinal_vou_settles_each_once_ending_on_yes`, `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_afinal_vou_with_no_place_settles_nothing`, `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_the_coachs_absent_mark_settles_nothing`, `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_a_yes_on_a_confirmed_student_heals_an_unsettled_reminder_once`)
 
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,
@@ -806,3 +817,7 @@ test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_
   commit, and the row is never seen as the student's own decline in between (today two commits, the
   first one the student's shape). The alternative, keeping two commits and only not writing `response`,
   is smaller but leaves a moment where an absent, not validated row reaches the coach's open screen.
+- **Two answers from two devices can settle the reminder out of order (rule 20; lead, 2026-12-02: left
+  as is).** The settle runs after the engine's unit, outside the session's lock, so two answers can
+  settle in the opposite order of their units: the bubble then reads no while the student goes, or the
+  reverse. The old path had the same shape (`_record_reminder_answer` after the presence's commit).

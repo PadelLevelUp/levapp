@@ -7478,6 +7478,7 @@ Untagged tests: 4291
     - test: `backend/padel_app/tests/test_engine_reminder_answers.py` › test_a_no_then_afinal_vou_settles_each_once_ending_on_yes
     - test: `backend/padel_app/tests/test_engine_reminder_answers.py` › test_afinal_vou_with_no_place_settles_nothing
     - test: `backend/padel_app/tests/test_engine_reminder_answers.py` › test_the_coachs_absent_mark_settles_nothing
+    - test: `backend/padel_app/tests/test_engine_reminder_answers.py` › test_a_yes_on_a_confirmed_student_heals_an_unsettled_reminder_once
     - test: `frontend/apps/mobile/src/features/messages/components/message-bubble.comeBack.test.tsx` › [NOTIFICATIONS-ENGINE-STORE-57] a settled no offers no Yes/No and 'Afinal vou' for rejoin
     - test: `frontend/apps/mobile/src/features/messages/components/message-bubble.comeBack.test.tsx` › [NOTIFICATIONS-ENGINE-STORE-57] a settled yes reads confirmed with no Yes/No, after 'Afinal vou' too
     - test: `frontend/apps/mobile/src/features/messages/components/message-bubble.comeBack.test.tsx` › [NOTIFICATIONS-ENGINE-STORE-57] an unsettled reminder still offers Yes/No
