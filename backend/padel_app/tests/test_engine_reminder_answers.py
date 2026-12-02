@@ -246,3 +246,38 @@ def test_the_coachs_absent_mark_settles_nothing(world, client, monkeypatch):
     assert _edits_of(edits, reminder) == []
     shown = _shown(client, regular, reminder)
     assert shown["metadata"]["responded"] is False and shown["isRead"] is False
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-57")
+def test_a_yes_on_a_confirmed_student_heals_an_unsettled_reminder_once(world, client, monkeypatch):
+    """A Yes the engine already counts answers ``duplicate``; when the reminder still reads unanswered (a
+    Yes recorded before rule 20, or a settle that failed after its unit) it is settled then, once."""
+    from padel_app.models.presences import Presence
+    from padel_app.services.presence_response import record_response
+
+    store, session, (regular, *_), edits = world
+    reminder = _asked(session, regular, monkeypatch)
+    attempt = _attempt(session, regular)                   # the pre-fix state: answered on the rows only
+    attempt.response, attempt.responded_at = "yes", AT
+    p = Presence.query.filter_by(lesson_instance_id=int(session), player_id=int(regular)).one()
+    p.confirmed = True
+    record_response(p, "confirmed", when=AT)
+    db.session.commit()
+    assert _stored(reminder)["responded"] is False
+
+    later = AT + timedelta(minutes=5)
+    assert _answer(client, monkeypatch, session, regular, "yes", later) == {"action": "confirmed", "duplicate": True}
+
+    attempt = _attempt(session, regular)
+    assert (attempt.response, attempt.responded_at) == ("yes", AT)        # the answer's own time is kept
+    meta = _stored(reminder)
+    assert (meta["responded"], meta["response"]) == (True, "yes")
+    assert _edits_of(edits, reminder) == [((True, "yes"), (True, "yes"))]
+    shown = _shown(client, regular, reminder)
+    assert (shown["metadata"]["responded"], shown["metadata"]["response"]) == (True, "yes")
+
+    edits.clear()
+    assert _answer(client, monkeypatch, session, regular, "yes", later + timedelta(minutes=5)) == {
+        "action": "confirmed", "duplicate": True}
+    assert _edits_of(edits, reminder) == []
+    assert _attempt(session, regular).responded_at == AT

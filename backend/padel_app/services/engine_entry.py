@@ -201,6 +201,22 @@ def _settle_reminder(instance, player_id: int, response: str, at: datetime, *, r
             _mark_answered_message_read(msg, user_id)
 
 
+def _settle_unsettled_yes(instance, player_id: int, now: datetime) -> None:
+    """Engine-store rule 20: a Yes the engine already counts (``duplicate``) settles a reminder message that
+    still reads unanswered (a Yes recorded before rule 20, a settle that failed after its unit, a student
+    confirmed another way while the bubble was live); one already ``responded`` is left alone, so a true
+    repeat marks and publishes nothing. The attempt keeps its own yes time. Never for a No: a second No is
+    also what the coach's absent mark leaves, and that is no answer (rule 19)."""
+    from padel_app.services import reminder_attempt_service as attempts
+
+    attempt = attempts.latest_attempt(instance.id, player_id)
+    msg = attempt.message if attempt is not None else None
+    if msg is None or (msg.msg_metadata or {}).get("responded") is True:
+        return
+    at = attempt.responded_at if attempt.response == "yes" and attempt.responded_at else now
+    _settle_reminder(instance, player_id, "yes", at, read=True)
+
+
 def _recorded(effects, kind, student: str) -> bool:
     return any(isinstance(e, kind) and e.student == student for e in effects)
 
@@ -225,8 +241,8 @@ def answer_attendance_request(instance, presence, action: str, now: datetime | N
     that hour (``UnitConflict``, a race the snapshot did not see), answers ``spot_filled``, unless the
     presence, read again after the unit, is going (a second device's tap): ``duplicate``. A repeat yes
     that changes nothing answers ``duplicate``. A No is ``student_not_going``. In the reminder route's
-    shape. Every answer recorded settles the reminder (engine-store rule 20); a refusal or a repeat
-    settles nothing."""
+    shape. Every answer recorded settles the reminder (engine-store rule 20); a refusal settles nothing,
+    and a repeat Yes settles only a reminder still unanswered."""
     from padel_app.invitation_engine.store import UnitConflict
 
     if action == "no":
@@ -250,6 +266,7 @@ def answer_attendance_request(instance, presence, action: str, now: datetime | N
 
         fresh = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=presence.player_id).first()
         if fresh is not None and fresh.status != "absent":
+            _settle_unsettled_yes(instance, presence.player_id, now)
             return {"action": "confirmed", "duplicate": True}
         return {"action": "spot_filled"}
     effects = handle(instance, rq.ConfirmAttendance(student), now)
@@ -262,6 +279,7 @@ def answer_attendance_request(instance, presence, action: str, now: datetime | N
         with store.unit((str(instance.id),)):
             repaired = store.repair_confirmed(str(instance.id), student, now)
         if not repaired:
+            _settle_unsettled_yes(instance, presence.player_id, now)
             return {"action": "confirmed", "duplicate": True}
     _settle_reminder(instance, presence.player_id, "yes", now, read=True)
     return {"action": "confirmed"}

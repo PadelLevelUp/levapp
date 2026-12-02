@@ -105,7 +105,7 @@ describe("rule 20 a settled new-engine reminder, as the thread serves it", () =>
 
   it("[NOTIFICATIONS-ENGINE-STORE-57] a settled no offers no Yes/No and 'Afinal vou' for rejoin", async () => {
     renderBubble(served({ responded: true, response: "no" }, "rejoin"));
-    await screen.findByText("Vens à aula?");
+    await screen.findByTestId("message-item-1");
     expect(buttons()).toEqual({ yes: false, no: false, comeBack: true });
   });
 
@@ -114,13 +114,15 @@ describe("rule 20 a settled new-engine reminder, as the thread serves it", () =>
     ["a yes after 'Afinal vou' (the earlier round retired)", { superseded: true, expired: true }],
   ])("[NOTIFICATIONS-ENGINE-STORE-57] %s reads confirmed, with no Yes/No", async (_label, extra) => {
     renderBubble(served({ responded: true, response: "yes", ...extra }, null));
-    await screen.findByText("messages.confirmed");
+    await screen.findByTestId("message-item-1");
+    // The confirmed badge carries no test id; its i18n key (the mocked `t` returns keys) stands in.
+    expect(screen.getByText("messages.confirmed")).toBeInTheDocument();
     expect(buttons()).toEqual({ yes: false, no: false, comeBack: false });
   });
 
   it("[NOTIFICATIONS-ENGINE-STORE-57] an unsettled reminder still offers Yes/No", async () => {
     renderBubble(served({ responded: false, response: undefined }, null));
-    await screen.findByText("Vens à aula?");
+    await screen.findByTestId("message-item-1");
     expect(buttons()).toEqual({ yes: true, no: true, comeBack: false });
   });
 });
