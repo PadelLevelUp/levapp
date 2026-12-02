@@ -86,6 +86,47 @@ describe("PAD-684 the reminder bubble's 'Afinal vou'", () => {
   });
 });
 
+/**
+ * engine-store rule 20: a new-engine reminder the server settled, as the reopened thread serves it
+ * (`engine_outbox._attendance_request`'s metadata with `mark_responded`'s `responded`/`response`, and
+ * the student's `comeBack`). The Yes/No are gone; a recorded no offers "Afinal vou" for `rejoin`.
+ */
+describe("rule 20 a settled new-engine reminder, as the thread serves it", () => {
+  const served = (metadata: Record<string, unknown>, comeBack: Message["comeBack"]) =>
+    ({
+      ...reminder({ instanceId: 7, reminderNumber: 1, ...metadata }),
+      comeBack,
+    }) as Message;
+  const buttons = () => ({
+    yes: !!screen.queryByTestId("message-reminder-yes"),
+    no: !!screen.queryByTestId("message-reminder-no"),
+    comeBack: !!screen.queryByTestId("bubble-come-back"),
+  });
+
+  it("[NOTIFICATIONS-ENGINE-STORE-57] a settled no offers no Yes/No and 'Afinal vou' for rejoin", async () => {
+    renderBubble(served({ responded: true, response: "no" }, "rejoin"));
+    await screen.findByTestId("message-item-1");
+    expect(buttons()).toEqual({ yes: false, no: false, comeBack: true });
+  });
+
+  it.each([
+    ["a settled yes", {}],
+    ["a yes after 'Afinal vou' (the earlier round retired)", { superseded: true, expired: true }],
+  ])("[NOTIFICATIONS-ENGINE-STORE-57] %s reads confirmed, with no Yes/No", async (_label, extra) => {
+    renderBubble(served({ responded: true, response: "yes", ...extra }, null));
+    await screen.findByTestId("message-item-1");
+    // The confirmed badge carries no test id; its i18n key (the mocked `t` returns keys) stands in.
+    expect(screen.getByText("messages.confirmed")).toBeInTheDocument();
+    expect(buttons()).toEqual({ yes: false, no: false, comeBack: false });
+  });
+
+  it("[NOTIFICATIONS-ENGINE-STORE-57] an unsettled reminder still offers Yes/No", async () => {
+    renderBubble(served({ responded: false, response: undefined }, null));
+    await screen.findByTestId("message-item-1");
+    expect(buttons()).toEqual({ yes: true, no: true, comeBack: false });
+  });
+});
+
 /** attendance.confirm rule 32: the bubble reads the `comeBack` served on the reminder message. */
 describe("rule 32 the bubble's 'Afinal vou' follows the served comeBack", () => {
   const withComeBack = (comeBack: Message["comeBack"], metadata: Record<string, unknown> = {}) =>
