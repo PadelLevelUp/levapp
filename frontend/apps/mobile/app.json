@@ -2,7 +2,7 @@
   "expo": {
     "name": "LevApp",
     "slug": "levapp",
-    "scheme": "levelup",
+    "scheme": ["levelup", "com.padellevelup.app"],
     "version": "1.1.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",

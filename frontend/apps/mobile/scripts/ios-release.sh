@@ -46,6 +46,9 @@ API_URL="$(node -e 'const t = require("./release-targets.json"); const u = t[pro
   exit 2
 }
 export EXPO_PUBLIC_API_URL="$API_URL"
+# auth.social-sign-in criterion 15 (PAD-618): the Google iOS client id comes from public-build-env.json,
+# never from the calling shell (the same leak as the API URL above); a file that cannot be read stops the build.
+MOBILE="$MOBILE" . "$MOBILE/scripts/public-build-env.sh" || exit 2
 
 # Rule 3a: an Xcode 27 archive crashes at launch (PAD-467). Before anything is touched.
 bash "$MOBILE/scripts/check-xcode.sh"

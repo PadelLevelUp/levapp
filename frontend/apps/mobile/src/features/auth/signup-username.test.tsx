@@ -12,6 +12,8 @@ const register = vi.fn();
 vi.mock("@/auth/AuthContext", () => ({ useAuth: () => ({ register }) }));
 vi.mock("expo-router", () => ({ router: { replace: vi.fn(), push: vi.fn() } }));
 vi.mock("expo-status-bar", () => ({ StatusBar: () => null }));
+// PAD-618: the provider buttons pull native expo modules; their own tests cover them.
+vi.mock("@/features/auth/SocialSignInButtons", () => ({ SocialSignInButtons: () => null }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("@/components/brand/LevAppMark", () => ({ LevAppMark: () => null }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "pt" } }) }));
