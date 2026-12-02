@@ -46,6 +46,9 @@ API_URL="$(node -e 'const t = require("./release-targets.json"); const u = t[pro
   exit 2
 }
 export EXPO_PUBLIC_API_URL="$API_URL"
+# auth.social-sign-in rule 7 / criterion 15 (PAD-618): the public build values live in one file; empty
+# means no provider buttons. The id is public, not a secret. A value already in the environment wins.
+export EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID="${EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID:-$(node -p 'require("./public-build-env.json").EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || ""')}"
 
 # Rule 3a: an Xcode 27 archive crashes at launch (PAD-467). Before anything is touched.
 bash "$MOBILE/scripts/check-xcode.sh"

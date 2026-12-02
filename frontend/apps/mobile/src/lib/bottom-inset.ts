@@ -40,6 +40,7 @@ export function rootContentBottomPadding(os: OS, insetBottom: number): number {
 export const KEYBOARD_SCREENS = [
   "login",
   "signup",
+  "signup-complete",
   "forgot-password",
   "verify-email",
   "class-request-wizard",
