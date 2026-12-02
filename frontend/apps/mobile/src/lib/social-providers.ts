@@ -42,6 +42,12 @@ export function isAppleCancel(err: unknown): boolean {
   return (err as { code?: string } | null)?.code === "ERR_REQUEST_CANCELED";
 }
 
+/** Apple's name arrives only on the first authorization: given + family, or undefined when it gave none. */
+export function appleFullName(fullName: { givenName?: string | null; familyName?: string | null } | null | undefined): string | undefined {
+  const joined = [fullName?.givenName, fullName?.familyName].map((p) => p?.trim()).filter(Boolean).join(" ");
+  return joined || undefined;
+}
+
 type ErrorResponse = { status?: number; data?: { error?: string } };
 
 /** The copy key for a failed provider exchange, mirroring web's GoogleSignInButton (rule 3 refusals). */

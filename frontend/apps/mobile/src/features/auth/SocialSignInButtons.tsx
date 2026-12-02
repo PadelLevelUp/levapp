@@ -1,6 +1,7 @@
 import { CONTACT_EMAIL } from "@levelup/config";
 import { authApi } from "@levelup/api";
 import * as AppleAuthentication from "expo-apple-authentication";
+import { exchangeCodeAsync } from "expo-auth-session";
 import * as Google from "expo-auth-session/providers/google";
 import * as WebBrowser from "expo-web-browser";
 import * as React from "react";
@@ -9,6 +10,7 @@ import { View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import {
+  appleFullName,
   GOOGLE_IOS_REDIRECT_URI,
   googleIosClientId,
   isAppleCancel,
@@ -81,9 +83,13 @@ function Providers({ clientId, onResult }: Props & { clientId: string }) {
     [fail],
   );
 
+  // The library would exchange the code itself but has no catch: a network error leaves the person
+  // tapping at nothing. So the exchange is ours (criterion 17): shouldAutoExchangeCode is off and the
+  // code goes to Google's token endpoint here, inside a try.
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
     iosClientId: clientId,
     redirectUri: GOOGLE_IOS_REDIRECT_URI,
+    shouldAutoExchangeCode: false,
   });
 
   const handled = React.useRef<unknown>(null);
@@ -91,14 +97,39 @@ function Providers({ clientId, onResult }: Props & { clientId: string }) {
     if (!response || handled.current === response) return;
     handled.current = response;
     if (response.type === "success") {
-      const idToken = response.params?.id_token;
-      if (idToken) void exchange({ provider: "google", idToken });
-      else setError(t("auth.social.native.errorInvalid"));
+      const code = response.params?.code;
+      if (!code) {
+        setError(t("auth.social.native.errorInvalid"));
+        return;
+      }
+      setBusy(true);
+      void (async () => {
+        try {
+          const tokens = await exchangeCodeAsync(
+            {
+              clientId,
+              code,
+              redirectUri: GOOGLE_IOS_REDIRECT_URI,
+              extraParams: { code_verifier: request?.codeVerifier ?? "" },
+            },
+            Google.discovery,
+          );
+          if (!tokens.idToken) {
+            setError(t("auth.social.native.errorInvalid"));
+            return;
+          }
+          await exchange({ provider: "google", idToken: tokens.idToken });
+        } catch {
+          setError(t("auth.social.native.errorNetwork"));
+        } finally {
+          setBusy(false);
+        }
+      })();
     } else if (response.type === "error") {
       setError(t("auth.social.native.errorInvalid"));
     }
     // "cancel" / "dismiss": the person closed the sheet; no error.
-  }, [response, exchange, t]);
+  }, [response, exchange, request, clientId, t]);
 
   const signInWithApple = async () => {
     setError(null);
@@ -115,7 +146,13 @@ function Providers({ clientId, onResult }: Props & { clientId: string }) {
         setError(t("auth.social.native.errorInvalid"));
         return;
       }
-      await exchange({ provider: "apple", idToken: credential.identityToken, nonce: raw });
+      // Apple gives the name only now, outside the token (criterion 16).
+      await exchange({
+        provider: "apple",
+        idToken: credential.identityToken,
+        nonce: raw,
+        name: appleFullName(credential.fullName),
+      });
     } catch (err) {
       if (isAppleCancel(err)) return;
       fail(err);

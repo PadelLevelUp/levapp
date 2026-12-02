@@ -36,10 +36,16 @@ vi.mock("expo-crypto", () => ({
 }));
 vi.mock("expo-web-browser", () => ({ maybeCompleteAuthSession: vi.fn() }));
 const promptAsync = vi.hoisted(() => vi.fn());
-const google = vi.hoisted(() => ({ response: null as unknown, request: {} as unknown }));
+const google = vi.hoisted(() => ({ response: null as unknown, request: {} as unknown, config: null as unknown }));
 vi.mock("expo-auth-session/providers/google", () => ({
-  useIdTokenAuthRequest: () => [google.request, google.response, promptAsync],
+  discovery: { tokenEndpoint: "https://oauth2.example.test/token" },
+  useIdTokenAuthRequest: (config: unknown) => {
+    google.config = config;
+    return [google.request, google.response, promptAsync];
+  },
 }));
+const exchangeCodeAsync = vi.hoisted(() => vi.fn());
+vi.mock("expo-auth-session", () => ({ exchangeCodeAsync }));
 
 import { SocialSignInButtons } from "./SocialSignInButtons";
 
@@ -62,7 +68,9 @@ beforeEach(() => {
   socialSignIn.mockReset().mockResolvedValue(loginBody);
   promptAsync.mockReset();
   google.response = null;
-  google.request = {};
+  google.request = { codeVerifier: "verifier-1" };
+  google.config = null;
+  exchangeCodeAsync.mockReset().mockResolvedValue({ idToken: "google-jwt" });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -100,13 +108,41 @@ describe("Google", () => {
     await n.press("social-google");
     expect(promptAsync).toHaveBeenCalledTimes(1);
   });
-  it("[AUTH-SOCIAL-SIGN-IN-13] posts the id_token of a successful response and hands the answer on", async () => {
+  it("[AUTH-SOCIAL-SIGN-IN-13] asks Google's iOS client with the bundle-id redirect and exchanges the code itself", async () => {
+    await mount();
+    expect(google.config).toEqual({
+      iosClientId: "abc.apps.googleusercontent.com",
+      redirectUri: "com.padellevelup.app:/oauth2redirect/google",
+      shouldAutoExchangeCode: false,
+    });
+  });
+  it("[AUTH-SOCIAL-SIGN-IN-13] posts the id_token from the code exchange and hands the answer on", async () => {
     const { n, el, onResult } = await mount();
-    google.response = { type: "success", params: { id_token: "google-jwt" } };
+    google.response = { type: "success", params: { code: "auth-code" } };
     await n.rerender(el);
     await n.flush();
+    expect(exchangeCodeAsync).toHaveBeenCalledWith(
+      {
+        clientId: "abc.apps.googleusercontent.com",
+        code: "auth-code",
+        redirectUri: "com.padellevelup.app:/oauth2redirect/google",
+        extraParams: { code_verifier: "verifier-1" },
+      },
+      { tokenEndpoint: "https://oauth2.example.test/token" },
+    );
     expect(socialSignIn).toHaveBeenCalledWith({ provider: "google", idToken: "google-jwt" });
     expect(onResult).toHaveBeenCalledWith(loginBody);
+  });
+  it("[AUTH-SOCIAL-SIGN-IN-17] a failed code exchange shows an error and Google can be tapped again", async () => {
+    exchangeCodeAsync.mockRejectedValue(new Error("Network request failed"));
+    const { n, el } = await mount();
+    google.response = { type: "success", params: { code: "auth-code" } };
+    await n.rerender(el);
+    await n.flush();
+    expect(socialSignIn).not.toHaveBeenCalled();
+    expect(n.byTestId("social-error").props.children).toBe("auth.social.native.errorNetwork");
+    await n.press("social-google");
+    expect(promptAsync).toHaveBeenCalledTimes(1);
   });
   it("[AUTH-SOCIAL-SIGN-IN-13] shows no error when the person closes the sheet", async () => {
     const { n, el } = await mount();
@@ -126,8 +162,15 @@ describe("Apple", () => {
     const asked = signInAsync.mock.calls[0][0];
     expect(asked.nonce).toBe(`sha256(${RAW})`);
     expect(asked.requestedScopes).toEqual([0, 1]);
-    expect(socialSignIn).toHaveBeenCalledWith({ provider: "apple", idToken: "apple-jwt", nonce: RAW });
+    expect(socialSignIn).toHaveBeenCalledWith({ provider: "apple", idToken: "apple-jwt", nonce: RAW, name: undefined });
     expect(onResult).toHaveBeenCalledWith(loginBody);
+  });
+  it("[AUTH-SOCIAL-SIGN-IN-16] sends the name Apple gave, given + family", async () => {
+    signInAsync.mockResolvedValue({ identityToken: "apple-jwt", fullName: { givenName: "Rita", familyName: " Lopes " } });
+    const { n } = await mount();
+    await n.press("social-apple");
+    await n.flush();
+    expect(socialSignIn).toHaveBeenCalledWith({ provider: "apple", idToken: "apple-jwt", nonce: RAW, name: "Rita Lopes" });
   });
   it("[AUTH-SOCIAL-SIGN-IN-13] a cancel is silent", async () => {
     signInAsync.mockRejectedValue({ code: "ERR_REQUEST_CANCELED" });
@@ -156,7 +199,7 @@ describe("refusals carry their own words", () => {
     [refusal(403, "COACH_REJECTED"), "auth.social.errorCoachRejected|help@example.test"],
     [refusal(401, "ACCOUNT_DISABLED"), "auth.social.errorDisabled|help@example.test"],
     [new Error("Network Error"), "auth.social.native.errorNetwork"],
-  ])("%j", async (err, copy) => {
+  ])("[AUTH-SOCIAL-SIGN-IN-13] %j", async (err, copy) => {
     socialSignIn.mockRejectedValue(err);
     const { n } = await mount();
     await n.press("social-apple");

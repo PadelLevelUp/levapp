@@ -19,6 +19,7 @@ import {
   newAppleNonce,
   socialErrorKey,
   socialProvidersEnabled,
+  appleFullName,
 } from "./social-providers";
 
 beforeEach(() => {
@@ -91,5 +92,14 @@ describe("socialErrorKey", () => {
     [new Error("Network Error"), "errorNetwork", false],
   ])("%j -> %s", (err, key, shared) => {
     expect(socialErrorKey(err)).toEqual({ key, shared });
+  });
+});
+
+describe("appleFullName", () => {
+  it("[AUTH-SOCIAL-SIGN-IN-16] joins given and family, and is undefined when Apple gave none", () => {
+    expect(appleFullName({ givenName: "Rita", familyName: " Lopes " })).toBe("Rita Lopes");
+    expect(appleFullName({ givenName: "Rita", familyName: null })).toBe("Rita");
+    expect(appleFullName({ givenName: null, familyName: null })).toBeUndefined();
+    expect(appleFullName(null)).toBeUndefined();
   });
 });

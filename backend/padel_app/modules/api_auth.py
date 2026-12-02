@@ -397,7 +397,7 @@ def social_sign_in():
 
     data = request.get_json(silent=True) or {}
     try:
-        kind, result = resolve(data.get("provider"), data.get("idToken"), data.get("nonce"))
+        kind, result = resolve(data.get("provider"), data.get("idToken"), data.get("nonce"), data.get("name"))
     except SocialAuthError as err:
         return {"error": err.code}, err.status
     if kind == "user":

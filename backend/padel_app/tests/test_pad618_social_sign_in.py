@@ -8,6 +8,7 @@ import hashlib
 
 import pytest
 
+from padel_app.models.users import User
 from padel_app.services import social_auth_service as social
 
 TERMS = {"X-LevApp-Capabilities": "terms-acceptance"}
@@ -81,10 +82,12 @@ def _identities(app):
         return [(i.provider, i.subject, i.user_id) for i in UserIdentity.query.order_by(UserIdentity.id)]
 
 
-def social_post(client, provider="google", token="tok", nonce=None):
+def social_post(client, provider="google", token="tok", nonce=None, name=None):
     body = {"provider": provider, "idToken": token}
     if nonce is not None:
         body["nonce"] = nonce
+    if name is not None:
+        body["name"] = name
     return client.post("/api/auth/social", json=body)
 
 
@@ -405,3 +408,51 @@ def test_apple_tokens_must_carry_the_standard_claims_and_an_outage_is_503(monkey
     monkeypatch.setattr(social, "_apple_jwks", None)
     with pytest.raises(social.ProviderUnavailable):
         social._real_verify_apple("down", ["com.padellevelup.app"])
+
+
+# ── criterion 16: the name Apple gives the app ────────────────────────────────
+
+RAW = "raw-nonce-xyz"
+
+
+def _apple_claims(**extra):
+    return {"sub": "a-new", "email": "abc123@privaterelay.appleid.com", "email_verified": "true",
+            "nonce": hashlib.sha256(RAW.encode()).hexdigest(), **extra}
+
+
+@pytest.mark.criterion("AUTH-SOCIAL-SIGN-IN-16")
+def test_apple_sign_up_keeps_the_name_the_app_sends(client, app, apple):
+    apple.claims = _apple_claims()
+    body = social_post(client, provider="apple", nonce=RAW, name="  Rita   Lopes ").get_json()
+    assert body["needsProfile"] is True and body["name"] == "Rita Lopes"
+    res = _complete(client, body["signupTicket"])
+    assert res.status_code == 200, res.get_json()
+    with app.app_context():
+        u = User.query.filter_by(email="abc123@privaterelay.appleid.com").one()
+        assert u.name == "Rita Lopes" and "abc123" not in u.username
+
+
+@pytest.mark.criterion("AUTH-SOCIAL-SIGN-IN-16")
+def test_the_apple_name_is_cut_to_the_column_and_junk_is_ignored(client, app, apple):
+    apple.claims = _apple_claims()
+    body = social_post(client, provider="apple", nonce=RAW, name="x" * 300).get_json()
+    assert len(body["name"]) == 120
+    assert social_post(client, provider="apple", nonce=RAW, name=123).get_json()["name"] == ""
+
+
+@pytest.mark.criterion("AUTH-SOCIAL-SIGN-IN-16")
+def test_the_sent_name_never_beats_the_providers_own_and_is_ignored_for_google(client, app, apple, google):
+    apple.claims = _apple_claims(name="Token Name")
+    assert social_post(client, provider="apple", nonce=RAW, name="Sent Name").get_json()["name"] == "Token Name"
+    google.claims = gclaims(sub="g-n", email="g@example.com", name="")
+    assert social_post(client, name="Sent Name").get_json()["name"] == ""
+
+
+@pytest.mark.criterion("AUTH-SOCIAL-SIGN-IN-16")
+def test_the_sent_name_never_renames_or_links_an_existing_account(client, app, apple):
+    uid = _make_user(app, email="ana@example.com")
+    apple.claims = {**_apple_claims(), "email": "ana@example.com"}
+    res = social_post(client, provider="apple", nonce=RAW, name="Somebody Else")
+    assert res.status_code == 200 and res.get_json()["user"]["id"] == uid
+    with app.app_context():
+        assert User.query.get(uid).name == "Ana Silva"

@@ -46,9 +46,9 @@ API_URL="$(node -e 'const t = require("./release-targets.json"); const u = t[pro
   exit 2
 }
 export EXPO_PUBLIC_API_URL="$API_URL"
-# auth.social-sign-in rule 7 / criterion 15 (PAD-618): the public build values live in one file; empty
-# means no provider buttons. The id is public, not a secret. A value already in the environment wins.
-export EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID="${EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID:-$(node -p 'require("./public-build-env.json").EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || ""')}"
+# auth.social-sign-in criterion 15 (PAD-618): the Google iOS client id comes from public-build-env.json,
+# never from the calling shell (the same leak as the API URL above); a file that cannot be read stops the build.
+MOBILE="$MOBILE" . "$MOBILE/scripts/public-build-env.sh" || exit 2
 
 # Rule 3a: an Xcode 27 archive crashes at launch (PAD-467). Before anything is touched.
 bash "$MOBILE/scripts/check-xcode.sh"

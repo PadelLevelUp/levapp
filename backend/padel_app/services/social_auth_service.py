@@ -122,8 +122,21 @@ def _verified_claims(provider, id_token, nonce):
 
 # ── who it is ─────────────────────────────────────────────────────────────────
 
-def resolve(provider, id_token, nonce=None):
-    """Rules 1–2. Returns ("user", User) or ("new", {name, email, ticket})."""
+NAME_MAX = 120  # users.name
+
+
+def _apple_given_name(value):
+    """Rule 7 (criterion 16): the name the app sends with an Apple sign-in, trimmed and bounded."""
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split())[:NAME_MAX].strip()
+
+
+def resolve(provider, id_token, nonce=None, apple_name=None):
+    """Rules 1–2. Returns ("user", User) or ("new", {name, email, ticket}).
+
+    `apple_name` is what Apple gave the app on the first authorization (its token has no name). It
+    only pre-fills a NEW sign-up, for Apple, when the token carries none; it never renames or links."""
     subject, email, name = _verified_claims(provider, id_token, nonce)
     identity = UserIdentity.query.filter_by(provider=provider, subject=subject).first()
     if identity is not None:
@@ -134,6 +147,8 @@ def resolve(provider, id_token, nonce=None):
     # Deterministic when legacy rows share an address up to case: the oldest account.
     user = User.query.filter(db.func.lower(User.email) == email).order_by(User.id).first()
     if user is None:
+        if provider == "apple" and not name:
+            name = _apple_given_name(apple_name)
         return "new", {"name": name, "email": email, "ticket": signup_ticket(provider, subject, email, name)}
     if user.status != "active":
         # Answered as login answers it (rule 3); never linked.

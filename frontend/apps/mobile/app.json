@@ -15,7 +15,6 @@
     },
     "ios": {
       "supportsTablet": false,
-      "usesAppleSignIn": true,
       "associatedDomains": [
         "applinks:levapp.app",
         "applinks:padellevelup.com",
@@ -124,8 +123,7 @@
       "./plugins/with-ci-cleartext",
       "./plugins/with-pod-deployment-floor",
       "./plugins/with-release-signing",
-      "./plugins/with-google-services",
-      "expo-apple-authentication"
+      "./plugins/with-google-services"
     ],
     "experiments": {
       "tsconfigPaths": false

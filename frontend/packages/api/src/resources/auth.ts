@@ -298,6 +298,8 @@ export type SocialSignInPayload = {
   idToken: string;
   /** Apple only: the raw nonce whose SHA-256 the token carries. */
   nonce?: string;
+  /** Apple only: the name Apple gave the app on the first authorization (its token has none). */
+  name?: string;
 };
 
 export type CompleteSocialSignUpPayload = {
