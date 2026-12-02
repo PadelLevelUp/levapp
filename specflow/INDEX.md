@@ -7478,6 +7478,12 @@ Untagged tests: 4291
     - test: `backend/padel_app/tests/test_engine_reminder_answers.py` › test_a_no_then_afinal_vou_settles_each_once_ending_on_yes
     - test: `backend/padel_app/tests/test_engine_reminder_answers.py` › test_afinal_vou_with_no_place_settles_nothing
     - test: `backend/padel_app/tests/test_engine_reminder_answers.py` › test_the_coachs_absent_mark_settles_nothing
+    - test: `frontend/apps/mobile/src/features/messages/components/message-bubble.comeBack.test.tsx` › [NOTIFICATIONS-ENGINE-STORE-57] a settled no offers no Yes/No and 'Afinal vou' for rejoin
+    - test: `frontend/apps/mobile/src/features/messages/components/message-bubble.comeBack.test.tsx` › [NOTIFICATIONS-ENGINE-STORE-57] a settled yes reads confirmed with no Yes/No, after 'Afinal vou' too
+    - test: `frontend/apps/mobile/src/features/messages/components/message-bubble.comeBack.test.tsx` › [NOTIFICATIONS-ENGINE-STORE-57] an unsettled reminder still offers Yes/No
+    - test: `frontend/apps/web/src/components/messages/MessageBubble.comeBack.test.tsx` › [NOTIFICATIONS-ENGINE-STORE-57] a settled no offers no Yes/No and 'Afinal vou' for rejoin
+    - test: `frontend/apps/web/src/components/messages/MessageBubble.comeBack.test.tsx` › [NOTIFICATIONS-ENGINE-STORE-57] %s reads confirmed, with no Yes/No
+    - test: `frontend/apps/web/src/components/messages/MessageBubble.comeBack.test.tsx` › [NOTIFICATIONS-ENGINE-STORE-57] an unsettled reminder still offers Yes/No
 - spec **notifications.engine-tiers** (`specflow/impl/notifications/engine-tiers.spec.md`)
   - **NOTIFICATIONS-ENGINE-TIERS-1** A student's tier is the first tier they pass for that spot type (rules 2, 7; §5) · unverified
   - **NOTIFICATIONS-ENGINE-TIERS-2** The coach's list is asked before the students' list (rule 5; S22) · unverified
