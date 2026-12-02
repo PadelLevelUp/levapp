@@ -129,6 +129,36 @@ describe("the iOS reminder bubble follows the served comeBack (rule 32)", () => 
     expect(shown(r)).toEqual({ button: false, spotTaken: true, join: true, onList: false });
   });
 
+  // engine-store rule 20: a new-engine reminder the server settled, as the reopened thread serves it
+  // (`engine_outbox._attendance_request`'s metadata with `mark_responded`'s `responded`/`response`).
+  const settled = (comeBack: Message["comeBack"], metadata: Record<string, unknown>) =>
+    reminder(comeBack, { instanceId: 7, reminderNumber: 1, ...metadata });
+  const buttons = (r: Native) => ({
+    yes: !!r.queryByTestId("message-reminder-yes"),
+    no: !!r.queryByTestId("message-reminder-no"),
+    comeBack: !!r.queryByTestId("bubble-come-back"),
+    confirmed: r.root.root.findAll((n) => typeof n.type === "string" && n.props.children === "messages.confirmed")
+      .length > 0,
+  });
+
+  it("[NOTIFICATIONS-ENGINE-STORE-57] a settled no offers no Yes/No and 'Afinal vou' for rejoin", async () => {
+    const r = await mount(settled("rejoin", { responded: true, response: "no" }));
+    expect(buttons(r)).toEqual({ yes: false, no: false, comeBack: true, confirmed: false });
+  });
+
+  it("[NOTIFICATIONS-ENGINE-STORE-57] a settled yes reads confirmed with no Yes/No, after 'Afinal vou' too", async () => {
+    for (const extra of [{}, { superseded: true, expired: true }]) {
+      const r = await mount(settled(null, { responded: true, response: "yes", ...extra }));
+      expect({ extra, ...buttons(r) }).toEqual({ extra, yes: false, no: false, comeBack: false, confirmed: true });
+      r.root.unmount();
+    }
+  });
+
+  it("[NOTIFICATIONS-ENGINE-STORE-57] an unsettled reminder still offers Yes/No", async () => {
+    const r = await mount(settled(null, { responded: false, response: undefined }));
+    expect(buttons(r)).toEqual({ yes: true, no: true, comeBack: false, confirmed: false });
+  });
+
   it("[ATTENDANCE-CONFIRM-46] a tap answered spot_filled moves to the waiting-list line", async () => {
     const onRespond = vi.fn(() => Promise.resolve("spot_filled"));
     const r = await mount(reminder("rejoin"), onRespond);
