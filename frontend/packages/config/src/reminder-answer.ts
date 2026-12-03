@@ -69,13 +69,15 @@ export type StudentRowAction = "answer" | "decline" | "declined" | "none";
  * - `decline`: one "Avisar que não vou" — not asked yet, or already coming.
  * - `declined`: no button, the hint pointing to the coach's chat — "Não vou" is final.
  * - `none`: the coach's record stands (attended / missed).
- * A settled state always beats a stale flag; an absent state reads as `planned`.
+ * - `none` also when the state is absent (undefined or null): the flag never invents a row.
+ * A settled state always beats a stale flag.
  */
 export function studentRowAction(input: {
   pendingConfirmation?: boolean | null;
   attendanceState?: AttendanceState | null;
 }): StudentRowAction {
-  const state = input.attendanceState ?? "planned";
+  const state = input.attendanceState;
+  if (state == null) return "none";
   if (state === "not_coming") return "declined";
   if (state === "attended" || state === "missed") return "none";
   if (state === "planned" && input.pendingConfirmation === true) return "answer";
@@ -97,6 +99,24 @@ export function comeBackAction(
 ): ComeBackAction | null {
   if (comeBack === "rejoin" || comeBack === "waiting_list" || comeBack === "on_waiting_list") return comeBack;
   if (comeBack === undefined && attendanceState === "not_coming") return "final_hint";
+  return null;
+}
+
+/**
+ * attendance.confirm rule 32: which "Afinal vou" branch the reminder bubble shows. Only a recorded
+ * "no" on a class that has not started is offered anything. Then the `comeBack` served on the
+ * reminder message decides (`rejoin` / `waiting_list` / `on_waiting_list`; `null` = nothing).
+ * With no value to go by - an older server or a live `message_created` (the key is absent), or a
+ * no the student gave in this session (the value read before it is about another state) - the
+ * bubble keeps its older button and the tap judges (`spot_filled` -> `comeBackFromAnswer`).
+ */
+export function reminderBubbleComeBack(
+  comeBack: "rejoin" | "waiting_list" | "on_waiting_list" | null | undefined,
+  ctx: { recordedNo: boolean; classInFuture: boolean; noGivenHere: boolean }
+): Exclude<ComeBackAction, "final_hint"> | null {
+  if (!ctx.recordedNo || !ctx.classInFuture) return null;
+  if (ctx.noGivenHere || comeBack === undefined) return "rejoin";
+  if (comeBack === "rejoin" || comeBack === "waiting_list" || comeBack === "on_waiting_list") return comeBack;
   return null;
 }
 

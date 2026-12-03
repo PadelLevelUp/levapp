@@ -123,8 +123,10 @@ owner's approval (Open questions); the keys, placeholders and editor places are 
     10:00`: a recurring enrolment must not be dated. The weekday follows rule 6 (Babel, the
     coach's locale); with no start the phrase is empty, and with a start whose weekday Babel
     cannot name it is ` no dia 10/04 às 18:00` / ` on 10/04 at 18:00`. The
-    coach-editable templates are untouched: `{date}` stays opt-in there (rule 14), and the
-    built-in defaults still read weekday-only unless the owner decides otherwise.
+    coach-editable templates are untouched: `{date}` stays opt-in there (rule 14). Since PAD-815
+    (rule 27, owner 26 Nov 2026) the Portuguese built-in `invite` names the day with `{day} {date}`
+    and the other Portuguese built-ins of rule 27 with `{day}`; the English built-ins still read
+    weekday-only.
     **Weekday-first form (PAD-678; numbering unconfirmed).** One notice puts the weekday before the
     date: the student's "Está marcado!" on an accepted join request (`classes.join-requests`
     rule 19). The same formatter writes it: pt ` na sexta-feira, 16/10, às 09:00` (`no` for
@@ -149,7 +151,9 @@ owner's approval (Open questions); the keys, placeholders and editor places are 
     | later, or past | dia 23/02 | 23/02 |
     The four choices (name, no preposition, week boundary, send time) were the coordinator's, from
     the ticket's "to validate" table, and were relayed to the owner as information (2026-10-08).
-    No built-in default uses `{day}`; it is opt-in like rule 14's.
+    No English built-in default uses `{day}`; since PAD-815 (rule 27) the Portuguese built-ins of
+    `invite`, `confirm`, `reminder`, `reminder_followup`, `reminder_declined` and
+    `waiting_list_invite` do, and every path that sends them fills it (rule 3a).
 19. **The editor explains templates and previews them (PAD-549; numbering unconfirmed).** The web
     settings editor opens with how a template is built (free text plus fields replaced when the
     message is sent) and a table of every field with what it means and an example, and shows a live
@@ -163,7 +167,8 @@ owner's approval (Open questions); the keys, placeholders and editor places are 
     `invite`, `reminder`, `reminder_followup`, `waiting_list_invite`, `class_cancelled`, and the
     new-engine `waiting_list_added` and `side_moved` (new-engine section N1) name the class by its
     day and time only. Each new text is the old one with the level phrase gone, as rule 7 already
-    rendered it for a class with no level. `{level}` stays a supported placeholder (rules 3, 3a)
+    rendered it for a class with no level; PAD-815 (rule 27) has since replaced ten Portuguese
+    texts, none with `{level}`. `{level}` stays a supported placeholder (rules 3, 3a)
     and stays in the web editor's list: a coach who writes it into their own text still gets the
     level rendered. Stored texts are never rewritten (rule 10), so a coach whose saved templates
     hold an old default keeps it, `{level}` included.
@@ -212,6 +217,65 @@ owner's approval (Open questions); the keys, placeholders and editor places are 
     aluno de uma aula fixa, a partir de uma data." / "Sent when you take a student off a recurring class
     from a date on.". iOS has no editor (Notes).
 
+25. **`{reason}` is the coach's cancellation reason; empty, its sentence goes whole (PAD-840; numbering
+    unconfirmed).** It is filled only in `class_cancelled`, with the reason the coach chose to send
+    (`classes.delete` rules 9-10); in that template when no reason is sent, and in every other template,
+    it is empty. It sits outside rule 3a's shared set, like `{side}` (rule 16). The reason is put in
+    last and verbatim: braces in it are not placeholders, and rule 7's connector removal does not touch
+    it. An empty `{reason}` removes the whole sentence that holds it, from the end of the sentence before
+    it (`.`, `!`, `?`, a line break, or the start of the message) to its own sentence end inclusive, so
+    "Motivo indicado pelo professor: {reason}." never renders as "Motivo indicado pelo professor: ." and
+    no empty slot is left (a `.`, `!` or `?` ends a sentence only before a space or the end of the text). A
+    coach's text that this leaves with nothing renders as the default instead: the student is always
+    told. A reason that ends on `.`, `!` or `?` replaces the template's full stop right
+    after `{reason}` (never ".."). Rules 5 and 9 hold: no raw `{reason}` token is ever sent.
+26. **`class_cancelled` names the reason and is in the editor (PAD-840; numbering unconfirmed).** Its
+    defaults become:
+
+    | Locale | Text |
+    |---|---|
+    | pt | `Olá {name}, a tua aula de {weekday} às {time} foi cancelada. Motivo indicado pelo professor: {reason}. Pedimos desculpa pelo incómodo!` |
+    | en | `Hi {name}, your class on {weekday} at {time} has been cancelled. Reason given by your coach: {reason}. Sorry for the inconvenience!` |
+
+    With no reason sent they render exactly as today's defaults (rule 25). The web editor saves the
+    whole resolved set of templates, so a coach who ever saved holds today's `class_cancelled` default
+    as stored text. A stored `class_cancelled` exactly equal to the default before this rule, in either
+    locale, is read as the new default of that locale, wherever templates are read (the message, the
+    preview and the editor); any other stored text is used as saved, and nothing stored is rewritten. Not a data
+    migration as PAD-830's (-28): the previous release does not know `{reason}` and would send it raw to
+    students while a deploy rolls, or after a rollback (lead, 25 Nov 2026). The web editor lists it in a group of
+    its own, "Aula cancelada" / "Class cancelled" (`template-group-classCancelled`), after "Removido de
+    uma aula", label "Aula cancelada" / "Class cancelled", description "Enviada aos alunos inscritos
+    quando cancelas uma aula." / "Sent to the enrolled students when you cancel a class.", with every
+    placeholder badge of rule 3a plus a `{reason}` badge, "Motivo do cancelamento" / "Cancellation
+    reason", offered under this key only; the live preview (rule 19) uses the example reason "Chuva
+    forte" / "Heavy rain" from `template_preview_examples`, and only for this key (the editor sends the
+    key): a `{reason}` typed into another template previews as it is sent, its sentence gone. iOS has no editor (Notes).
+
+27. **The approved Portuguese texts are the built-ins (PAD-815; owner, 26 Nov 2026: "815 approve as
+    they are", then "code, leave").** The reference coach's texts become the Portuguese built-in
+    defaults (`DEFAULT_MESSAGE_TEMPLATES_PT`) for ten keys, byte for byte ("Toop!" is intended):
+
+    | Key | pt built-in |
+    |---|---|
+    | `invite` | `Olá {name}, abriu uma vaga {day} {date} às {time}. Queres vir?` |
+    | `confirm` | `Toop! Contamos contigo. Até {day}! 🎾` |
+    | `decline` | `Tranquilo, fica para a próxima!` |
+    | `reminder` | `Olá {name}, só para lembrar que tens aula {day} às {time}. Contamos contigo?` |
+    | `reminder_followup` | `Consegues vir {day}?` |
+    | `reminder_confirmed` | `Confirmado!` |
+    | `reminder_declined` | `Vale, então não conto contigo {day}.` |
+    | `waiting_list_offer` | `Esta vaga foi preenchida, mas podemos pôr-te na lista de espera e avisar-te se abrir outra. Queres?` |
+    | `waiting_list_invite` | `Olá {name}, estás na lista de espera da aula de {day} às {time}{side} e abriu uma vaga. Consegues vir?` |
+    | `added_to_class` | `Olá {name}, adicionei-te a {class}{when}. Obrigado! 🎾` |
+
+    The other Portuguese keys and every English key are unchanged ("leave": an English coach keeps
+    the English built-ins). The change is in code only: a coach with no stored text for a key, new
+    or existing, reads the new built-in; no migration and no read-time mapping of the old texts
+    (unlike rule 26), so a stored text, a copy of an old default included, is used as saved and
+    nothing stored is rewritten (rules 10, 20). Every path that sends these keys renders them with
+    rule 3a's values, which always carry `{day}` and `{date}`.
+
 ### Acceptance Criteria
 
 #### NOTIFICATIONS-MESSAGE-TEMPLATES-1: A placeholder works in any template (rule 3a, PAD-670)
@@ -244,7 +308,7 @@ owner's approval (Open questions); the keys, placeholders and editor places are 
 #### NOTIFICATIONS-MESSAGE-TEMPLATES-5: Declining a reminder with a blank template still sends the default confirmation
 - **Given** a coach whose `message_templates` has `reminder_declined` saved as an empty string (or whitespace only), and an enrolled player with a pending reminder for an upcoming class
 - **When** the player responds "no" (not coming)
-- **Then** the automatic confirmation message sent back to the player is the built-in default for the coach's locale (e.g. pt → "Entendido, obrigado por avisares!")
+- **Then** the automatic confirmation message sent back to the player is the built-in default for the coach's locale (e.g. pt, for a class tomorrow → "Vale, então não conto contigo amanhã.")
 - **And** no message with empty or whitespace-only text is ever created
 
 #### NOTIFICATIONS-MESSAGE-TEMPLATES-6: Blank templates fall back for every message type
@@ -291,7 +355,7 @@ owner's approval (Open questions); the keys, placeholders and editor places are 
 #### NOTIFICATIONS-MESSAGE-TEMPLATES-13: Adding a student to a whole series stays undated (rule 17)
 - **Given** a `pt` coach whose `added_to_class` template is the default, and a weekly series "Segunda 10h" starting Monday 2027-04-12 10:00
 - **When** the coach adds Carla to the series
-- **Then** the message reads "Olá Carla, adicionei-te a Segunda 10h na segunda-feira às 10:00. Até já! 🎾" — no `dd/mm`
+- **Then** the message reads "Olá Carla, adicionei-te a Segunda 10h na segunda-feira às 10:00. Obrigado! 🎾" — no `dd/mm`
 - **And** when the coach adds her to the single occurrence of 2027-04-19 instead, it reads "… adicionei-te a Segunda 10h no dia 19/04 (segunda-feira) às 10:00. …"
 
 #### NOTIFICATIONS-MESSAGE-TEMPLATES-14: A spot going to someone else sends no "spot filled" message (rule 15, PAD-501)
@@ -342,7 +406,7 @@ test: `backend/padel_app/tests/test_pad830_no_level_in_defaults.py` › `test_no
 #### NOTIFICATIONS-MESSAGE-TEMPLATES-28: A saved text identical to an old default follows the new default; any other text is kept (rule 20, PAD-830)
 - **Given** coaches whose stored `message_templates` hold, for a key, the full text of the default that carried `{level}` before PAD-830: one in Portuguese, one in English; one whose text differs from it by a single character; one with a text of their own
 - **When** the PAD-830 data migration upgrades
-- **Then** each exact match, per key and per locale, is replaced by that key's new default in that locale
+- **Then** each exact match, per key and per locale, is replaced by that key's PAD-830 default in that locale (for Portuguese `invite`, `reminder`, `reminder_followup` and `waiting_list_invite` the built-in has since become PAD-815's text, rule 27; the migration's text is not rewritten again)
 - **And** the near-miss and the text of their own are left exactly as saved, and so are the keys the coach never saved
 - **And** running the upgrade again changes nothing, and the downgrade puts the old text back where the stored text is the new default
 test: `backend/padel_app/tests/test_pad830_template_migration.py` › `test_exact_old_defaults_follow_the_new_default`
@@ -410,6 +474,47 @@ test: `backend/padel_app/tests/test_pad928_removed_from_class.py` › `test_a_co
 - **Then** `template-group-removedFromClass` holds `removed_from_class` then `removed_from_series` with their labels and descriptions, each with every placeholder badge, and saving one sends it in `message_templates`
 test: `frontend/apps/web/src/components/settings/MessageTemplatesSection.test.tsx` › `lists the two removal notices in their own group (PAD-928)`
 
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-32: The new cancellation defaults read whole with a reason and without (rules 25, 26, PAD-840)
+- **Given** a class on Wednesday at 19:00 and a student Ana
+- **When** `class_cancelled` is rendered from the default in `pt` and `en`, with the reason "Chuva forte" sent, then with no reason
+- **Then** the pt text with the reason reads "Olá Ana, a tua aula de quarta-feira às 19:00 foi cancelada. Motivo indicado pelo professor: Chuva forte. Pedimos desculpa pelo incómodo!"
+- **And** without it, in each locale, the text is exactly today's default rendered for that class, with no "Motivo", "Reason", ":" slot or double space
+test: `backend/padel_app/tests/test_pad840_cancel_reason.py` › `test_the_default_reads_whole_with_and_without_a_reason`
+
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-33: The reason goes in verbatim, with one full stop (rule 25)
+- **Given** the reasons "Avaria no campo {court}!" and "Chuva."
+- **When** each is sent in `class_cancelled`
+- **Then** the first appears as typed, braces included, ending "… {court}! Pedimos desculpa…", and the second ends "Chuva. Pedimos…", never "Chuva.."
+- **And** in any other template a stray `{reason}` renders as nothing, its sentence gone
+test: `backend/padel_app/tests/test_pad840_cancel_reason.py` › `test_the_reason_is_verbatim_with_one_stop` (+1 more)
+
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-34: A stored copy of the earlier cancellation default reads as the new one (rule 26)
+- **Given** coaches whose stored `class_cancelled` is the earlier default in pt, in en, the same with one character changed, and a text of their own
+- **When** their templates are read
+- **Then** the two exact copies read as the new default in their own locale, and the other two as saved
+- **And** nothing stored is rewritten
+test: `backend/padel_app/tests/test_pad840_cancel_reason.py` › `test_a_stored_copy_of_the_earlier_default_reads_as_the_new_one`
+
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-35: The web editor lists the cancellation notice with its reason badge (rule 26)
+- **Given** a coach on web Settings → message templates
+- **When** they open "Aula cancelada"
+- **Then** `class_cancelled` is there with its label, description and the `{reason}` badge, and no other key offers `{reason}`
+- **And** the preview shows the example reason, and a `{reason}` typed under another key does not
+test: `frontend/apps/web/src/components/settings/MessageTemplatesSection.test.tsx` › `[NOTIFICATIONS-MESSAGE-TEMPLATES-35] the cancellation notice is editable with its reason badge`
+
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-36: A cancellation text is never left empty (rule 25)
+- **Given** a coach whose `class_cancelled` is the one sentence "Aula cancelada: {reason}"
+- **When** a class is cancelled with no reason sent, then with "Chuva"
+- **Then** the first message is the default text without its reason sentence, and the second "Aula cancelada: Chuva"
+test: `backend/padel_app/tests/test_pad840_cancel_reason.py` › `test_a_text_left_empty_falls_back_to_the_default`
+
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-37: The approved Portuguese texts are the built-ins; a stored text is not rewritten (rule 27, PAD-815)
+- **Given** the built-in templates, and a `pt` coach whose stored `message_templates` hold the earlier `reminder` built-in ("Olá {name}, lembrete: tens a aula esta {weekday} às {time}. Vens?") and nothing for `reminder_declined`
+- **When** the defaults and that coach's templates are read
+- **Then** the ten Portuguese built-ins of rule 27 equal the approved texts byte for byte, and the other Portuguese keys and every English key are as before
+- **And** the coach's `reminder` reads as stored, `reminder_declined` resolves to the new built-in, and the stored JSON is unchanged
+test: `backend/padel_app/tests/test_pad815_approved_pt_texts.py` › `test_the_approved_pt_texts_are_the_built_ins_and_a_stored_text_is_kept`
+
 ### Today (PAD-836)
 - Placeholder values: `backend/padel_app/services/message_text.py` `template_variables` (the one set, rule 3a)
   plus `class_placeholders` (`{type}`, `{date}`, `{court}`, `{day}`). No duration or club value exists.
@@ -458,6 +563,19 @@ test: `frontend/apps/web/src/components/settings/MessageTemplatesSection.test.ts
 3. -31: web editor group, labels, descriptions in pt/en `settings.json`, vitest. No iOS editor.
 4. The ticket's "print": `docs/plans/messages/pad-928-examples.md` (local), from the pytest examples.
 
+
+### Today (PAD-840)
+- `class_cancelled` defaults: `models/notification_config.py` (en ~67, pt ~93); rendered once per student
+  in `collect_cancellation_recipients` (`services/system_messages.py` ~544) through `_format_template`
+  (`services/message_text.py` ~41), which removes empty phrases by their connectors, not by sentence.
+- The web editor saves the whole resolved `messageTemplates` (`NotificationsEngineSection.tsx` ~169), so
+  stored copies of the default exist; `class_cancelled` is not in `MessageTemplatesSection.tsx`'s `GROUPS`.
+
+### Waves (PAD-840)
+1. -32, -33 with `classes.delete` -10 … -15 (`test_pad840_cancel_reason.py`).
+2. -34, -36: the read-time default and the empty text.
+3. -35: the editor group, badge, pt/en copy, preview example; vitest. No iOS editor.
+
 ### Notes
 - Secondary outcome: these templates are what a student actually reads when an invitation or
   reminder arrives — see `notifications.coach-fills-vacancies-automatically` and
@@ -465,6 +583,15 @@ test: `frontend/apps/web/src/components/settings/MessageTemplatesSection.test.ts
 - PAD-430 is web-only in the client: iOS has no message-template editor (the templates are edited on
   the web settings page only), so there is no iOS surface to port. The rendering is server-side and
   reaches iOS recipients unchanged.
+
+- **PAD-815 texts: decided, not open (owner, 26 Nov 2026: "815 approve as they are", "code, leave").**
+  Rule 27 ships the approved Portuguese texts as built-ins with no migration and no rule-26-style
+  read-time mapping of the ten old texts: a coach who saved in the web editor holds stored copies and
+  keeps them (rules 10, 20). A read-only prod read at 17:31Z on 26 Nov 2026 found no coach holding a
+  stored copy of any old default: coaches 4 and 6 have no stored texts and get the new built-ins,
+  coach 8's own texts are kept, and coach 3 is English. Known reading, approved as is: `{day}` in
+  "aula de {day}" and "Até {day}!" reads "na próxima …" for a next-week class (rule 18), and
+  `invite`'s "{day} {date}" repeats the date for a class past next week ("dia 23/02 23/02").
 
 ### Open questions
 - Templates for the engine's new kinds (sorry, added, side moved, the coach alert) — Decision (coordinator, owner away, PAD-912, 2026-11-11; the owner can reverse it):
@@ -495,3 +622,5 @@ test: `frontend/apps/web/src/components/settings/MessageTemplatesSection.test.ts
 - **`class_cancelled` is still not editable (PAD-928, messages-m3).** The ticket asks for the removal
   notice to be editable "como as outras"; the cancellation notice it is modelled on has never been in the
   web editor. Not added here (out of the ticket's ask); a candidate for its own ticket.
+- **`class_cancelled` becomes editable (PAD-840, messages-m2).** Rule 26 answers the PAD-928 note above:
+  PAD-840 needs the coach to see and shape the text that carries the reason.

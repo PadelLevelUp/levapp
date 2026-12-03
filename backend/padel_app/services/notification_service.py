@@ -78,6 +78,7 @@ from padel_app.utils.push_notifications import send_push_notification
 from padel_app.services.message_text import (  # noqa: F401
     class_placeholders,
     _CLASS_TYPE_WORDS,
+    _drop_reason_sentences,
     _EMPTY_COURT_CONNECTORS,
     _EMPTY_PLACEHOLDER_CONNECTORS,
     _format_class_when,
@@ -90,8 +91,11 @@ from padel_app.services.message_text import (  # noqa: F401
     _LEADING_PUNCTUATION,
     _PLACE_KEYS,
     _PT_WEEKDAYS,
+    _put_reason,
+    _REASON_SLOT,
     render_template_preview,
     _resolve_locale,
+    _SENTENCE_END,
     _side_phrase,
     _SIDE_PHRASES,
     template_preview_examples,
@@ -100,6 +104,9 @@ from padel_app.services.message_text import (  # noqa: F401
 )
 from padel_app.services.system_messages import (  # noqa: F401
     _BLOCKABLE_MESSAGE_TYPES,
+    _cancellation_text,
+    _cancellation_voice,
+    cancellation_preview,
     collect_cancellation_recipients,
     _get_or_create_direct_conversation,
     _notify_coach_of_cancellation,
@@ -1065,7 +1072,12 @@ def _attendance_stats(player_id: int, coach_id: int) -> tuple[float, float]:
     return _attendance_stats_for([player_id], coach_id)[player_id]
 
 
-def _attendance_counts_for(player_ids, coach_id: int) -> dict[int, tuple[int, int, int]]:
+def _no_instances(instance_ids) -> bool:
+    """An empty id collection; a SQL selection (``coach_instance_ids_select``) is never known empty."""
+    return isinstance(instance_ids, (set, frozenset, list, tuple)) and not instance_ids
+
+
+def _attendance_counts_for(player_ids, coach_id: int, *, instance_ids=None) -> dict[int, tuple[int, int, int]]:
     """``{player_id: (total, present, justified_absences)}`` over THIS coach's
     occurrences only (`classes.coach-assignment` rule 4, `eligibility.rules` rule 3),
     in one query. PAD-382 (B-143): these readers used to count the student's rows with
@@ -1076,8 +1088,9 @@ def _attendance_counts_for(player_ids, coach_id: int) -> dict[int, tuple[int, in
 
     ids = [int(pid) for pid in player_ids]
     counts: dict[int, tuple[int, int, int]] = {pid: (0, 0, 0) for pid in ids}
-    instance_ids = _coach_instances(coach_id) if ids else set()
-    if not ids or not instance_ids:
+    if instance_ids is None:
+        instance_ids = _coach_instances(coach_id) if ids else set()
+    if not ids or _no_instances(instance_ids):
         return counts
     totals: dict[int, list[int]] = {}
     rows = (
@@ -1139,7 +1152,7 @@ def makeups_balance_for(player_ids, coach_id: int, *, instance_ids=None) -> dict
     if instance_ids is None:
         instance_ids = _coach_instances(coach_id)
     taken: set[tuple[int, int]] = set()
-    if instance_ids:
+    if not _no_instances(instance_ids):
         for pid, n in (
             db.session.query(Presence.player_id, func.count(Presence.id))
             .filter(Presence.player_id.in_(ids), Presence.lesson_instance_id.in_(instance_ids),
@@ -1231,7 +1244,7 @@ def _unjustified_absence_counts_for(player_ids, coach_id: int, *, instance_ids=N
         return counts
     if instance_ids is None:
         instance_ids = _coach_instances(coach_id)  # PAD-275 rule 4
-    if not instance_ids:
+    if _no_instances(instance_ids):
         return counts
     for pid, n in (
         db.session.query(Presence.player_id, func.count(Presence.id))
@@ -3222,6 +3235,42 @@ def answered_for_reminders(presence, first_reminder, *, new_engine: bool = False
     return placed is None or placed > first_reminder
 
 
+#: The coach's attendance mark as the cause a reminder send names (class-reminders-manual rule 6): absent
+#: is "not coming"; any other mark (present) is "already confirmed".
+MARK_CAUSE = {"absent": "not_coming"}
+
+
+def reminder_skips(instance):
+    """Who a reminder send leaves out before anything else, for both engines' sends (the app's pass,
+    ``_reminder_recipients``, and the coach's ask on a new-engine class, class-reminders-manual rule 6):
+    ``(blocked, marks)``.
+
+    ``blocked``: player id -> ``{"playerId", "name", "cause", ["reason"]}`` for the students unavailable for
+    the slot (PAD-107, ``cause`` ``unavailable``) or who blocked ALL notifications (PAD-112, ``preference``,
+    with their reason). A student hit by both carries the PAD-112 entry, because that reason is the
+    student's own coach-visible words; an availability blocker's details stay private. Only the "all"
+    preference level counts: blocking just invitations leaves reminders alone.
+
+    ``marks``: player id -> ``already_confirmed`` or ``not_coming`` for the students the coach marked present
+    or absent (justified or not; PAD-546, reminders rule 23). ``status`` is the coach's record only
+    (attendance.presence rule 7), read at send time, so a mark cleared brings the reminder back.
+    """
+    from padel_app.services.student_availability_service import (
+        blocked_players_for_instance,
+    )
+    from padel_app.services.student_notification_preferences import (
+        preference_blocked_players,
+    )
+
+    presences = list(instance.presences)
+    blocked = {entry["playerId"]: entry for entry in blocked_players_for_instance(instance)}
+    for entry in preference_blocked_players([p.player_id for p in presences], kind="all"):
+        blocked[entry["playerId"]] = entry
+    marks = {p.player_id: MARK_CAUSE.get(p.status, "already_confirmed")
+             for p in presences if p.status is not None}
+    return blocked, marks
+
+
 def _reminder_recipients(instance, config, coach_user_id, now, *, scheduled: bool, sent_counts=None,
                          answered_pairs=None):
     """Who a reminder pass run NOW would send to: ``([(presence, sent_count), ...], blocked)``.
@@ -3241,21 +3290,8 @@ def _reminder_recipients(instance, config, coach_user_id, now, *, scheduled: boo
     students are reported so the coach knows the count is deliberately short.
     """
     from padel_app.services import reminder_attempt_service as attempts
-    from padel_app.services.student_availability_service import (
-        blocked_players_for_instance,
-    )
-    from padel_app.services.student_notification_preferences import (
-        preference_blocked_players,
-    )
 
-    _blocked_by_id = {
-        entry["playerId"]: entry
-        for entry in blocked_players_for_instance(instance)
-    }
-    for entry in preference_blocked_players(
-        [p.player_id for p in instance.presences], kind="all",
-    ):
-        _blocked_by_id[entry["playerId"]] = entry
+    _blocked_by_id, marks = reminder_skips(instance)
     blocked = list(_blocked_by_id.values())
     blocked_ids = set(_blocked_by_id)
     reminder_count = config.get_reminder_count()
@@ -3285,7 +3321,7 @@ def _reminder_recipients(instance, config, coach_user_id, now, *, scheduled: boo
         # PAD-546 (rule 23): the coach already marked them present or absent (justified or not).
         # `status` is the coach's record only (attendance.presence rule 7); read at send time, on
         # every pass, so a mark cleared before the next pass brings the reminder back.
-        if existing_presence.status is not None:
+        if player_id in marks:
             continue
 
         # Count reminders already sent to THIS player for THIS instance —
@@ -3868,7 +3904,9 @@ def respond_to_reminder(
         # PAD-918 (swap plan §3.1): the attendance request's answer is the new engine's.
         from padel_app.services.engine_entry import answer_attendance_request
 
-        return answer_attendance_request(instance, presence, action, _now)
+        answered = answer_attendance_request(instance, presence, action, _now)
+        _clear_decline_source(player.id, lesson_instance_id, answered)  # PAD-772 rule 23: the reminder's answer is never a block decline
+        return answered
 
     from padel_app.services.lesson_service import primary_coach
 
@@ -4002,6 +4040,7 @@ def _free_spot_for_declining_player(
     *,
     locale: str | None = None,
     now: datetime | None = None,
+    acknowledge: bool = True,
 ) -> None:
     """Revert a player to "not attending" and free their spot.
 
@@ -4018,7 +4057,9 @@ def _free_spot_for_declining_player(
         from padel_app.services.presence_events import publish_presence_changed
         publish_presence_changed(instance, presence.player_id)  # PAD-659 (event-detail rule 24)
         presence.save()
-    if coach_user_id:
+    # PAD-772 (attendance.confirm rule 30): a decline made from an availability block sends the student
+    # no acknowledgement: they answered in the app and the app confirms it.
+    if coach_user_id and acknowledge:
         _send_system_message(
             coach_user_id,
             acting_user_id,
@@ -4213,7 +4254,18 @@ def student_come_back(
     if _instance_is_over(instance, now):
         return None
     max_players = instance.effective_max_players
-    if max_players is None or _effective_filled_spots(instance) < max_players:
+    if max_players is None:
+        return "rejoin"
+    if _on_new_engine(instance):
+        # attendance.confirm rule 32: on the new engine, the tap's own predicate (engine-answers rule 16):
+        # room in the class and on a side the student plays, read as the engine reads it.
+        from padel_app.invitation_engine.answers import return_sides
+        from padel_app.services.engine_store import TableStore
+
+        student = str(player_id)
+        if return_sides(TableStore().return_snapshot(str(instance.id), student), student):
+            return "rejoin"
+    elif _effective_filled_spots(instance) < max_players:
         return "rejoin"
     if WaitingListEntry.query.filter_by(
         lesson_instance_id=instance.id, player_id=player_id, is_active=True
@@ -4259,6 +4311,7 @@ def _retake_spot(
     presence.justification = None
     presence.validated = False  # the coach's "Não vai" mark is cleared (rule 29)
     presence.confirmed = True
+    presence.decline_source = None  # PAD-772 rule 23: the reason goes with the decline (best effort)
     record_response(presence, "confirmed", when=now)
     retired = []
     if own is not None and own.status == "open":
@@ -4278,12 +4331,15 @@ def _retake_spot(
 
 
 def _notify_coach_of_return(
-    instance: LessonInstance, player, player_user_id: int, coach_user_id: int | None, locale: str = "en"
+    instance: LessonInstance, player, player_user_id: int, coach_user_id: int | None, locale: str = "en",
+    *, coach_facing: bool = False,
 ) -> "object | None":
     """PAD-684 (attendance.confirm rule 28): tell the coach a student is coming after all.
 
     A message from the student in their shared conversation (real name, ``players.nickname``
-    rule 4) and a push to the coach, modelled on ``_notify_coach_of_cancellation``.
+    rule 4) and a push to the coach, modelled on ``_notify_coach_of_cancellation``. ``coach_facing``
+    (the new engine's notice, engine-store rule 16): the push names the student by the coach's display
+    name (``players.nickname`` rule 9c); the message keeps the real name.
     """
     from padel_app.models import Message
     from padel_app.serializers.message import serialize_message
@@ -4303,6 +4359,10 @@ def _notify_coach_of_return(
         text = f"{player_name} is coming to {class_title}{when} after all."
         push_title = "Coming after all"
     push_body = text[:100]
+    if coach_facing and player is not None and player.user is not None:
+        from padel_app.services.player_service import coach_facing_text
+
+        push_body = coach_facing_text(text, coach_user_id, player.id, player.user.name)[:100]
 
     conv = _get_or_create_direct_conversation(coach_user_id, player_user_id)
     msg = Message(
@@ -4397,6 +4457,29 @@ def _resolve_occurrence_for_student(player, model, original_id, date):
     return get_or_materialize_instance(lesson, occ_date)
 
 
+def _clear_decline_source(player_id, lesson_instance_id, answered: dict) -> None:
+    """Drop the block-decline reason after the new engine answered a reminder (attendance.confirm rule 23);
+    a yes the engine did not honour leaves the student absent, and the reason with it."""
+    presence = Presence.query.filter_by(player_id=player_id, lesson_instance_id=lesson_instance_id).first()
+    if presence is not None and presence.decline_source is not None and (answered["action"] == "declined" or presence.status != "absent"):
+        presence.decline_source = None
+        presence.save()
+
+
+def _decline_already_done(instance: LessonInstance, presence: Presence) -> bool:
+    """Rule 31: the row is ``not_coming`` and unvalidated AND the decline's other half has happened, so a
+    repeat has nothing left to do. A decline that failed between the absence and its spot (the old engine's
+    vacancy, the new engine's ``Left``) is not done and stays retryable through the ordinary path."""
+    if presence.validated or presence.attendance_state != "not_coming":
+        return False
+    if _on_new_engine(instance):
+        from padel_app.services.engine_store import LEFT
+
+        return presence.left_reason in LEFT
+    return Vacancy.query.filter_by(
+        lesson_instance_id=instance.id, original_player_id=presence.player_id).first() is not None
+
+
 def cancel_attendance(
     acting_user_id: int,
     *,
@@ -4405,6 +4488,7 @@ def cancel_attendance(
     original_id=None,
     date=None,
     now: datetime | None = None,
+    source: str | None = None,
 ) -> dict:
     """Cancel a previously-confirmed attendance for the acting player.
 
@@ -4421,6 +4505,11 @@ def cancel_attendance(
     (``proactive_decline_window_is_open``) and reports which kind it was in the
     ``proactive`` key of the response. A stale client therefore cannot mislabel
     a decline, and there is exactly one place where enrolment is authorized.
+
+    PAD-772 (attendance.confirm rule 30): ``source`` is ``DECLINE_SOURCE_AVAILABILITY_BLOCK`` only when
+    the student's yes to the block dialog asks for it (``blocker_decline_service``). The decline is
+    otherwise the same; the student gets no acknowledgement, the coach's notice says the student marked
+    themselves unavailable, and the presence records the source.
     """
     from flask import abort
     from padel_app.models import Coach, Player
@@ -4452,11 +4541,22 @@ def cancel_attendance(
     ).first()
     if presence is None:
         abort(403, description="You are not enrolled in this class.")
+    if _decline_already_done(instance, presence):
+        # attendance.confirm rule 31 (PAD-772): a second "Não vou" changes nothing, on both engines.
+        return {"action": "declined", "proactive": False, "duplicate": True}
     if _on_new_engine(instance):
         # PAD-918 (swap plan §3.1): the new engine records the absence and plans the spot.
         from padel_app.services.engine_entry import student_not_going
 
-        return student_not_going(instance, presence, _now)
+        result = student_not_going(instance, presence, _now)
+        # The engine wrote the absence; the source (none included: a plain decline drops an earlier block's)
+        # and the mark's instant are ours (rule 23).
+        presence = Presence.query.filter_by(player_id=player.id, lesson_instance_id=lesson_instance_id).first()
+        presence.decline_source = source
+        if source:
+            presence.responded_at = _now
+        presence.save()
+        return result
 
     from padel_app.services.lesson_service import primary_coach
 
@@ -4501,6 +4601,7 @@ def cancel_attendance(
         # PAD-271 M5: stored as the answer; lateness is derived on read from
         # responded_at against the same deadline (presence_late_cancellation).
         record_response(presence, "proactive_decline" if is_proactive else "cancelled", when=_now)
+        presence.decline_source = source
 
     # PAD-44: notify the COACH of the cancellation exactly once, flagging late
     # cancellations. This is emitted HERE (not in the shared
@@ -4516,6 +4617,7 @@ def cancel_attendance(
             is_late=is_late,
             is_proactive=is_proactive,
             locale=locale,
+            availability_block=bool(source),
         )
 
     # Mark the most recent reminder message as responded ("no") so the UI reflects
@@ -4544,6 +4646,7 @@ def cancel_attendance(
         templates,
         locale=locale,
         now=now,
+        acknowledge=not source,
     )
     # PAD-73: the caller is told which kind of decline this was so the UI can
     # confirm it accurately without re-deriving the cutoff client-side.

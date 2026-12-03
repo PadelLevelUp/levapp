@@ -643,6 +643,20 @@ def _old_job_key(job_id: str):
     return None
 
 
+def old_engine_jobs_by_key() -> dict:
+    """Every old-engine job the scheduler holds, by its key (``_old_job_key``); empty with no scheduler.
+    One ``get_jobs()``: in prod that is a read of the job store's table and an unpickle of every job,
+    so the cutover pass makes it once per run and reuses it (CONFIG-85)."""
+    if _scheduler is None:
+        return {}
+    out: dict = {}
+    for job in _scheduler.get_jobs():
+        key = _old_job_key(job.id)
+        if key is not None:
+            out.setdefault(key, []).append(job)
+    return out
+
+
 def old_engine_jobs(*, instance_ids=(), lesson_ids=(), vacancy_ids=()) -> list:
     """The scheduler's old-engine jobs keyed on any of ``instance_ids``, ``lesson_ids`` or
     ``vacancy_ids`` (a decline job is keyed on its vacancy)."""
@@ -719,6 +733,22 @@ def _arm_now(func, args, job_id: str) -> bool:
     decides when a job is due (a pinned test clock would make the job look hours late, missed)."""
     if _scheduler is None:
         return False
+    from padel_app.tools.unit_of_work import active
+
+    if active():
+        # PAD-772b: inside a unit of work the caller's writes are not durable yet and the job reads with its
+        # own session, so it would find nothing and never retry (a vacancy's approval prompt was lost that
+        # way). The job is armed once the unit has really committed; a rollback drops it.
+        from padel_app.tools.after_commit import on_commit
+
+        on_commit(lambda: _add_one_shot(func, args, job_id))
+        return True
+    _add_one_shot(func, args, job_id)
+    return True
+
+
+def _add_one_shot(func, args, job_id: str) -> None:
+    """The scheduler job of ``_arm_now``: due at once, replacing a job armed under the same id."""
     from apscheduler.triggers.date import DateTrigger
 
     when = datetime.now(timezone.utc)
@@ -730,7 +760,6 @@ def _arm_now(func, args, job_id: str) -> bool:
         replace_existing=True,
         misfire_grace_time=300,
     )
-    return True
 
 
 def arm_invitations_now(instance_id: int, coach_id: int) -> bool:

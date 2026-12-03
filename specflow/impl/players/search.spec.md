@@ -12,7 +12,8 @@ governed_by: []
 A coach finds a player the same way on every screen where they type a player's name: "Rui Basto"
 finds "Rui Pedro Basto", "andre nunes" finds "André Nunes", "jo mor" finds "João Moreira" while they
 type, and the best match is first. The search changes **only how the text is compared** — never
-who can appear (PAD-665; inventory and technique confirmed by the owner, 2026-10-14).
+who can appear (PAD-665; inventory and technique confirmed by the owner, 2026-10-14), with one
+exception in rule 7 (PAD-831).
 
 ### Entities
 - **READS:** User (`name`, and where the screen's payload already carries them, `email`, `phone`),
@@ -28,7 +29,8 @@ who can appear (PAD-665; inventory and technique confirmed by the owner, 2026-10
 2. **Folding (B-531).** Text and query are folded the same way: special letters mapped first
    (`ł→l`, `ø→o`, `ß→ss`, `đ→d`, `æ→ae`, `œ→oe`, `ı→i`), then NFKD with combining marks dropped,
    lower-cased, every character that is neither a Unicode letter, a digit nor a space dropped
-   (PAD-516: "Ana-Rita O'Neil" folds to "anarita oneil"), spaces collapsed. Letters of any script are kept — "Łukasz" folds to "lukasz", never "ukasz".
+   (PAD-516: "Ana-Rita O'Neil" folds to "anarita oneil"; "%" and "_" are dropped the same way, never
+   matched as characters or wildcards: "Ana 100%_ Real" folds to "ana 100 real", PAD-887), spaces collapsed. Letters of any script are kept — "Łukasz" folds to "lukasz", never "ukasz".
 3. **Words.** The query is split into words. A blank query matches everyone and keeps the screen's
    own order, except in the type-ahead `notify/player_search`, which answers an empty list for a
    blank query so an empty box never lists the roster (PAD-109); a query with text but no letter
@@ -52,20 +54,26 @@ who can appear (PAD-665; inventory and technique confirmed by the owner, 2026-10
    own, the rule only filters and that sort stands: the **Players tab** (always by name or level;
    PAD-521's "a search keeps the level order" holds) and the **presences table** (its column sort;
    `presenceRows` sorts after the filter).
-   - Code to follow: correct the comment at `report-state.ts:122-125`, which says best match first for the presences table; the sort wins.
    Where a list has no sort of its own, non-blank queries order by tier, then name (folded, then as
    written), then id: the type-ahead `notify/player_search` (applied **before** its limit of 20),
    the claim candidates (a same-name candidate still first, then tier), the class pickers, the
    walk-in and waiting-list pickers, the notify modal and the messaging pickers.
 7. **Scope never changes.** Every surface keeps exactly its current filters and permissions: the
    rule runs only on rows the surface already selected (the coach's roster, minus the rows that
-   surface already excludes). No surface gains a player, a field or a coach it did not have.
-8. **Surfaces (inventory, owner-confirmed 2026-10-14; web and iOS):** Players tab (server);
+   surface already excludes). No surface gains a player, a field or a coach it did not have. One
+   exception (PAD-831, `messaging.conversations` rule 20; the owner, 2026-11-25): a coach's conversation-list search also
+   searches the people the coach may message (`messaging.conversations` rule 7), the set the
+   new-conversation picker on the same screen already lists, so it finds a student with no loaded
+   conversation. It never reaches anyone outside that set.
+8. **Surfaces (inventory, owner-confirmed 2026-10-14, the requests table added 2026-11-26; web and iOS):** Players tab (server);
    add players to a class; class waiting list "add student"; validate-presences walk-in; link a
    duplicate account (claim candidates, server — moved from its own single-substring fold to this
    rule); excluded students, standing waiting list and the invites tutorial (server,
    `notify/player_search`); notify/invite modal; presences table filter; new conversation (coach
-   side); conversation list filter (coach side, the counterpart's name). Not touched: the same
+   side); conversation list search (coach side: the counterpart's name and roster nickname, plus the
+   people the coach may message, `messaging.conversations` rule 20); the coach's requests table
+   ("Pedidos de Aula", server, the coach's own requesters by name or roster nickname,
+   `classes.coach-requests-table` rule 7; owner, 2026-11-26). Not touched: the same
    messaging screens used by a student, the admin console, club search, exact username/email
    lookups, exercises/groups/competencies.
 9. **No raw comparison returns.** A guard test fails if any surface in rule 8 compares a player name
@@ -111,7 +119,7 @@ who can appear (PAD-665; inventory and technique confirmed by the owner, 2026-10
 - **Then** only A's player is returned on each
 
 #### PLAYERS-SEARCH-6: No surface compares a name the raw way
-- **Given** the twelve surfaces of rule 8
+- **Given** the thirteen surfaces of rule 8
 - **When** the guard scans their files
 - **Then** none contains `.toLowerCase().includes(` on a player name
 
@@ -135,7 +143,6 @@ who can appear (PAD-665; inventory and technique confirmed by the owner, 2026-10
 - **And** each row's id is the player's id, not the account's
 - **And** a blank `q`, `%`, `_` and a text nobody matches each answer an empty list
 test: `backend/padel_app/tests/test_player_search.py` › `test_blank_or_wildcard_query_does_not_dump_the_roster` (+6 more)
-- Code to follow: `test_search_returns_player_ids_not_user_ids` asserts that the player's id and the account's id differ in its fixture.
 
 #### PLAYERS-SEARCH-10: A blank query keeps the whole list in its order, and a query with no letter or digit finds nobody (rule 3)
 - **Given** a list of people in the order its screen gives them

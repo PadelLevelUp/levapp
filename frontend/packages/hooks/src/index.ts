@@ -1,4 +1,5 @@
 export { useCalendar, type CalendarViewMode } from "./useCalendar";
+export { useDayList, type UseDayListOptions } from "./useDayList";
 export { useAutoInviteEnabled } from "./useAutoInviteEnabled";
 export { useFieldAvailability } from "./useFieldAvailability";
 export { queryKeys } from "./queryKeys";
@@ -16,3 +17,6 @@ export * from "./queryDefaults";
 export * from "./presences";
 export { useInviteWaitingList, joinRefusalMessageKey, JOIN_REFUSAL_CODES, type InviteWaitingListApi } from "./useInviteWaitingList";
 export * from "./useCoachDisplayName";
+export { useMessageableUsers } from "./useMessageableUsers";
+export * from "./cancelReason";
+export { usePrivateRequestDraft, STEP_LOCK_MS, DEFAULT_END_COUNT, type PrivateStep, type PrivateRequestDraft } from "./usePrivateRequestDraft";

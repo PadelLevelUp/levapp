@@ -40,6 +40,7 @@ never plan one session on stale state. That lock is the last-spot claim (engine-
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import hashlib
 import json
 import logging
@@ -72,9 +73,20 @@ SIDE_FROM_APP = {"left": "L", "right": "R"}
 SIDE_TO_APP = {"L": "left", "R": "right", None: None}
 #: The engine's placement -> ``Presence.enrolment_source`` (its six values, classes.instance-enrollment rule 3).
 ENROLMENT_SOURCE = {"regular": "roster", "invitation": "fill", "direct": "fill",
-                    "auto_from_waiting_list": "fill", "regular_returns": "roster"}
+                    "auto_from_waiting_list": "fill", "regular_returns": "roster",
+                    "returns": "fill"}        # engine-store rule 15: a returning student stays a one-class student
+#: The returns (rules 14-16): each placement of one tells the coach, through the outbox, after the commit.
+RETURNS = ("regular_returns", "returns")
 #: Effects that reach a person: their ``engine_effects`` rows are the outbox.
 OUTBOX = (fx.Invited, fx.Message, fx.AttendanceRequested, fx.CoachAlert, fx.ApprovalRequest)
+
+
+def _in_outbox(e: fx.Effect) -> bool:
+    """An effect whose ``engine_effects`` row waits for ``dispatch``: one that reaches a person, and a
+    return's placement, whose coach is told (rule 16)."""
+    return isinstance(e, OUTBOX) or (isinstance(e, fx.Placed) and e.how in RETURNS)
+
+
 #: How far back ``sessions()`` looks: the timeline's duties after a class (absences) end within a day.
 AFTER_CLASS = timedelta(days=1)
 
@@ -90,6 +102,12 @@ class SameHourConflict(StoreConflict, UnitConflict):
 
 def _sides(app_side: str | None) -> frozenset[str]:
     return frozenset({SIDE_FROM_APP[app_side]}) if app_side in SIDE_FROM_APP else frozenset({"L", "R"})
+
+
+def _same_type(stored, spot_type: SpotType) -> bool:
+    """A stored alert ``[side, level, spots]`` is of ``spot_type``; one stored with no level is of the session's
+    level whatever it is (rule 12), so raising or clearing it replaces the one stored before the fix."""
+    return stored[0] == spot_type.side and stored[1] in (spot_type.level, None)
 
 
 def _encode(value):
@@ -134,8 +152,41 @@ def _blocks_auto_invitations(user) -> bool:
 LEFT = ("regular_no", "cancel")
 
 
+#: The coach's own fields for the absent mark being sent to the engine (engine-store rule 19): written by
+#: the mark's ``Absence`` in the engine's unit, so the mark and the freed seat are one commit. Never the
+#: engine's: it carries no justification (owner ruling D4).
+_COACH_MARK: contextvars.ContextVar[dict | None] = contextvars.ContextVar("coach_mark", default=None)
+
+
+@contextlib.contextmanager
+def coach_mark(justification: str | None) -> Iterator[None]:
+    """While the coach's absent mark is sent to the engine: the ``Absence`` it makes writes the coach's
+    record (``validated``, ``recorded_by`` ``coach``, this ``justification``) in the same unit."""
+    token = _COACH_MARK.set({"justification": justification})
+    try:
+        yield
+    finally:
+        _COACH_MARK.reset(token)
+
+
 def _going(p) -> bool:
     return p.status != "absent" or p.left_reason not in LEFT
+
+
+def _confirm_presence(presence, at: datetime) -> None:
+    """Engine-store rule 13: a yes to the attendance request writes the presence as coming, as the old
+    engine's reminder answer did, and queues one ``presence_changed`` for the coach, sent after the
+    commit (``publish_presence_changed`` waits for it; a rollback drops it)."""
+    from padel_app.services.presence_events import publish_presence_changed
+    from padel_app.services.presence_response import record_response
+
+    presence.confirmed = True
+    record_response(presence, "confirmed", when=at)
+    publish_presence_changed(presence.lesson_instance, presence.player_id)
+
+
+def _written_as_coming(presence) -> bool:
+    return bool(presence.confirmed) and presence.response == "confirmed"
 
 
 def _spend_standing_credit(iid: int, pid: int) -> None:
@@ -174,10 +225,11 @@ def _overlapping_going(coach_id: int, iid: int, start: datetime, end: datetime, 
     from padel_app.models.presences import Presence
     from padel_app.services.lesson_service import coach_instance_ids
 
-    own = set(coach_instance_ids(coach_id)) - {iid}
     candidates = LessonInstance.query.filter(
         LessonInstance.id != iid, LessonInstance.status != "canceled",
         LessonInstance.start_datetime < end, LessonInstance.start_datetime >= start - timedelta(days=1)).all()
+    # Only the candidates are asked about (CONFIG-85): never the coach's whole history.
+    own = coach_instance_ids(coach_id, among=[o.id for o in candidates]) - {iid}
     overlapping = [o.id for o in candidates
                    if (o.id in own and _end_of(o) > start) or o.start_datetime == start]
     if not overlapping:
@@ -289,24 +341,45 @@ class TableStore:
 
     # --- reading -------------------------------------------------------------------------
 
+    @staticmethod
+    def _switched_on(rows) -> list:
+        """The ``(coach_id, LessonInstance)`` rows whose notification switches are all on
+        (notifications.config rule 19, CONFIG-54; engine-store rule 17): the coach's
+        ``auto_notify_enabled`` (a coach with no row is off), the class's ``notifications_enabled`` and
+        its effective ``auto_invites``. The one predicate ``sessions()`` and ``plans()`` share, so the
+        tick and the request paths never read the switches differently (STORE-45)."""
+        from padel_app.models.notification_config import NotificationConfig
+        from padel_app.services.notification_service import effective_auto_invites
+
+        coaches = {coach_id for coach_id, _ in rows}
+        on = {c.coach_id for c in NotificationConfig.query.filter(
+            NotificationConfig.coach_id.in_(coaches or [-1]), NotificationConfig.auto_notify_enabled.is_(True)).all()}
+        return [inst for coach_id, inst in rows
+                if coach_id in on and inst.notifications_enabled is True and effective_auto_invites(inst)]
+
     def sessions(self) -> tuple[str, ...]:
         from padel_app.models import EngineSession
         from padel_app.models.lesson_instances import LessonInstance
-
-        from padel_app.models.notification_config import NotificationConfig
-        from padel_app.services.notification_service import effective_auto_invites
 
         since = utc_to_wall_naive(self.clock() - AFTER_CLASS)
         rows = (db.session.query(EngineSession.coach_id, LessonInstance)
                 .join(LessonInstance, LessonInstance.id == EngineSession.lesson_instance_id)
                 .filter(LessonInstance.start_datetime >= since, LessonInstance.status != "canceled",
-                        LessonInstance.notifications_enabled.is_(True))
+                        LessonInstance.notifications_enabled.is_(True))      # narrows the read; the predicate decides
                 .order_by(LessonInstance.start_datetime, LessonInstance.id).all())
-        coaches = {coach_id for coach_id, _ in rows}
-        # notifications.config rule 19 (CONFIG-54): the coach's switch and the class's own are the app's.
-        on = {c.coach_id for c in NotificationConfig.query.filter(
-            NotificationConfig.coach_id.in_(coaches or [-1]), NotificationConfig.auto_notify_enabled.is_(True)).all()}
-        return tuple(str(inst.id) for coach_id, inst in rows if coach_id in on and effective_auto_invites(inst))
+        return tuple(str(inst.id) for inst in self._switched_on(rows))
+
+    def plans(self, session: str) -> bool:
+        """Engine-store rule 17: a run plans ``session`` only while its switches are on, read by the
+        listing's own predicate. The listing's window and cancelled filter are not switches and stay
+        the listing's."""
+        from padel_app.models import EngineSession
+        from padel_app.models.lesson_instances import LessonInstance
+
+        rows = (db.session.query(EngineSession.coach_id, LessonInstance)
+                .join(LessonInstance, LessonInstance.id == EngineSession.lesson_instance_id)
+                .filter(EngineSession.lesson_instance_id == int(session)).all())
+        return bool(self._switched_on(rows))
 
     def has_session(self, session: str) -> bool:
         from padel_app.models import EngineSession
@@ -346,6 +419,9 @@ class TableStore:
         going = tuple(self._placement(p) for p in presences if _going(p))
         absent = frozenset(str(p.player_id) for p in presences
                            if p.status == "absent" and p.left_reason == "regular_no")
+        # Engine-answers rule 16: who is not a regular and left by their own No or cancellation may return.
+        left_by_cancel = frozenset(str(p.player_id) for p in presences if p.status == "absent"
+                                   and p.left_reason == "cancel" and str(p.player_id) not in regular_ids)
         invitations = tuple(self._invitation(r) for r in EngineInvitation.query.filter_by(lesson_instance_id=iid)
                             .order_by(EngineInvitation.sent_at, EngineInvitation.id).all())
         waiting = tuple(
@@ -381,10 +457,15 @@ class TableStore:
         elsewhere = self._elsewhere(others, coach_id)
 
         attempts: dict[str, list[datetime]] = {}
+        counted: dict[str, int] = {}
         confirmed = set()
         for a in ReminderAttempt.query.filter_by(lesson_instance_id=iid).order_by(ReminderAttempt.sent_at).all():
             if a.sent_at is not None:
                 attempts.setdefault(str(a.player_id), []).append(a.sent_at)
+                # Engine-timeline rule 2's cap counts as reminders rule 19 does: a voided attempt
+                # (superseded AND expired, reminder_attempt_service._counted) is not counted.
+                if not (a.superseded and a.expired):
+                    counted[str(a.player_id)] = counted.get(str(a.player_id), 0) + 1
             if a.response == "yes":
                 confirmed.add(str(a.player_id))
         # Engine-store rule 6 (reminders rule 22, PAD-489): a student the system recorded as coming,
@@ -394,33 +475,71 @@ class TableStore:
         # PAD-932 (engine-answers rule 15): the coach may invite any student of their roster by hand, out of
         # the pool or not (a coach-excluded one too), so the snapshot names all of them.
         named = ({st.id for st in pool} | inside | {i.student for i in invitations} | {w.student for w in waiting}
-                 | {str(lk.player_id) for lk in links})
+                 | {str(lk.player_id) for lk in links} | left_by_cancel)
         missing = [int(s) for s in named if s not in students]
         if missing:                                        # a regular or a waiting student off the coach's roster
             students.update(self._students(coach_id, [], {}, extra=missing))
+        level = self._level(ladder_index_map(coach_id), inst.effective_level_id)
+
+        def spot(side, at_level=None) -> SpotType:
+            # Engine-store rule 12: a spot type stored with no level (before rule 4's effective level)
+            # reads as the session's level, so the fix reopens, re-alerts and re-asks nothing.
+            return SpotType(side, level if at_level is None else at_level)
+
         return SessionSnapshot(
-            id=session, level=self._level(ladder_index_map(coach_id), inst.level_id), capacity=inst.effective_max_players, start=start,
+            id=session, level=level, capacity=inst.effective_max_players, start=start,
             end=end,
             regulars=tuple(students[s] for s in sorted(regular_ids, key=int) if s in students),
             going=going, invitations=invitations, waiting_list=waiting, pool=pool, absent=absent,
+            left_by_cancel=left_by_cancel,
             coach_removed=coach_removed,
             said_no=frozenset(i.student for i in invitations if i.answer == "no"),
             confirmed=frozenset(confirmed), busy_same_time=busy, elsewhere=elsewhere,
-            alerted={SpotType(side, level): spots for side, level, spots in (es.alerted or [])},
+            alerted={spot(side, lv): spots for side, lv, spots in (es.alerted or [])},
             approval=Approval(
                 approved_groups=frozenset(es.approved_groups or ()), removed=frozenset(es.removed or ()),
                 pending=tuple(PendingRequest(p["tier"], p["request"],
-                                             tuple((SpotType(*spot), tuple(ids)) for spot, ids in p["queues"]))
+                                             tuple((spot(*st), tuple(ids)) for st, ids in p["queues"]))
                               for p in es.pending or ()),
-                dismissed_groups=tuple((tier, tuple((SpotType(*spot), n) for spot, n in spots))
+                dismissed_groups=tuple((tier, tuple((spot(*st), n) for st, n in spots))
                                        for tier, spots in es.dismissed_groups or ())),
             students={s: students[s] for s in named if s in students},
             joined_at={s: joined[s] for s in regular_ids if s in joined},
             last_moved_at={str(p.player_id): p.side_moved_at for p in presences if p.side_moved_at is not None},
             attendance_requested={s: tuple(v) for s, v in attempts.items()},
+            attendance_asks=counted,
             blocked=frozenset(blocked),
             postponed=self._capped_today(coach_id, gates.daily_cap, {st.id for st in pool}),
         )
+
+    def return_snapshot(self, session: str, student: str) -> SessionSnapshot:
+        """What ``answers.return_sides`` reads for one student's "Afinal vou" (attendance.confirm rule 32,
+        ``comeBack``), from the occurrence's presences, the student's sides on the coach's roster and, for
+        student who left, whether they are going elsewhere at that hour: the same values
+        ``snapshot`` builds for those fields, at a handful of statements instead of the full read."""
+        from padel_app.models import EngineSession
+        from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
+        from padel_app.models.lesson_instances import LessonInstance
+        from padel_app.models.presences import Presence
+
+        iid, pid = int(session), int(student)
+        coach_id = db.session.get(EngineSession, iid).coach_id
+        inst = db.session.get(LessonInstance, iid)
+        presences = Presence.query.filter_by(lesson_instance_id=iid).all()
+        own = next((p for p in presences if p.player_id == pid), None)
+        link = Association_CoachPlayer.query.filter_by(coach_id=coach_id, player_id=pid).first()
+        me = Student(student, None, _sides(link.side if link else None))
+        regular = own is not None and self._placement(own).how in ("regular", "regular_returns")
+        left = own is not None and own.status == "absent"
+        absent = frozenset({student}) if regular and left and own.left_reason == "regular_no" else frozenset()
+        cancelled = frozenset({student}) if not regular and left and own.left_reason == "cancel" else frozenset()
+        busy = frozenset({student}) if (absent or cancelled) and _overlapping_going(
+            coach_id, iid, inst.start_datetime, _end_of(inst), student=pid) else frozenset()
+        return SessionSnapshot(
+            id=session, level=None, capacity=inst.effective_max_players, start=inst.start_datetime,
+            end=_end_of(inst), regulars=(me,) if regular else (),
+            going=tuple(self._placement(p) for p in presences if _going(p)),
+            absent=absent, left_by_cancel=cancelled, busy_same_time=busy, students={student: me})
 
     @staticmethod
     def _own_blocks(inst, links, users) -> dict[str, list[str]]:
@@ -488,6 +607,27 @@ class TableStore:
             return False
         row.closed_at, row.closed_reason = at, "withdrawn"
         _refresh_bubbles(row, "withdrawn")
+        return True
+
+    @staticmethod
+    def repair_confirmed(session: str, student: str, at: datetime) -> bool:
+        """Engine-store rule 13: a yes the engine already counts (rule 6, a yes ``ReminderAttempt``) has no
+        effect, so a presence an earlier yes left unwritten is written as coming here, before the class
+        starts, for a going student. False when there is nothing to repair. Call it inside
+        ``unit((session,))``."""
+        from padel_app.models import ReminderAttempt
+        from padel_app.models.presences import Presence
+
+        presence = Presence.query.filter_by(lesson_instance_id=int(session), player_id=int(student)).first()
+        if presence is None or presence.status == "absent" or presence.validated or _written_as_coming(presence):
+            return False
+        start = presence.lesson_instance.start_datetime
+        if start is None or at >= wall_to_utc_naive(start):
+            return False
+        if ReminderAttempt.query.filter_by(lesson_instance_id=int(session), player_id=int(student),
+                                           response="yes").first() is None:
+            return False
+        _confirm_presence(presence, at)
         return True
 
     @staticmethod
@@ -665,6 +805,7 @@ class TableStore:
         from padel_app.models import User
         from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
         from padel_app.models.players import Player
+        from padel_app.services.lesson_service import coach_instance_ids_select
         from padel_app.services.notification_service import (
             _attendance_counts_for,
             _unjustified_absence_counts_for,
@@ -681,10 +822,12 @@ class TableStore:
         ids = sorted(set(by_player) | set(extra))
         if not ids:
             return {}
-        counts = _attendance_counts_for(ids, coach_id)
+        # The coach's occurrences, as SQL inside each count (CONFIG-85): never fetched as a list.
+        scope = coach_instance_ids_select(coach_id)
+        counts = _attendance_counts_for(ids, coach_id, instance_ids=scope)
         ladder = ladder_index_map(coach_id)
-        owed = makeups_owed_for(ids, coach_id)
-        unjustified = _unjustified_absence_counts_for(ids, coach_id)
+        owed = makeups_owed_for(ids, coach_id, instance_ids=scope)
+        unjustified = _unjustified_absence_counts_for(ids, coach_id, instance_ids=scope)
         out = {}
         for pid in ids:
             lk = by_player.get(pid)
@@ -716,7 +859,7 @@ class TableStore:
         # another coach's only at the same start (the engine reads same_coach, snapshot.same_time).
         from padel_app.services.lesson_service import coach_instance_ids
 
-        own = set(coach_instance_ids(coach_id))
+        own = coach_instance_ids(coach_id, among={r.lesson_instance_id for r in rows})
         going: dict[int, tuple[Placement, ...]] = {}
         for iid in {r.lesson_instance_id for r in rows}:
             going[iid] = tuple(self._placement(p) for p in Presence.query.filter_by(lesson_instance_id=iid).all()
@@ -778,7 +921,7 @@ class TableStore:
             db.session.add(EngineEffect(
                 lesson_instance_id=int(e.session), player_id=int(student) if student else None,
                 kind=type(e).__name__, at=e.at, payload=payload, key=key,
-                dispatched_at=None if isinstance(e, OUTBOX) else e.at))
+                dispatched_at=None if _in_outbox(e) else e.at))
             self._write(e)
         db.session.flush()
 
@@ -827,11 +970,11 @@ class TableStore:
             self._approval(db.session.get(EngineSession, iid), e)
         elif isinstance(e, fx.AlertCleared):                       # engine-planning rule 11 (PLANNING-40)
             es = db.session.get(EngineSession, iid)
-            es.alerted = [a for a in (es.alerted or []) if (a[0], a[1]) != (e.spot_type.side, e.spot_type.level)]
+            es.alerted = [a for a in (es.alerted or []) if not _same_type(a, e.spot_type)]
         elif isinstance(e, fx.CoachAlert):
             if e.spot_type is not None:                           # one alert per session and type (rule 11)
                 es = db.session.get(EngineSession, iid)
-                kept = [a for a in (es.alerted or []) if (a[0], a[1]) != (e.spot_type.side, e.spot_type.level)]
+                kept = [a for a in (es.alerted or []) if not _same_type(a, e.spot_type)]
                 es.alerted = kept + [[e.spot_type.side, e.spot_type.level, e.spots]]
         elif isinstance(e, fx.Invited):
             if self._invitation_row(e) is not None:
@@ -889,9 +1032,13 @@ class TableStore:
                 else:
                     db.session.add(ReminderAttempt(lesson_instance_id=iid, player_id=int(e.student), number=0,
                                                    response="yes", responded_at=e.at))
+                presence = self._presence(e)              # rule 13: the presence says coming, as the old path did
+                if presence is not None and presence.status != "absent" and not presence.validated:
+                    _confirm_presence(presence, e.at)   # rule 14: never over the coach's own mark
         elif isinstance(e, fx.Placed):
             self._guard_same_hour(e)
-            if e.how not in ("regular", "regular_returns"):
+            if e.how not in ("regular", *RETURNS):
+                # Rule 15: a return spends no credit; the credit went when the student was first placed.
                 _spend_standing_credit(iid, int(e.student))
             inst = db.session.get(LessonInstance, iid)
             presence = ls.enrol(int(e.student), inst, ENROLMENT_SOURCE[e.how], confirmed=e.how != "regular",
@@ -901,6 +1048,13 @@ class TableStore:
             presence.assigned_side = SIDE_TO_APP[e.side]
             if presence.side in ("left", "right") and presence.side != presence.assigned_side:
                 presence.side = None            # rule 9: a side the coach chose for an earlier stay, not this one
+            if e.how in RETURNS:
+                # Rules 14, 15 ("Afinal vou", attendance.confirm rules 28-29): the return is the student's yes,
+                # as the old path's _retake_spot wrote it; the coach's "Não vai" mark and the block-decline
+                # reason go with the absence. The coach's notice is this row's, sent by dispatch (rule 16).
+                presence.validated = False
+                presence.decline_source = None
+                _confirm_presence(presence, e.at)
         elif isinstance(e, fx.SideAssigned):
             presence = self._presence(e)
             before = SIDE_FROM_APP.get(presence.assigned_side)
@@ -912,7 +1066,10 @@ class TableStore:
         elif isinstance(e, fx.Left):
             presence = self._presence(e)
             if presence is not None:
+                from padel_app.services.presence_events import publish_presence_changed
+
                 presence.status, presence.left_reason = "absent", e.reason
+                publish_presence_changed(presence.lesson_instance, presence.player_id)   # rule 14, after commit
         elif isinstance(e, fx.Absence):
             # Owner ruling D4 (engine-timeline rule 5, TIMELINE-20): the engine records the notice, never
             # the coach's justification. A late No is the student's "cancelled", so the app derives it
@@ -921,6 +1078,16 @@ class TableStore:
             # effect's time. A no-show (at or after the start) and an automatic entrant's No ("none")
             # record no response.
             presence = self._presence(e)
+            if e.by == "coach":
+                # Rule 19 (attendance.presence rule 7): the coach's absent mark is no answer of the student's;
+                # their response, responded_at and confirmed stay as they were. The coach's record lands
+                # here, in the unit that frees the seat; the Left beside it writes status and left_reason.
+                if presence is not None:
+                    mark = _COACH_MARK.get() or {}
+                    presence.validated, presence.recorded_by = True, "coach"
+                    if mark.get("justification") is not None:      # as the sheet's own write: None keeps it
+                        presence.justification = mark["justification"]
+                return
             start = wall_to_utc_naive(db.session.get(LessonInstance, iid).start_datetime)
             if presence is not None and e.notice != "none" and e.at < start:
                 if e.notice == "late":

@@ -508,6 +508,82 @@ export interface ClassJoinRequestListRow extends ClassJoinRequest {
 }
 
 /**
+ * classes.coach-requests-table (PAD-795) rule 1: one row of `GET /app/coach-requests`, a private
+ * class request or an academy join request, with the fields of both kinds (null / [] where a field
+ * belongs to the other kind). `createdAt` and `decidedAt` carry their UTC offset.
+ */
+export interface CoachRequestRow {
+  kind: "private" | "academy";
+  id: number;
+  playerId: string;
+  playerName: string;
+  nickname: string | null;
+  nicknameAsName: boolean;
+  displayName: string;
+  coachId: string;
+  date: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  classTitle: string | null;
+  recurrence: ClassRequestRecurrence | null;
+  createdAt: string | null;
+  decidedAt: string | null;
+  decidedBy: "coach" | "student" | null;
+  note: string | null;
+  status: "pending" | "countered" | "accepted" | "declined" | "rejected" | "withdrawn" | "superseded";
+  side: PlayerSide | null;
+  participants: { playerId: string; name: string; username: string }[];
+  lessonId: string | null;
+  lessonInstanceId: string | null;
+  suggestedProfileSide: "left" | "right" | null;
+}
+
+export type CoachRequestsSection = "open" | "history";
+export type CoachRequestsSortKey = "class_date" | "class_time" | "requested_at" | "student" | "kind" | "side" | "status";
+
+/** classes.coach-requests-table (PAD-795) rules 3-7: every param is optional; the server's defaults apply. */
+/** PAD-772 (`calendar.student-blockers` rule 21): a class a block save marked "Não vai", as the save's answer lists it. */
+export interface MarkedClass {
+  model: "Lesson" | "LessonInstance";
+  originalId: number;
+  date: string;
+  lessonInstanceId: number;
+  title: string | null;
+  /** Club wall clock, `YYYY-MM-DDTHH:MM:SS`. */
+  start: string;
+  end: string;
+}
+
+export interface CoachRequestsQuery {
+  section?: CoachRequestsSection;
+  page?: number;
+  perPage?: number;
+  sortBy?: CoachRequestsSortKey;
+  sortDir?: "asc" | "desc";
+  kind?: "private" | "academy";
+  /** Statuses of the requested section; sent comma-separated. */
+  status?: string[];
+  side?: "left" | "right" | "both" | "none";
+  classFrom?: string;
+  classTo?: string;
+  classTimeFrom?: string;
+  classTimeTo?: string;
+  requestedFrom?: string;
+  requestedTo?: string;
+  playerId?: string | number;
+  /** The student's name or the coach's nickname for them (rule 7 `search`; `players.search`'s one rule, server side). */
+  search?: string;
+  /** One request, whatever its section (needs `kind`). */
+  id?: string | number;
+}
+
+export interface CoachRequestsPage {
+  items: CoachRequestRow[];
+  pagination: { page: number; perPage: number; total: number; pages: number; hasNext: boolean; hasPrev: boolean };
+  counts: { open: number; history: number };
+}
+
+/**
  * classes.academy-class-booking rule 11 (PAD-504): one of the student's per-class waiting-list
  * places, for their request history (`GET /app/class-waiting-list`). `status` is derived by the
  * server; `createdAt` equals `joinedAt` so the three kinds of row sort by one key.
@@ -568,6 +644,8 @@ export interface ClassInstance {
   engineVersion?: "old" | "new";
   /** PAD-920 (rule 20): the student picks own/other/both on the waiting list; false on `old`. */
   waitingListSideChoice?: boolean;
+  /** PAD-840 (`classes.delete` rule 14): the class this occurrence belongs to; absent on older servers. */
+  lessonId?: string;
   /**
    * PAD-551 (`classes.instance-enrollment` rule 13): may the coach set a player's side on this
    * occurrence, materialised or virtual (the server's answer: not ended, not canceled; false for a
@@ -583,6 +661,8 @@ export interface ClassInstance {
   endTime: string;
   status: ClassInstanceStatus;
   classType?: string;
+  /** calendar.event-detail rule 5 (PO M-7512): the class's filled spots, the calendar event's number; one aggregate, no names. */
+  participantCount?: number;
   name?: string;
   color?: string;
   levelId?: string;
@@ -709,6 +789,11 @@ export interface Presence {
   cancelledByStudent?: boolean;
   cancelledAt?: string | null;
   /**
+   * PAD-772 (`attendance.confirm` rule 30): `availability_block` when the student declined through the
+   * dialog after saving a block, else null. Read only while the row is `not_coming` and not validated.
+   */
+  declineSource?: string | null;
+  /**
    * PAD-551 (`classes.instance-enrollment` rule 13): the player's side in this occurrence — the
    * coach's override when `sideOverride`, else their usual side — and whether the coach may still
    * change it (the server's answer: not ended, not canceled).
@@ -788,7 +873,7 @@ export interface CalendarEvent {
   status?: ClassInstanceStatus;
   /** Spots taken: enrolled minus declined. Includes players who have not answered. */
   participantCount?: number;
-  /** Of those taken spots, how many actively confirmed. Always <= participantCount. */
+  /** Of those taken spots, how many are coming or came (calendar.view rule 25). Always <= participantCount. */
   confirmedCount?: number;
   maxPlayers?: number;
   /** Coach level for this class, used for the block's level chip. */
@@ -893,6 +978,14 @@ export interface Message {
   reactions?: { emoji: string; userId: string | number }[];
   actions?: MessageAction[];
   messageType?: string;
+  /**
+   * attendance.confirm rule 32: on a `notification_reminder` read by its student, the same
+   * `comeBack` the class payload serves for its occurrence (`ClassInstance.comeBack`); `null` for
+   * the coach, other message types, or no recorded no. A live `message_created` / `message_edited`
+   * leaves the key OUT (serialized for no viewer): keep the value last read; with none, the bubble
+   * keeps its older behaviour (`reminderBubbleComeBack` in `@levelup/config`).
+   */
+  comeBack?: "rejoin" | "waiting_list" | "on_waiting_list" | null;
   metadata?: {
     notificationEventId?: number;
     lessonInstanceId?: number;
@@ -1459,6 +1552,8 @@ export interface MessageTemplates {
    *  recurring class. Optional: older configs lack them and the server falls back to its defaults. */
   removed_from_class?: string;
   removed_from_series?: string;
+  /** PAD-840 (rule 26): the coach cancelled a class. Optional, like the two above. */
+  class_cancelled?: string;
 }
 
 // ── Main config (updated) ──────────────────────────────────────────────────

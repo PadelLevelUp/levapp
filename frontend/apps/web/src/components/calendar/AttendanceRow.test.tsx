@@ -42,6 +42,7 @@ function row(presence: Record<string, unknown>, audience: "student" | "coach" = 
         justification: presence.justification as "justified" | "unjustified" | undefined,
       }}
       onChange={() => {}}
+      classEnded
       disabled
       presence={presence}
       audience={audience}
@@ -97,6 +98,7 @@ describe("one state word per row", () => {
       validated: true,
     });
     expect(badge).toHaveAttribute("data-state", "missed");
+    expect(badge).toHaveTextContent("calendar.attendanceState.missed.coach");
   });
 });
 
@@ -116,6 +118,30 @@ describe("the cancellation line is provenance, not a second state", () => {
 
   it("is absent once the coach has validated", () => {
     row({ ...CANCELLED, attendanceState: "missed", validated: true });
+    expect(screen.queryByTestId("attendance-cancelled-by-student")).toBeNull();
+  });
+});
+
+describe("an unavailability decline is a detail line (PAD-772)", () => {
+  const UNAVAILABLE = { ...CANCELLED, declineSource: "availability_block", respondedAt: "2026-09-21T10:00:00+00:00" };
+
+  it("[ATTENDANCE-CONFIRM-42] an unavailability decline is a detail line on the coach's row only", () => {
+    const badge = row(UNAVAILABLE);
+    // One state word, with the reason beneath it as a detail line, never a second state.
+    expect(badge).toHaveAttribute("data-state", "not_coming");
+    expect(screen.getAllByTestId("attendance-state")).toHaveLength(1);
+    const detail = screen.getByTestId("attendance-cancelled-by-student");
+    expect(detail).toHaveTextContent("calendar.detail.cancelledUnavailableAt:2026-09-21T10:00:00+00:00".split(":")[0]);
+    expect(detail.className).toMatch(/text-muted-foreground/);
+  });
+
+  it("[ATTENDANCE-CONFIRM-42] the same decline on a new-engine session (cancelledByStudent false) reads the same", () => {
+    row({ ...UNAVAILABLE, cancelledByStudent: false, cancelledAt: null, justification: null });
+    expect(screen.getByTestId("attendance-cancelled-by-student")).toHaveTextContent("calendar.detail.cancelledUnavailableAt");
+  });
+
+  it("[ATTENDANCE-CONFIRM-42] is absent on the student's own row and once the coach validated", () => {
+    row(UNAVAILABLE, "student");
     expect(screen.queryByTestId("attendance-cancelled-by-student")).toBeNull();
   });
 });
@@ -144,12 +170,12 @@ describe("PAD-567: pressing the selected status clears the row", () => {
     const onChange = vi.fn();
     const player = { id: "7", name: "Rui Santos" } as unknown as Player;
     const { rerender } = render(
-      <AttendanceRow player={player} attendance={{ status: "present" }} onChange={onChange} />
+      <AttendanceRow player={player} attendance={{ status: "present" }} onChange={onChange} classEnded />
     );
     screen.getByTestId("attendance-present").click();
     expect(onChange).toHaveBeenLastCalledWith({ status: null, justification: undefined });
     rerender(
-      <AttendanceRow player={player} attendance={{ status: "absent", justification: "justified" }} onChange={onChange} />
+      <AttendanceRow player={player} attendance={{ status: "absent", justification: "justified" }} onChange={onChange} classEnded />
     );
     screen.getByTestId("attendance-absent").click();
     expect(onChange).toHaveBeenLastCalledWith({ status: null, justification: undefined });

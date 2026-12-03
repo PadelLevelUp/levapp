@@ -2,7 +2,7 @@
 #
 # Mirrors: packages/config recurrence-end.test.ts (the arithmetic) and the web
 # PrivateClassStep.endMode.test.tsx (the choice). Built on flow 86's weekly wizard walk: the
-# student picks tomorrow's weekday, then "Termina ao fim de 3 aulas", sees the last-class line,
+# student picks tomorrow's weekday, then "N.º de aulas" stepped to 3, sees the last-class line,
 # sends, and the API reads the request back. Its endDate must be the 3rd occurrence of that
 # weekday from the request's own startDate, recomputed here independently of the app's code.
 # Setup and teardown withdraw any open request of e2e-student's (flow 86's pattern).
@@ -36,6 +36,20 @@ appId: com.padellevelup.app
       id: "class-request-wizard-private"
     timeout: 15000
 
+# Rule 21: the private class is asked in three steps (people, when, time); "Continuar" is the one button of the first two.
+- repeat:
+    while:
+      notVisible:
+        id: "class-request-wizard-private-when"
+    times: 4
+    commands:
+      - tapOn:
+          id: "wizard-continue"
+- extendedWaitUntil:
+    visible:
+      id: "class-request-wizard-private-when"
+    timeout: 15000
+
 # ── Weekly, one weekday, the default date range ──
 - scrollUntilVisible:
     element:
@@ -60,15 +74,26 @@ appId: com.padellevelup.app
     timeout: 20000
 - tapOn:
     id: "request-end-mode-count"
+# PAD-926: the count is a stepper that starts at 4; one minus press makes it 3.
 - tapOn:
-    id: "request-end-count"
-- eraseText: 3
-- inputText: "3"
-- pressKey: Enter
+    id: "request-end-count-dec"
 - assertVisible:
     id: "request-end-count-last-date"
 
 # ── The first start time free on every occurrence, send ──
+# Rule 21: the last step holds the times.
+- repeat:
+    while:
+      notVisible:
+        id: "class-request-wizard-private-time"
+    times: 4
+    commands:
+      - tapOn:
+          id: "wizard-continue"
+- extendedWaitUntil:
+    visible:
+      id: "class-request-wizard-private-time"
+    timeout: 15000
 - scrollUntilVisible:
     element:
       id: "wizard-slots-ready"
@@ -82,8 +107,15 @@ appId: com.padellevelup.app
       id: "wizard-send"
     direction: DOWN
     timeout: 20000
-- tapOn:
-    id: "wizard-send"
+# Send is under the same 400 ms lock as Continuar: tap again while the screen is still there.
+- repeat:
+    while:
+      visible:
+        id: "wizard-send"
+    times: 3
+    commands:
+      - tapOn:
+          id: "wizard-send"
 
 # ── Back on the tab: one pending request, weekly on that weekday ──
 - scrollUntilVisible:

@@ -176,25 +176,112 @@ def _is_regular(presence) -> bool:
     return presence is not None and presence.enrolment_source == "roster"
 
 
-def student_not_going(instance, presence, now: datetime | None = None) -> dict:
+def _settle_reminder(instance, player_id: int, response: str, at: datetime, *, read: bool) -> None:
+    """Engine-store rule 20 (notifications.reminders rules 13, 14): an answer the engine recorded settles
+    the student's reminder as the old path's did. The latest attempt is marked through ``mark_responded``
+    (its own commit, after the engine's unit and outbox; it mirrors ``responded`` and ``response`` onto the
+    reminder message), one ``message_edited`` goes out, and an answer from the reminder counts as reading
+    it (``read``, after the acknowledgement went out). No attempt (never asked): nothing is created."""
+    from padel_app.services import reminder_attempt_service as attempts
+    from padel_app.services.message_events import publish_message_event
+
+    attempt = attempts.latest_attempt(instance.id, player_id)
+    if attempt is None:
+        return
+    msg = attempts.mark_responded(attempt, response, when=at)
+    if msg is None:
+        return
+    publish_message_event("message_edited", msg)
+    if read:
+        from padel_app.models.players import Player
+        from padel_app.services.notification_service import _mark_answered_message_read
+
+        user_id = getattr(db.session.get(Player, player_id), "user_id", None)
+        if user_id is not None:
+            _mark_answered_message_read(msg, user_id)
+
+
+def _settle_unsettled_yes(instance, player_id: int, now: datetime) -> None:
+    """Engine-store rule 20: a Yes the engine already counts (``duplicate``) settles a reminder message that
+    still reads unanswered (a Yes recorded before rule 20, a settle that failed after its unit, a student
+    confirmed another way while the bubble was live); one already ``responded`` is left alone, so a true
+    repeat marks and publishes nothing. The attempt keeps its own yes time. Never for a No: a second No is
+    also what the coach's absent mark leaves, and that is no answer (rule 19)."""
+    from padel_app.services import reminder_attempt_service as attempts
+
+    attempt = attempts.latest_attempt(instance.id, player_id)
+    msg = attempt.message if attempt is not None else None
+    if msg is None or (msg.msg_metadata or {}).get("responded") is True:
+        return
+    at = attempt.responded_at if attempt.response == "yes" and attempt.responded_at else now
+    _settle_reminder(instance, player_id, "yes", at, read=True)
+
+
+def _recorded(effects, kind, student: str) -> bool:
+    return any(isinstance(e, kind) and e.student == student for e in effects)
+
+
+def student_not_going(instance, presence, now: datetime | None = None, *, read: bool = False) -> dict:
     """A regular's No (``RegularAbsent``) or a placed student's cancellation (``Cancel``): the engine
-    records the absence (its notice by the deadline alone, decision 6) and plans the spot. Answered in
+    records the absence (its notice by the deadline alone, decision 6) and plans the spot; a departure it
+    recorded settles the reminder as a "no" (rule 20; ``read`` for a No from the reminder). Answered in
     the cancel route's own shape."""
+    now = now or utcnow_naive()
     student = str(presence.player_id)
     req = rq.RegularAbsent(student) if _is_regular(presence) else rq.Cancel(student)
-    handle(instance, req, now)
+    if _recorded(handle(instance, req, now), fx.Left, student):
+        _settle_reminder(instance, presence.player_id, "no", now, read=read)
     return {"action": "declined", "proactive": False}
 
 
 def answer_attendance_request(instance, presence, action: str, now: datetime | None = None) -> dict:
-    """Yes or No to the attendance request (the reminder): a Yes confirms, or brings a regular who had
-    said No back (``RegularReturns``); a No is ``student_not_going``. In the reminder route's shape."""
+    """Yes or No to the attendance request (the reminder): a Yes confirms, or brings back a student who
+    said No or cancelled ("Afinal vou": ``RegularReturns`` for a regular, ``Returns`` for anyone else,
+    engine-store rules 14-15); one the engine does not place, or whose placement the store refuses at
+    that hour (``UnitConflict``, a race the snapshot did not see), answers ``spot_filled``, unless the
+    presence, read again after the unit, is going (a second device's tap): ``duplicate``. A repeat yes
+    that changes nothing answers ``duplicate``. A No is ``student_not_going``. In the reminder route's
+    shape. Every answer recorded settles the reminder (engine-store rule 20); a refusal settles nothing,
+    and a repeat Yes settles only a reminder still unanswered."""
+    from padel_app.invitation_engine.store import UnitConflict
+
     if action == "no":
-        student_not_going(instance, presence, now)
+        student_not_going(instance, presence, now, read=True)
         return {"action": "declined"}
     student = str(presence.player_id)
-    returning = _is_regular(presence) and presence.status == "absent"
-    handle(instance, rq.RegularReturns(student) if returning else rq.ConfirmAttendance(student), now)
+    now = now or utcnow_naive()
+    if presence.status == "absent":
+        # "Afinal vou" (attendance.confirm rules 28, 32): the engine decides under the session's lock.
+        req = rq.RegularReturns(student) if _is_regular(presence) else rq.Returns(student)
+        try:
+            effects = handle(instance, req, now)
+        except UnitConflict:
+            return {"action": "spot_filled"}
+        if _recorded(effects, fx.Placed, student):
+            _settle_reminder(instance, presence.player_id, "yes", now, read=True)
+            return {"action": "confirmed"}
+        # Nothing placed: a second tap (another device) read the presence before the first one placed
+        # them. Read it again, after the unit: going now is a repeat yes, else the place went.
+        from padel_app.models.presences import Presence
+
+        fresh = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=presence.player_id).first()
+        if fresh is not None and fresh.status != "absent":
+            _settle_unsettled_yes(instance, presence.player_id, now)
+            return {"action": "confirmed", "duplicate": True}
+        return {"action": "spot_filled"}
+    effects = handle(instance, rq.ConfirmAttendance(student), now)
+    if not _recorded(effects, fx.Answered, student):
+        # engine-store rule 13: a yes the engine already counts answers nothing; the store repairs a
+        # presence an earlier yes left unwritten, in its own unit. Nothing to repair: a repeat (rule 15).
+        from padel_app.services.engine_store import TableStore
+
+        store = TableStore()
+        with store.unit((str(instance.id),)):
+            repaired = store.repair_confirmed(str(instance.id), student, now)
+        if not repaired:
+            _settle_unsettled_yes(instance, presence.player_id, now)
+            return {"action": "confirmed", "duplicate": True}
+    _settle_reminder(instance, presence.player_id, "yes", now, read=True)
     return {"action": "confirmed"}
 
 
@@ -277,14 +364,21 @@ def _coach_of(instance) -> int:
     return primary_coach(instance).id
 
 
-def coach_marks_absent(instance, presence, now: datetime | None = None) -> None:
+def coach_marks_absent(instance, presence, now: datetime | None = None, *, justification: str | None = None) -> list:
     """The coach's attendance sheet marks a student absent: after the class started it is a no-show
-    (``NoShow``, the engine records the absence); before it, the spot opens as for the student's own No."""
+    (``NoShow``, the engine records the absence); before it, the spot opens as for the student's own No,
+    but the leaving is the coach's (engine-store rule 19): the student's answer stays as it was, and the
+    coach's record (``validated``, ``recorded_by``, ``justification``) lands in the engine's unit, one
+    commit with the freed seat. Returns the engine's effects."""
+    from padel_app.services.engine_store import coach_mark
+
     now = now or utcnow_naive()
+    student = str(presence.player_id)
     if instance.start_datetime is not None and utc_to_wall_naive(now) >= instance.start_datetime:
-        handle(instance, rq.NoShow(str(presence.player_id)), now)
-    else:
-        student_not_going(instance, presence, now)
+        return handle(instance, rq.NoShow(student), now)
+    req = rq.RegularAbsent(student, by="coach") if _is_regular(presence) else rq.Cancel(student, by="coach")
+    with coach_mark(justification):
+        return handle(instance, req, now)
 
 
 def coach_excludes(instance, player_id: int, now: datetime | None = None) -> None:
@@ -524,6 +618,19 @@ def coach_invites(instance, player_ids, now: datetime | None = None) -> tuple[li
     refused = {int(e.student): e.reason for e in effects
                if isinstance(e, fx.Refused) and e.student in students}
     return sent, refused
+
+
+def coach_asks_attendance(instance, skipped, now: datetime | None = None) -> tuple[list[int], dict[int, str]]:
+    """notifications.class-reminders-manual rule 5 (engine-timeline rule 8): the coach's "send reminders" on a
+    new-engine session, one ``CoachRequestsAttendance`` naming ``skipped`` (player id -> the route's
+    reason). Returns the students asked and, for every other going student, the reason they were not."""
+    request = rq.CoachRequestsAttendance({str(pid): reason for pid, reason in (skipped or {}).items()})
+    effects = handle(instance, request, now)
+    session = str(instance.id)
+    asked = sorted({int(e.student) for e in effects
+                    if isinstance(e, fx.AttendanceRequested) and e.session == session})
+    not_asked = {int(e.student): e.reason for e in effects if isinstance(e, fx.NotAsked) and e.session == session}
+    return asked, not_asked
 
 
 CLASS_REMOVED = "class_removed"
