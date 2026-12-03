@@ -363,7 +363,8 @@
       "singleDescription": "Deletes only this instance",
       "futureTitle": "This and all future classes",
       "futureDescription": "Deletes this class and all following ones in the series",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "hideKeyboard": "Hide keyboard"
     },
     "eventDetail": {
       "typePersonal": "Personal",
