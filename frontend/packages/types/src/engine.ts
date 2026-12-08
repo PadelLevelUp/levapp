@@ -97,6 +97,16 @@ export interface JoinRefusalBody {
 
 // ── The coach alert (dashboard.blocks NA1) ────────────────────────────────────
 
+/** One spot type of a class's coach alert (dashboard.blocks NA1, PAD-960). */
+export interface EngineAlertSpot {
+  side: EngineSide;
+  count: number;
+  levelId: number | null;
+  levelLabel: string | null;
+}
+
+/** One per class (PAD-960): the class's alerts gathered in `spots`; `side`, `levelId` and `levelLabel`
+ *  are the one spot type's, null when the class has several (kept for the shipped clients). */
 export interface DashboardNeedsYouEngineAlert {
   kind: "engine_alert";
   id: string;
@@ -104,13 +114,18 @@ export interface DashboardNeedsYouEngineAlert {
   classTitle: string;
   /** ISO date, `YYYY-MM-DD`. */
   date: string;
-  /** "HH:MM". */
+  /** "HH:MM", as `empty_seats`' (PAD-960). */
+  timeLabel?: string;
+  /** "HH:MM": the name the shipped clients read; the server sends both. */
   startTime: string;
   reason: "no_candidate" | string;
   side: EngineSide;
   levelId: number | null;
   levelLabel: string | null;
+  /** The uncovered spots of every type together. */
   count: number;
+  /** Left, right, then either; absent from a server before PAD-960. */
+  spots?: EngineAlertSpot[];
   href: string;
 }
 

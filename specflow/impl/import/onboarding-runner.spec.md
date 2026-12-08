@@ -1,6 +1,6 @@
 ---
 id: import.onboarding-runner
-status: implemented
+status: implementing
 depends_on: [import.confirm, import.revert]
 serves: [P-IMPORT-2]
 governed_by: [R-002, R-003, R-005, R-023, R-024, R-036]
@@ -32,12 +32,14 @@ a history row, like a roster run.
 - **CREATES:** User, Player, Association_CoachPlayer, PlayerLevelHistory (through `import.confirm`'s
   player creation); Lesson, Association_CoachLesson, Association_PlayerLesson (through the add-class
   service); BulkImport (one row per run)
+- **UPDATES (notifications command, rules 32 to 37):** `Lesson.notifications_enabled`, `LessonInstance.notifications_enabled`, and the run's `BulkImport.record_ids`
 - **DELETES:** on revert or on a failed run, exactly the rows the run created (`import.revert`)
 
 ### Rules
-1. **Three commands, no other surface.** `flask onboarding apply <file> --database <name>`,
+1. **Four commands, no other surface.** `flask onboarding apply <file> --database <name>`,
    `flask onboarding apply <file> --dry-run`, `flask onboarding revert <onboarding-id> --database
-   <name>` and `flask onboarding list`. `<file>` is a path, or `-` for standard input. There is no
+   <name>`, `flask onboarding list` and `flask onboarding notifications <onboarding-id> on|off
+   [--dry-run] [--database <name>]` (rule 32). `<file>` is a path, or `-` for standard input. There is no
    route, no web screen and no iOS screen (R-024: a team tool run on the server; nobody would use
    it in an app). Nothing runs it automatically: it is not an Alembic revision, because the API
    container runs `flask db upgrade` on every start in every environment.
@@ -310,6 +312,54 @@ a history row, like a roster run.
     as "starts after through, left as is". Its predecessor, which holds the period, is the class the
     rows resolve to. A student who is only in the new lesson is "in no class" for a row in the period
     and the row is refused, never guessed.
+
+32. **One more command: `flask onboarding notifications <onboarding-id> on|off`.** It sets the
+    class notifications flag (`notifications_enabled`) on or off for the classes of one roster run
+    (rule 33), with `--dry-run` (rule 35) and, for a real run, `--database <name>` as rule 6. The
+    owner's decision that a run loads classes off (rule 9) stands: this command is the later,
+    separate step that switches them. It refuses, exit code 1, nothing written, an id that was
+    never applied, a run already reverted, and a history run (it created no class). It never
+    touches the coach's own automatic-invitations switch (`notification_configs.auto_notify_enabled`)
+    nor a class's `auto_invites`: a class sends on its own only when all three are on, and the
+    dry run says which of them are not (rule 35).
+33. **Scope: the run's classes, their series, and what has not ended.** Series: every lesson in the
+    run's recorded `lessons`, and every lesson with the same `series_id` as one of them (a series
+    the coach split since the load: the fork is a new lesson the run did not record), whose first
+    coach is the run's coach, that is `active`, and whose `recurrence_end` is empty or not before
+    the club's local today (a one-off: whose end is after the club's now). Occurrences: every
+    `LessonInstance` of those lessons that has not ended (`end_datetime` after the club's now)
+    and is not `canceled`; each carries its own flag (`notifications.toggle-class` rule 3c), so
+    the series flag alone is not enough. Left out, and listed with the reason: a lesson
+    recorded by a history run (its adjustment lessons), an ended or inactive series, an occurrence
+    that has ended or was canceled, and any row already at the wanted value. An occurrence
+    materialised later takes the series flag (`notifications.toggle-class` rule 3a), so it needs no
+    row now.
+34. **A flag write, and nothing else.** The command writes the two columns on the rows of rule 33
+    in one commit. It does not go through `edit_class_service`, does not re-plan any class
+    (`vacancies_after_class_edit`, `engine_entry.replan`), arms no job, and calls no sender. The
+    app's own "this and future" save re-plans each class as it goes and, with the coach's switch
+    on, sent invitations from the process that ran it (rehearsal, 2 Dec 2026); the command must
+    not. Sending, if any, is the engine's own run after the commit (`engine_tick`, every minute)
+    or the reminder jobs the server derives daily; the process of the command starts no scheduler
+    (Notes). No other column of any row changes but `updated_at`.
+35. **The dry run lists, and writes nothing.** It prints the ids of the series and of the
+    occurrences it would write, the left-out rows with their reasons (rule 33) and counts, the
+    coach's engine (`engine_version`) and automatic-invitations switch, the series whose
+    effective `auto_invites` is off (they stay silent whatever the flag), and **what would be
+    sent at once after an `on`**: for a coach on the new engine, the occurrences whose reminder
+    time (`timeline.attendance_request_at`) is already past, and those whose invitation window
+    (`timeline.first_invite_at`) is already open, with their free places; for a coach on the old
+    engine, that reminders come from armed jobs and a past-due class is only offered to the coach in
+    the app, so nothing is sent by the switch itself. Nothing is sent to compute it.
+36. **The change is recorded in the run and undone by its revert.** A real run adds to the run's
+    `record_ids` a `notifications` entry: for each lesson and occurrence it wrote, the value before and the
+    value it wrote (the earliest `before` kept when the same row is written twice). It is committed
+    with the flags. `revert` (rule 13), before it deletes, puts back each recorded row whose flag
+    still has the value the command wrote; a row the coach has toggled since is left as the coach
+    set it and printed. The revert is not refused for that. Rows revert does not delete (a fork,
+    an occurrence) are thereby back as they were.
+37. **A second run changes nothing.** `on` on a run whose rows are all on writes nothing, records
+    nothing and says so, exit code 0; the same for `off`.
 
 ### Acceptance Criteria
 
@@ -670,6 +720,61 @@ the roster in no class. No instance exists. History file `2026_11_19_rui_history
 - **And** after the apply the new lesson still starts on its own Monday and has no instance in the
   period; the old lesson starts on 2026-08-31
 
+#### IMPORT-ONBOARDING-RUNNER-45: The dry run lists what an `on` would write and send, and writes nothing (rules 35, 33)
+- **Given** a roster run with two weekly classes (one with a future occurrence materialised, one with
+  an ended one and a canceled one), a history run's adjustment lesson, a coach on the new engine
+  with her switch on, and a class whose reminder time has already passed
+- **When** `flask onboarding notifications <id> on --dry-run` runs
+- **Then** every table is identical before and after
+- **And** the output names the series and occurrence ids it would write, each left-out row with its
+  reason, the coach's engine and switch, and the occurrence that would be reminded at once
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_the_dry_run_lists_and_writes_nothing`
+
+#### IMPORT-ONBOARDING-RUNNER-46: An `on` writes the flag on exactly the rows in scope (rules 33, 34)
+- **Given** the same data and a second coach's class at the same club
+- **When** the real command runs with `on`
+- **Then** the two series and their not-ended, not-canceled occurrences are on
+- **And** the ended and canceled occurrences, the adjustment lesson and the other coach's class are as before
+- **And** no column of any row changed but `notifications_enabled` and `updated_at`, and the coach's
+  `auto_notify_enabled` and every `auto_invites` are as before
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_on_writes_exactly_the_rows_in_scope`
+
+#### IMPORT-ONBOARDING-RUNNER-47: A series the coach split since the load is switched whole (rule 33)
+- **Given** a roster run's weekly class that the coach then split with "this and following" (a fork with
+  the same `series_id`, not in the run's `lessons`), and an occurrence of each not ended
+- **When** `on` runs
+- **Then** the fork, the old lesson if it still runs, and their occurrences are on; an old lesson
+  that ended the day before the split is left out as ended
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_a_split_series_is_switched_whole`
+
+#### IMPORT-ONBOARDING-RUNNER-48: The command itself contacts nobody (rule 34)
+- **Given** a coach on the new engine with her automatic-invitations switch on, a class with a free
+  place and a student who could be invited, and the senders and `replan` patched to fail the test
+- **When** `on` runs
+- **Then** no message, notification event, vacancy, engine session or job row is created
+- **And** the same switch made through `edit_class_service` in the same data does re-plan the class it edits (`vacancies_after_class_edit` is called: the test's own control)
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_the_command_contacts_nobody_where_the_edit_path_does`
+
+#### IMPORT-ONBOARDING-RUNNER-49: The change is recorded and the run's revert puts it back (rule 36)
+- **Given** `on` was run, a fork was among the rows, and the coach has since switched one occurrence off by hand
+- **When** the run is reverted
+- **Then** the fork and its other occurrences are off again, as before the command; the occurrence the
+  coach switched is left as she set it and printed; the revert is not refused; the run's classes are deleted as before
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_revert_puts_the_flags_back_and_keeps_a_hand_toggle`
+
+#### IMPORT-ONBOARDING-RUNNER-50: `off`, and a second run, change what they should (rules 32, 37)
+- **Given** a run switched on
+- **When** `on` runs again, then `off` runs, then `off` again
+- **Then** the second `on` and the second `off` write and record nothing and exit 0; `off` puts the flags
+  off on the same rows
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_a_repeat_changes_nothing_and_off_undoes_on`
+
+#### IMPORT-ONBOARDING-RUNNER-51: Refusals (rule 32)
+- **Given** an id never applied, a reverted run, a history run's id, and a real run with no or the wrong `--database`
+- **When** the command runs
+- **Then** each exits 1 with nothing written
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_the_command_refuses_what_it_should`
+
 ### Notes
 - Reused, not reimplemented: player creation is `import.confirm`'s, class creation is
   `classes.create`'s service, deletion is `import.revert`'s. `bulk_create_lessons` is not used: it
@@ -704,3 +809,23 @@ the roster in no class. No instance exists. History file `2026_11_19_rui_history
   `attendance.presence`); `attendance.stats` rule 3 as amended by D2 (classes owed, rule 26 and
   criterion 29); instance creation, `enrol` and the marking path must be callable without the
   engine adoption, the waiting-list fan-out and the engine call (rule 22).
+
+### Today (PAD-950; read at origin/staging 268bf1aa4)
+- No command switches a loaded class: `cli.py:_register_onboarding` has `apply`, `revert`, `list`; `_register_engine` has `status`, `switch`, `pause`, `resume`. Loaded off by `onboarding_service._class_payload` (rule 9).
+- The app's bare toggle, `POST /notify/toggle_class` (`modules/notification_engine_api.py:279`), flips one row's flag and re-plans nothing. The app's save, `edit_class_service` (`lesson_service.py`), sets the series and each not-ended occurrence (`_edit_future_instances_for_lesson`) and then calls `vacancies_after_class_edit` (`notification_service.py:5537`): new engine, `engine_entry.replan` (which sends the outbox); old engine, `trigger_invitations`. That is the path that sent 3 invitations in the rehearsal.
+- Reminder jobs are armed whatever the flag: `scheduler.schedule_lesson_reminder_jobs` and `schedule_instance_jobs` never read `notifications_enabled`; the sender does at fire time (`notification_service.py:3406`). A CLI process has no scheduler (`scheduler.init_scheduler`), so the loader armed none; the server's daily pass (`extend_schedule_window`, 02:47 UTC) does. A flag write needs no job arming.
+- The new engine reads the flag at plan time (`engine_store.TableStore._switched_on`, with the coach's `auto_notify_enabled` and `effective_auto_invites`) and runs every minute (`engine_tick`); occurrences that are due are materialised by `engine_switch._materialise_due`, which is where `timeline.attendance_request_at` and `first_invite_at` are read without sending.
+- Old engine, past-due: `past_due_service.past_due` only reads, and skips a class with the flag off; the coach is asked in the app.
+- A fork keeps `series_id` (`lesson_service.py` `duplicate_lesson_helper`, `models/lessons.py:72`). History adjustment lessons are in a history run's `record_ids["lessons"]` (`onboarding_history.is_history_run`).
+- `import_service.revert_import` reads only its named keys; extra keys in `record_ids` are ignored (as `_onboarding`, `presence_before`).
+
+### Waves (PAD-950)
+1. Rules 32, 33, 35, 37 with criteria 45, 46, 47, 50, 51: the command, scope, dry run. `cli.py`, `services/onboarding_service.py`.
+2. Rules 34, 36 with criteria 48, 49: the no-contact proof and the record and revert. `services/onboarding_service.py`.
+
+### Open questions (PAD-950)
+- **Rule 1 says "Three commands, no other surface".** Rule 32 adds a fourth. Rule 1's text has to change; it is not changed here. Proposed: "Four commands, no other surface" and the list gains `flask onboarding notifications <onboarding-id> on|off [--dry-run] [--database <name>]` (rule 32). Asked to the lead.
+- **A one-off class the roster file loaded (`weekly: false`)** is in scope while it has not ended (rule 33); only the history adjustments are one-offs left out. Pick: in, because it is a real class the coach would switch on. The prepared script left all one-offs out.
+- **Revert after sending has started: settled by a local rehearsal (PAD-950, 8 Dec 2026).** A coach on the new engine, a roster run with a class due that evening, `on`, then the engine's run (`adopt_due`, `run_tick`): 4 engine sessions, 3 engine invitations, 3 engine effects and 3 chat messages appeared, as the dry run listed (2 reminders, 1 invitation window). The command itself created none (rule 34). `revert` then succeeded, exit code 0: it removed the run's 2 classes, their occurrences, engine sessions, invitations and effects (by cascade), and left the 3 chat messages, which had already been sent. Nothing was refused; so no refusal rule is added. The messages stay: a revert cannot unsend.
+- **What would be sent at once for an old-engine coach.** Pick: not computed; the dry run says why nothing is sent by the switch (rule 35). Both coaches now on the new engine.
+- **A class created before the engine move that still holds old-engine occurrences:** the old engine sends their reminders from jobs once the flag is on; the dry run counts them as "armed jobs, not at once".

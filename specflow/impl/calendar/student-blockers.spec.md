@@ -245,9 +245,10 @@ him a text every day for something he decided." Rules 19–26 state the correcte
       themselves unavailable and will not attend <class><when>." / "… will not attend (LATE) …". The
       push, sent only when late, keeps its title ("Cancelamento tardio" / "Late cancellation"). The
       block's title and times are never in it (rule 8, P-CALENDAR-4).
-    - **The coach, on a new-engine session,** gets no chat notice, as for any No there:
-      `cancel_attendance` returns into `engine_entry.student_not_going` before the coach notice
-      (`_notify_coach_of_cancellation`), and the engine sends none (`student_not_going`). On both engines the coach sees the reason on the student's row as
+    - **The coach, on a new-engine session,** gets no chat notice for a block's decline (the owner's
+      "good", 26 Nov 2026), although a plain cancellation there now sends one (`notifications.engine-store`
+      rule 22, PAD-959): `cancel_attendance` passes the block source to `engine_entry.student_not_going`,
+      which sends neither the notice nor the student's reply for it. On both engines the coach sees the reason on the student's row as
       a detail line (`attendance.confirm` rule 30), the "indisponível" line.
 24. **Deleting or shortening a block undoes nothing.** Marks made through rule 22 stay when the block
     is deleted, shortened or moved; nothing is sent. A student who can come after all uses "Afinal
@@ -436,7 +437,7 @@ test: `backend/padel_app/tests/test_pad772_blocker_covers_classes.py` › `test_
 - **Given** a covered occurrence of a session the new engine runs (`engine_for(instance) == "new"`)
 - **When** the student saves a block covering it
 - **Then** `engine_entry.student_not_going` handled it, run for real (the engine records the absence and plans the spot): one absence, `declineSource` is set and `respondedAt` is the save's instant, and a second save covering it marks nothing more
-- **And** no message whose sender is the coach is created, and no coach chat notice exists either (as for any No on the new engine); the serialized presence carries `declineSource` for the coach's detail line
+- **And** no message whose sender is the coach is created, and no coach chat notice exists either (a block's decline on the new engine, rule 23); the serialized presence carries `declineSource` for the coach's detail line
 - **And** the absence is durable when the engine's outbox is sent (a separate connection reads `absent` at that moment)
 test: `backend/padel_app/tests/test_pad772_blocker_covers_classes.py` › `test_a_new_engine_session_is_marked_by_the_engine`
 
@@ -553,5 +554,5 @@ test: `frontend/apps/web/src/components/availability/BlockerSheet.test.tsx` › 
 - **Classes on the waiting list or with a pending invitation inside the block** (review N4) — today: the covered set reads only the student's presence rows and the lessons they are on the roster of (`load_lesson_instances_for_player` joins `Presence`; `load_lessons_for_player`), so a `WaitingListEntry` or an open invitation (`NotificationEvent`, `EngineInvitation`) is not in it and is not marked. The block already holds back the waiting-list offer and any new invitation for that window (rules 4, 11). Decision: leave them out — not marked, not withdrawn — because the student holds no spot there to give up and either is the student's own open request they can still act on; withdrawing them would be a second new writer. Known edge, recorded: an engine that seats a waiting-list student automatically sends `added_to_class`, which the backstop does not block, so such a student can be seated inside their block; the attendance request for it is still held back. Reversible.
 - **What the student sees** — decision: a toast with the count, on the tab and the calendar's block sheet only (rule 21), because it is the lightest confirmation and the owner's "no message" is about chat texts, which a toast is not. The setup guide's schedule `PUT` and the calendar's drag answer no body the count can ride on; they re-read the calendar instead of adding a read or a header for a line. Reversible.
 - **Older builds** — decision: made harmless, not broken (rule 25): `coveredClasses` is always `[]` and the schedule read answers `[]`, so a build with the question never asks it; `decline_covered` stays so a stale call is a no-op, until no supported build calls it.
-- **The self-decline acknowledgement with no reminder sent** (the ticket's 17:42 message, old engine only) — options: send `reminder_declined` only when a reminder was sent, or leave it. Decision: leave it here; the new engine already sends nothing, and the owner's words did not cover it. Only rule 22's decline drops the acknowledgement.
+- **The self-decline acknowledgement with no reminder sent** (the ticket's 17:42 message, old engine only) — options: send `reminder_declined` only when a reminder was sent, or leave it. Decision: leave it here; the new engine already sends nothing, and the owner's words did not cover it. Only rule 22's decline drops the acknowledgement. **Reversed for the new engine by PAD-959 (8 Dec 2026):** the owner's ticket asks for the coach's reply on every "Não vou", and its own case was a cancellation with no reminder sent; the new engine now sends it (`notifications.engine-store` rule 22, STORE-62; that spec's Open questions). Rule 22's decline still sends none (STORE-63).
 - **The setup guide's schedule** — decision: in scope (rule 19), because its rows are ordinary blocks (rule 18) and a student setting up a weekly schedule over classes they are already in is the ticket's own case.

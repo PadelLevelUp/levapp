@@ -17,7 +17,10 @@ const PT = JSON.parse(
 ) as Record<string, unknown>;
 
 function ptT(key: string, params?: Record<string, unknown>): string {
-  const raw = key.split(".").reduce<unknown>((n, p) => (n && typeof n === "object" ? (n as Record<string, unknown>)[p] : undefined), PT);
+  const at = (k: string) => k.split(".").reduce<unknown>((n, p) => (n && typeof n === "object" ? (n as Record<string, unknown>)[p] : undefined), PT);
+  // i18next's plural lookup: `<key>_one` / `<key>_other` when a numeric count is given.
+  const plural = typeof params?.count === "number" ? at(`${key}_${params.count === 1 ? "one" : "other"}`) : undefined;
+  const raw = typeof plural === "string" ? plural : at(key);
   if (typeof raw !== "string") return key;
   return raw.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params?.[name] ?? ""));
 }
@@ -68,12 +71,12 @@ describe("PAD-920 the coach alert card on iOS (dashboard.blocks NA2)", () => {
 
   it("[DASHBOARD-BLOCKS-50] shows the coach alert card and opens the class", async () => {
     const n = await renderNative(createElement(NeedsYouQueue, { block }));
-    const card = text(n.byTestId("needs-you-engine-alert-12-right"));
+    const card = text(n.byTestId("needs-you-engine-alert-12"));
     expect(card).toContain(ptT("dashboard.needsYou.engineAlert.title"));
-    expect(card).toContain("1 vaga(s) (lado direito) · Iniciação, Qui 19:00");
+    expect(card).toContain("1 vaga (lado direito) · Iniciação, Qui 19/11 · 19:00");
     expect(card).toContain(ptT("dashboard.needsYou.engineAlert.hint"));
 
-    await n.press("needs-you-engine-alert-12-right");
+    await n.press("needs-you-engine-alert-12");
     expect(push).toHaveBeenCalledWith({
       pathname: "/class/[id]",
       params: expect.objectContaining({
@@ -89,5 +92,21 @@ describe("PAD-920 the coach alert card on iOS (dashboard.blocks NA2)", () => {
     // "Later" snoozes it like the other needs-you items (rule 3c).
     await n.press("needs-you-later");
     expect(snooze).toHaveBeenCalledWith("engine_alert:12:right", expect.anything());
+  });
+
+  it("[DASHBOARD-BLOCKS-69] one card for a class with both sides, and the no-side line", async () => {
+    const both: DashboardNeedsYouEngineAlert = {
+      ...alert, id: "lessoninstance-12", side: null, count: 2, date: "2026-12-03", timeLabel: "09:00", startTime: "09:00",
+      spots: [{ side: "left", count: 1, levelId: 3, levelLabel: "N3" }, { side: "right", count: 1, levelId: 3, levelLabel: "N3" }],
+    };
+    const either: DashboardNeedsYouEngineAlert = {
+      ...alert, id: "lessoninstance-13", lessonInstanceId: 13, side: null, count: 2,
+      spots: [{ side: null, count: 2, levelId: null, levelLabel: null }],
+    };
+    const n = await renderNative(createElement(NeedsYouQueue, {
+      block: { ...block, data: { count: 2, items: [both, either] } } as DashboardNeedsYouBlock,
+    }));
+    expect(text(n.byTestId("needs-you-engine-alert-12"))).toContain("2 vagas (1 esquerda, 1 direita) · Iniciação, Qui 03/12 · 09:00");
+    expect(text(n.byTestId("needs-you-engine-alert-13"))).toContain("2 vagas · Iniciação, Qui 19/11 · 19:00");
   });
 });

@@ -332,6 +332,13 @@ one, even while connected to live updates (`MESSAGING-PUSH-NOTIFICATIONS-34`).
     `pt` "Nova mensagem", `en` "New message" (anything not English reads Portuguese, the app's
     default). Web and iOS carry the same title. The body is unchanged: the message text (rule 12).
     Before PAD-713 it was "New message" for everyone. A direct message keeps its sender-name title.
+14a. **An automatic push's fixed words are in its recipient's language (PAD-940; numbering
+    unconfirmed).** Three titles were English for everyone and are now by the recipient's (the coach's)
+    `users.language`, as rule 14: the new engine's no-candidate alert "Ninguém para convidar" / "Nobody left
+    to invite" (`engine_outbox.py`) and both engines' replacement-approval prompt "Aprovação de substituição
+    pendente" / "Replacement approval needed" (`engine_outbox.py`, `replacement_approval_service.py`).
+    (`messaging_service`'s English "Sent you a message" body for a message with no text is left: since
+    PAD-390 a message without text is refused before the push, so it is never sent.)
 
 15. **A granted permission registers without a restart, and a phone that is not registered says so
     (PAD-744, B-678).** Rule 9's launch and login registrations are not the only ones. On iOS and
@@ -724,6 +731,12 @@ test: `frontend/apps/mobile/src/features/notifications/messages-tab-banner.test.
 - **And** after const:PUSH_REFUSAL_RESEND_DAYS days a still-denied permission reports once more, and not before
 - **And** the simulator sends nothing, whatever the registrar's status reads; a post that fails writes no memory, sends nothing more in that session and is sent at the next start; a memory that cannot be read reports once per session; two signed-in users on one device each report their own change
 test: `frontend/apps/mobile/src/lib/push/refusalReport.test.ts` › `[MESSAGING-PUSH-NOTIFICATIONS-42] a refusal reports once per change into denied, is seen on every foreground and never comes from a simulator`
+
+#### MESSAGING-PUSH-NOTIFICATIONS-43: Automatic push titles follow the recipient's language (rule 14a, PAD-940)
+- **Given** a `pt` coach and an `en` coach
+- **When** each gets the no-candidate alert, a new-engine approval request and an old-engine approval prompt
+- **Then** the `pt` coach's pushes are titled "Ninguém para convidar" and "Aprovação de substituição pendente"; the `en` coach's "Nobody left to invite" and "Replacement approval needed"
+test: `backend/padel_app/tests/test_pad940_message_language.py` › `test_automatic_push_words_follow_the_recipients_language`
 
 ### Today (PAD-789)
 - The banner is `frontend/apps/mobile/src/features/notifications/notifications-blocked-banner.tsx`

@@ -15,7 +15,7 @@ WED = datetime(2026, 10, 7, 10, 0)     # a Wednesday, club wall clock
 @pytest.mark.parametrize("start, pt, en", [
     (datetime(2026, 10, 7, 18, 0), "hoje", "today"),
     (datetime(2026, 10, 8, 18, 0), "amanhã", "tomorrow"),
-    (datetime(2026, 10, 9, 18, 0), "depois de amanhã", "the day after tomorrow"),
+    (datetime(2026, 10, 9, 18, 0), "esta sexta-feira", "this Friday"),   # PAD-939: never "depois de amanhã"
     (datetime(2026, 10, 10, 9, 0), "este sábado", "this Saturday"),
     (datetime(2026, 10, 11, 9, 0), "este domingo", "this Sunday"),
     (datetime(2026, 10, 12, 18, 0), "na próxima segunda-feira", "next Monday"),
@@ -31,6 +31,45 @@ def test_the_day_reads_like_a_person_would(app, start, pt, en):
     with app.app_context():
         assert format_relative_day(start, "pt", now=WED) == pt
         assert format_relative_day(start, "en", now=WED) == en
+
+
+SUN = datetime(2026, 11, 22, 19, 0)    # a Sunday, 19:00 club wall clock (the coach's invitation time)
+
+
+@pytest.mark.criterion("NOTIFICATIONS-MESSAGE-TEMPLATES-43")
+def test_two_days_on_names_the_weekday(app):
+    """PAD-939 (rule 18): two days on is the weekday in the this-week form, also from a Sunday, so a
+    Sunday invitation for a Tuesday class never reads "depois de amanhã" nor "na próxima terça-feira"."""
+    from datetime import timedelta
+
+    from padel_app.models.notification_config import DEFAULT_MESSAGE_TEMPLATES_PT
+    from padel_app.services.message_text import _format_template, format_relative_day
+
+    cases = [
+        (datetime(2026, 11, 22, 21, 0), "hoje", "today"),
+        (datetime(2026, 11, 23, 9, 0), "amanhã", "tomorrow"),
+        (datetime(2026, 11, 24, 9, 0), "esta terça-feira", "this Tuesday"),
+    ]
+    with app.app_context():
+        for start, pt, en in cases:
+            assert format_relative_day(start, "pt", now=SUN) == pt
+            assert format_relative_day(start, "en", now=SUN) == en
+        assert format_relative_day(datetime(2026, 10, 9, 18, 0), "pt", now=WED) == "esta sexta-feira"
+        assert format_relative_day(datetime(2026, 11, 23, 9, 0), "pt", now=SUN - timedelta(days=1)) == "esta segunda-feira"
+        for weekday in range(7):                                   # every send weekday, two days on
+            now = SUN + timedelta(days=weekday + 1)
+            for locale in ("pt", "en"):
+                said = format_relative_day(now + timedelta(days=2), locale, now=now)
+                assert not any(w in said for w in ("depois de amanhã", "day after tomorrow", "próxim", "next")), said
+                assert said.startswith(("esta ", "este ", "this ")), said
+        for offset in range(-3, 30):
+            for now in (SUN, WED):
+                start = now + timedelta(days=offset)
+                assert "depois de amanhã" not in format_relative_day(start, "pt", now=now)
+                assert "day after tomorrow" not in format_relative_day(start, "en", now=now)
+        text = _format_template(DEFAULT_MESSAGE_TEMPLATES_PT["invite"], name="Ana", date="24/11", time="09:00",
+                                day=format_relative_day(datetime(2026, 11, 24, 9, 0), "pt", now=SUN))
+        assert text == "Olá Ana, abriu uma vaga esta terça-feira 24/11 às 09:00. Queres vir?"
 
 
 @pytest.mark.criterion("NOTIFICATIONS-MESSAGE-TEMPLATES-3")

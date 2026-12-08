@@ -149,6 +149,7 @@ def test_the_coachs_absent_mark_before_the_class_keeps_the_students_answer(world
     attempts = _attempts(session, regular)
     assert answer == ("confirmed", yes_at, True) and attempts[0][2] == "yes"
     log["sent"].clear()
+    log["pushes"].clear()                      # the Yes's own reply (engine-store rule 22) is not the mark's
     log["validated_at_send"].clear()
 
     row = _mark(client, store, session, regular, TEN_HOURS_BEFORE, monkeypatch,
@@ -186,6 +187,8 @@ def test_a_yes_then_the_mark_before_the_deadline_keeps_the_yes(world, client, mo
     yes_at = THREE_DAYS_BEFORE - timedelta(minutes=30)
     _asked_and_said_yes(session, regular, asked_at=yes_at - timedelta(minutes=10), yes_at=yes_at)
     attempts = _attempts(session, regular)
+    log["sent"].clear()
+    log["pushes"].clear()                      # the Yes's own reply (engine-store rule 22) is not the mark's
 
     row = _mark(client, store, session, regular, THREE_DAYS_BEFORE, monkeypatch, status="absent")
 

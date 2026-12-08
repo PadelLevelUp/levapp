@@ -178,8 +178,7 @@ def format_relative_day(start, locale, now=None) -> str:
     Only the next-week form carries a preposition in Portuguese (PAD-561, B-463: the owner
     reversed PAD-549's "no preposition inside"), so the field fits "A aula é {day} às {time}":
         same day → "hoje" / "today"; next day → "amanhã" / "tomorrow";
-        two days → "depois de amanhã" / "the day after tomorrow";
-        later this week (Monday–Sunday) → "esta sexta-feira" / "this Friday";
+        later this week (Monday–Sunday), and always two days on → "esta sexta-feira" / "this Friday";
         any day of next week → "na próxima segunda-feira" / "next Monday";
         anything else, past included → "dia 23/02" / "23/02".
     Saturday and Sunday are masculine in Portuguese: "este sábado", "no próximo domingo".
@@ -194,13 +193,14 @@ def format_relative_day(start, locale, now=None) -> str:
         return "hoje" if is_pt else "today"
     if days == 1:
         return "amanhã" if is_pt else "tomorrow"
-    if days == 2:
-        return "depois de amanhã" if is_pt else "the day after tomorrow"
     week_start = now.date() - timedelta(days=now.weekday())
     weeks_ahead = (start.date() - week_start).days // 7
     weekday = _format_weekday(start, locale)
     masculine = start.weekday() >= 5
-    if days > 2 and weeks_ahead == 0:
+    # PAD-939 (rule 18): two days on is named by its weekday in the this-week form, even across the
+    # week boundary: "depois de amanhã" read as the next day, and from a Sunday "na próxima terça-feira"
+    # would read as a week later.
+    if days == 2 or (days > 2 and weeks_ahead == 0):
         if is_pt:
             return f"{'este' if masculine else 'esta'} {weekday}"
         return f"this {weekday}"
@@ -303,7 +303,9 @@ def template_variables(player, source, locale, *, side: str = "") -> dict:
 
     user = getattr(player, "user", None) if player is not None else None
     full_name = (getattr(user, "name", None) or "").strip()
-    first_name = full_name.split()[0] if full_name else "there"
+    # PAD-940 (message-templates rule 30): no name greets "there" in English only; in Portuguese the
+    # placeholder is empty and the formatter's collapse turns "Olá , abriu" into "Olá, abriu".
+    first_name = full_name.split()[0] if full_name else ("there" if locale == "en" else "")
     is_instance = isinstance(source, LessonInstance)
     start = getattr(source, "start_datetime", None)
     return {

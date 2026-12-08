@@ -6,6 +6,7 @@ the session's unit (``engine_runner.engine``), and answers in the route's own sh
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 
 from werkzeug.exceptions import Forbidden, NotFound
@@ -14,6 +15,8 @@ from padel_app.invitation_engine import effects as fx
 from padel_app.invitation_engine import requests as rq
 from padel_app.sql_db import db
 from padel_app.utils.dates import utc_to_wall_naive, utcnow_naive
+
+log = logging.getLogger(__name__)
 
 
 # --- answers (notifications.invitations NB5, INVITATIONS-119) --------------------------------------
@@ -73,12 +76,21 @@ def respond_to_invitation(invitation_id: int, action: str, user_id: int, *, now:
         return {**out, "action": _answer_state(row, placed()), "duplicate": True}
 
     by = "coach" if coach_id is not None else "student"          # engine-answers rule 13 (ANSWERS-28)
-    engine(now).handle(str(row.lesson_instance_id), rq.Answer(str(row.player_id), action == "yes", by=by), now)
+    student = str(row.player_id)
+    effects = engine(now).handle(str(row.lesson_instance_id), rq.Answer(student, action == "yes", by=by), now)
     db.session.expire_all()
     from padel_app.services.engine_runner import send_outbox
 
     send_outbox()
     row = db.session.get(EngineInvitation, int(invitation_id))        # the outcome, as the store wrote it
+    if by == "student" and _recorded(effects, fx.Answered, student):
+        # engine-store rule 22: the student's own answer gets the coach's reply, as the old path's; a Yes the
+        # engine answers with its sorry (no ``Placed``) gets only that.
+        key = "decline" if action == "no" else ("confirm" if _recorded(effects, fx.Placed, student) else None)
+        if key is not None:
+            from padel_app.models.coaches import Coach
+
+            _guarded(_coach_reply, inst, row.player_id, key, coach=db.session.get(Coach, row.coach_id))
     return {**out, "action": _answer_state(row, placed())}
 
 
@@ -221,15 +233,99 @@ def _recorded(effects, kind, student: str) -> bool:
     return any(isinstance(e, kind) and e.student == student for e in effects)
 
 
-def student_not_going(instance, presence, now: datetime | None = None, *, read: bool = False) -> dict:
+# --- the coach's replies (engine-store rule 22, PAD-959) -------------------------------------------
+
+
+def _coach_and_config(instance, coach=None):
+    """The class's coach (its primary coach unless given), their locale and their config."""
+    from padel_app.services.lesson_service import primary_coach
+    from padel_app.services.message_text import _resolve_locale
+    from padel_app.services.notification_service import get_or_create_config
+
+    coach = coach or primary_coach(instance)
+    if coach is None or coach.user_id is None:
+        return None, None, None
+    return coach, _resolve_locale(coach), get_or_create_config(coach.id)
+
+
+def _guarded(send, *args, **kwargs) -> None:
+    """Rule 22: a reply that fails is logged and dropped. The answer is already recorded and committed, and
+    the reminder's settle (rule 20) still runs after it, as the old path's answer never hung on its reply."""
+    try:
+        send(*args, **kwargs)
+    except Exception:  # noqa: BLE001 — the answer stands
+        db.session.rollback()
+        log.exception("PAD-959: the coach's reply %s for lesson_instance %s failed", send.__name__,
+                      getattr(args[0], "id", None) if args else None)
+
+
+def _coach_reply(instance, player_id: int, key: str, coach=None) -> None:
+    """Rule 22: the coach's automatic reply ``key`` to the student, in the coach's template and locale, through
+    the old path's delivery (``_send_system_message``: the conversation, its live event, the student's push).
+    Called after the engine's unit has committed and its outbox gone out."""
+    from padel_app.models.notification_config import resolve_message_template
+    from padel_app.models.players import Player
+    from padel_app.services.message_text import _format_template, template_variables
+    from padel_app.services.system_messages import _send_system_message
+
+    coach, locale, config = _coach_and_config(instance, coach)
+    player = db.session.get(Player, int(player_id))
+    if coach is None or player is None or player.user_id is None:
+        return
+    templates = config.get_message_templates(locale)
+    _send_system_message(
+        coach.user_id,
+        player.user_id,
+        _format_template(resolve_message_template(templates, key, locale),
+                         **template_variables(player, instance, locale)),
+        class_instance_id=instance.id,
+    )
+
+
+def _coach_cancellation_notice(instance, player_id: int, at: datetime) -> None:
+    """Rule 22 (``attendance.confirm`` rule 8): the student's cancellation, told to the coach once. Proactive
+    when the store wrote ``proactive_decline``; otherwise late when it came at or after the cancellation
+    deadline (``attendance.confirm`` rule 6, as the old path computed it: a placed student's ``Cancel`` keeps
+    their earlier answer, so the row's ``response`` cannot say it)."""
+    from padel_app.models.players import Player
+    from padel_app.models.presences import Presence
+    from padel_app.services.presence_response import cancellation_deadline_utc
+    from padel_app.services.system_messages import _notify_coach_of_cancellation
+
+    coach, locale, config = _coach_and_config(instance)
+    player = db.session.get(Player, int(player_id))
+    if coach is None or player is None or player.user_id is None:
+        return
+    presence = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=int(player_id)).first()
+    proactive = getattr(presence, "response", None) == "proactive_decline"
+    deadline = cancellation_deadline_utc(instance, config)
+    _notify_coach_of_cancellation(
+        coach.user_id,
+        player.user_id,
+        instance,
+        player,
+        is_late=not proactive and deadline is not None and at >= deadline,
+        is_proactive=proactive,
+        locale=locale,
+    )
+
+
+def student_not_going(instance, presence, now: datetime | None = None, *, read: bool = False,
+                      cancellation: bool = False, block: bool = False) -> dict:
     """A regular's No (``RegularAbsent``) or a placed student's cancellation (``Cancel``): the engine
-    records the absence (its notice by the deadline alone, decision 6) and plans the spot; a departure it
-    recorded settles the reminder as a "no" (rule 20; ``read`` for a No from the reminder). Answered in
-    the cancel route's own shape."""
+    records the absence (its notice by the deadline alone, decision 6) and plans the spot. A departure it
+    recorded gets the coach's ``reminder_declined`` (rule 22), and the coach's cancellation notice when it
+    came through ``cancel_attendance`` (``cancellation``); an availability block's decline (``block``) gets
+    neither. It then settles the reminder as a "no" (rule 20; ``read`` for a No from the reminder).
+    Answered in the cancel route's own shape."""
     now = now or utcnow_naive()
     student = str(presence.player_id)
     req = rq.RegularAbsent(student) if _is_regular(presence) else rq.Cancel(student)
     if _recorded(handle(instance, req, now), fx.Left, student):
+        if not block:
+            if cancellation:
+                _guarded(_coach_cancellation_notice, instance, presence.player_id, now)
+            _guarded(_coach_reply, instance, presence.player_id, "reminder_declined")
         _settle_reminder(instance, presence.player_id, "no", now, read=read)
     return {"action": "declined", "proactive": False}
 
@@ -270,7 +366,9 @@ def answer_attendance_request(instance, presence, action: str, now: datetime | N
             return {"action": "confirmed", "duplicate": True}
         return {"action": "spot_filled"}
     effects = handle(instance, rq.ConfirmAttendance(student), now)
-    if not _recorded(effects, fx.Answered, student):
+    if _recorded(effects, fx.Answered, student):
+        _guarded(_coach_reply, instance, presence.player_id, "reminder_confirmed")   # rule 22, before rule 20's read mark
+    else:
         # engine-store rule 13: a yes the engine already counts answers nothing; the store repairs a
         # presence an earlier yes left unwritten, in its own unit. Nothing to repair: a repeat (rule 15).
         from padel_app.services.engine_store import TableStore
