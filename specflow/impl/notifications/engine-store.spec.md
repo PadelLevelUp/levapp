@@ -286,6 +286,36 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
     student who was never asked creates no attempt; a Yes keeps rule 13's. A coach's mark is no answer
     (rule 19): it reaches the engine through `coach_marks_absent`, never through these paths.
 
+22. **Every answer the student makes gets the coach's reply, as on the old engine (PAD-959; the owner's
+    ticket of 2 Dec 2026: "Quando o aluno responde 'Vou' ou 'Não vou', sai a resposta automática do
+    treinador como antes").** When a student's own answer is recorded on a new-engine session, the coach's
+    automatic reply goes to the student in their shared conversation, from the coach, through
+    `_send_system_message` (its time is the message's `sent_at`; one live event, the student's push), in the
+    coach's template for the coach's locale (`notifications.message-templates`; the text and the language
+    are that spec's, the same as the old path's), once per recorded answer and after the engine's unit has
+    committed and its outbox gone out (none on a rollback):
+    - a Yes to the attendance request (`respond_reminder` `yes`) the engine answers (`Answered` yes):
+      `reminder_confirmed`, sent before rule 20's settle marks the reminder read;
+    - a No to the attendance request (`respond_reminder` `no`) that the engine records (`Left`):
+      `reminder_declined`, before rule 20's settle; it sends no coach notice (`attendance.confirm` rule 8);
+    - a cancellation through `cancel_attendance` that the engine records (`Left`), whether or not a
+      reminder was ever sent: `reminder_declined` to the student, and the coach's cancellation notice of
+      `attendance.confirm` rule 8 (`_notify_coach_of_cancellation`: a message from the student to the
+      coach, `lateCancellation` true and the "late" wording when the store wrote the late notice
+      (`presence_late_cancellation`), `proactiveDecline` when it wrote `proactive_decline`, the coach's phone
+      pushed only when late). A decline made from an availability block (`calendar.student-blockers`
+      rule 22) sends neither: no `reminder_declined` (`attendance.confirm` rule 30) and no chat notice to
+      the coach, who reads the "indisponível" line on the student's row (`calendar.student-blockers` rule 23;
+      the owner's "good", 26 Nov 2026);
+    - a Yes to an invitation that places the student (`Answered` yes and `Placed`): `confirm`; a Yes the
+      engine answers with its "sorry" sends only that (`notifications.engine-answers`);
+    - a No to an invitation (`Answered` no): `decline`.
+    Nothing is sent for an answer that changes nothing (a `duplicate`, a repeat, a refusal, `spot_filled`,
+    a class already started, rule 13's repair), for a return (rule 16: the coach is told instead, and no
+    `reminder_confirmed` goes to the student), for the coach's answer on the student's behalf (invitations
+    rule 17, `answered_by` `coach`) or the coach's absent mark (rule 19), as on the old path. The class's and
+    the coach's switches (rule 17) do not silence a reply: the old path sent it whatever they were.
+
 ### Not this spec
 - Which sessions the store lists and how it builds the settings (`notifications.config` rules 18, 19).
 - The locks a unit takes (`notifications.engine-answers` rule 10).
@@ -682,6 +712,60 @@ test: `backend/padel_app/tests/test_engine_afinal_vou_presence.py` › `test_a_r
   attempt's own yes time; a further Yes publishes nothing
 test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_answer_settles_the_reminder_once` (+ `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_a_no_then_afinal_vou_settles_each_once_ending_on_yes`, `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_afinal_vou_with_no_place_settles_nothing`, `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_the_coachs_absent_mark_settles_nothing`, `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_a_yes_on_a_confirmed_student_heals_an_unsettled_reminder_once`)
 
+#### NOTIFICATIONS-ENGINE-STORE-60: A Yes to the attendance request gets the coach's reminder_confirmed once (rule 22)
+- **Given** a new-engine class, a pt coach whose `reminder_confirmed` text is customised, and a regular who
+  was sent the attendance request
+- **When** the regular posts `yes` to `/api/app/notify/respond_reminder`, then posts it again
+- **Then** the coach–student conversation gains exactly one message from the coach with the customised text
+  rendered for that class and a `sent_at` at the answer's time, and the reminder reads answered yes; the
+  repeat adds no message
+- **And** a regular who said No and taps "Afinal vou" with a place free gets no `reminder_confirmed`
+test: `backend/padel_app/tests/test_pad959_engine_answer_acknowledgement.py` › `test_a_reminder_yes_sends_the_coachs_reminder_confirmed_once`
+
+#### NOTIFICATIONS-ENGINE-STORE-61: A No to the attendance request gets the coach's reminder_declined once (rule 22)
+- **Given** a new-engine class, a pt coach whose `reminder_declined` text is customised, and a regular who
+  was sent the attendance request
+- **When** the regular posts `no` to `/api/app/notify/respond_reminder`, then posts it again
+- **Then** the conversation gains exactly one message from the coach with the customised text and a
+  `sent_at` at the answer's time; no cancellation notice from the student reaches the coach; the repeat adds
+  no message
+test: `backend/padel_app/tests/test_pad959_engine_answer_acknowledgement.py` › `test_a_reminder_no_sends_the_coachs_reminder_declined_once`
+
+#### NOTIFICATIONS-ENGINE-STORE-62: A cancellation gets the coach's reply and tells the coach once (rule 22)
+- **Given** a new-engine class inside the cancellation deadline, a pt coach whose `reminder_declined` text is
+  customised, and a regular who was never sent an attendance request
+- **When** the regular posts to `/api/app/notify/cancel_attendance`, then posts it again
+- **Then** the conversation gains exactly one message from the coach with the customised text, and exactly
+  one message from the student to the coach naming the class, with `lateCancellation` true and the
+  `lessonInstanceId`; the repeat adds neither
+test: `backend/padel_app/tests/test_pad959_engine_answer_acknowledgement.py` › `test_a_cancellation_sends_the_reply_and_the_coachs_notice_once`
+
+#### NOTIFICATIONS-ENGINE-STORE-63: A decline from an availability block sends no reply and no coach notice (rule 22)
+- **Given** a new-engine class and a regular enrolled in it, inside the cancellation deadline
+- **When** the regular's decline comes from an availability block (`cancel_attendance` with the
+  availability-block source, as `calendar.student-blockers` rule 22's save calls it)
+- **Then** the absence is recorded, no message from the coach reaches the student, and no cancellation
+  notice from the student reaches the coach
+test: `backend/padel_app/tests/test_pad959_engine_answer_acknowledgement.py` › `test_a_block_decline_sends_no_reply_and_no_coach_notice`
+
+#### NOTIFICATIONS-ENGINE-STORE-64: A Yes to an invitation that places the student gets the coach's confirm once (rule 22)
+- **Given** a new-engine class with a free place, a pt coach whose `confirm` text is customised, and a student
+  invited to it
+- **When** the student answers yes to the invitation, then again
+- **Then** they are placed and the conversation gains exactly one message from the coach with the customised
+  text; the repeat adds none
+- **And** a second invited student who answers yes once the place is gone gets the engine's sorry message
+  and no `confirm`; the coach's yes on a third student's behalf sends no `confirm`
+test: `backend/padel_app/tests/test_pad959_engine_answer_acknowledgement.py` › `test_an_invitation_yes_sends_the_coachs_confirm_once`
+
+#### NOTIFICATIONS-ENGINE-STORE-65: A No to an invitation gets the coach's decline once (rule 22)
+- **Given** a new-engine class with a free place, a pt coach whose `decline` text is customised, and a student
+  invited to it
+- **When** the student answers no to the invitation, then again
+- **Then** the conversation gains exactly one message from the coach with the customised text; the repeat
+  adds none
+test: `backend/padel_app/tests/test_pad959_engine_answer_acknowledgement.py` › `test_an_invitation_no_sends_the_coachs_decline_once`
+
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,
    `dispatch`); `ApprovalRequest` joins the outbox with `notifications.engine-planning` wave 6.
@@ -731,6 +815,12 @@ test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_
    `student_not_going`: after the unit, an answer the engine recorded marks the latest attempt through
    `mark_responded` and publishes `message_edited`; `respond_reminder`'s answers mark the message read).
    Web and iOS read the same metadata and `comeBack` already; no client change.
+
+17. (PAD-959, the coach's replies, 2026-12-08) STORE-60 to STORE-65 — `services/engine_entry.py`
+   (`answer_attendance_request`, `student_not_going`, `respond_to_invitation`: after the engine's unit and
+   outbox, the reply for an answer the engine recorded), `services/notification_service.py`
+   (`cancel_attendance`'s new-engine branch passes the block source). Web and iOS show conversation messages
+   already; no client change.
 
 ### Open questions
 - A stale `presences.side` after a cancel (rule 9) — left as is (lead, 2026-11-14): a student who joined
@@ -821,3 +911,18 @@ test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_
   as is).** The settle runs after the engine's unit, outside the session's lock, so two answers can
   settle in the opposite order of their units: the bubble then reads no while the student goes, or the
   reverse. The old path had the same shape (`_record_reminder_answer` after the presence's commit).
+- **The coach's replies were dropped by the swap (rule 22; PAD-959, 8 Dec 2026, build agent).** Prod: every
+  coach switched on 24 Nov 2026 (23:39-23:42 UTC); the live coach's four replies (`confirm`, `decline`,
+  `reminder_confirmed`, `reminder_declined`) and the coach's cancellation notice ran daily up to 25 Nov and
+  stopped on 26 Nov, when the first answers on new-engine sessions arrived; none has gone out since, while
+  invitation and reminder answers went on daily. No rule, criterion or decision recorded dropping them: the
+  new engine's answer paths had no sender. Rule 22 restores them as the old path sent them.
+- **The reply to a cancellation with no reminder sent is reversed (rule 22; PAD-959).**
+  `calendar.student-blockers` Open questions ("The self-decline acknowledgement with no reminder sent")
+  recorded "leave it here; the new engine already sends nothing", an agent's decision the owner's words did
+  not cover. The owner's ticket PAD-959 asks for the reply on every "Não vou", and its own case (3 Dec 2026)
+  was a cancellation with no reminder sent, so the new engine sends it (lead, 8 Dec 2026: reverse it and say
+  so here). The old engine's behaviour is unchanged.
+- Rule 17's switches and the replies (rule 22), decided by the build agent (8 Dec 2026), the owner can
+  reverse it: a reply is sent whatever the class's and the coach's switches, as on the old path; the switches
+  stop what the engine starts on its own, not the answer to what the student did.
