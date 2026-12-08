@@ -160,6 +160,8 @@ export function Schedule7Days({
                     className="flex shrink-0 items-center"
                     busy={busyKey === row.id}
                     onDecline={() => decline(declineTarget, row.id)}
+                    classDate={row.date}
+                    startTime={row.timeLabel}
                   />
                 )}
                 {action === "declined" && (

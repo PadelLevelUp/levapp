@@ -69,3 +69,11 @@ export function weekdayShort(iso: string, locale: string): string {
 export function weekdayLong(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { weekday: "long" }).format(parseISODate(iso));
 }
+
+/** PAD-963 (dashboard.blocks rule 12f): "sexta-feira, 04/12" — the student's hero eyebrow names the date
+ *  beside the weekday, so a class a week away never reads like tomorrow's. */
+export function heroDayLabel(iso: string, locale: string): string {
+  const d = parseISODate(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${weekdayLong(iso, locale)}, ${p(d.getDate())}/${p(d.getMonth() + 1)}`;
+}

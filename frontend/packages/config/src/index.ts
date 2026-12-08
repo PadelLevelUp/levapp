@@ -8,6 +8,7 @@ export * from "./usual-class-length";
 export * from "./calendar-card";
 export * from "./class-colors";
 export * from "./dashboard-format";
+export * from "./far-cancel";
 export * from "./dateLocale";
 export * from "./presence-status";
 export * from "./presences-view-state";

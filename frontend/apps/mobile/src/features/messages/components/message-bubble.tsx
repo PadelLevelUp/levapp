@@ -11,6 +11,7 @@ import {
   joinRequestBubbleState,
   lightTheme,
   lisbonNowMs,
+  farCancel,
   reminderBubbleComeBack,
   wallClockISOMs,
   type ClassRequestLive,
@@ -200,7 +201,7 @@ function MessageBubbleImpl({
   onScrollToReply,
 }: MessageBubbleProps) {
   countBubbleRender();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   // PAD-281 / B-077 and rule 10a (PAD-461): the coach's proposal AND the
   // student's very first request are both questions in chat, so their answers
@@ -287,6 +288,10 @@ function MessageBubbleImpl({
   const [comeBackBusy, setComeBackBusy] = React.useState(false);
   const reminderStartsAt = message.metadata?.startsAt as string | undefined;
   const reminderClassInFuture = !reminderStartsAt || wallClockISOMs(reminderStartsAt) > lisbonNowMs();
+  // PAD-963 (attendance.confirm rule 33): a class a week or more away asks first, naming it.
+  const far = reminderStartsAt
+    ? farCancel(reminderStartsAt.slice(0, 10), reminderStartsAt.slice(11, 16), i18n?.language)
+    : null;
   const comeBackKind =
     comeBackShown ??
     reminderBubbleComeBack(message.comeBack, {
@@ -626,7 +631,7 @@ function MessageBubbleImpl({
                 </View>
 
                 {reminder.canCancel ? (
-                  reminder.isLateCancellation && confirmingLateCancel ? (
+                  (reminder.isLateCancellation || far) && confirmingLateCancel ? (
                     <View className="w-full gap-1.5">
                       <View className="flex-row items-center gap-1.5">
                         <Ionicons
@@ -634,8 +639,11 @@ function MessageBubbleImpl({
                           size={14}
                           color={lightTheme.warning}
                         />
-                        <Text className="flex-1 text-xs font-medium text-warning">
-                          {t("messages.lateCancellationWarning")}
+                        <Text
+                          testID={far ? "far-cancel-body" : undefined}
+                          className="flex-1 text-xs font-medium text-warning"
+                        >
+                          {far ? t("dashboard.farCancel.body", { ...far }) : t("messages.lateCancellationWarning")}
                         </Text>
                       </View>
                       <View className="flex-row gap-2">
@@ -659,12 +667,12 @@ function MessageBubbleImpl({
                             color={lightTheme.destructive}
                           />
                           <Text className="text-xs font-medium text-destructive">
-                            {t("messages.cancelAttendance")}
+                            {far ? t("dashboard.farCancel.confirm") : t("messages.cancelAttendance")}
                           </Text>
                         </Pressable>
                         <Pressable
                           testID="message-cancel-attendance-abort"
-                          accessibilityLabel={t("messages.no")}
+                          accessibilityLabel={far ? t("dashboard.farCancel.keep") : t("messages.no")}
                           role="button"
                           disabled={respondingReminder}
                           onPress={() => setConfirmingLateCancel(false)}
@@ -674,7 +682,7 @@ function MessageBubbleImpl({
                           )}
                         >
                           <Text className="text-xs font-medium text-foreground">
-                            {t("messages.no")}
+                            {far ? t("dashboard.farCancel.keep") : t("messages.no")}
                           </Text>
                         </Pressable>
                       </View>
@@ -686,7 +694,7 @@ function MessageBubbleImpl({
                       role="button"
                       disabled={respondingReminder}
                       onPress={() =>
-                        reminder.isLateCancellation
+                        reminder.isLateCancellation || far
                           ? setConfirmingLateCancel(true)
                           : onCancelAttendance?.()
                       }
