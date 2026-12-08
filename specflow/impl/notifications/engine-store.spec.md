@@ -819,11 +819,10 @@ test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `tes
 #### NOTIFICATIONS-ENGINE-STORE-67: A class whose notifications come back on after its reminder time is not reminded at once (rule 23)
 - **Given** a new-engine class with its notifications off through its first attendance send, and a going regular
 - **When** the run ticks while it is off, the coach switches the class's notifications on after the first send,
-  the run ticks, then ticks at the second send; and in another class with a single send, the coach asks by
-  hand after the switch-on
+  the run ticks, the coach asks by hand, and the run ticks at the second send
 - **Then** while off the session gets `asks_off_at`; the first run after the switch-on sets `asks_since` and
-  sends nothing; the second send asks the regular once; the single-send class gets no automatic reminder, and
-  the coach's ask reaches the regular
+  sends nothing (with a single send, the class would get no automatic reminder at all); the coach's ask
+  reaches the regular; the second send asks the regular once more
 test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_a_class_switched_on_after_its_reminder_time_is_not_reminded_at_once`
 
 #### NOTIFICATIONS-ENGINE-STORE-68: A coach whose automatic notifications come back on after the reminder time: the same (rule 23)
@@ -846,7 +845,7 @@ test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `tes
 - **When** the run ticks after the first send, and at the second send
 - **Then** the class created late asks nobody; the late run sends the regular the latest passed slot once, as
   before; the unanswered regular is asked again at the second send; none of the three has `asks_since`
-test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_what_rule_23_does_not_change`
+test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_what_rule_23_does_not_change_a_late_run` (+ `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_what_rule_23_does_not_change_a_follow_up`, `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_what_rule_23_does_not_change_a_class_created_late`)
 
 #### NOTIFICATIONS-ENGINE-STORE-71: The migration adds the two columns, backfills them, and walks back down (rule 23)
 - **Given** a scratch database with `engine_sessions` rows that ask and fill, ask only, and do not ask
