@@ -579,8 +579,12 @@ def _create(data, run, record_ids, coach, club):
 # rules 13, 14 — revert and list
 # ---------------------------------------------------------------------------
 
-def revert(onboarding_id):
-    """Undo a run through ``import.revert``; returns what was deleted, by kind."""
+def revert(onboarding_id, notes=None):
+    """Undo a run through ``import.revert``; returns what was deleted, by kind.
+
+    ``notes`` (a list) collects what the caller should print besides: a class the coach switched by
+    hand since ``notifications`` ran is left as they set it (rule 36)."""
+    notes = notes if notes is not None else []
     run = _earlier_run(onboarding_id)
     if run is None:
         raise OnboardingRefused([f"no onboarding {onboarding_id} was applied"])
@@ -597,8 +601,10 @@ def revert(onboarding_id):
     for other in BulkImport.query.filter_by(coach_id=run.coach_id, status="active").all():
         if other.id != run.id and (other.filename or "").startswith(MARKER) and onboarding_history.is_history_run(other):
             raise OnboardingRefused([f"{other.filename} (import #{other.id}) is an active history run on this coach: revert it first"])
+    _restore_notifications(run, notes)
     result = import_service.revert_import(run.id, run.coach)
     if isinstance(result, tuple):
+        db.session.rollback()
         raise OnboardingRefused([result[0].get("error", "revert refused")])
     return result["deleted"]
 
@@ -625,3 +631,182 @@ def runs():
             ),
         })
     return listed
+
+
+# ---------------------------------------------------------------------------
+# rules 32 to 37 — switch the run's classes on or off (PAD-950)
+# ---------------------------------------------------------------------------
+
+def _switch_scope(run):
+    """Rule 33: ``(series, occurrences, left_out)``; the first two are the rows to consider."""
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.services import onboarding_history
+    from padel_app.utils.dates import club_now_naive
+
+    coach_id = run.coach_id
+    recorded = {int(i) for i in json.loads(run.record_ids or "{}").get("lessons", [])}
+    roots = {(l.series_id or l.id) for l in Lesson.query.filter(Lesson.id.in_(recorded or [-1])).all()}
+    candidates = (
+        Lesson.query.filter(db.or_(Lesson.id.in_(recorded or [-1]), Lesson.series_id.in_(roots or [-1]),
+                                   Lesson.id.in_(roots or [-1])))
+        .order_by(Lesson.id).all()
+    )
+    adjustments = set()
+    for other in BulkImport.query.filter_by(coach_id=coach_id, status="active").all():
+        if onboarding_history.is_history_run(other):
+            adjustments.update(int(i) for i in json.loads(other.record_ids or "{}").get("lessons", []))
+    primary = {}
+    for lesson_id, owner in (db.session.query(Association_CoachLesson.lesson_id, Association_CoachLesson.coach_id)
+                             .filter(Association_CoachLesson.lesson_id.in_([l.id for l in candidates] or [-1]))
+                             .order_by(Association_CoachLesson.id)):
+        primary.setdefault(lesson_id, owner)
+
+    now = club_now_naive()
+    today = now.date()
+    series, left = [], {}
+    if adjustments:
+        left["recorded by a history run (adjustment lesson)"] = sorted(adjustments)
+    for lesson in candidates:
+        if lesson.id in adjustments:
+            continue
+        elif primary.get(lesson.id) != coach_id:
+            why = "not the run's coach's class"
+        elif lesson.status != "active":
+            why = "not active"
+        elif lesson.is_recurring and lesson.recurrence_end is not None and lesson.recurrence_end < today:
+            why = "series ended"
+        elif not lesson.is_recurring and lesson.end_datetime <= now:
+            why = "ended"
+        else:
+            series.append(lesson)
+            continue
+        left.setdefault(why, []).append(lesson.id)
+
+    occurrences = []
+    for inst in (LessonInstance.query.filter(LessonInstance.lesson_id.in_([l.id for l in series] or [-1]))
+                 .order_by(LessonInstance.id).all()):
+        if inst.status == "canceled":
+            left.setdefault("occurrence canceled", []).append(inst.id)
+        elif inst.end_datetime <= now:
+            left.setdefault("occurrence ended", []).append(inst.id)
+        else:
+            occurrences.append(inst)
+    return series, occurrences, left, now
+
+
+def _at_once(series, occurrences, now):
+    """Rule 35: what the engine would send within a minute of an ``on``: ``(engine, switch, reminders,
+    invitations)``. Reads only: the engine's own timeline functions, as ``engine_switch._materialise_due``."""
+    from datetime import timedelta
+
+    from padel_app.invitation_engine import timeline
+    from padel_app.invitation_engine.snapshot import SessionSnapshot
+    from padel_app.models.notification_config import NotificationConfig
+    from padel_app.services.engine_settings_mapping import settings_from_config
+    from padel_app.utils.dates import utcnow_naive
+
+    config = NotificationConfig.query.filter_by(coach_id=series[0].coaches_relations[0].coach_id).first() if series else None
+    if config is None:
+        return None, None, [], []
+    engine = config.engine_version or "old"
+    if engine != "new":
+        return engine, bool(config.auto_notify_enabled), [], []
+    settings, utc_now = settings_from_config(config), utcnow_naive()
+    reminders, invitations = [], []
+
+    def probe(start, label, free):
+        snap = SessionSnapshot(id="", level=None, capacity=0, start=start, regulars=(), going=())
+        ask, first = timeline.attendance_request_at(snap, settings), timeline.first_invite_at(snap, settings)
+        if ask is not None and ask <= utc_now:
+            reminders.append((label, start))
+        if first is None or first <= utc_now:
+            invitations.append((label, start, free))
+
+    for inst in occurrences:
+        if inst.start_datetime > now:
+            probe(inst.start_datetime, f"occurrence {inst.id}", max(inst.max_players - inst.effective_filled_spots, 0))
+    return engine, bool(config.auto_notify_enabled), reminders, invitations
+
+
+def switch_notifications(onboarding_id, want, *, dry_run):
+    """Rules 32 to 37. ``want`` is True (on) or False (off). Returns the lines to print; a real run
+    writes the flags and the record in one commit."""
+    from padel_app.services import onboarding_history
+    from padel_app.services.notification_service import effective_auto_invites
+
+    run = _earlier_run(onboarding_id)
+    if run is None:
+        raise OnboardingRefused([f"no onboarding {onboarding_id} was applied"])
+    if run.status == "reverted":
+        raise OnboardingRefused([f"onboarding {onboarding_id} is reverted (import #{run.id})"])
+    if onboarding_history.is_history_run(run):
+        raise OnboardingRefused([f"{onboarding_id} is a history run: it created no class; name the roster run"])
+
+    series, occurrences, left, now = _switch_scope(run)
+    todo_series = [l for l in series if bool(l.notifications_enabled) != want]
+    todo_occ = [i for i in occurrences if bool(i.notifications_enabled) != want]
+    state = "on" if want else "off"
+    lines = [f"Onboarding {onboarding_id}: switching notifications {state} for coach #{run.coach_id}."]
+    lines.append(f"would write {state}: {len(todo_series)} series {[l.id for l in todo_series]}")
+    lines.append(f"would write {state}: {len(todo_occ)} occurrences {[i.id for i in todo_occ]}")
+    already = [l.id for l in series if bool(l.notifications_enabled) == want]
+    already_occ = [i.id for i in occurrences if bool(i.notifications_enabled) == want]
+    if already or already_occ:
+        lines.append(f"left out, already {state}: series {already}, occurrences {already_occ}")
+    for why, ids in left.items():
+        lines.append(f"left out, {why}: {len(ids)} {ids}")
+    if want:
+        engine, switch, reminders, invitations = _at_once(series, occurrences, now)
+        if engine is None:
+            lines.append("coach has no notification settings row: nothing is sent until one exists")
+        else:
+            lines.append(f"coach engine: {engine}; auto_notify_enabled: {switch} (this command never changes it)")
+        silent = [l.id for l in todo_series if not effective_auto_invites(l)]
+        if silent:
+            lines.append(f"series that stay silent whatever the flag (automatic invitations off): {silent}")
+        if engine == "new":
+            if not switch:
+                lines.append("nothing is sent at once: the coach's automatic invitations are off")
+            else:
+                lines.append(f"would send at once, reminder: {len(reminders)} {[l for l, _ in reminders]}")
+                lines.append("would send at once, invitations (window open): "
+                             f"{len(invitations)} {[(l, f'{free} free') for l, _, free in invitations]}")
+        elif engine == "old":
+            lines.append("nothing is sent at once: old-engine reminders come from armed jobs; "
+                         "a past-due class is only offered to the coach in the app")
+    if dry_run:
+        lines.append("Dry run: nothing written.")
+        return lines
+    if not todo_series and not todo_occ:
+        lines.append(f"Nothing to change: everything in scope is already {state}.")
+        return lines
+
+    record_ids = json.loads(run.record_ids or "{}")
+    recorded = record_ids.setdefault("notifications", {"lessons": {}, "instances": {}})
+    for kind, rows in (("lessons", todo_series), ("instances", todo_occ)):
+        for row in rows:
+            entry = recorded[kind].setdefault(str(row.id), {"before": bool(row.notifications_enabled), "wrote": want})
+            entry["wrote"] = want
+            row.notifications_enabled = want
+    run.record_ids = json.dumps(record_ids)
+    db.session.commit()
+    lines.append(f"Switched {len(todo_series)} series and {len(todo_occ)} occurrences {state}. "
+                 "Nothing was sent by this command.")
+    return lines
+
+
+def _restore_notifications(run, notes):
+    """Rule 36: put back each recorded row whose flag still has the value the command wrote."""
+    from padel_app.models.lesson_instances import LessonInstance
+
+    recorded = json.loads(run.record_ids or "{}").get("notifications") or {}
+    for kind, model in (("lessons", Lesson), ("instances", LessonInstance)):
+        for row_id, entry in (recorded.get(kind) or {}).items():
+            row = db.session.get(model, int(row_id))
+            if row is None:
+                continue
+            if bool(row.notifications_enabled) == entry["wrote"]:
+                row.notifications_enabled = entry["before"]
+            else:
+                notes.append(f"{kind[:-1]} {row_id} left as set since: notifications "
+                             f"{'on' if row.notifications_enabled else 'off'}")

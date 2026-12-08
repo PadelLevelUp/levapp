@@ -142,7 +142,7 @@ The legacy shape `{ elements: CourtElement[] }` (no `version`) remains readable 
     (white, green, blue — default, red, amber). Caneta records freehand strokes in the selected
     colour as `stroke` pieces; Jogador places a free player (Team by colour: blue → A, red →
     B, other colours → A), numbered within their team (blue, red, amber placed in that order are
-    A1, B1, A2). Cone/Bola take the selected colour.
+    A1, B1, A2). Cone/Bola take the selected colour. A selected piece of any kind can be deleted.
 17. A magnetic board is persisted with the exercise like any other diagram (no unsaved
     scratchpad). Steps may be empty.
 
@@ -430,6 +430,8 @@ test: `frontend/apps/web/src/components/training/board/TacticalBoard.test.tsx` �
 - **Then** in game mode nothing is deleted
 - **And** in basket mode the player is deleted while another remains, the last player stays, and the feeder is never deleted
 - **And** in Magnético the player is deleted
+- **And** in Magnético a selected cone is deleted
+- **And** in Magnético a selected loose ball is deleted
 test: `frontend/packages/config/src/board-logic.test.ts` › `removePlayer goes down to one player and never below` (+2 more)
 
 #### TRAINING-TACTICAL-BOARD-34: Magnético places free pieces in the chosen colour and tidies a pen stroke (rule 16)
