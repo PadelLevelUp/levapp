@@ -105,9 +105,15 @@ function translationKeys(source: string): string[] {
       keys.add(raw);
       continue;
     }
-    // The only interpolation the screen uses is the block-type suffix. Anything
+    // The interpolations the screen uses are the block-type suffix and the weekday value. Anything
     // else is a key this check cannot resolve, and silently skipping it is how
     // the previous "all keys verified" claim came to be false.
+    // The weekday chips add `availability.(days|dayInitials).${value}` (PAD-949), one key per day 0-6.
+    const daySuffix = raw.match(/^(availability\.(?:days|dayInitials)\.)\$\{value\}$/);
+    if (daySuffix) {
+      for (let day = 0; day <= 6; day++) keys.add(`${daySuffix[1]}${day}`);
+      continue;
+    }
     const typeSuffix = raw.match(/^(.*)\$\{capitalize\([^)]*\)\}$/);
     expect(typeSuffix, `unhandled dynamic translation key: ${raw}`).not.toBeNull();
     for (const blockType of BLOCK_TYPES) {
