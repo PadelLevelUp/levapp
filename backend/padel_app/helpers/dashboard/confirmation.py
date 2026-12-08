@@ -23,6 +23,8 @@ from padel_app.sql_db import db
 from padel_app.utils.dates import wall_to_utc_naive
 
 
+from padel_app.services.engine_switch import new_engine_ids  # noqa: E402
+
 def own_rows(player_id: int, instance_ids: Iterable[int]) -> Dict[int, Presence]:
     ids = [i for i in instance_ids if i is not None]
     if not ids:
@@ -121,12 +123,14 @@ def ask_state(player_id: int, instance_ids: Iterable[int], now_wall: datetime) -
     asked = attempts.asked_instance_ids(player_id, ids)  # PAD-583: one query, not one per instance
     instances = LessonInstance.query.filter(LessonInstance.id.in_(ids)).all()
     configs = reminder_configs(instances)  # PAD-583: one batch, not a coach lookup per instance
+    new = new_engine_ids(ids)  # PAD-943: one query for the engines, not one per instance
     out: Dict[int, dict] = {}
     for instance in instances:
         row = rows.get(int(instance.id))
         out[int(instance.id)] = {
             "pendingConfirmation": student_may_confirm(
-                row, instance, configs[int(instance.id)], now=now_utc, was_asked=int(instance.id) in asked
+                row, instance, configs[int(instance.id)], now=now_utc, was_asked=int(instance.id) in asked,
+                new_engine=int(instance.id) in new,
             ),
             "attendanceState": row.attendance_state if row is not None else "planned",
             # PAD-684 (attendance.confirm rule 28): what a not_coming student's row offers.
@@ -154,11 +158,13 @@ def askable_instances(player_id: int, now_wall: datetime, *, limit: Optional[int
     rows = own_rows(player_id, [c.id for c in candidates])
     configs = reminder_configs(candidates)  # PAD-583
     asked = attempts.asked_instance_ids(player_id, [c.id for c in candidates])  # PAD-583
+    new = new_engine_ids([c.id for c in candidates])  # PAD-943: one query for the engines
     now_utc = wall_to_utc_naive(now_wall)
     out = [
         c for c in candidates
         if student_may_confirm(
-            rows.get(int(c.id)), c, configs[int(c.id)], now=now_utc, was_asked=int(c.id) in asked
+            rows.get(int(c.id)), c, configs[int(c.id)], now=now_utc, was_asked=int(c.id) in asked,
+            new_engine=int(c.id) in new,
         )
     ]
     return out[:limit] if limit else out

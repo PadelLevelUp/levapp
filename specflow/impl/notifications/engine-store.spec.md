@@ -334,10 +334,12 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
       `student_may_confirm` reads it), and either the session does not ask (rule 18: the coach's automatic
       notifications or the class's notifications off) or its first attendance-request instant has not passed.
     - The class detail's and the dashboard's `pendingConfirmation` (`student_may_confirm`) reads the same.
-      On a new-engine class its opener by time is rule 18's **asks**, not the class's `notifications_enabled`
-      alone, so a student is never offered "Vou" on a class the run will not ask. With the coach's automatic
-      notifications off, the button shows only once the coach asks by hand: the cost the owner accepted with
-      answer 2 of PAD-942's questions (8 Dec 2026).
+      On a new-engine class its opener by time also reads rule 18's **asks** (the coach's automatic
+      notifications, a missing config read as off), not the class's `notifications_enabled` alone; for an
+      occurrence with no row yet, the coach's switch says whether it is a new-engine class. With the coach's
+      automatic notifications off, the button shows only once the coach asks by hand: the cost the owner
+      accepted with answer 2 of PAD-942's questions (8 Dec 2026). The opener does not read rule 23's
+      `asks_since` nor the quiet hours (Open questions).
     - A student already `coming` gets rule 13's answer, and rule 13's repair (STORE-26) still runs.
       STORE-25 to STORE-27 and STORE-32 stand as written. "Afinal vou" (an absent row) is not refused here
       (rules 14, 15).
@@ -1001,7 +1003,7 @@ test: `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_yes_on_a
 - **Then** before the instant the answer is `not_yet_asked`, `pendingConfirmation` is false and nothing is
   written or sent; after it the answer is `confirmed`; on each switched-off class `pendingConfirmation` is
   false and the answer `not_yet_asked` until the coach's ask, then `confirmed`
-test: `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_yes_before_the_student_was_asked_answers_not_yet_asked`
+test: `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_yes_before_the_student_was_asked_answers_not_yet_asked` (+ `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_class_with_notifications_off_answers_not_yet_asked_until_the_coach_asks`, `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_with_the_coachs_automatic_notifications_off_vou_waits_for_the_coachs_ask`, `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_the_dashboards_default_timing_stand_in_reads_as_switched_off`, `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_projected_occurrence_reads_its_coachs_switch`, `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_the_dashboard_reads_the_engines_in_one_query`)
 
 #### NOTIFICATIONS-ENGINE-STORE-75: A "Vou" after an ask still confirms with the coach's reply; a refused one gets none (rules 21, 22)
 - **Given** a new-engine class past its first attendance-request instant, a regular who was asked, and the
@@ -1268,3 +1270,8 @@ test: `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_yes_afte
     the old release materialised in it is reminded at the new code's first run, minutes late.
 - **PAD-943's open question (a row the coach marked present) is closed by the owner's answer 9 of 8 Dec 2026**
   (rule 24: such a student is not asked). Rule 21's `already_marked` keeps the old answer for a stale screen.
+- **Rule 21's opener and rule 23's `asks_since` / the quiet hours (review of 8 Dec 2026; the lead's decision: no
+  code).** `pendingConfirmation` opens at the first attendance-request instant once the session asks; it does
+  not read `asks_since` (a class switched on after that instant) nor the quiet hours. Such a student may be
+  offered "Vou" before the run asks them; their "Vou" is accepted as any other (`confirmed`), so nothing is
+  lost or refused.

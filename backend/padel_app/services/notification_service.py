@@ -4194,7 +4194,8 @@ def proactive_decline_window_is_open(
 
 
 def student_may_confirm(
-    presence, instance, config=None, *, now: datetime | None = None, was_asked: bool | None = None
+    presence, instance, config=None, *, now: datetime | None = None, was_asked: bool | None = None,
+    new_engine: bool | None = None,
 ) -> bool:
     """PAD-570 (attendance.confirm rule 27): may this student answer "Vou" right now?
 
@@ -4238,11 +4239,18 @@ def student_may_confirm(
             return True
     if not getattr(instance, "notifications_enabled", True):
         return False
-    if instance_id is not None and _on_new_engine(instance):
+    if new_engine is None:
+        # A row: its engine_sessions row (one get; dashboard loops pass ``new_engine`` from one batched
+        # ``engine_switch.new_engine_ids``). No row yet (a projected occurrence): its coach's switch, since a
+        # switched coach's new occurrences are adopted at creation (notifications.config rule 18, CONFIG-63).
+        new_engine = (_on_new_engine(instance) if instance_id is not None
+                      else getattr(config, "engine_version", None) == "new")
+    if new_engine:
+        coach_config = config if config is not None or instance_id is None else _primary_coach_config(instance)
         # engine-store rule 21 (PAD-943): on the new engine the opener by time is rule 18's asks, so the
         # coach's automatic notifications too: a class the run never asks never offers "Vou" before an ask.
-        coach_config = config if config is not None else _primary_coach_config(instance)
-        if coach_config is None or not coach_config.auto_notify_enabled:
+        # A missing config, or the dashboard's default timing stand-in, reads as off (rule 18).
+        if not getattr(coach_config, "auto_notify_enabled", False):
             return False
     deadline = proactive_decline_deadline(instance, config)
     if deadline is None:
