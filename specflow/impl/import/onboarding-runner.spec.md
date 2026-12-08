@@ -36,9 +36,10 @@ a history row, like a roster run.
 - **DELETES:** on revert or on a failed run, exactly the rows the run created (`import.revert`)
 
 ### Rules
-1. **Three commands, no other surface.** `flask onboarding apply <file> --database <name>`,
+1. **Four commands, no other surface.** `flask onboarding apply <file> --database <name>`,
    `flask onboarding apply <file> --dry-run`, `flask onboarding revert <onboarding-id> --database
-   <name>` and `flask onboarding list`. `<file>` is a path, or `-` for standard input. There is no
+   <name>`, `flask onboarding list` and `flask onboarding notifications <onboarding-id> on|off
+   [--dry-run] [--database <name>]` (rule 32). `<file>` is a path, or `-` for standard input. There is no
    route, no web screen and no iOS screen (R-024: a team tool run on the server; nobody would use
    it in an app). Nothing runs it automatically: it is not an Alembic revision, because the API
    container runs `flask db upgrade` on every start in every environment.
