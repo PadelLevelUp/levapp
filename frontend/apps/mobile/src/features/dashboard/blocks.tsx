@@ -870,8 +870,8 @@ function EmptySeatsCard({ item: it }: { item: DashboardNeedsYouEmptySeats }) {
 }
 
 /**
- * PAD-920 (dashboard.blocks NA1, NA2): the coach alert — nobody left to invite for a spot type of a
- * new-engine class. Title, line, hint and test id come from the shared `engineAlertCopy`, the same
+ * PAD-920 / PAD-960 (dashboard.blocks NA1, NA2): the coach alert — nobody left to invite for a
+ * new-engine class, one card per class with every side's spots. Title, line, hint and test id come from the shared `engineAlertCopy`, the same
  * words the web card shows; the card opens the class, and "Later" snoozes it like its siblings
  * (rule 3c). The server puts it first and drops that class's `empty_seats` item; no client sort.
  */
@@ -888,7 +888,7 @@ function EngineAlertCard({ item: it }: { item: DashboardNeedsYouEngineAlert }) {
     <ActionCard
       accent="attention"
       testID={copy.testId}
-      onPress={() => go(it.href, { title: it.classTitle, timeLabel: it.startTime })}
+      onPress={() => go(it.href, { title: it.classTitle, timeLabel: it.timeLabel ?? it.startTime })}
     >
       <View className="gap-0.5">
         <Text className="text-[15px] font-sans-bold text-foreground">{t(copy.titleKey)}</Text>

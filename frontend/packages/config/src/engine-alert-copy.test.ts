@@ -20,19 +20,35 @@ const item: DashboardNeedsYouEngineAlert = {
   href: "/calendar?classId=lessoninstance-12&date=2026-11-19",
 };
 
-describe("PAD-920 the coach alert card's words (dashboard.blocks NA2)", () => {
-  it("names the class, the spots and the side in both locales, with the shared test id", () => {
+describe("PAD-920 / PAD-960 the coach alert card's words (dashboard.blocks NA2)", () => {
+  it("names the class, the spot, its side, day and time in both locales, with the shared test id", () => {
     const c = engineAlertCopy(item, "pt");
-    expect(c.testId).toBe("needs-you-engine-alert-12-right");
+    expect(c.testId).toBe("needs-you-engine-alert-12");
     expect(localeT("pt")(c.titleKey)).toBe("Ninguém para convidar");
-    expect(resolveText(localeT("pt"), c.line)).toBe("1 vaga(s) (lado direito) · Iniciação, Qui 19:00");
-    expect(resolveText(localeT("en"), engineAlertCopy(item, "en").line)).toBe("1 open spot(s) (right side) · Iniciação, Thu 19:00");
+    expect(resolveText(localeT("pt"), c.line)).toBe("1 vaga (lado direito) · Iniciação, Qui 19/11 · 19:00");
+    expect(resolveText(localeT("en"), engineAlertCopy(item, "en").line)).toBe("1 open spot (right side) · Iniciação, Thu 19/11 · 19:00");
     expect(localeT("en")(c.hintKey)).toBe("Invite someone by hand or widen your invitation groups.");
   });
 
   it("says nothing about a side for an either-side spot", () => {
-    const c = engineAlertCopy({ ...item, side: null, count: 2 }, "en");
-    expect(c.testId).toBe("needs-you-engine-alert-12-either");
-    expect(resolveText(localeT("en"), c.line)).toBe("2 open spot(s) · Iniciação, Thu 19:00");
+    const c = engineAlertCopy({ ...item, side: null, count: 2, spots: [{ side: null, count: 2, levelId: null, levelLabel: null }] }, "en");
+    expect(c.testId).toBe("needs-you-engine-alert-12");
+    expect(resolveText(localeT("en"), c.line)).toBe("2 open spots · Iniciação, Thu 19/11 · 19:00");
+  });
+
+  it("[DASHBOARD-BLOCKS-69] one line per class with every side, its day and time", () => {
+    const both: DashboardNeedsYouEngineAlert = {
+      ...item, side: null, count: 2, timeLabel: "09:00", startTime: "09:00", date: "2026-12-03",
+      spots: [{ side: "left", count: 1, levelId: 3, levelLabel: "N3" }, { side: "right", count: 1, levelId: 3, levelLabel: "N3" }],
+    };
+    expect(resolveText(localeT("pt"), engineAlertCopy(both, "pt").line)).toBe("2 vagas (1 esquerda, 1 direita) · Iniciação, Qui 03/12 · 09:00");
+    expect(resolveText(localeT("en"), engineAlertCopy(both, "en").line)).toBe("2 open spots (1 left, 1 right) · Iniciação, Thu 03/12 · 09:00");
+    expect(engineAlertCopy(both, "pt").testId).toBe("needs-you-engine-alert-12");
+    // Two levels on one side read as that side once.
+    const oneSide = { ...both, spots: [{ side: "right" as const, count: 1, levelId: 3, levelLabel: "N3" }, { side: "right" as const, count: 1, levelId: 4, levelLabel: "N4" }] };
+    expect(resolveText(localeT("pt"), engineAlertCopy(oneSide, "pt").line)).toBe("2 vagas (lado direito) · Iniciação, Qui 03/12 · 09:00");
+    // A server before PAD-960 sent no spots and the time as startTime only.
+    const old = { ...item, timeLabel: undefined, spots: undefined };
+    expect(resolveText(localeT("pt"), engineAlertCopy(old, "pt").line)).toBe("1 vaga (lado direito) · Iniciação, Qui 19/11 · 19:00");
   });
 });

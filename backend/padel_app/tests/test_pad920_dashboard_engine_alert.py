@@ -56,15 +56,17 @@ def test_a_coach_alert_leads_the_queue_and_hides_its_empty_seats(app):
         "classTitle": "C",
         "date": "2026-11-05",
         "timeLabel": "20:00",
+        "startTime": "20:00",
         "reason": "no_candidate",
         "side": "right",
         "levelId": level.id,
         "levelLabel": "N3",
         "level": "N3",
         "count": 1,
+        "spots": [{"side": "right", "count": 1, "levelId": level.id, "levelLabel": "N3"}],
         "href": f"/calendar?classId=lessoninstance-{thu}&date=2026-11-05",
     }
-    assert len(alerts) == 1                                         # one per session and spot type
+    assert len(alerts) == 1                                         # one per session (PAD-960)
     empty = [i["id"] for i in items if i["kind"] == "empty_seats"]
     assert empty == [f"lessoninstance-{fri}"]                       # Thursday's is hidden by its alert
     assert items[1]["kind"] == "empty_seats"
