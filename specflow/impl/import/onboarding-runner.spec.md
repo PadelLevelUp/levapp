@@ -186,8 +186,8 @@ a history row, like a roster run.
     the move, the number of occurrences to be created, its cut-off date and the date of the
     first coach-made mark that causes it (rule 20); then the unresolved rows; then the
     **expected-vs-file table**, one line per student with a row: justified, unjustified and guest
-    (count and minutes), hours balance, classes owed, each computed from the file's rows and set
-    beside `sheet_totals` with a ✓ or the difference. Exit code 0 when no row is unresolved and rules
+    (count and minutes), hours balance, classes owed (rule 40: the app's balance counts), each
+    computed from the file's rows and set beside `sheet_totals` with a ✓ or the difference. Exit code 0 when no row is unresolved and rules
     4 and 25 hold, 1 otherwise.
 19. **The series start moves back first (D8).** For every weekly class of the coach that starts
     after its first date on or after `from`, the class's first occurrence is moved to that date,
@@ -552,7 +552,7 @@ the roster in no class. No instance exists. History file `2026_11_19_rui_history
 - **When** the operator runs `--dry-run`
 - **Then** the output names each class's start now and after the move (2026-08-31 and 2026-09-03),
   its occurrence count, and a line per student with justified, unjustified, guest, balance and
-  classes owed from the file, beside the sheet's totals with ✓ or the difference
+  classes owed as rule 40 computes it, beside the sheet's totals with ✓ or the difference
 - **And** the exit code is 0 and no Lesson, LessonInstance, Presence or BulkImport row was created
 
 #### IMPORT-ONBOARDING-RUNNER-24: The series start moves back and the past occurrences exist (rules 19, 20)
