@@ -214,14 +214,15 @@ class MemoryStore:
                 if i is not None:
                     s.invitations[i] = replace(s.invitations[i], offer=e.offer, side_named=e.side_named, tier=e.tier,
                                                counts_until=e.counts_until, sorry_at=None, answer=None,
-                                               answered_at=None, closed_at=None, manual=True)
+                                               answered_at=None, closed_at=None, manual=True, reopened_at=e.at)
             elif isinstance(e, (fx.Sorry, fx.Reopened)):
                 i = self._latest_open(s, e.student)
                 if i is not None and isinstance(e, fx.Sorry):
                     s.invitations[i] = replace(s.invitations[i], sorry_at=e.at)
                 elif i is not None:
                     s.invitations[i] = replace(s.invitations[i], offer=e.offer, side_named=e.side_named,
-                                               tier=e.tier, counts_until=e.counts_until, sorry_at=None)
+                                               tier=e.tier, counts_until=e.counts_until, sorry_at=None,
+                                               reopened_at=e.at)
             elif isinstance(e, fx.InvitationClosed):
                 i = self._latest_open(s, e.student)
                 if i is not None:

@@ -12,6 +12,7 @@ constants:
   KIND_INVITE: "invite"
   COACH_ALERT: "coach_alert"
   ALERT_NO_CANDIDATE: "no_candidate"
+  NO_REMINDER_AFTER_INVITATION_WITHIN: "24 hours"
 ---
 
 # notifications constants
@@ -46,3 +47,6 @@ suite.
   `coach_alert: true` (validator on PAD-900).
 - `ALERT_NO_CANDIDATE`: the coach alert's reason code when a spot type has no candidate in any tier
   (`invitation_engine/constants.py`; engine-planning rule 11). The wording is the app's.
+- `NO_REMINDER_AFTER_INVITATION_WITHIN`: a student going by an invitation last sent less than this before
+  the class's real start is not sent the scheduled attendance request (engine-timeline rule 9; the owner,
+  PAD-964, 7 Dec 2026).
