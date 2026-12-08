@@ -3904,6 +3904,12 @@ def respond_to_reminder(
         # PAD-918 (swap plan §3.1): the attendance request's answer is the new engine's.
         from padel_app.services.engine_entry import answer_attendance_request
 
+        if action == "yes":
+            # engine-store rule 21 (PAD-943): the old path's refusals first; a refusal writes, publishes and
+            # replies nothing ("Afinal vou", an absent row, is the engine's: _refuse_yes answers None for it).
+            refusal = _refuse_yes(presence, instance, _primary_coach_config(instance), now=_now)
+            if refusal is not None:
+                return {"action": refusal}
         answered = answer_attendance_request(instance, presence, action, _now)
         _clear_decline_source(player.id, lesson_instance_id, answered)  # PAD-772 rule 23: the reminder's answer is never a block decline
         return answered
@@ -4232,6 +4238,12 @@ def student_may_confirm(
             return True
     if not getattr(instance, "notifications_enabled", True):
         return False
+    if instance_id is not None and _on_new_engine(instance):
+        # engine-store rule 21 (PAD-943): on the new engine the opener by time is rule 18's asks, so the
+        # coach's automatic notifications too: a class the run never asks never offers "Vou" before an ask.
+        coach_config = config if config is not None else _primary_coach_config(instance)
+        if coach_config is None or not coach_config.auto_notify_enabled:
+            return False
     deadline = proactive_decline_deadline(instance, config)
     if deadline is None:
         return False
@@ -4400,6 +4412,14 @@ def _notify_coach_of_return(
         badge=get_unread_count(coach_user_id),
     )
     return msg
+
+
+def _primary_coach_config(instance) -> "NotificationConfig | None":
+    """The class's primary coach's stored config (PAD-275 rule 4), never created here."""
+    from padel_app.services.lesson_service import primary_coach
+
+    coach = primary_coach(instance)
+    return NotificationConfig.query.filter_by(coach_id=coach.id).first() if coach is not None else None
 
 
 def _refuse_yes(presence, instance, config, *, now: datetime) -> "str | None":
