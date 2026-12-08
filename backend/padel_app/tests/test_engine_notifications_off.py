@@ -304,14 +304,17 @@ def test_a_class_with_only_automatic_invitations_off_is_asked_and_never_filled(e
 def test_the_run_plans_no_listed_session_that_does_not_fill(env, monkeypatch):
     from padel_app.invitation_engine.store import MemoryStore
 
-    store, (session,), _ = _class(env, starts=(LATER,))
+    store, (session,), (regular, *_) = _class(env, starts=(LATER,))
     inst = _instance(session)
-    inst.auto_invites = False                                   # asks, does not fill
+    inst.auto_invites = False                                   # an academy class that asks and does not fill
     db.session.commit()
+    _reminding(store.coach_of(session))
     assert session in store.sessions() and not store.plans(session)
     for hours in (20, 6, 1):                                   # inside the invitation window, three runs
         _run(LATER - timedelta(hours=hours), monkeypatch)
     assert _planned(session) == []
+    # Reminded all the same: at its first send, and the run at S-1h sends the second (passed) one late.
+    assert _asked(session, regular) == [FIRST_SEND, LATER - timedelta(hours=1)]
 
     # The harness: a session set to ask only is ticked for its attendance requests only.
     mem = MemoryStore()
