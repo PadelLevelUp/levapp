@@ -120,3 +120,10 @@ test: `frontend/apps/mobile/src/features/calendar/event-draft.test.ts` › `rend
 - **Then** the answer is 409 `{"error": "HOLD_OCCURRENCE_LOCKED"}` and no block is split, cloned or changed
 - **And** deleting the whole hold is still allowed, and a hold whose request has closed is an ordinary block
 test: `backend/padel_app/tests/test_pad372_hold_occurrence_change_is_refused.py` › `test_a_scoped_change_to_a_live_hold_is_refused_and_changes_nothing` (+4 more)
+
+#### CALENDAR-BLOCKS-11: The weekday chips of a block's edit form read in the app's language, on web and iOS (PAD-949)
+- **Given** a recurring block open for editing in a Portuguese app
+- **When** the coach looks at the weekday chips under "Recorrente"
+- **Then** they read S T Q Q S S D, Monday first, the same letters the create form shows, and in English M T W T F S S
+- **And** on iOS each chip's accessibility label names its day in the app's language
+test: `frontend/apps/mobile/src/features/calendar/event-detail-weekday-chips.test.tsx` › `[CALENDAR-BLOCKS-11]` (+ `frontend/apps/web/src/components/calendar/EventDetailSheet.weekdayChips.test.tsx`)
