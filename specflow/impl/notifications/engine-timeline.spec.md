@@ -346,7 +346,7 @@ test: `backend/padel_app/tests/test_invitation_engine_messages.py` › `test_a_s
   accepted before the first send
 - **When** the run ticks at the sends
 - **Then** they are never asked
-test: `backend/padel_app/tests/test_invitation_engine_messages.py` › `test_a_reopened_invitation_counts_from_its_latest_bubble`
+test: `backend/padel_app/tests/test_invitation_engine_messages.py` › `test_a_reopened_invitation_counts_from_its_latest_bubble` (+ `backend/padel_app/tests/test_pad964_reopened_invitation_in_the_store.py` › `test_the_store_hands_the_engine_the_invitations_latest_bubble`)
 
 #### NOTIFICATIONS-ENGINE-TIMELINE-34: Students who came another way are asked as before (rules 2, 9)
 - **Given** a regular who said No and came back by "Afinal vou", a student placed by direct join, and an
@@ -455,3 +455,8 @@ Cross-spec order: `notifications/_overview.md`, "Engine waves".
 - **Rule 9 and the owner's 14 Nov decision (rule 2, PAD-820 option b).** Changed by the owner's own ticket of 7
   Dec 2026 (PAD-964): "everyone going gets it" no longer holds for a student going by an invitation sent less
   than 24 h before the class; rule 2 now says so.
+- **Rule 9 and invitations sent before a coach's switch (review of 8 Dec 2026; written down, not built).** An
+  invitation the old engine sent before the coach was switched is a `notification_events` row, not an
+  `engine_invitations` one, so the snapshot has no invitation for that student and rule 9 does not apply: a
+  student who accepted such an invitation is reminded as rule 2 says. It can only happen for classes adopted on
+  the switch day, with an old invitation already accepted.
