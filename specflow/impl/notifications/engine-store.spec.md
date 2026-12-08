@@ -681,9 +681,9 @@ test: `backend/padel_app/tests/test_engine_notifications_off.py` › `test_a_cla
 - **When** `engine_tick` runs three times
 - **Then** no run applies an effect of `planner.decide` or `timeline.due` (no `Invited`, `Reopened`,
   `Placed`, `CoachAlert`, `AlertCleared`, `ApprovalRequest`, `ApprovalWithdrawn`, `GroupReopened`,
-  `SideAssigned`)
-- **And** in the in-memory store a session whose `plans` answers false is ticked for its attendance
-  requests only
+  `SideAssigned`), and its unanswered regular is asked at its attendance-request send (PAD-938: the same for
+  an academy class with automatic invitations off)
+- **And** in the in-memory store a session set to ask only answers `plans` false
 test: `backend/padel_app/tests/test_engine_notifications_off.py` › `test_the_run_plans_no_listed_session_that_does_not_fill`
 
 #### NOTIFICATIONS-ENGINE-STORE-50: A class whose notifications are off is not asked by the run; the coach's ask still goes (rule 18)
@@ -972,3 +972,9 @@ test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_
   as is).** The settle runs after the engine's unit, outside the session's lock, so two answers can
   settle in the opposite order of their units: the bubble then reads no while the student goes, or the
   reverse. The old path had the same shape (`_record_reminder_answer` after the presence's commit).
+- **A student the coach marked present before the reminder (gap E's question 9; PAD-938, 8 Dec 2026), open,
+  not decided and not built.** The pick in `docs/plans/engine/gap-e-reminders-owner-questions-2026-11-27.md`
+  (local) was "not asked, as the old engine". Today the new engine still asks them: a coach's present mark
+  never moves `response` (rule 19, `attendance.presence` rule 7), so the snapshot does not count them
+  confirmed (rule 6) and `messages.due` asks them. The pick would change behaviour, not keep it, so it is
+  left for the owner and is not part of rule 18.
