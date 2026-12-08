@@ -2620,6 +2620,10 @@ Untagged tests: 4288
   - **CLASSES-DELETE-21** iOS's class detail lists the cancellations with date and reason (rule 14)
     - test: `frontend/apps/mobile/src/features/calendar/class-cancellations-section.test.tsx` › [CLASSES-DELETE-21] the screen lists each cancellation with its date, reason and whether it was sent
     - test: `frontend/apps/mobile/src/features/calendar/class-cancellations-section.test.tsx` › [CLASSES-DELETE-21] a class with none shows no section, and a student never asks
+  - **CLASSES-DELETE-22** iOS's cancel dialog stays usable with the keyboard up (rule 12)
+    - test: `frontend/apps/mobile/src/features/calendar/cancel-reason.test.tsx` › [CLASSES-DELETE-22] the title and the fields scroll in one body, and the buttons stay out of it
+    - test: `frontend/apps/mobile/src/features/calendar/cancel-reason.test.tsx` › [CLASSES-DELETE-22] Ocultar teclado shows only while the keyboard is up and puts it away, the dialog staying open
+    - test: `frontend/apps/mobile/src/features/calendar/cancel-reason.test.tsx` › [CLASSES-DELETE-22] a tap on Ocultar teclado never lands on the dialog's close X
 - spec **classes.edit** (`specflow/impl/classes/edit.spec.md`)
   - **CLASSES-EDIT-1** An edit never follows the coach to another class (rule 10, PAD-525) · unverified
   - **CLASSES-EDIT-2** Leaving with an unsaved change asks; Keep editing keeps everything (rule 10) · unverified
