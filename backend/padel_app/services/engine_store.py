@@ -924,15 +924,18 @@ class TableStore:
         if not ids:
             return {}
         # The coach's occurrences, as SQL inside each count (CONFIG-85): never fetched as a list.
+        # The coach's occurrences, as SQL inside each count (CONFIG-85): never fetched as a list.
+        scope = coach_instance_ids_select(coach_id)
+        # Fresh every time: its total counts every presence row, a placement this pass makes included.
+        counts = _attendance_counts_for(ids, coach_id, instance_ids=scope)
+
         def facts():
-            # The coach's occurrences, as SQL inside each count (CONFIG-85): never fetched as a list.
-            scope = coach_instance_ids_select(coach_id)
-            return (_attendance_counts_for(ids, coach_id, instance_ids=scope), ladder_index_map(coach_id),
-                    makeups_owed_for(ids, coach_id, instance_ids=scope),
+            return (ladder_index_map(coach_id), makeups_owed_for(ids, coach_id, instance_ids=scope),
                     _unjustified_absence_counts_for(ids, coach_id, instance_ids=scope))
 
-        # Rule 25: past classes' counts and the ladder, once per coach and students per pass.
-        counts, ladder, owed, unjustified = _cached(("students", coach_id, tuple(ids)), facts)
+        # Rule 25: the ladder, make-ups owed and unjustified absences, which no step of a pass writes (a pass's
+        # absence has no justification and its placements are no accepted invitation), once per pass.
+        ladder, owed, unjustified = _cached(("students", coach_id, tuple(ids)), facts)
         out = {}
         for pid in ids:
             lk = by_player.get(pid)
