@@ -7494,6 +7494,7 @@ Untagged tests: 4288
     - test: `backend/padel_app/tests/test_pad959_engine_answer_acknowledgement.py` › test_a_reminder_no_sends_the_coachs_reminder_declined_once
   - **NOTIFICATIONS-ENGINE-STORE-62** A cancellation gets the coach's reply and tells the coach once (rule 22)
     - test: `backend/padel_app/tests/test_pad959_engine_answer_acknowledgement.py` › test_a_cancellation_sends_the_reply_and_the_coachs_notice_once
+    - test: `backend/padel_app/tests/test_pad959_engine_answer_acknowledgement.py` › test_a_placed_students_late_cancellation_is_told_late
   - **NOTIFICATIONS-ENGINE-STORE-63** A decline from an availability block sends no reply and no coach notice (rule 22)
     - test: `backend/padel_app/tests/test_pad959_engine_answer_acknowledgement.py` › test_a_block_decline_sends_no_reply_and_no_coach_notice
   - **NOTIFICATIONS-ENGINE-STORE-64** A Yes to an invitation that places the student gets the coach's confirm once (rule 22)

@@ -301,9 +301,11 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
     - a cancellation through `cancel_attendance` that the engine records (`Left`), whether or not a
       reminder was ever sent: `reminder_declined` to the student, and the coach's cancellation notice of
       `attendance.confirm` rule 8 (`_notify_coach_of_cancellation`: a message from the student to the
-      coach, `lateCancellation` true and the "late" wording when the store wrote the late notice
-      (`presence_late_cancellation`), `proactiveDecline` when it wrote `proactive_decline`, the coach's phone
-      pushed only when late). A decline made from an availability block (`calendar.student-blockers`
+      coach, `proactiveDecline` when the store wrote `proactive_decline`, otherwise `lateCancellation` true
+      and the "late" wording when the cancellation came at or after the cancellation deadline
+      (`attendance.confirm` rule 6, as the old path computed it; a placed student's `Cancel` keeps their
+      earlier answer on the row, so the row's `response` cannot say it), the coach's phone pushed only when
+      late). A decline made from an availability block (`calendar.student-blockers`
       rule 22) sends neither: no `reminder_declined` (`attendance.confirm` rule 30) and no chat notice to
       the coach, who reads the "indisponível" line on the student's row (`calendar.student-blockers` rule 23;
       the owner's "good", 26 Nov 2026);
