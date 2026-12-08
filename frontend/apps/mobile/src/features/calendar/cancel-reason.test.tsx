@@ -168,6 +168,20 @@ describe("the iOS delete dialog with the keyboard up (PAD-840, build 39)", () =>
     expect(ui.queryByTestId("class-delete-body")).not.toBeNull();
     act(() => ui.root.unmount());
   });
+
+  it("[CLASSES-DELETE-22] a tap on Ocultar teclado never lands on the dialog's close X", async () => {
+    // The shared dialog's X (ui/dialog.tsx) sits at right-4 with p-0.5, an 18 pt icon and hitSlop 12:
+    // it answers taps up to 16 + 22 + 12 = 50 pt from the dialog's right edge, and it is drawn on top.
+    const CLOSE_X_REACH = 50;
+    const ui = await open(true);
+    await showKeyboard();
+    const control = ui.byTestId("class-delete-hide-keyboard");
+    const right = /(?:^|\s)right-(\d+)(?:\s|$)/.exec(control.props.className as string);
+    expect(right).not.toBeNull();
+    const rightEdge = Number(right![1]) * 4; // a Tailwind spacing unit is 4 pt
+    expect(rightEdge - (control.props.hitSlop as number)).toBeGreaterThanOrEqual(CLOSE_X_REACH);
+    act(() => ui.root.unmount());
+  });
 });
 
 describe("the iOS delete dialog's editable cancellation message (PAD-840, phase 2)", () => {
