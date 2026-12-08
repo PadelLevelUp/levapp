@@ -105,7 +105,8 @@ export function PresencePlayersTable({
   const filtered = useMemo(() => {
     const min = minTotal === "" ? -Infinity : Number(minTotal);
     const max = maxUnjustified === "" ? Infinity : Number(maxUnjustified);
-    // PAD-665: the name goes through the shared rule (best match first); the bounds are unchanged.
+    // PAD-665: the name goes through the shared rule, which here only filters: the table always has a
+    // sort of its own, so the sort below wins, never the best match (players.search rule 6). The bounds are unchanged.
     return searchPresencePlayers(players, query).filter(
       (p) => p.total >= min && p.unjustified <= max
     );
@@ -116,7 +117,7 @@ export function PresencePlayersTable({
   }, [filtered, isFiltered, onFilteredChange]);
 
   const rows = useMemo(() => {
-    // PAD-665: while a name is typed and the coach has not chosen a sort, best match first.
+    // A typed name only filters; the column sort orders the rows, never the best match (players.search rule 6).
     const dir = sortDir === "asc" ? 1 : -1;
     return [...filtered].sort((a, b) => {
       // PAD-683 (rule 9a): sorted by the name the coach reads, the server's displayName.
