@@ -110,3 +110,31 @@ export async function commitClassEdit<T extends Participants, E>(deps: EditFlowD
   }
   await deps.finalize(changes);
 }
+
+export interface FinalizeEditDeps<B> {
+  save: () => Promise<unknown>;
+  /** The same-hour clash an add was refused for (PAD-920), or null for any other failure. */
+  busy: (err: unknown) => B | null;
+  ui: { saved: () => void; busy: (clash: B) => void; failed: () => void };
+}
+
+/**
+ * classes.edit rule 11 (PAD-941): what the coach is told once the edit is sent. Success only when the
+ * server answered success; a same-hour clash is named (PAD-920); any other failure, an answer or none,
+ * is an error. Never both, never neither. Returns which one it said.
+ */
+export async function finalizeClassEdit<B>(deps: FinalizeEditDeps<B>): Promise<"saved" | "busy" | "failed"> {
+  try {
+    await deps.save();
+  } catch (err) {
+    const clash = deps.busy(err);
+    if (clash) {
+      deps.ui.busy(clash);
+      return "busy";
+    }
+    deps.ui.failed();
+    return "failed";
+  }
+  deps.ui.saved();
+  return "saved";
+}
