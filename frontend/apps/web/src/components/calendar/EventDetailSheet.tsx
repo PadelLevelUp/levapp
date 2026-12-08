@@ -31,15 +31,7 @@ import { useBlockerSaveFollowUp } from '@/components/availability/useBlockerSave
 import { ClassScopeDialog } from './ClassScopeDialog';
 import type { ApplyScope } from './ClassScopeDialog';
 
-const DAYS_OF_WEEK = [
-  { value: 1, label: 'M' },
-  { value: 2, label: 'T' },
-  { value: 3, label: 'W' },
-  { value: 4, label: 'T' },
-  { value: 5, label: 'F' },
-  { value: 6, label: 'S' },
-  { value: 0, label: 'S' },
-];
+const DAYS_OF_WEEK = [1, 2, 3, 4, 5, 6, 0]; // Monday first; the letters are availability.dayInitials.<value> (PAD-949)
 
 interface Draft {
   type: CalendarBlockType;
@@ -326,16 +318,18 @@ export function EventDetailSheet({ event, open, onClose, onSaved, onDeleted }: E
               <div className="space-y-2">
                 <Label>{t("calendar.eventDetail.daysOfWeek")}</Label>
                 <div className="flex gap-1 p-1 rounded-lg">
-                  {DAYS_OF_WEEK.map(({ value, label }) => (
+                  {DAYS_OF_WEEK.map((value) => (
                     <button
                       key={value}
+                      aria-label={t(`availability.days.${value}`)}
+                      data-testid={`event-detail-day-${value}`}
                       onClick={() => toggleDay(value)}
                       className={cn(
                         'w-9 h-9 rounded-full text-sm font-medium transition-colors',
                         active.selectedDays.includes(value) ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-muted-foreground/10'
                       )}
                     >
-                      {label}
+                      {t(`availability.dayInitials.${value}`)}
                     </button>
                   ))}
                 </div>
