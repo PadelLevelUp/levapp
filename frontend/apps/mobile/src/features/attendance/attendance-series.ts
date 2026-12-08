@@ -1,5 +1,5 @@
 import type { AttendanceBucket, AttendanceGranularity } from "@levelup/types";
-import { format, parseISO } from "date-fns";
+import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import type { Locale } from "date-fns";
 
 import type { ChartPoint } from "@/components/charts/chart-geometry";
@@ -26,16 +26,26 @@ export function attendanceSeries(
   granularity: AttendanceGranularity,
   locale: Locale
 ): ChartPoint[] {
+  // PAD-961 (attendance.validation rule 17j): the Presences trend leaves out days with no class,
+  // so "seven buckets or fewer" no longer means one week (Mon, Wed, Mon again). A weekday name
+  // is used only when the buckets also fall within seven consecutive days; the student's
+  // history is always contiguous, so it reads exactly as before.
+  const byWeekday =
+    granularity === "day" &&
+    buckets.length <= 7 &&
+    buckets.length > 0 &&
+    differenceInCalendarDays(
+      parseISO(buckets[buckets.length - 1].start),
+      parseISO(buckets[0].start)
+    ) <= 6;
+
   return buckets.map((bucket) => {
     const date = parseISO(bucket.start);
 
     if (granularity === "day") {
       return {
-        // A 7-bucket week reads better by weekday; a whole month by day number.
-        label:
-          buckets.length <= 7
-            ? format(date, "EEE", { locale })
-            : format(date, "d", { locale }),
+        // One week reads better by weekday; anything wider by day number.
+        label: byWeekday ? format(date, "EEE", { locale }) : format(date, "d", { locale }),
         fullLabel: format(date, "d MMM yyyy", { locale }),
         value: bucket.count,
       };

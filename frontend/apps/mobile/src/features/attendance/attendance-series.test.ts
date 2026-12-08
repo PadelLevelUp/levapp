@@ -31,6 +31,41 @@ describe("attendanceSeries", () => {
     ]);
   });
 
+  it("[ATTENDANCE-VALIDATION-79] labels a sparse daily series by date and a single week by weekday", () => {
+    // Class days only: a gap of days between buckets, so a weekday name would repeat or mislead.
+    const sparse = [
+      bucket("2026-09-03", 2),
+      bucket("2026-09-04", 0),
+      bucket("2026-09-14", 3),
+      bucket("2026-09-15", 1),
+    ];
+    const points = attendanceSeries(sparse, "day", enUS);
+    expect(points.map((p) => p.label)).toEqual(["3", "4", "14", "15"]);
+    expect(points.map((p) => p.value)).toEqual([2, 0, 3, 1]);
+
+    // Seven class days across three weeks: at most seven buckets, but not within seven days.
+    const threeWeeks = ["01", "08", "09", "10", "15", "16", "22"].map((d) => bucket(`2026-09-${d}`, 1));
+    expect(attendanceSeries(threeWeeks, "day", enUS).map((p) => p.label)).toEqual([
+      "1",
+      "8",
+      "9",
+      "10",
+      "15",
+      "16",
+      "22",
+    ]);
+
+    // "This week" of a Monday-to-Friday coach keeps its weekday names.
+    const weekdays = ["14", "15", "16", "17", "18"].map((d) => bucket(`2026-09-${d}`, 1));
+    expect(attendanceSeries(weekdays, "day", enUS).map((p) => p.label)).toEqual([
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+    ]);
+  });
+
   it("labels a month of days by day number", () => {
     const month = Array.from({ length: 30 }, (_, i) =>
       bucket(`2026-09-${String(i + 1).padStart(2, "0")}`, 0)
