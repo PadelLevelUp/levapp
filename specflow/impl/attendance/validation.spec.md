@@ -287,8 +287,10 @@ No new entities. Reads and writes `Presence` (`attendance.presence`) only.
       and gap-filled; the trend no longer shares its filling, but shares its granularity choice.
     - Both shells draw the buckets the payload carries and nothing else, each labelled with its own
       date; neither fills the missing days back in, spaces points by calendar distance, or names a
-      bucket by its position. iOS's "up to seven buckets are labelled by weekday" is a rule for a
-      contiguous week and does not apply to the trend, whose seven buckets can be seven different weeks.
+      bucket by its position. On iOS the trend's buckets are labelled by weekday only when there are at
+      most seven **and** they all fall within seven consecutive days, so "this week" keeps reading
+      Mon to Fri; otherwise by date. The student's history, which is always contiguous, is labelled
+      exactly as before.
 
 18. **(PAD-190 / PAD-201, B-045; amended by PAD-539, B-342) One count for "classes to validate",
     and it is the whole backlog.** A class is *pending* when it has ended (`end_datetime <=` the
@@ -1084,13 +1086,14 @@ test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `[ATTENDANCE
 - **And** `GET /attendance_history` for a daily range still answers a bucket for every day, weekends included (`attendance.history` rule 5)
 test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `[ATTENDANCE-VALIDATION-78] month and year trends and the student history stay contiguous` (new)
 
-#### ATTENDANCE-VALIDATION-79: Both shells draw the days the server sent, each by its date (rule 17j, PAD-961)
-- **Given** a daily trend of Thursday 3, Friday 4, Monday 7 and Tuesday 8 September, with counts 2, 0, 3 and 1
+#### ATTENDANCE-VALIDATION-79: Both shells draw the days the server sent, each labelled by its own date (rule 17j, PAD-961)
+- **Given** a daily trend of Thursday 3, Friday 4, Monday 14 and Tuesday 15 September, with counts 2, 0, 3 and 1
 - **When** web and iOS draw it
-- **Then** each draws four points in that order, joined by one line, the Friday point at 0, with no point for 5 and 6 September
-- **And** the labels are the buckets' own dates (web "3 Sep"; iOS "3", "4", "7", "8"), never weekday names or positions
+- **Then** each draws four points in that order, joined by one line, the Friday point at 0, with no point for 5 to 13 September
+- **And** the labels are the buckets' own dates (web "3 Sep"; iOS "3", "4", "14", "15"), never weekday names or positions
 - **And** a month of seven class days across three weeks is labelled by date on iOS too, not by weekday
-test: `frontend/apps/web/src/components/presences/PresenceCharts.test.tsx` › `[ATTENDANCE-VALIDATION-79] draws only the buckets it is given, labelled by date` (new) (+ `frontend/apps/mobile/src/features/attendance/attendance-series.test.ts` › `[ATTENDANCE-VALIDATION-79] labels a sparse daily series by date, not by weekday` (new))
+- **And** a daily trend of Monday to Friday of one week keeps its weekday names on iOS ("Mon" to "Fri"), as does a contiguous seven-day history
+test: `frontend/apps/web/src/components/presences/PresenceCharts.test.tsx` › `[ATTENDANCE-VALIDATION-79] draws only the buckets it is given, labelled by date` (new) (+ `frontend/apps/mobile/src/features/attendance/attendance-series.test.ts` › `[ATTENDANCE-VALIDATION-79] labels a sparse daily series by date and a single week by weekday` (new))
 
 
 ### Open questions
@@ -1152,7 +1155,7 @@ criteria above are written to the proposal and change with the answer.
   today. Also open: whether the student's history chart (`attendance.history`, a bar chart over calendar
   presets that run past today) follows. Recommended either way: a straight (`linear`) line for counts.
   The analysis is in the stream's PAD-814 cause note.
-- **(PAD-961, filed by the owner for the coach)** Decided with the stream lead, to confirm with the owner:
+- **(PAD-961, filed by the owner for the coach)** Decided with the stream lead and confirmed by the orchestrator for the owner on 8 Dec 2026 (the ticket is the coach's own request, filed by the owner):
   (1) only the Presenças tab's roster-wide trend leaves days out, the student's history keeps its gap-fill;
   (2) only daily granularity leaves days out, no week grouping is added; (3) a class day is a day with at least
   one non-cancelled occurrence of this coach's classes. Proposal on today, not a decision: today follows the
