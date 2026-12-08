@@ -404,6 +404,10 @@ The coach alert card (swap step 8, PAD-920). **Copy marked "proposed" awaits the
        `start_datetime >= start`), so a running class never reaches it: at its start time the
        student's hero is already the next class, never `inProgress`. A student "A DECORRER" would
        need that loader window changed (rule 8's statement counts, PAD-583); not in PAD-792.
+    f. **(PAD-963) The student's hero names the date** of a class that is not today: "PRÓXIMA AULA ·
+       SEXTA-FEIRA, 04/12" / "NEXT CLASS · FRIDAY, 04/12" (`weekdayLong` plus `dd/mm`), so a class a week
+       away never reads like tomorrow's; "A SEGUIR · 19:30" (today) and "A DECORRER" are unchanged.
+       Web and iOS from one helper. The coach's hero is unchanged.
     e. **Not in this rule:** invites to a started class from other entry points (the calendar's
        Notificar, vacancy invites). The invite engine is unchanged; the owner decides.
 
@@ -730,6 +734,13 @@ test: `frontend/apps/web/e2e/dashboard/student-dashboard-home.spec.ts` › `the 
 - **Given** a class from 10:45 to 11:45 with 2 of 6 seats taken
 - **When** the coach home is built at 10:44, and again at 10:45
 - **Then** at 10:44 the class is an `empty_seats` item; at 10:45 it is not
+
+#### DASHBOARD-BLOCKS-70: The student's hero names the date of a class that is not today (rule 12f, PAD-963)
+- **Given** a student whose next class is Friday 04/12 09:00, seen on Thursday 26/11, and another whose next class is today at 19:30
+- **Then** the first hero reads "PRÓXIMA AULA · SEXTA-FEIRA, 04/12" / "NEXT CLASS · FRIDAY, 04/12" on web and iOS, and the second "A SEGUIR · 19:30"
+test: `frontend/packages/config/src/dashboard-format.test.ts` › `[DASHBOARD-BLOCKS-70] the hero eyebrow names the date`
+test: `frontend/apps/web/src/components/dashboard/coach/NextClassHero.test.tsx` › `[DASHBOARD-BLOCKS-70] the student's hero names the date`
+test: `frontend/apps/mobile/src/features/dashboard/blocks-far-cancel.test.tsx` › `[DASHBOARD-BLOCKS-70] the iOS hero names the date`
 
 #### DASHBOARD-BLOCKS-31: A running class is in progress on the coach's hero and schedule (rule 12b, PAD-792)
 - **Given** a class from 10:45 to 11:45 with 2 of 6 seats taken, a full class tomorrow, and the club clock pinned at 11:15

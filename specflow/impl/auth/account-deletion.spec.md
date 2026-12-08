@@ -177,6 +177,17 @@ session login still let a disabled user in (audit M10). This leaf states the ful
 - **Then** the device token is gone and the username is anonymised, and every class still exists
 test: `backend/padel_app/tests/test_pad268_account_deletion_cascade.py` › `test_blocks_both_ways_and_calendar_blocks_are_deleted` (+1 more)
 
+#### AUTH-ACCOUNT-DELETION-14: On the new engine too, a deleted account is never a candidate and never asked (rules 6, 7; PAD-947)
+- **Given** a new-engine class of a coach with "exclude inactive accounts" off, an open seat, and a student
+  on that coach's roster whose account is deleted (`disabled`; the roster row stays, rule 8)
+- **When** the store builds the session's pool and a regular's No opens a seat
+- **Then** the deleted student is not in the pool, `pool_exclusions` names them `inactive_account`, and no
+  invitation goes to them
+- **And** a regular of the class who deletes their account is no longer going (rule 6 removes their future
+  presences and series links), so neither the run's attendance request nor the coach's ask reaches them, as
+  on the old engine, whose reminder pass reads the same presences
+test: `backend/padel_app/tests/test_pad947_deleted_accounts_on_the_new_engine.py` › `test_a_deleted_account_is_never_in_the_new_engines_pool` (+ `backend/padel_app/tests/test_pad947_deleted_accounts_on_the_new_engine.py` › `test_a_deleted_regular_is_not_asked`)
+
 ### Open items
 - A deleting **coach**'s classes, roster and club are untouched; what should happen to them (hand
   over, cancel, keep) is an owner decision.

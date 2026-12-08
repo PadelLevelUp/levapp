@@ -49,7 +49,7 @@ import type {
 } from "@/types";
 
 
-import { assignedSideOf, blockedNames, classBarRefusal, classTypeChipKey, classEvaluationsAction, diffParticipants, endsAfterStart, errorStatusOf, firstAndLastName, isHhMm, joinRequestAcceptedAtOnce, joinRequestStatusKey, needsPrivateLessonWarning, shouldReportSent, sideLongKeyOf, sideWordKey, splitBlockedByCause } from "@levelup/config";
+import { farCancel, assignedSideOf, blockedNames, classBarRefusal, classTypeChipKey, classEvaluationsAction, diffParticipants, endsAfterStart, errorStatusOf, firstAndLastName, isHhMm, joinRequestAcceptedAtOnce, joinRequestStatusKey, needsPrivateLessonWarning, shouldReportSent, sideLongKeyOf, sideWordKey, splitBlockedByCause } from "@levelup/config";
 import { useCancelReason, useClassEvaluations, useCoachDisplayName } from "@levelup/hooks";
 import type { CancelReason } from "@levelup/api/src/resources/classes";
 import { ClassEvaluationsAction } from "@/components/evaluations/ClassEvaluationsAction";
@@ -828,6 +828,8 @@ export function ClassDetailSheet({
     : NaN;
   const isLateCancellation =
     !Number.isNaN(cancellationDeadlineMs) && lisbonNowMs() >= cancellationDeadlineMs;
+  // PAD-963 (attendance.confirm rule 33): a class a week or more away asks first, naming it.
+  const farCancelWords = farCancel(active.date, active.startTime, i18n.language);
   // PAD-73: the student's own presence row. The serializer only ever returns the
   // viewer's own presence for a student, so `presences[0]` IS "my presence".
   // Deriving the declined state from it (rather than from local component state)
@@ -2665,13 +2667,17 @@ export function ClassDetailSheet({
         <AlertDialog open={cancelAttendanceOpen} onOpenChange={setCancelAttendanceOpen}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>
-                {t("calendar.detail.cancelAttendanceConfirmTitle")}
+              <AlertDialogTitle data-testid={farCancelWords ? "far-cancel-title" : undefined}>
+                {farCancelWords
+                  ? t("dashboard.farCancel.title", { ...farCancelWords })
+                  : t("calendar.detail.cancelAttendanceConfirmTitle")}
               </AlertDialogTitle>
-              <AlertDialogDescription>
-                {isLateCancellation
-                  ? t("calendar.detail.cancelAttendanceLateBody")
-                  : t("calendar.detail.cancelAttendanceConfirmBody")}
+              <AlertDialogDescription data-testid={farCancelWords ? "far-cancel-body" : undefined}>
+                {farCancelWords
+                  ? t("dashboard.farCancel.body", { ...farCancelWords })
+                  : isLateCancellation
+                    ? t("calendar.detail.cancelAttendanceLateBody")
+                    : t("calendar.detail.cancelAttendanceConfirmBody")}
               </AlertDialogDescription>
             </AlertDialogHeader>
             {isLateCancellation && (
@@ -2681,8 +2687,8 @@ export function ClassDetailSheet({
               </div>
             )}
             <AlertDialogFooter>
-              <AlertDialogCancel disabled={cancellingAttendance}>
-                {t("calendar.detail.keepAttendance")}
+              <AlertDialogCancel disabled={cancellingAttendance} data-testid="class-cancel-attendance-keep">
+                {farCancelWords ? t("dashboard.farCancel.keep") : t("calendar.detail.keepAttendance")}
               </AlertDialogCancel>
               <AlertDialogAction
                 data-testid="class-cancel-attendance-confirm"
@@ -2698,7 +2704,7 @@ export function ClassDetailSheet({
                 ) : null}
                 {/* PAD-313 rule 25: the confirmation speaks the same words as
                     the trigger — one string, so they cannot drift apart. */}
-                {t("calendar.detail.proactiveDecline")}
+                {farCancelWords ? t("dashboard.farCancel.confirm") : t("calendar.detail.proactiveDecline")}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

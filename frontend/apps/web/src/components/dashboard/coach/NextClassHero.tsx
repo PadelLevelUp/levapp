@@ -18,7 +18,7 @@ import { AnswerButtons, DeclineButton } from "./AnswerButtons";
 import { ComeBackSlot } from "./ComeBackSlot";
 import { useAnswerReminder } from "./useAnswerReminder";
 import { useDeclineFromDashboard } from "./useDeclineFromDashboard";
-import { studentRowAction, weekdayLong } from "@levelup/config";
+import { heroDayLabel, studentRowAction, weekdayLong } from "@levelup/config";
 
 type HeroData = DashboardNextClassBlock["data"];
 
@@ -74,7 +74,10 @@ function HeroCard({
     ? t("dashboard.hero.inProgress", { start: d.startTime, end: d.endTime })
     : d.isToday
       ? t("dashboard.hero.upNext", { time: d.startTime })
-      : t("dashboard.hero.nextClass", { weekday: weekdayLong(d.date, i18n.language) });
+      : // PAD-963 (rule 12f): a student's hero names the date beside the weekday; the coach's is unchanged.
+      t("dashboard.hero.nextClass", {
+          weekday: student ? heroDayLabel(d.date, i18n.language) : weekdayLong(d.date, i18n.language),
+        });
 
   return (
     // `sidebar-accent` is the lighter navy and `sidebar` the deeper one — the
@@ -122,6 +125,8 @@ function HeroCard({
             onNavy
             busy={busyKey === "hero"}
             onDecline={() => decline(declineTarget, "hero")}
+            classDate={d.date}
+            startTime={d.startTime}
           />
         </div>
       )}

@@ -79,6 +79,15 @@ ENROLMENT_SOURCE = {"regular": "roster", "invitation": "fill", "direct": "fill",
 RETURNS = ("regular_returns", "returns")
 #: Effects that reach a person: their ``engine_effects`` rows are the outbox.
 OUTBOX = (fx.Invited, fx.Message, fx.AttendanceRequested, fx.CoachAlert, fx.ApprovalRequest)
+#: Rule 23: the ``app_settings`` row holding the time of the run's last ``mark_asking`` (naive UTC, ISO).
+LAST_MARK_KEY = "engine_last_mark_at"
+
+
+def _parse_naive(value) -> "datetime | None":
+    try:
+        return datetime.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
 
 
 def _in_outbox(e: fx.Effect) -> bool:
@@ -310,6 +319,7 @@ class TableStore:
 
     def __init__(self, clock: Callable[[], datetime] = utcnow_naive) -> None:
         self.clock = clock
+        self.last_fills: frozenset[str] = frozenset()   # rule 18: of the last listing, the sessions that fill
 
     # --- transactions --------------------------------------------------------------------
 
@@ -343,21 +353,76 @@ class TableStore:
 
     @staticmethod
     def _switched_on(rows) -> list:
-        """The ``(coach_id, LessonInstance)`` rows whose notification switches are all on
-        (notifications.config rule 19, CONFIG-54; engine-store rule 17): the coach's
-        ``auto_notify_enabled`` (a coach with no row is off), the class's ``notifications_enabled`` and
-        its effective ``auto_invites``. The one predicate ``sessions()`` and ``plans()`` share, so the
-        tick and the request paths never read the switches differently (STORE-45)."""
+        """Rule 18 (notifications.config rule 19, CONFIG-54): the ``(coach_id, LessonInstance)`` rows that
+        **ask**, each with whether it **fills**, as ``(instance, fills)``. A session asks while the coach's
+        ``auto_notify_enabled`` (a coach with no row is off) and the class's ``notifications_enabled`` are
+        on; it fills while it asks and the class's effective ``auto_invites`` is on. The one predicate
+        ``sessions()`` and ``plans()`` share, so the tick and the request paths never read the switches
+        differently (STORE-45)."""
         from padel_app.models.notification_config import NotificationConfig
         from padel_app.services.notification_service import effective_auto_invites
 
         coaches = {coach_id for coach_id, _ in rows}
         on = {c.coach_id for c in NotificationConfig.query.filter(
             NotificationConfig.coach_id.in_(coaches or [-1]), NotificationConfig.auto_notify_enabled.is_(True)).all()}
-        return [inst for coach_id, inst in rows
-                if coach_id in on and inst.notifications_enabled is True and effective_auto_invites(inst)]
+        return [(inst, bool(effective_auto_invites(inst))) for coach_id, inst in rows
+                if coach_id in on and inst.notifications_enabled is True]
+
+    @staticmethod
+    def _asks_now(coach_id: int, inst) -> bool:
+        """Rule 18's **asks** for one occurrence: its coach's automatic notifications and its own on."""
+        from padel_app.models.notification_config import NotificationConfig
+
+        config = NotificationConfig.query.filter_by(coach_id=coach_id).first()
+        return bool(config is not None and config.auto_notify_enabled and inst.notifications_enabled is True)
+
+    def mark_asking(self) -> None:
+        """Rule 23: the run's two transition writes, before it lists the sessions. Of the sessions that have
+        not started and are not cancelled, one that does not ask and has no ``asks_off_at`` gets it; one that
+        asks and has an ``asks_off_at`` gets ``asks_since`` (the previous run's time, kept under
+        ``LAST_MARK_KEY``) and loses its ``asks_off_at``. Set-based; only the rows that changed are written,
+        plus the one run-time row. Committed here."""
+        from sqlalchemy import and_, select, update
+
+        from padel_app.models import EngineSession
+        from padel_app.models.lesson_instances import LessonInstance
+        from padel_app.models.notification_config import NotificationConfig
+
+        from padel_app.models.app_setting import AppSetting
+
+        now = self.clock()
+        # The switch went on after the previous run (which saw it off) and at or before this one: stamping
+        # the previous run's time never drops a slot that fell due after the real switch-on; a slot that
+        # passed between the two runs may still go (one run, or the runner's whole gap after downtime).
+        mark = db.session.get(AppSetting, LAST_MARK_KEY)
+        previous = _parse_naive(mark.value) if mark is not None else None
+        since = min(previous, now) if previous is not None else now
+        upcoming = (select(EngineSession.lesson_instance_id)
+                    .join(LessonInstance, LessonInstance.id == EngineSession.lesson_instance_id)
+                    .where(LessonInstance.start_datetime > utc_to_wall_naive(now), LessonInstance.status != "canceled"))
+        asking = (select(EngineSession.lesson_instance_id)
+                  .join(LessonInstance, LessonInstance.id == EngineSession.lesson_instance_id)
+                  .join(NotificationConfig, NotificationConfig.coach_id == EngineSession.coach_id)
+                  .where(NotificationConfig.auto_notify_enabled.is_(True),
+                         LessonInstance.notifications_enabled.is_(True)))
+        db.session.execute(update(EngineSession).where(and_(
+            EngineSession.asks_off_at.is_(None), EngineSession.lesson_instance_id.in_(upcoming),
+            EngineSession.lesson_instance_id.not_in(asking))).values(asks_off_at=now)
+            .execution_options(synchronize_session=False))
+        db.session.execute(update(EngineSession).where(and_(
+            EngineSession.asks_off_at.is_not(None), EngineSession.lesson_instance_id.in_(upcoming),
+            EngineSession.lesson_instance_id.in_(asking))).values(asks_since=since, asks_off_at=None)
+            .execution_options(synchronize_session=False))
+        if mark is None:
+            db.session.add(AppSetting(key=LAST_MARK_KEY, value=now.isoformat()))
+        else:
+            mark.value = now.isoformat()
+        db.session.commit()
 
     def sessions(self) -> tuple[str, ...]:
+        """Rule 18: every session that asks, in the run's window and not cancelled. ``last_fills`` keeps,
+        from the same read, the ones that also fill (for the run's counts; a run still asks ``plans``
+        inside each session's unit)."""
         from padel_app.models import EngineSession
         from padel_app.models.lesson_instances import LessonInstance
 
@@ -367,10 +432,12 @@ class TableStore:
                 .filter(LessonInstance.start_datetime >= since, LessonInstance.status != "canceled",
                         LessonInstance.notifications_enabled.is_(True))      # narrows the read; the predicate decides
                 .order_by(LessonInstance.start_datetime, LessonInstance.id).all())
-        return tuple(str(inst.id) for inst in self._switched_on(rows))
+        asking = self._switched_on(rows)
+        self.last_fills = frozenset(str(inst.id) for inst, fills in asking if fills)
+        return tuple(str(inst.id) for inst, _ in asking)
 
     def plans(self, session: str) -> bool:
-        """Engine-store rule 17: a run plans ``session`` only while its switches are on, read by the
+        """Engine-store rules 17 and 18: a run plans ``session`` only while it fills, read by the
         listing's own predicate. The listing's window and cancelled filter are not switches and stay
         the listing's."""
         from padel_app.models import EngineSession
@@ -379,7 +446,7 @@ class TableStore:
         rows = (db.session.query(EngineSession.coach_id, LessonInstance)
                 .join(LessonInstance, LessonInstance.id == EngineSession.lesson_instance_id)
                 .filter(EngineSession.lesson_instance_id == int(session)).all())
-        return bool(self._switched_on(rows))
+        return any(fills for _, fills in self._switched_on(rows))
 
     def has_session(self, session: str) -> bool:
         from padel_app.models import EngineSession
@@ -510,6 +577,8 @@ class TableStore:
             attendance_asks=counted,
             blocked=frozenset(blocked),
             postponed=self._capped_today(coach_id, gates.daily_cap, {st.id for st in pool}),
+            asks_since=es.asks_since,                                                   # rule 23
+            coach_present=frozenset(str(p.player_id) for p in presences if p.status == "present"),   # rule 24
         )
 
     def return_snapshot(self, session: str, student: str) -> SessionSnapshot:
@@ -651,7 +720,10 @@ class TableStore:
                 reasons.append({"code": "excluded_players"})
             if pid in gates.same_day:
                 reasons.append({"code": "same_day_class"})
-            if gates.exclude_inactive and getattr(users.get(lk.player_id), "status", "active") != "active":
+            status = getattr(users.get(lk.player_id), "status", "active")
+            # auth.account-deletion rule 7 (PAD-947): a deleted account is never a candidate, whatever the
+            # coach's switch says (it still governs `inactive` accounts), as on the old engine.
+            if status == "disabled" or (gates.exclude_inactive and status != "active"):
                 reasons.append({"code": "inactive_account"})
             if gates.eligible is not None:
                 if explain:
@@ -890,7 +962,9 @@ class TableStore:
         coach = ls.primary_coach(inst)
         if coach is None:
             raise ValueError(f"session {session} has no coach")
-        db.session.add(EngineSession(lesson_instance_id=iid, coach_id=coach.id, alerted=[]))
+        # Rule 23: a row created while its session does not ask is born "off", so a later switch-on is a start.
+        db.session.add(EngineSession(lesson_instance_id=iid, coach_id=coach.id, alerted=[],
+                                     asks_off_at=None if self._asks_now(coach.id, inst) else at))
         for student, side in regulars:
             presence = ls.enrol(int(student.id), inst, "roster", new_engine=True)
             presence.placed_how, presence.placed_at = "regular", at

@@ -47,10 +47,13 @@ def due(snapshot: SessionSnapshot, settings: EngineSettings, now: datetime) -> t
     slot = _current_slot(snapshot, settings, now)
     if slot is None:
         return ()
+    if snapshot.asks_since is not None and slot <= snapshot.asks_since:
+        return ()                                     # engine-store rule 23: a slot that fell due while it did not ask
     first = attendance_request_at(snapshot, settings)
     out: list[Effect] = []
     for p in snapshot.going:
-        if p.how not in ASKED or p.student in snapshot.absent or p.student in snapshot.confirmed:
+        if (p.how not in ASKED or p.student in snapshot.absent or p.student in snapshot.confirmed
+                or p.student in snapshot.coach_present):     # engine-store rule 24: the coach marked them present
             continue
         student = snapshot.students.get(p.student)
         if student is not None and student.blocks_all:   # blocked all notifications (engine-timeline rule 2)
@@ -86,8 +89,9 @@ def coach_ask(snapshot: SessionSnapshot, settings: EngineSettings, now: datetime
         info = snapshot.students.get(student)
         if p is None or student in snapshot.absent:
             reason = "not_coming"
-        elif student in snapshot.confirmed or (p.how == "invitation" and first is not None and p.at > first):
-            reason = "already_confirmed"                 # answered, or PAD-820: just said yes after the first send
+        elif (student in snapshot.confirmed or student in snapshot.coach_present
+              or (p.how == "invitation" and first is not None and p.at > first)):
+            reason = "already_confirmed"                 # answered, marked present (rule 24), or PAD-820
         elif info is not None and info.blocks_all:
             reason = "preference"
         elif snapshot.asks(student) >= settings.attendance_request.max:

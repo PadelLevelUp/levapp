@@ -471,3 +471,25 @@ def test_a_failure_of_the_cutover_passs_shared_reads_does_not_stop_the_run(live_
     assert ran == ["tick", "outbox"]
     assert any("shared reads failed" in r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR)
     assert Coach.query.count() == 1                           # the session was rolled back, not left failed
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-52")
+def test_a_session_that_only_asks_reads_a_bounded_amount():
+    """Engine-store rule 18 (PAD-938): a listed session that asks and does not fill (its automatic
+    invitations off) is snapshotted once and reads no more than STORE-21's bound."""
+    from padel_app.models import Lesson
+    from padel_app.services import engine_runner
+
+    coach = _coach(0)
+    _classes(coach, 14, 0)
+    for lesson in Lesson.query.all()[::2]:
+        lesson.auto_invites = False                        # half of them ask, and do not fill
+    db.session.commit()
+    engine_runner.run_tick(NOW)
+    engine_runner.run_tick(NOW + timedelta(minutes=1))     # what fell due is sent; nothing is due after
+    listed, snapshots, effects, reads = _sessions_tick(NOW + timedelta(minutes=2))
+    stats: dict = {}
+    engine_runner.tick_sessions(NOW + timedelta(minutes=2), stats=stats)
+    assert listed > 2 and effects == [] and snapshots == listed
+    assert 0 < stats["asks_only"] < listed                 # both kinds listed; the run's log line counts them
+    assert reads.n <= STATEMENTS_PER_IDLE_SESSION * listed + 2

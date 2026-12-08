@@ -649,6 +649,25 @@ def _decide_join_request(request_id, coach, *, accept: bool, confirm: bool = Fal
 # First fill wins (rules 10–12) — called from _add_player_to_instance
 # ---------------------------------------------------------------------------
 
+def settle_pending_request(instance_id: int, player_id: int, status: str, *, now=None):
+    """PAD-937 (rule 23): the student's own ``pending`` request for this occurrence follows their presence,
+    silently. ``accepted`` when a presence was just created for them by any door (an invitation's Yes, a
+    coach's add, a waiting-list placement, automatic entry); ``withdrawn`` on their own No to an invitation
+    (rule 4's withdrawal). No message to anyone: the door already told the student. The coach's lists hear
+    it through ``join_request_decided`` (sent once the caller's commit lands). Flushes, never commits.
+    Returns the row, or None when there was no pending request."""
+    row = (ClassJoinRequest.query
+           .filter_by(lesson_instance_id=instance_id, player_id=int(player_id), status="pending").first())
+    if row is None:
+        return None
+    row.status = status
+    row.decided_at = now or utcnow_naive()
+    db.session.add(row)
+    db.session.flush()
+    _publish_join_request_decided(row)
+    return row
+
+
 def move_side_requests_to_waiting_list(instance: LessonInstance, *, filled_by_player_id=None, now=None) -> list:
     """PAD-672 (rule 20, owner Q2): a pending request that named a side (`left`/`right`) whose last
     spot of that side was just filled moves to that side's waiting list — `superseded`, plus an
@@ -665,9 +684,10 @@ def move_side_requests_to_waiting_list(instance: LessonInstance, *, filled_by_pl
     from padel_app.models import Coach
 
     now = now or utcnow_naive()
+    inside = instance.enrolled_player_ids             # rule 23: a student in the class is never moved
     pending = [
         r for r in pending_requests_for_instance(instance.id)
-        if r.player_id != filled_by_player_id and r.side in ("left", "right")
+        if r.player_id != filled_by_player_id and r.side in ("left", "right") and r.player_id not in inside
     ]
     if not pending:
         return []
@@ -742,9 +762,10 @@ def supersede_pending_requests(instance: LessonInstance, *, filled_by_player_id=
     if not _is_full(instance):
         return []
     now = now or utcnow_naive()
+    inside = instance.enrolled_player_ids             # rule 23: a student in the class is never superseded
     pending = [
         r for r in pending_requests_for_instance(instance.id)
-        if r.player_id != filled_by_player_id
+        if r.player_id != filled_by_player_id and r.player_id not in inside
     ]
     if not pending:
         return []
