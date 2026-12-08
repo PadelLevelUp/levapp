@@ -126,7 +126,7 @@ import type { ClassJoinRequest, EligibilityCheckEntry, PlayerSide } from "@level
 import { ClassCancellationsSection } from "@/features/calendar/class-cancellations-section";
 import { ClassDeleteDialog } from "@/features/calendar/class-delete-dialog";
 import { ClassEligibilityBlock } from "@/features/calendar/class-eligibility-block";
-import { classEditRefusal, commitClassEdit, hasClassEditChanges } from "@/features/calendar/class-save-flow";
+import { classEditRefusal, commitClassEdit, finalizeClassEdit, hasClassEditChanges } from "@/features/calendar/class-save-flow";
 import {
   presencesOfParticipants,
   toggleDraftParticipant as toggledParticipants,
@@ -859,29 +859,24 @@ export default function ClassDetailScreen() {
     if (!event) return;
     setEditScopeOpen(false);
     setIsEditing(false);
-    let keepDraft = false;
-    try {
-      await editClass.mutateAsync({ event, updates: changes, scope });
-      toast.success(t("calendar.page.classUpdated"));
-    } catch (err) {
+    // classes.edit rule 11 (PAD-941): success only when the server said so; any failure is an error.
+    const outcome = await finalizeClassEdit({
+      save: () => editClass.mutateAsync({ event, updates: changes, scope }),
       // PAD-920 (classes.instance-enrollment rule 15): an add at an hour the student is already
       // going elsewhere is refused whole. Say who and where, one line per clash, and give the
       // coach the form back with their other changes, never the generic failure toast. One toast
       // for every clash (busy-same-hour-toast.ts): the store shows only 3 at a time.
-      const busy = busySameHourToast(err, i18n.language);
-      if (busy) {
-        keepDraft = true;
-        showBusySameHourToast(busy, t, toast.error);
-        setIsEditing(true);
-      } else {
-        toast.error(
-          t("calendar.page.updateFailed"),
-          t("calendar.page.updateFailedDescription")
-        );
-      }
-    } finally {
-      if (!keepDraft) setDraft(null);
-    }
+      busy: (err) => busySameHourToast(err, i18n.language),
+      ui: {
+        saved: () => toast.success(t("calendar.page.classUpdated")),
+        busy: (clash) => {
+          showBusySameHourToast(clash, t, toast.error);
+          setIsEditing(true);
+        },
+        failed: () => toast.error(t("calendar.page.updateFailed"), t("calendar.page.updateFailedDescription")),
+      },
+    });
+    if (outcome !== "busy") setDraft(null);
   };
 
   const commitEdit = async (scope: "single" | "future") => {

@@ -1471,6 +1471,7 @@ export function ClassDetailSheet({
                     variant="outline"
                     size="icon"
                     className="h-7 w-7"
+                    data-testid="class-edit-max-players-decrement"
                     onClick={() =>
                       setDraft((d) =>
                         d ? { ...d, maxPlayers: Math.max(1, d.maxPlayers - 1) } : d
@@ -1486,6 +1487,7 @@ export function ClassDetailSheet({
                     variant="outline"
                     size="icon"
                     className="h-7 w-7"
+                    data-testid="class-edit-max-players-increment"
                     onClick={() =>
                       setDraft((d) => (d ? { ...d, maxPlayers: d.maxPlayers + 1 } : d))
                     }
