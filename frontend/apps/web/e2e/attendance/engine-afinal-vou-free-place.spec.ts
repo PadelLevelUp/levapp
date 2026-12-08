@@ -26,6 +26,7 @@ import { removeClassesOnDay } from "../helpers/cleanup";
 import { openCalendar } from "../helpers/navigation";
 import { goToNextWeek } from "../helpers/calendar-navigation";
 import { engineInvite, restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
+import { newestMessageIds, removeMessagesSince } from "../helpers/engine-messages";
 
 const COACH = "e2e-coach";
 const COACH_PASSWORD = "E2eCoach123!";
@@ -33,6 +34,7 @@ const CLASS_TITLE = "E2E Engine Afinal Vou";
 const STUDENT_NAMES = ["E2E Student Two", "E2E Student Three"];
 
 let created: { date: string } | null = null;
+let before = new Map<number, number>();
 
 async function token(request: APIRequestContext, username: string, password: string): Promise<string> {
   const res = await request.post(`${API_AUTH}/login`, { data: { username, password } });
@@ -82,18 +84,20 @@ async function placeThenCancel(request: APIRequestContext, username: string, pas
   return instanceId;
 }
 
+test.beforeEach(async ({ request }) => {
+  before = await newestMessageIds(request, await token(request, COACH, COACH_PASSWORD), STUDENT_NAMES);
+});
+
 test.afterEach(async ({ request }) => {
-  const auth = bearer(await token(request, COACH, COACH_PASSWORD));
-  // The engine's messages in the coach's chats with both students, so no live new-engine bubble is left.
-  const convs = await request.get(`${API_APP}/conversations`, { headers: auth });
-  const list = ((await convs.json()).conversations ?? []) as Array<{ id: number; participantName: string }>;
-  for (const conv of list.filter((c) => STUDENT_NAMES.includes(c.participantName))) {
-    const detail = await request.get(`${API_APP}/conversation/${conv.id}`, { headers: auth });
-    const messages = ((await detail.json()).messages ?? []) as Array<{ id: number; metadata?: { engine?: string } }>;
-    for (const m of messages.filter((x) => x.metadata?.engine === "new")) {
-      await request.delete(`${API_APP}/message/${m.id}`, { headers: auth }).catch(() => null);
-    }
-  }
+  const coachTok = await token(request, COACH, COACH_PASSWORD);
+  const auth = bearer(coachTok);
+  // Every message the test left in the coach's chats with both students: the engine's bubbles, the coach's
+  // replies and the students' cancellation notices (PAD-959), each removed by its sender.
+  await removeMessagesSince(request, coachTok, STUDENT_NAMES, before, [
+    coachTok,
+    await token(request, STUDENT2_USERNAME, STUDENT2_PASSWORD),
+    await token(request, STUDENT3_USERNAME, STUDENT3_PASSWORD),
+  ]);
   if (created) await removeClassesOnDay(request, auth, created.date, (e) => e.title === CLASS_TITLE);
   created = null;
   restoreOldEngine(COACH);
