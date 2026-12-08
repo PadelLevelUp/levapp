@@ -191,6 +191,21 @@ def test_a_cancellation_sends_the_reply_and_the_coachs_notice_once(world, client
     assert len(_coach_notices(regular)) == 1
 
 
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-62")
+def test_a_placed_students_late_cancellation_is_told_late(world, client, monkeypatch):
+    """A student placed for that one class (by an invitation) cancels inside the deadline: the store keeps
+    their earlier answer on the row, and the coach's notice is still marked late."""
+    store, (session,), (_regular, placed) = world(players=2, side="right", capacity=4)
+    coach_user = _coach_user(store, session)
+    ids = _invite(store, session, (placed,))
+    assert _answer(client, monkeypatch, _user_id(placed), ids[placed], "yes")["action"] == "confirmed"
+
+    assert _cancel(client, monkeypatch, session, placed, at=LATER)["action"] == "declined"
+    assert len(_replies(coach_user, placed, "R-NAO ")) == 1
+    notices = _coach_notices(placed)
+    assert len(notices) == 1 and notices[0]["lateCancellation"] is True, notices
+
+
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-63")
 def test_a_block_decline_sends_no_reply_and_no_coach_notice(world, monkeypatch):
     from padel_app.models.presences import DECLINE_SOURCE_AVAILABILITY_BLOCK, Presence

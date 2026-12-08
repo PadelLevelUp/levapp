@@ -6,6 +6,7 @@ the session's unit (``engine_runner.engine``), and answers in the route's own sh
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 
 from werkzeug.exceptions import Forbidden, NotFound
@@ -14,6 +15,8 @@ from padel_app.invitation_engine import effects as fx
 from padel_app.invitation_engine import requests as rq
 from padel_app.sql_db import db
 from padel_app.utils.dates import utc_to_wall_naive, utcnow_naive
+
+log = logging.getLogger(__name__)
 
 
 # --- answers (notifications.invitations NB5, INVITATIONS-119) --------------------------------------
@@ -87,7 +90,7 @@ def respond_to_invitation(invitation_id: int, action: str, user_id: int, *, now:
         if key is not None:
             from padel_app.models.coaches import Coach
 
-            _coach_reply(inst, row.player_id, key, coach=db.session.get(Coach, row.coach_id))
+            _guarded(_coach_reply, inst, row.player_id, key, coach=db.session.get(Coach, row.coach_id))
     return {**out, "action": _answer_state(row, placed())}
 
 
@@ -245,6 +248,17 @@ def _coach_and_config(instance, coach=None):
     return coach, _resolve_locale(coach), get_or_create_config(coach.id)
 
 
+def _guarded(send, *args, **kwargs) -> None:
+    """Rule 22: a reply that fails is logged and dropped. The answer is already recorded and committed, and
+    the reminder's settle (rule 20) still runs after it, as the old path's answer never hung on its reply."""
+    try:
+        send(*args, **kwargs)
+    except Exception:  # noqa: BLE001 — the answer stands
+        db.session.rollback()
+        log.exception("PAD-959: the coach's reply %s for lesson_instance %s failed", send.__name__,
+                      getattr(args[0], "id", None) if args else None)
+
+
 def _coach_reply(instance, player_id: int, key: str, coach=None) -> None:
     """Rule 22: the coach's automatic reply ``key`` to the student, in the coach's template and locale, through
     the old path's delivery (``_send_system_message``: the conversation, its live event, the student's push).
@@ -268,12 +282,14 @@ def _coach_reply(instance, player_id: int, key: str, coach=None) -> None:
     )
 
 
-def _coach_cancellation_notice(instance, player_id: int) -> None:
-    """Rule 22 (``attendance.confirm`` rule 8): the student's cancellation, told to the coach once, marked late
-    when the store wrote the late notice and proactive when it wrote ``proactive_decline``."""
+def _coach_cancellation_notice(instance, player_id: int, at: datetime) -> None:
+    """Rule 22 (``attendance.confirm`` rule 8): the student's cancellation, told to the coach once. Proactive
+    when the store wrote ``proactive_decline``; otherwise late when it came at or after the cancellation
+    deadline (``attendance.confirm`` rule 6, as the old path computed it: a placed student's ``Cancel`` keeps
+    their earlier answer, so the row's ``response`` cannot say it)."""
     from padel_app.models.players import Player
     from padel_app.models.presences import Presence
-    from padel_app.services.presence_response import presence_late_cancellation
+    from padel_app.services.presence_response import cancellation_deadline_utc
     from padel_app.services.system_messages import _notify_coach_of_cancellation
 
     coach, locale, config = _coach_and_config(instance)
@@ -281,13 +297,15 @@ def _coach_cancellation_notice(instance, player_id: int) -> None:
     if coach is None or player is None or player.user_id is None:
         return
     presence = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=int(player_id)).first()
+    proactive = getattr(presence, "response", None) == "proactive_decline"
+    deadline = cancellation_deadline_utc(instance, config)
     _notify_coach_of_cancellation(
         coach.user_id,
         player.user_id,
         instance,
         player,
-        is_late=presence_late_cancellation(presence, instance, config),
-        is_proactive=getattr(presence, "response", None) == "proactive_decline",
+        is_late=not proactive and deadline is not None and at >= deadline,
+        is_proactive=proactive,
         locale=locale,
     )
 
@@ -306,8 +324,8 @@ def student_not_going(instance, presence, now: datetime | None = None, *, read: 
     if _recorded(handle(instance, req, now), fx.Left, student):
         if not block:
             if cancellation:
-                _coach_cancellation_notice(instance, presence.player_id)
-            _coach_reply(instance, presence.player_id, "reminder_declined")
+                _guarded(_coach_cancellation_notice, instance, presence.player_id, now)
+            _guarded(_coach_reply, instance, presence.player_id, "reminder_declined")
         _settle_reminder(instance, presence.player_id, "no", now, read=read)
     return {"action": "declined", "proactive": False}
 
@@ -349,7 +367,7 @@ def answer_attendance_request(instance, presence, action: str, now: datetime | N
         return {"action": "spot_filled"}
     effects = handle(instance, rq.ConfirmAttendance(student), now)
     if _recorded(effects, fx.Answered, student):
-        _coach_reply(instance, presence.player_id, "reminder_confirmed")   # rule 22, before rule 20's read mark
+        _guarded(_coach_reply, instance, presence.player_id, "reminder_confirmed")   # rule 22, before rule 20's read mark
     else:
         # engine-store rule 13: a yes the engine already counts answers nothing; the store repairs a
         # presence an earlier yes left unwritten, in its own unit. Nothing to repair: a repeat (rule 15).
