@@ -1044,7 +1044,8 @@ test: `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_yes_afte
 
 #### NOTIFICATIONS-ENGINE-STORE-76: A quiet pass reads each coach's facts once (rule 25)
 - **Given** a switched coach with listed sessions and nothing due, and past classes with history
-- **When** the sessions' pass runs without the cache (`ENGINE_RUN_CACHE=off`), then with it
+- **When** the sessions' pass runs without the cache (`engine_store.RUN_CACHE_ENABLED` false, a test-only switch),
+  then with it
 - **Then** both apply no effect and take one snapshot per session, and the pass with the cache takes at least
   `STATEMENTS_SAVED_PER_SESSION` fewer statements for each listed session after the coach's first
 test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_quiet_run_reads_each_coachs_facts_once`
