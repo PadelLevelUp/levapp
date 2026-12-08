@@ -78,6 +78,8 @@ def _scene(app, tmp_path, *, applied=True):
             "future_b": _instance(b, datetime.combine(monday + timedelta(days=1), datetime.min.time()).replace(hour=18)),
             "canceled": _instance(a, datetime.combine(monday + timedelta(days=7), datetime.min.time()).replace(hour=7),
                                   status="canceled"),
+            "already": _instance(b, datetime.combine(monday + timedelta(days=8), datetime.min.time()).replace(hour=18),
+                                 on=True),
             "ended": _instance(a, now - timedelta(days=7, hours=3)),
             "soon": _instance(a, now + timedelta(hours=3)),
         }
@@ -147,8 +149,17 @@ def _everything(app):
         out["lessons"] = dump(Lesson, skip=("notifications_enabled", "updated_at"))
         out["instances"] = dump(LessonInstance, skip=("notifications_enabled", "updated_at"))
         out["configs"] = dump(NotificationConfig)
-        out["bulk_imports"] = dump(BulkImport, skip=("record_ids",))
+        out["bulk_imports"] = dump(BulkImport, skip=("record_ids", "updated_at"))
         return out
+
+
+def _retire_history(app):
+    """The history stub is reverted first, as rule 27 asks, so the roster run can be."""
+    from padel_app.models.bulk_import import BulkImport
+
+    with app.app_context():
+        BulkImport.query.filter_by(filename=f"onboarding:{HISTORY_ID}").update({"status": "reverted"})
+        db.session.commit()
 
 
 def _config(app, coach_id, *, new_engine=True, auto_notify=True):
@@ -345,6 +356,7 @@ def test_revert_puts_the_flags_back_and_keeps_a_hand_toggle(app, tmp_path):
         db.session.get(LessonInstance, occ["soon"]).notifications_enabled = False
         db.session.commit()
 
+    _retire_history(app)
     result = _revert(app, ONBOARDING_ID, scene["database"])
 
     assert result.exit_code == 0, result.output
@@ -373,6 +385,8 @@ def test_a_repeat_changes_nothing_and_off_undoes_on(app, tmp_path):
     assert _flags(app) == switched and _run_row(app) == row_after_on
 
     assert _notifications(app, ONBOARDING_ID, "off", database=database).exit_code == 0
+    # `off` switches off everything in scope, also the occurrence that was already on before `on`
+    original["instances"][scene["occ"]["already"]] = False
     assert _flags(app) == original
     off_again = _notifications(app, ONBOARDING_ID, "off", database=database)
     assert off_again.exit_code == 0 and "nothing" in off_again.output.lower(), off_again.output
@@ -400,6 +414,7 @@ def test_the_command_refuses_what_it_should(app, tmp_path):
         assert result.exit_code == 1 and expected in result.output, (onboarding_id, db_name, result.output)
     assert _flags(app) == before_flags and _run_row(app) == before_run
 
+    _retire_history(app)
     assert _revert(app, ONBOARDING_ID, database).exit_code == 0
     reverted = _notifications(app, ONBOARDING_ID, "on", database=database)
     assert reverted.exit_code == 1 and "reverted" in reverted.output, reverted.output

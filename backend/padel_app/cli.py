@@ -253,11 +253,32 @@ def _register_onboarding(app):
 
         _require_database(service, database)
         try:
-            deleted = service.revert(onboarding_id)
+            notes = []
+            deleted = service.revert(onboarding_id, notes)
         except service.OnboardingRefused as exc:
             _refuse(exc.problems)
+        for note in notes:
+            click.echo(note)
         removed = ", ".join(f"{count} {kind}" for kind, count in deleted.items()) or "nothing"
         click.echo(f"Reverted onboarding {onboarding_id}: removed {removed}.")
+
+    @onboarding.command("notifications")
+    @click.argument("onboarding_id")
+    @click.argument("state", type=click.Choice(["on", "off"]))
+    @click.option("--dry-run", is_flag=True, help="List what would be written and sent at once; write nothing.")
+    @click.option("--database", default=None, help="Name of the connected database (required unless --dry-run).")
+    def onboarding_notifications(onboarding_id, state, dry_run, database):
+        """Switch the notifications of the classes of the roster run ONBOARDING_ID on or off (PAD-950)."""
+        from padel_app.services import onboarding_service as service
+
+        if not dry_run:
+            _require_database(service, database)
+        try:
+            lines = service.switch_notifications(onboarding_id, state == "on", dry_run=dry_run)
+        except service.OnboardingRefused as exc:
+            _refuse(exc.problems)
+        for line in lines:
+            click.echo(line)
 
     @onboarding.command("list")
     def onboarding_list():
