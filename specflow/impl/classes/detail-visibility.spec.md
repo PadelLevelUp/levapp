@@ -60,6 +60,13 @@ coach-only information about other players.
    "Academia" for an academy one (`classType` on the calendar event and the class payload). A class
    with no known type shows no chip. Both shells read the key from one shared helper.
 
+7. **The class payload carries the occurrence's capacity (PAD-941).** `POST /api/app/class_instance`
+   returns `maxPlayers`: the capacity of that occurrence (its own override, else the series'; for a
+   date not materialised yet, the series'), the same number the calendar event carries, for the
+   coach and the student alike. The class screens read the capacity from this payload, never from
+   the route or the calendar card that opened them, so a capacity saved on the screen shows there
+   once the save's refresh lands.
+
 ### Acceptance Criteria
 
 #### CLASSES-DETAIL-VISIBILITY-1: A class is readable only by its own coaches, club colleagues and enrolled students (PAD-257)
@@ -103,6 +110,12 @@ test: `backend/padel_app/tests/test_pad257_class_read_scope.py` › `test_unknow
 - **When** the coach, and then an enrolled student, open each class's detail on web and on the phone
 - **Then** the private class shows "Particular", the academy class shows "Academia", and the third shows no chip
 test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.classType.test.tsx`, `frontend/apps/mobile/src/features/calendar/class-type-chip-render.test.ts`, `frontend/packages/config/src/class-type-chip.test.ts`
+
+#### CLASSES-DETAIL-VISIBILITY-7: The class read carries the occurrence's own capacity (PAD-941, rule 7)
+- **Given** a weekly class of 16, one date with its own capacity of 12, and one date not materialised
+- **When** the coach reads each date through `POST /class_instance`
+- **Then** the first answers `maxPlayers` 12 and the second 16
+- **And** the iOS class screen opened from a calendar card that said 16 shows 12 once the read lands
 
 ### Notes
 - Source: ticket PAD-36 (privacy leak — student sees restricted class info).
