@@ -24,6 +24,8 @@ import {
   shortDate,
   validationTier,
   weekdayLong,
+  heroDayLabel,
+  farCancel,
   weekdayShort,
 } from "@levelup/config";
 import type {
@@ -503,12 +505,18 @@ function AskButtons({
 function DeclineButton({
   target,
   onNavy,
+  classDate,
+  startTime,
 }: {
   target: number | { model: string; originalId: string | number; date: string };
   onNavy?: boolean;
+  /** PAD-963 (attendance.confirm rule 33): the class's date and start, so a far cancel names it. */
+  classDate?: string | null;
+  startTime?: string | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [open, setOpen] = React.useState(false);
+  const far = farCancel(classDate, startTime, i18n?.language);
   const decline = useDeclineFromDashboard();
   const confirm = () => {
     setOpen(false);
@@ -534,20 +542,24 @@ function DeclineButton({
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("dashboard.answer.notGoingTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("dashboard.answer.notGoingBody")}</AlertDialogDescription>
+            <AlertDialogTitle testID={far ? "far-cancel-title" : undefined}>
+              {far ? t("dashboard.farCancel.title", { ...far }) : t("dashboard.answer.notGoingTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription testID={far ? "far-cancel-body" : undefined}>
+              {far ? t("dashboard.farCancel.body", { ...far }) : t("dashboard.answer.notGoingBody")}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <Button
               testID="dashboard-decline-confirm"
-              accessibilityLabel={t("dashboard.answer.notGoingConfirm")}
+              accessibilityLabel={far ? t("dashboard.farCancel.confirm") : t("dashboard.answer.notGoingConfirm")}
               variant="destructive"
               onPress={confirm}
             >
-              <Text>{t("dashboard.answer.notGoingConfirm")}</Text>
+              <Text>{far ? t("dashboard.farCancel.confirm") : t("dashboard.answer.notGoingConfirm")}</Text>
             </Button>
-            <AlertDialogCancel>
-              <Text>{t("dashboard.answer.notGoingKeep")}</Text>
+            <AlertDialogCancel testID="dashboard-decline-keep">
+              <Text>{far ? t("dashboard.farCancel.keep") : t("dashboard.answer.notGoingKeep")}</Text>
             </AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -730,7 +742,10 @@ function HeroCard({
             ? t("dashboard.hero.inProgress", { start: d.startTime, end: d.endTime })
             : d.isToday
               ? t("dashboard.hero.upNext", { time: d.startTime })
-              : t("dashboard.hero.nextClass", { weekday: weekdayLong(d.date, i18n.language) })}
+              : // PAD-963 (dashboard.blocks rule 12f): a student's hero names the date beside the weekday.
+                t("dashboard.hero.nextClass", {
+                  weekday: student ? heroDayLabel(d.date, i18n.language) : weekdayLong(d.date, i18n.language),
+                })}
         </Text>
         {d.minutesUntil !== null && (
           <View className="rounded-full bg-sidebar-primary/20 px-2.5 py-1">
@@ -759,7 +774,7 @@ function HeroCard({
       )}
       {heroAction === "decline" && heroDeclineTarget !== null && (
         <View className="mt-4 flex-row items-center">
-          <DeclineButton target={heroDeclineTarget} onNavy />
+          <DeclineButton target={heroDeclineTarget} onNavy classDate={d.date} startTime={d.startTime} />
         </View>
       )}
       {heroAction === "declined" && (
@@ -1118,7 +1133,7 @@ export function Schedule7Days({
                   )}
                   {action === "decline" && declineTarget !== null && (
                     <View className="mt-1 flex-row">
-                      <DeclineButton target={declineTarget} />
+                      <DeclineButton target={declineTarget} classDate={row.date} startTime={row.timeLabel} />
                     </View>
                   )}
                   {action === "declined" && (

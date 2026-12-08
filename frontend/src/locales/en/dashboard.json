@@ -182,6 +182,12 @@
       "text": "Add your email so you can recover your password and receive notices.",
       "add": "Add email",
       "dismiss": "Not now"
+    },
+    "farCancel": {
+      "title": "This class is {{days}} days away",
+      "body": "You're saying you won't go to the class on {{weekday}}, {{date}} at {{time}}. Your place in it is released now. Is that what you want?",
+      "confirm": "Yes, I won't go that day",
+      "keep": "Keep my place"
     }
   }
 }

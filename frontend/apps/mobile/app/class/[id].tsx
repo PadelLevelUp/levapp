@@ -43,6 +43,7 @@ import {
   isEngineApproval,
   classTypeChipKey,
   needsPrivateLessonWarning,
+  farCancel,
 } from "@levelup/config";
 import {
   queryKeys,
@@ -1149,6 +1150,8 @@ export default function ClassDetailScreen() {
     : Number.NaN;
   const isLateCancellation =
     !Number.isNaN(deadlineMs) && lisbonNowMs() >= deadlineMs;
+  // PAD-963 (attendance.confirm rule 33): a class a week or more away asks first, naming it.
+  const farCancelWords = farCancel(active?.date ?? event.date, active?.startTime ?? event.startTime, i18n.language);
 
   const canCancel = canCancelAttendance(declineGate);
   const declined = hasDeclined(myPresence);
@@ -2681,14 +2684,18 @@ export default function ClassDetailScreen() {
                   `calendar.detail.cancelAttendance` — the reminder bubble's
                   button label — so the title was a command, in the vocabulary
                   the founders objected to. */}
-              {t("calendar.detail.cancelAttendanceConfirmTitle")}
+              {farCancelWords
+                ? t("dashboard.farCancel.title", { ...farCancelWords })
+                : t("calendar.detail.cancelAttendanceConfirmTitle")}
             </AlertDialogTitle>
-            <AlertDialogDescription>
+            <AlertDialogDescription testID={farCancelWords ? "far-cancel-body" : undefined}>
               {/* PAD-313 rule 25: the consequence lives here, not in a choice
                   between two buttons. Past the deadline it says so plainly. */}
-              {isLateCancellation
-                ? t("calendar.detail.cancelAttendanceLateBody")
-                : t("classDetail.cancelAttendanceDescription")}
+              {farCancelWords
+                ? t("dashboard.farCancel.body", { ...farCancelWords })
+                : isLateCancellation
+                  ? t("calendar.detail.cancelAttendanceLateBody")
+                  : t("classDetail.cancelAttendanceDescription")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -2698,10 +2705,10 @@ export default function ClassDetailScreen() {
               variant="destructive"
               onPress={handleCancelAttendance}
             >
-              <Text>{t("classDetail.cancelMySpot")}</Text>
+              <Text>{farCancelWords ? t("dashboard.farCancel.confirm") : t("classDetail.cancelMySpot")}</Text>
             </Button>
-            <AlertDialogCancel>
-              <Text>{t("calendar.detail.keepAttendance")}</Text>
+            <AlertDialogCancel testID="class-cancel-attendance-keep">
+              <Text>{farCancelWords ? t("dashboard.farCancel.keep") : t("calendar.detail.keepAttendance")}</Text>
             </AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>

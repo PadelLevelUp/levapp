@@ -68,3 +68,11 @@ describe("locale-aware formatting", () => {
     expect(weekdayLong("2026-08-09", "en")).toBe("Sunday");
   });
 });
+
+describe("PAD-963 the student's hero names the date (dashboard.blocks rule 12f)", () => {
+  it("[DASHBOARD-BLOCKS-70] the hero eyebrow names the date", async () => {
+    const { heroDayLabel } = await import("./dashboard-format");
+    expect(heroDayLabel("2026-12-04", "pt-PT")).toBe("sexta-feira, 04/12");
+    expect(heroDayLabel("2026-12-04", "en-GB")).toBe("Friday, 04/12");
+  });
+});

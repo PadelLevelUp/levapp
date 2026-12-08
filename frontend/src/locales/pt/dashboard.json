@@ -182,6 +182,12 @@
       "text": "Adiciona o teu email para poderes recuperar a palavra-passe e receber avisos.",
       "add": "Adicionar email",
       "dismiss": "Agora não"
+    },
+    "farCancel": {
+      "title": "Esta aula é só daqui a {{days}} dias",
+      "body": "Vais avisar que não vais à aula de {{weekday}}, {{date}} às {{time}}. A tua vaga nessa aula é libertada já. É isso que queres?",
+      "confirm": "Sim, não vou nesse dia",
+      "keep": "Manter a minha vaga"
     }
   }
 }
