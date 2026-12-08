@@ -73,12 +73,19 @@ def respond_to_invitation(invitation_id: int, action: str, user_id: int, *, now:
         return {**out, "action": _answer_state(row, placed()), "duplicate": True}
 
     by = "coach" if coach_id is not None else "student"          # engine-answers rule 13 (ANSWERS-28)
-    engine(now).handle(str(row.lesson_instance_id), rq.Answer(str(row.player_id), action == "yes", by=by), now)
+    effects = engine(now).handle(str(row.lesson_instance_id), rq.Answer(str(row.player_id), action == "yes", by=by), now)
     db.session.expire_all()
     from padel_app.services.engine_runner import send_outbox
 
     send_outbox()
     row = db.session.get(EngineInvitation, int(invitation_id))        # the outcome, as the store wrote it
+    if action == "no" and by == "student" and any(
+            isinstance(e, fx.Answered) and e.student == str(row.player_id) for e in effects):
+        # classes.join-requests rule 23 (PAD-937): the student's No withdraws their own pending request.
+        from padel_app.services.class_join_request_service import settle_pending_request
+
+        if settle_pending_request(row.lesson_instance_id, row.player_id, "withdrawn", now=now) is not None:
+            db.session.commit()
     return {**out, "action": _answer_state(row, placed())}
 
 
