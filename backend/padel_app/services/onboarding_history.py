@@ -383,6 +383,23 @@ def plan(data, coach):
               if link.player and link.player.user}
     created = {_key(name) for name in result.players_to_create}
     known = set(roster) | created
+    # Rule 39: a name two people share is never guessed. Counted over the roster's links and the file's players.
+    from collections import Counter
+
+    people = Counter(
+        [_key(link.player.user.name) for link in Association_CoachPlayer.query.filter_by(coach_id=coach.id)
+         if link.player and link.player.user] + [_key(name) for name in result.players_to_create]
+    )
+    shared = {k: n for k, n in people.items() if n > 1}
+    if shared:
+        for kind in ("absences", "guests", "adjustments", "sheet_totals", "excluded"):
+            for index, row in enumerate(history.get(kind, [])):
+                if _key(row.get("student", "")) in shared:
+                    when = f", {row['date']}" if row.get("date") else ""
+                    result.problems.append(
+                        f"{kind}[{index}] ({row['student']}{when}): "
+                        f"{shared[_key(row['student'])]} people have this name; the row is not guessed"
+                    )
     in_classes = {}
     for c in classes:
         for person in c.roster:
