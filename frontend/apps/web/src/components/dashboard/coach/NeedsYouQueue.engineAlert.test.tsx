@@ -3,7 +3,7 @@
  * copy helper; the card opens the class. Asserted by test id and i18n key (`t` returns the key).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { DashboardNeedsYouBlock, DashboardNeedsYouEngineAlert } from "@levelup/types";
 
 vi.mock("react-i18next", () => ({
@@ -49,10 +49,12 @@ afterEach(() => {
 describe("PAD-920 the coach alert card on web", () => {
   it("[DASHBOARD-BLOCKS-49] shows the coach alert card and opens the class", () => {
     render(<NeedsYouQueue block={block([alert])} />);
-    const card = screen.getByTestId("needs-you-engine-alert-12-right");
+    const card = screen.getByTestId("needs-you-engine-alert-12");
     expect(card).toHaveTextContent("dashboard.needsYou.engineAlert.title");
     expect(card).toHaveTextContent("dashboard.needsYou.engineAlert.lineSided");
     expect(card).toHaveTextContent('"class":"Iniciação"');
+    expect(card).toHaveTextContent('"day":"19/11"');
+    expect(card).toHaveTextContent('"time":"19:00"');
     expect(card).toHaveTextContent("dashboard.needsYou.engineAlert.hint");
     fireEvent.click(card);
     expect(navigate).toHaveBeenCalledWith("/calendar?classId=lessoninstance-12&date=2026-11-19");
@@ -63,5 +65,30 @@ describe("PAD-920 the coach alert card on web", () => {
     fireEvent.click(screen.getByTestId("needs-you-later"));
     expect(snooze).toHaveBeenCalledWith("engine_alert:12:right");
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("[DASHBOARD-BLOCKS-69] one card per class: both sides in one line, with its day and time; Mais tarde snoozes the class", async () => {
+    const both: DashboardNeedsYouEngineAlert = {
+      ...alert, id: "lessoninstance-12", side: null, count: 2, date: "2026-12-03", timeLabel: "09:00", startTime: "09:00",
+      spots: [{ side: "left", count: 1, levelId: 3, levelLabel: "N3" }, { side: "right", count: 1, levelId: 3, levelLabel: "N3" }],
+    };
+    const oneSide: DashboardNeedsYouEngineAlert = { ...alert, id: "lessoninstance-14", lessonInstanceId: 14, timeLabel: "10:30" };
+    const either: DashboardNeedsYouEngineAlert = {
+      ...alert, id: "lessoninstance-13", lessonInstanceId: 13, side: null, count: 2,
+      spots: [{ side: null, count: 2, levelId: null, levelLabel: null }],
+    };
+    render(<NeedsYouQueue block={block([both, oneSide, either])} />);
+    expect(screen.getAllByTestId(/^needs-you-engine-alert-/)).toHaveLength(3);
+    const card = screen.getByTestId("needs-you-engine-alert-12");
+    expect(card).toHaveTextContent("dashboard.needsYou.engineAlert.lineParts2");
+    expect(card).toHaveTextContent('"day":"03/12"');
+    expect(card).toHaveTextContent('"time":"09:00"');
+    expect(card).toHaveTextContent('"nLeft":1');
+    expect(card).toHaveTextContent('"nRight":1');
+    expect(screen.getByTestId("needs-you-engine-alert-14")).toHaveTextContent("dashboard.needsYou.engineAlert.lineSided");
+    expect(screen.getByTestId("needs-you-engine-alert-14")).toHaveTextContent('"time":"10:30"');
+    expect(screen.getByTestId("needs-you-engine-alert-13")).toHaveTextContent("dashboard.needsYou.engineAlert.line:");
+    fireEvent.click(within(card).getByTestId("needs-you-later"));
+    expect(snooze).toHaveBeenCalledWith("lessoninstance-12");
   });
 });

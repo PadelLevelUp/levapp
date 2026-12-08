@@ -145,10 +145,15 @@ owner's approval (Open questions); the keys, placeholders and editor places are 
     |---|---|---|
     | the same day | hoje | today |
     | the next day | amanhã | tomorrow |
-    | two days on | depois de amanhã | the day after tomorrow |
+    | two days on | esta terça-feira / este sábado | this Tuesday |
     | later this week | esta sexta-feira / este sábado | this Friday |
     | any day next week | na próxima segunda-feira / no próximo domingo | next Monday |
     | later, or past | dia 23/02 | 23/02 |
+    **Two days on is named by its weekday, in the this-week form, even across the week boundary
+    (PAD-939, owner's ticket, 26 Nov 2026).** "depois de amanhã" made students read the class as the
+    next day; a Sunday invitation for a Tuesday class now reads "esta terça-feira" / "this Tuesday",
+    never "na próxima terça-feira", which would read as a week later. "hoje" and "amanhã" stay; three
+    days on or more follow the week rule as before.
     The four choices (name, no preposition, week boundary, send time) were the coordinator's, from
     the ticket's "to validate" table, and were relayed to the owner as information (2026-10-08).
     No English built-in default uses `{day}`; since PAD-815 (rule 27) the Portuguese built-ins of
@@ -275,6 +280,33 @@ owner's approval (Open questions); the keys, placeholders and editor places are 
     (unlike rule 26), so a stored text, a copy of an old default included, is used as saved and
     nothing stored is rewritten (rules 10, 20). Every path that sends these keys renders them with
     rule 3a's values, which always carry `{day}` and `{date}`.
+28. **`waiting_list_confirm` is in the editor (PAD-940; numbering unconfirmed).** The confirmation a
+    student gets after saying yes to the waiting-list offer was never in the web editor, so a coach could
+    neither see nor translate a stored copy of it, and the editor's save of the whole resolved set
+    (rule 26) kept that copy. It joins "Lista de espera" / "Waiting list" right after
+    `waiting_list_offer`, label "Confirmação da lista de espera" / "Waiting-list confirmation",
+    description "Enviada quando um aluno aceita entrar na lista de espera depois da oferta." / "Sent when a
+    student agrees to join the waiting list after the offer.", with rule 3a's badges like the others.
+    Web only: iOS has no template editor (Notes, PAD-430); the text itself reaches iOS unchanged.
+29. **A stored copy of a retired `waiting_list_confirm` built-in reads as today's, in the coach's locale
+    (PAD-940; numbering unconfirmed; built under the lead's assumption, Open questions).** A stored
+    `waiting_list_confirm` that is byte for byte one of its retired built-ins, "You're on the waiting
+    list! We'll let you know if a spot opens." or "Estás na lista de espera! Avisamos-te se abrir uma
+    vaga." (both before PAD-678), reads as today's built-in **of the coach's locale**, wherever templates
+    are read (the message, the preview and the editor), like rule 26. Any other stored text is used as
+    saved, and nothing stored is rewritten. This is not rule 27's case: rule 27 keeps the stored copies
+    of the ten keys a coach could edit, and a copy there may be the coach's choice; `waiting_list_confirm`
+    was not editable before rule 28, so a stored copy is only the editor's save of the whole resolved set
+    (rule 26), never a choice, and it was saved in whichever language the defaults were then (before
+    PAD-39 there were only English ones).
+30. **A student with no name is greeted without one in Portuguese (PAD-940; numbering unconfirmed).**
+    `{name}` for a student whose account has no name renders "there" in `en` (as before) and is empty in
+    `pt`, where the English word was sent before; rule 7's collapse then reads "Olá {name}, abriu" as
+    "Olá, abriu".
+31. **Every template key has a built-in in every app language (PAD-940; numbering unconfirmed).** The
+    app's languages are `pt` and `en` (`user_service.SUPPORTED_LANGUAGES`). `DEFAULT_MESSAGE_TEMPLATES_PT`
+    and `DEFAULT_MESSAGE_TEMPLATES` hold the same keys, each a non-blank text, and every key a sending
+    path resolves is one of them. A key added to one dict only, or left empty, fails the build's tests.
 
 ### Acceptance Criteria
 
@@ -515,6 +547,45 @@ test: `backend/padel_app/tests/test_pad840_cancel_reason.py` › `test_a_text_le
 - **And** the coach's `reminder` reads as stored, `reminder_declined` resolves to the new built-in, and the stored JSON is unchanged
 test: `backend/padel_app/tests/test_pad815_approved_pt_texts.py` › `test_the_approved_pt_texts_are_the_built_ins_and_a_stored_text_is_kept`
 
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-38: The web editor lists the waiting-list confirmation after the offer (rule 28, PAD-940)
+- **Given** a coach on web Settings → message templates
+- **When** they open "Lista de espera"
+- **Then** `template-row-waiting_list_confirm` is there right after `template-row-waiting_list_offer`, with its label and description, and saving sends the edited text under `waiting_list_confirm`
+test: `frontend/apps/web/src/components/settings/MessageTemplatesSection.test.tsx` › `[NOTIFICATIONS-MESSAGE-TEMPLATES-38] the waiting-list confirmation is editable after the offer`
+
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-39: The waiting-list confirmation goes out in the coach's language (rules 11, 28, PAD-940)
+- **Given** a coach on the new engine with no stored `waiting_list_confirm`, once `pt` and once `en`, and a student invited to a place that is filled before they answer
+- **When** the student says yes, gets the waiting-list offer, and says yes to it
+- **Then** the offer and the confirmation are each the built-in of the coach's language, and no message in that conversation is in the other language
+test: `backend/padel_app/tests/test_pad940_message_language.py` › `test_the_waiting_list_flow_speaks_the_coachs_language`
+
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-42: A stored copy of a retired waiting-list confirmation reads in the coach's language (rule 29, PAD-940)
+- **Given** a `pt` coach storing the retired English built-in of `waiting_list_confirm`, an `en` coach storing the retired Portuguese one, and a `pt` coach storing a text of their own (one character off the retired one)
+- **When** their templates are read, the settings are fetched, a preview is rendered, and a student of each says yes to the waiting-list offer
+- **Then** the first two read and send today's built-in of their own locale, the third sends their text as saved
+- **And** nothing stored is rewritten
+test: `backend/padel_app/tests/test_pad940_message_language.py` › `test_a_stored_retired_confirmation_reads_in_the_coachs_language`
+
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-40: A nameless student is not called "there" in Portuguese (rule 30, PAD-940)
+- **Given** a student whose account has no name
+- **When** `invite` is rendered from the built-in in `pt` and in `en`
+- **Then** the `pt` text starts "Olá, abriu uma vaga" and the `en` text starts "Hey there,"
+test: `backend/padel_app/tests/test_pad940_message_language.py` › `test_a_nameless_student_is_not_called_there_in_portuguese`
+
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-41: Every template key has a built-in in every app language (rule 31, PAD-940)
+- **Given** the two default dicts and the app's languages
+- **When** the key sets are compared and every key is resolved for a coach with no stored texts in each language
+- **Then** both dicts hold the same keys, every text is non-blank, every app language has a dict, and every key the backend resolves by name is in them
+test: `backend/padel_app/tests/test_pad940_message_language.py` › `test_every_template_key_has_a_built_in_in_every_language`
+
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-43: Two days on names the weekday, never "depois de amanhã" (rule 18, PAD-939)
+- **Given** a send on Sunday 22/11 at 19:00 on the club clock
+- **When** `{day}` renders for a class on that Sunday, on Monday 23/11 and on Tuesday 24/11, in `pt` and in `en`, and a Wednesday send renders it for that Friday
+- **Then** they read "hoje" / "today", "amanhã" / "tomorrow", "esta terça-feira" / "this Tuesday", and "esta sexta-feira" / "this Friday"
+- **And** a class two days on from each of the seven send weekdays never reads "depois de amanhã", "the day after tomorrow", "próxima"/"próximo" or "next"
+- **And** no class, at any distance, renders "depois de amanhã" or "the day after tomorrow", and the coach's `invite` built-in for the Tuesday class reads "Olá Ana, abriu uma vaga esta terça-feira 24/11 às 09:00. Queres vir?"
+test: `backend/padel_app/tests/test_pad549_smart_day.py` › `test_two_days_on_names_the_weekday`
+
 ### Today (PAD-836)
 - Placeholder values: `backend/padel_app/services/message_text.py` `template_variables` (the one set, rule 3a)
   plus `class_placeholders` (`{type}`, `{date}`, `{court}`, `{day}`). No duration or club value exists.
@@ -594,6 +665,12 @@ test: `backend/padel_app/tests/test_pad815_approved_pt_texts.py` › `test_the_a
   `invite`'s "{day} {date}" repeats the date for a class past next week ("dia 23/02 23/02").
 
 ### Open questions
+- **Two days on across the week boundary (PAD-939; lead, 8 Dec 2026: decided, (a)).** Weeks run Monday to
+  Sunday, so a Sunday send for a Tuesday class (the reported case) and a Saturday send for a Monday class
+  fall in "next week". Taken: (a) the this-week form, "esta terça-feira", the form the field uses for
+  the other weekdays, which never says "próxima" for a class two days away. Not taken: (b) dropping the
+  two-days case and letting the week rule say "na próxima terça-feira", which reads as a week later;
+  (c) the bare weekday "terça-feira" for two days on only, a form the field uses nowhere else.
 - Templates for the engine's new kinds (sorry, added, side moved, the coach alert) — Decision (coordinator, owner away, PAD-912, 2026-11-11; the owner can reverse it):
   written in both locales and rendered on web and iOS together; an iOS template editor stays out (the
   PAD-430 reason under Notes).
@@ -622,5 +699,15 @@ test: `backend/padel_app/tests/test_pad815_approved_pt_texts.py` › `test_the_a
 - **`class_cancelled` is still not editable (PAD-928, messages-m3).** The ticket asks for the removal
   notice to be editable "como as outras"; the cancellation notice it is modelled on has never been in the
   web editor. Not added here (out of the ticket's ask); a candidate for its own ticket.
+- **Rule 29 and rule 27 (PAD-940; lead's assumption, 8 Dec 2026, asked upward).** Rule 29 reads rule 27's
+  "a stored copy of an old default is used as saved" as the owner's word on the ten PAD-815 keys it lists,
+  not on `waiting_list_confirm`, which was never editable. If the owner reads rule 27 wider, rule 29 and
+  its code commit come out, and the two coaches' stored English copy becomes a prod data question for the owner.
+- **Fixed texts in the student's language (PAD-940; lead, 8 Dec 2026: left as they are, question passed to
+  the owner).** Every template follows the coach's locale (rule 11), but three fixed texts follow the
+  student's own `users.language`: the class-request answers (`class_request_service._tell_student`), the
+  "shared an evaluation" notice (`evaluation_share_service`) and the chat push title (`messaging.push-notifications`
+  rule 14, PAD-713's decision). They differ from the rest of the conversation only when a student's
+  language differs from the coach's. Unchanged until the owner says otherwise.
 - **`class_cancelled` becomes editable (PAD-840, messages-m2).** Rule 26 answers the PAD-928 note above:
   PAD-840 needs the coach to see and shape the text that carries the reason.

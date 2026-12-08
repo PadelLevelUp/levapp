@@ -389,9 +389,11 @@ _ALERT_SIDE_ORDER = {"L": 0, "R": 1, None: 2}
 
 
 def _engine_alert_items(*, coach_id: int, queue: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """PAD-920 (dashboard.blocks NA1): one item per new-engine session and spot type the store
-    holds a coach alert for (engine-planning rule 11), in the empty-seats window, soonest first.
-    The store drops the alert on ``AlertCleared``, so the item goes with it."""
+    """PAD-920 / PAD-960 (dashboard.blocks NA1): one item per new-engine session the store holds a
+    coach alert for (engine-planning rule 11), in the empty-seats window, soonest first. The store
+    holds one alert per spot type (side and level); the item gathers them into ``spots`` (left, right,
+    then either) and sums ``count``, so a class is one card, never one per side. The store drops an
+    alert on ``AlertCleared``, and the item goes when none is left."""
     from padel_app.invitation_engine.constants import ALERT_NO_CANDIDATE
     from padel_app.services.engine_store import SIDE_TO_APP
     from padel_app.services.level_ladder import get_level_ladder
@@ -406,29 +408,40 @@ def _engine_alert_items(*, coach_id: int, queue: Sequence[Dict[str, Any]]) -> Li
     sessions = EngineSession.query.filter(
         EngineSession.lesson_instance_id.in_(list(by_instance))
     ).all()
-    held = [(by_instance[s.lesson_instance_id], a) for s in sessions for a in (s.alerted or [])]
+    held = [(by_instance[s.lesson_instance_id], s.alerted) for s in sessions if s.alerted]
     if not held:
         return []
     ladder = get_level_ladder(coach_id)
-    held.sort(key=lambda pair: (_event_start(pair[0]), _ALERT_SIDE_ORDER.get(pair[1][0], 3)))
+    held.sort(key=lambda pair: _event_start(pair[0]))
     out: List[Dict[str, Any]] = []
-    for event, (side, level, spots) in held:
-        rung = ladder[level - 1] if level is not None and 0 < level <= len(ladder) else None
+    for event, alerted in held:
+        spots = []
+        for side, level, count in sorted(alerted, key=lambda a: _ALERT_SIDE_ORDER.get(a[0], 3)):
+            rung = ladder[level - 1] if level is not None and 0 < level <= len(ladder) else None
+            spots.append({"side": SIDE_TO_APP.get(side), "count": count,
+                          "levelId": rung.id if rung else None, "levelLabel": rung.label if rung else None})
+        sides = {spot["side"] for spot in spots}
+        only = spots[0] if len(spots) == 1 else None
         out.append(
             {
                 "kind": "engine_alert",
-                # The event id, as empty_seats': "Mais tarde" snoozes it the same way.
+                # The event id, as empty_seats': "Mais tarde" snoozes the whole class the same way.
                 "id": str(event.get("id") or ""),
                 "lessonInstanceId": event.get("originalId"),
                 "classTitle": event.get("title") or "",
                 "date": event.get("date"),
                 "timeLabel": event.get("startTime"),
+                # PAD-960: the shipped clients read the time as ``startTime``; sent under both names.
+                "startTime": event.get("startTime"),
                 "reason": ALERT_NO_CANDIDATE,
-                "side": SIDE_TO_APP.get(side),
-                "levelId": rung.id if rung else None,
-                "levelLabel": rung.label if rung else None,
-                "level": rung.label if rung else None,
-                "count": spots,
+                "count": sum(spot["count"] for spot in spots),
+                "spots": spots,
+                # The one spot type's side and level, as before PAD-960, for the shipped clients; null
+                # when the class's alerts differ.
+                "side": sides.pop() if len(sides) == 1 else None,
+                "levelId": only["levelId"] if only else None,
+                "levelLabel": only["levelLabel"] if only else None,
+                "level": only["levelLabel"] if only else None,
                 "href": class_href(event),
             }
         )

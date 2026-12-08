@@ -4548,7 +4548,8 @@ def cancel_attendance(
         # PAD-918 (swap plan §3.1): the new engine records the absence and plans the spot.
         from padel_app.services.engine_entry import student_not_going
 
-        result = student_not_going(instance, presence, _now)
+        # engine-store rule 22 (PAD-959): the coach's notice and reply, none for an availability block's decline.
+        result = student_not_going(instance, presence, _now, cancellation=True, block=bool(source))
         # The engine wrote the absence; the source (none included: a plain decline drops an earlier block's)
         # and the mark's instant are ours (rule 23).
         presence = Presence.query.filter_by(player_id=player.id, lesson_instance_id=lesson_instance_id).first()

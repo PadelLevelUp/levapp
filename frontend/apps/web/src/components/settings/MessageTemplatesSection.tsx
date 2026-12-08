@@ -40,6 +40,7 @@ const LABEL_KEYS: Record<keyof MessageTemplates, string> = {
   reminder_confirmed: "settings.templates.labels.reminderConfirmed",
   reminder_declined: "settings.templates.labels.reminderDeclined",
   waiting_list_offer: "settings.templates.labels.waitingListOffer",
+  waiting_list_confirm: "settings.templates.labels.waitingListConfirm",
   waiting_list_invite: "settings.templates.labels.waitingListInvite",
   added_to_class: "settings.templates.labels.addedToClass",
   added_to_class_coming: "settings.templates.labels.addedToClassComing",
@@ -60,6 +61,7 @@ const DESCRIPTION_KEYS: Record<keyof MessageTemplates, string> = {
   reminder_confirmed: "settings.templates.descriptions.reminderConfirmed",
   reminder_declined: "settings.templates.descriptions.reminderDeclined",
   waiting_list_offer: "settings.templates.descriptions.waitingListOffer",
+  waiting_list_confirm: "settings.templates.descriptions.waitingListConfirm",
   waiting_list_invite: "settings.templates.descriptions.waitingListInvite",
   added_to_class: "settings.templates.descriptions.addedToClass",
   added_to_class_coming: "settings.templates.descriptions.addedToClassComing",
@@ -81,7 +83,8 @@ const GROUPS: { labelKey: string; keys: (keyof MessageTemplates)[] }[] = [
   },
   {
     labelKey: "settings.templates.groups.waitingList",
-    keys: ["waiting_list_offer", "waiting_list_invite", "waiting_list_added"],
+    // PAD-940 (rule 28): the confirmation after a yes to the offer, so a coach can see and translate it.
+    keys: ["waiting_list_offer", "waiting_list_confirm", "waiting_list_invite", "waiting_list_added"],
   },
   {
     // PAD-489: editable like the others; the "counted as coming" one is sent for a class

@@ -117,6 +117,18 @@ _RETIRED_DEFAULTS = {
 }
 
 
+#: PAD-940 (notifications.message-templates rule 29): stored copies of these retired built-ins read as
+#: today's built-in of the COACH'S locale, not of the copy's. The key was not in the editor before rule
+#: 28, so a stored copy is only the editor's save of the whole resolved set, never the coach's choice
+#: (unlike rule 27's ten editable keys); a coach saved before PAD-39 held the English one whatever their
+#: language. Read-time only: nothing stored is rewritten.
+_RETIRED_IN_ANY_LOCALE = {
+    "waiting_list_confirm": {
+        "You're on the waiting list! We'll let you know if a spot opens.",
+        "Estás na lista de espera! Avisamos-te se abrir uma vaga.",
+    },
+}
+
 def default_templates_for_locale(locale):
     return DEFAULT_MESSAGE_TEMPLATES_PT if (locale or "pt").startswith("pt") else DEFAULT_MESSAGE_TEMPLATES
 
@@ -481,6 +493,9 @@ class NotificationConfig(db.Model, model.Model):
                 merged[key] = default_text
         for key, current in _RETIRED_DEFAULTS.items():
             merged[key] = current.get(merged[key], merged[key])
+        for key, retired in _RETIRED_IN_ANY_LOCALE.items():
+            if merged.get(key) in retired:
+                merged[key] = defaults[key]
         return merged
 
     # -- timings --------------------------------------------------------------
