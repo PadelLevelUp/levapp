@@ -262,6 +262,36 @@ No new entities. Reads and writes `Presence` (`attendance.presence`) only.
 
 17i. **(History import, owner decision D1, 2026-11-19) "Todo o histórico" is a fourth period shortcut, on both shells.** The shortcut set is this week, this month, last month and **all history** (`all`; "Todo o histórico" / "All history"); "Esta época" stays out (Open questions, Q5), so the shortcut cannot depend on a season row, which not every coach has. It is a `PresencePeriodShortcut` in `@levelup/config`, so both shells send the same bounds (criterion 70) and the coach can make it their default (rule 17f; a saved default the clients do not know falls back as today). The shortcut sends `from` = `ALL_HISTORY_FROM`, one constant in `@levelup/config` earlier than any class the app can hold, and `to` = the club's today. The server then raises `from` to **the club's day of this coach's earliest occurrence** (the stats and trend services, beside rule 17h's clamp and never in the shared parser `_presence_overview_range`), so the trend is bucketed over the coach's real history and not from the constant; the payload's `from` echoes the raised bound (rule 17g). A coach with no occurrence at all gets `from` = the club's today. A typed custom range whose `from` equals `ALL_HISTORY_FROM` is treated as the shortcut (the server cannot tell them apart, and no class precedes that date); any other custom range is never raised.
 
+17j. **(PAD-961) A daily trend draws only the days on which the coach had a class.** When the trend's
+    granularity is `day` (a window of at most 31 days, `attendance.history`
+    rule 4), the server leaves out of `buckets` every club-local day on which the coach had no class
+    at all, so a coach who gives no classes at weekends gets no Saturday or Sunday bucket and the line
+    joins Friday to Monday without dropping to 0. It assumes no working pattern: a Wednesday holiday,
+    a part-time week or a coach who teaches on Sundays follow from the same test.
+    - **A class day** is a club-local day (`club-local-day`) on which the coach has at least one
+      occurrence that is not cancelled, read from the coach's calendar, **virtual occurrences
+      included**: a recurring class nobody opened or validated has no `LessonInstance` row yet
+      (`lazy-instance-materialisation`) and its day still counts. The trend does not
+      read presence rows to decide it, because a class with no presences has none. A day with a counted
+      presence is a class day too, so `total` always equals the sum of the buckets.
+    - A class day with no presences is a bucket with `count` 0: the coach did teach, and nobody came.
+    - The class days are the coach's, **not the player filter's** (rule 17a): `playerIds` changes
+      which presences count, never which days are drawn, so a filtered student who missed a class day
+      shows 0 on it, and a filter that matches nobody gives zeros over the class days.
+    - Today follows the same test. A day with a class later today is a bucket (rule 17h counts that
+      class), drawn as 0 or a partial count until the class is validated; how the running bucket is
+      marked stays open with rule 17b (Open questions, Q6).
+    - Only the daily trend leaves days out. A monthly or yearly trend keeps every period, empty ones
+      included, as before (rule 17b).
+    - **Not this spec:** the per-student history (`attendance.history` rules 4 and 5) stays contiguous
+      and gap-filled; the trend no longer shares its filling, but shares its granularity choice.
+    - Both shells draw the buckets the payload carries and nothing else, each labelled with its own
+      date; neither fills the missing days back in, spaces points by calendar distance, or names a
+      bucket by its position. On iOS the trend's buckets are labelled by weekday only when there are at
+      most seven **and** they all fall within seven consecutive days, so "this week" keeps reading
+      Mon to Fri; otherwise by date. The student's history, which is always contiguous, is labelled
+      exactly as before.
+
 18. **(PAD-190 / PAD-201, B-045; amended by PAD-539, B-342) One count for "classes to validate",
     and it is the whole backlog.** A class is *pending* when it has ended (`end_datetime <=` the
     club's now), is not canceled, and has at least one presence row that is not validated; a
@@ -980,6 +1010,25 @@ test: `frontend/apps/web/src/pages/PresencesPage.test.tsx` › `opens on the def
 - `attendance.history` rule 4 (bucketing) needs no new text: the period filter's trend is bucketed
   by it as is. Its partial-bucket problem is rule 17b (PAD-814).
 
+- (PAD-961) The zeros of the daily trend come from the server: `build_presence_trend` fills every bucket
+  of `_bucket_series(start.date(), end.date(), granularity)` (`attendance_history_service.py:97`, shared
+  with `build_attendance_history`) and counts only presence rows, so it cannot tell a weekend from a
+  class day with nobody present. The coach's occurrences, virtual ones included, come from the calendar
+  feed's `build_coach_calendar_events(coach_id, user_id, range_start, range_end, include_blocks=False)`
+  (`helpers/calendar_helpers.py:271`): its events carry `date` (an instance's own day, a virtual
+  occurrence's `occ_date`). The only coach cancel is the delete (`classes.delete`), which removes the
+  occurrence from that feed; no route writes `LessonInstance.status = "canceled"`, and `class_request_service._busy_by_day`
+  (`class_request_service.py:221`) is the precedent for still skipping such an event. The old
+  `test_trend_buckets_are_gap_filled` (`test_presence_overview.py`) asserted the daily zeros and became
+  `test_daily_trend_draws_only_class_days`.
+- (PAD-961) The clients that draw the trend: web `PresenceCharts.tsx` (`trendData`, a category axis on
+  `label` with `preserveStartEnd`, so missing days only shorten it); iOS `PresenceReportCharts.tsx` through
+  `attendanceSeries` (`features/attendance/attendance-series.ts`, shared with the student's history, so it
+  must not change for a contiguous series) and the shared `Chart` (`chart-geometry.ts` `linePoints` spaces
+  points by index, `labelIndices` thins by index). The one breakage is `attendanceSeries`' `buckets.length <= 7`
+  weekday label, and the spoken summary (`attendanceChartLabel`) skips 0 buckets, so a class day at 0 is
+  not read out (unchanged on purpose).
+
 ### Waves (PAD-837)
 1. **837a**, ATTENDANCE-VALIDATION-61, 60, 62, 64, 63, 65: backend helper first (the minutes helper
    that `_format_duration` then calls; `message_text.py` is the messages stream's file, touched only
@@ -1008,6 +1057,43 @@ test: `frontend/packages/config/src/presence-periods.test.ts` (+ `frontend/apps/
 - **Then** both echo `from` = 31 Aug and the trend has no bucket before August
 - **And** the `pending_validation` routes and a custom range with any other `from` keep the bounds as sent
 - **And** a coach with no occurrence gets `from` = `to` = the club's today and every roster row at zero
+
+#### ATTENDANCE-VALIDATION-75: A month of a Monday-to-Friday coach has no weekend bucket (rule 17j, PAD-961)
+- **Given** a coach with classes Monday to Friday, a month of 31 days or fewer with its weekends, and students present on some of those days
+- **When** the trend is read for that month, daily
+- **Then** the buckets are exactly the weekdays, in order, each with its own date, and no Saturday or Sunday bucket exists
+- **And** `total` equals the sum of the buckets
+- **And** a weekday with no class (a holiday the coach removed from the series) has no bucket either
+test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `test_a_weekday_coachs_month_has_only_weekday_buckets`
+
+#### ATTENDANCE-VALIDATION-76: A class day nobody attended is a bucket with 0 (rule 17j, PAD-961)
+- **Given** a weekday on which the coach had a class with no presence at all, and another weekday whose class is a recurring one that was never opened, so it has no `LessonInstance` row
+- **When** the trend is read for the month
+- **Then** both days are buckets with `count` 0, and the line is not broken there
+test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `test_a_class_day_with_no_presences_materialised_or_not_is_a_zero_bucket`
+
+#### ATTENDANCE-VALIDATION-77: A day with no class, or only a removed one, is left out, whoever the filter names (rules 17a, 17j, PAD-961)
+- **Given** a day on which the coach's only class was removed (one occurrence of a recurring class, or a one-off), a day with a class today later on, and `playerIds` naming one student who missed a class day
+- **When** the trend is read daily, with and without `playerIds`
+- **Then** the removed day has no bucket, in either read, and today (class later on) has one with the presences so far
+- **And** the filtered student's missed class day is a bucket with 0, and the days drawn are the same with and without `playerIds`, and with `playerIds` naming nobody
+test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `test_removed_days_are_left_out_and_the_player_filter_never_changes_the_days`
+
+#### ATTENDANCE-VALIDATION-78: Month and year trends, and the student's history, keep every period (rules 17b, 17j, PAD-961)
+- **Given** the trailing 90 days (monthly) and a window of several years (yearly), with a month that had no class at all
+- **When** the trend is read
+- **Then** every month, and every year, of the window has a bucket, the empty one at 0, and the running month is the last bucket as before (criterion 51)
+- **And** `GET /attendance_history` for a daily range still answers a bucket for every day, weekends included (`attendance.history` rule 5)
+test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `test_month_and_year_trends_and_the_student_history_stay_contiguous`
+
+#### ATTENDANCE-VALIDATION-79: Both shells draw the days the server sent, each labelled by its own date (rule 17j, PAD-961)
+- **Given** a daily trend of Thursday 3, Friday 4, Monday 14 and Tuesday 15 September, with counts 2, 0, 3 and 1
+- **When** web and iOS draw it
+- **Then** each draws four points in that order, joined by one line, the Friday point at 0, with no point for 5 to 13 September
+- **And** the labels are the buckets' own dates (web "3 Sep"; iOS "3", "4", "14", "15"), never weekday names or positions
+- **And** a month of seven class days across three weeks is labelled by date on iOS too, not by weekday
+- **And** a daily trend of Monday to Friday of one week keeps its weekday names on iOS ("Mon" to "Fri"), as does a contiguous seven-day history
+test: `frontend/apps/web/src/components/presences/PresenceCharts.test.tsx` › `[ATTENDANCE-VALIDATION-79] draws only the buckets it is given, labelled by date` (+ `frontend/apps/mobile/src/features/attendance/attendance-series.test.ts` › `[ATTENDANCE-VALIDATION-79] labels a sparse daily series by date and a single week by weekday`)
 
 
 ### Open questions
@@ -1069,6 +1155,12 @@ criteria above are written to the proposal and change with the answer.
   today. Also open: whether the student's history chart (`attendance.history`, a bar chart over calendar
   presets that run past today) follows. Recommended either way: a straight (`linear`) line for counts.
   The analysis is in the stream's PAD-814 cause note.
+- **(PAD-961, filed by the owner for the coach)** Decided with the stream lead and confirmed by the orchestrator for the owner on 8 Dec 2026 (the ticket is the coach's own request, filed by the owner):
+  (1) only the Presenças tab's roster-wide trend leaves days out, the student's history keeps its gap-fill;
+  (2) only daily granularity leaves days out, no week grouping is added; (3) a class day is a day with at least
+  one non-cancelled occurrence of this coach's classes. Proposal on today, not a decision: today follows the
+  same test as any day, so a class day that has not been validated yet reads 0 at the end of the line; whether
+  that last point is marked or hidden is Q6.
 
 ### Notes
 - Source: ticket PAD-140.

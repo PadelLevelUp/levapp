@@ -79,6 +79,14 @@ Delete a class or specific occurrence. Supports deleting single or future occurr
    The confirm buttons send the field and the checkbox with the scope the coach picks. iOS's dialog
    holds a text field, so it is the shared dialog, which sits above the keyboard
    (`mobile.android-runtime` rule 15, PAD-838), and its fields scroll so its buttons stay above it too.
+   That dialog's title and description always scroll with the fields in one body (`class-delete-body`),
+   so with the keyboard up the space left above it goes to the fields, the message and its preview; the
+   buttons stay pinned under the body; and a "Ocultar teclado" / "Hide keyboard" control
+   (`class-delete-hide-keyboard`), shown only while the keyboard is up, puts it away without leaving the
+   dialog. A tap on that control never reaches the dialog's close X. On the smallest phones (320x568) the
+   pinned buttons leave the body only a few lines with the keyboard up: there the coach puts the keyboard
+   away first, and the buttons stay pinned (PAD-948; build 39: with the header outside the scroll the
+   message showed as a sliver and nothing in the dialog dismissed the keyboard).
    The preview is asked for about a third of a second after the last change. A removal with no reason
    written sends neither reason field (rule 9), and `messageOverride` only when the coach edited the message (rule 13).
 14. **The class detail lists its cancellations (PAD-840, phase 1; web and iOS together).** The reasons
@@ -242,6 +250,16 @@ test: `frontend/apps/web/src/components/calendar/ClassCancellationsSection.test.
 - **Then** it lists the same two rows, in the same order, with the same words as web
 - **And** the class with none shows no section
 test: `frontend/apps/mobile/src/features/calendar/class-cancellations-section.test.tsx` › `[CLASSES-DELETE-21] the screen lists each cancellation with its date, reason and whether it was sent`
+
+#### CLASSES-DELETE-22: iOS's cancel dialog stays usable with the keyboard up (rule 12)
+- **Given** the iOS delete dialog of a class with students (one-off, and recurring with both scope buttons), and the keyboard up after typing a reason
+- **When** the coach scrolls the dialog's body
+- **Then** the title, the reason, the message editor and the preview scroll in one body (`class-delete-body`) above the pinned buttons, so the preview can be read and a segment of the message tapped and edited
+- **And** "Ocultar teclado" (`class-delete-hide-keyboard`) shows only while the keyboard is up and puts it away, the dialog staying open with what was typed
+- **And** Cancelar and the delete buttons stay on screen throughout
+- **And** a tap anywhere on "Ocultar teclado", its right-hand end included, puts the keyboard away and never closes the dialog
+- **And** on a 320x568 phone, where the pinned buttons leave the body only a few lines with the keyboard up, "Ocultar teclado" is still on screen and gives the body back its full height
+test: `frontend/apps/mobile/src/features/calendar/cancel-reason.test.tsx` › `[CLASSES-DELETE-22]` (3 cases); layout seen on the simulator (iPhone 17 Pro, one-off and recurring), the 320x568 clause not seen on a device
 
 ### Today (PAD-840)
 - The only coach cancel is the delete: web `ClassScopeDialog` (delete mode, recurring) and the one-off
