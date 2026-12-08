@@ -752,7 +752,7 @@ test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `tes
   place and a student who could be invited, and the senders and `replan` patched to fail the test
 - **When** `on` runs
 - **Then** no message, notification event, vacancy, engine session or job row is created
-- **And** the same switch made through `edit_class_service` in the same data does send (the test's own control)
+- **And** the same switch made through `edit_class_service` in the same data does re-plan the class it edits (`vacancies_after_class_edit` is called: the test's own control)
 test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_the_command_contacts_nobody_where_the_edit_path_does`
 
 #### IMPORT-ONBOARDING-RUNNER-49: The change is recorded and the run's revert puts it back (rule 36)
@@ -826,6 +826,6 @@ test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `tes
 ### Open questions (PAD-950)
 - **Rule 1 says "Three commands, no other surface".** Rule 32 adds a fourth. Rule 1's text has to change; it is not changed here. Proposed: "Four commands, no other surface" and the list gains `flask onboarding notifications <onboarding-id> on|off [--dry-run] [--database <name>]` (rule 32). Asked to the lead.
 - **A one-off class the roster file loaded (`weekly: false`)** is in scope while it has not ended (rule 33); only the history adjustments are one-offs left out. Pick: in, because it is a real class the coach would switch on. The prepared script left all one-offs out.
-- **Revert after sending has started.** `revert_import` deletes the run's lessons; rows the engine wrote for them (engine sessions, vacancies, events, messages) may block or survive the delete. The code read does not settle it. Pick: the build rehearses `on`, an engine run, then revert locally; if it fails, revert refuses naming the rows (as rule 27) and the operator runs `off` first.
+- **Revert after sending has started: settled by a local rehearsal (PAD-950, 8 Dec 2026).** A coach on the new engine, a roster run with a class due that evening, `on`, then the engine's run (`adopt_due`, `run_tick`): 4 engine sessions, 3 engine invitations, 3 engine effects and 3 chat messages appeared, as the dry run listed (2 reminders, 1 invitation window). The command itself created none (rule 34). `revert` then succeeded, exit code 0: it removed the run's 2 classes, their occurrences, engine sessions, invitations and effects (by cascade), and left the 3 chat messages, which had already been sent. Nothing was refused; so no refusal rule is added. The messages stay: a revert cannot unsend.
 - **What would be sent at once for an old-engine coach.** Pick: not computed; the dry run says why nothing is sent by the switch (rule 35). Both coaches now on the new engine.
 - **A class created before the engine move that still holds old-engine occurrences:** the old engine sends their reminders from jobs once the flag is on; the dry run counts them as "armed jobs, not at once".
