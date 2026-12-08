@@ -86,6 +86,12 @@ class Invitation:
     sorry_at: datetime | None = None                  # a Yes got "sorry": open, not counting, re-offerable
     closed_at: datetime | None = None                 # closed by a same-hour placement (engine-answers rule 10)
     manual: bool = False                              # the coach sent or reopened it by hand (engine-answers rule 15)
+    reopened_at: datetime | None = None               # its latest bubble when reopened (engine-timeline rule 9)
+
+    @property
+    def last_sent(self) -> datetime:
+        """When the student was last told about it (engine-timeline rule 9): its latest bubble."""
+        return max(self.sent_at, self.reopened_at) if self.reopened_at is not None else self.sent_at
 
     @property
     def open(self) -> bool:

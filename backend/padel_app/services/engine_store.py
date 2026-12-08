@@ -812,7 +812,7 @@ class TableStore:
     def _invitation(r) -> Invitation:
         return Invitation(str(r.player_id), frozenset(SpotType(s, lv) for s, lv in r.offer), r.side_named, r.tier,
                           r.sent_at, r.answer, r.answered_at, r.counts_until, r.sorry_at, r.closed_at,
-                          manual=bool(r.manual))
+                          manual=bool(r.manual), reopened_at=r.reopened_at)
 
     @staticmethod
     def _pool_gates(coach_id: int, inst, links) -> _PoolGates:
