@@ -81,15 +81,16 @@ RETURNS = ("regular_returns", "returns")
 OUTBOX = (fx.Invited, fx.Message, fx.AttendanceRequested, fx.CoachAlert, fx.ApprovalRequest)
 #: Rule 25 (PAD-945): what one sessions' pass read that no step of the pass writes, for that pass only.
 _RUN_CACHE: "contextvars.ContextVar[dict | None]" = contextvars.ContextVar("engine_run_cache", default=None)
+#: Rule 25: a test-only switch; false runs the pass without the cache (STORE-76's with-and-without comparison).
+#: A module flag, not an env key: every key the backend reads must be set or unset on purpose in infra (PAD-702).
+RUN_CACHE_ENABLED = True
 
 
 @contextlib.contextmanager
 def run_cache():
     """Rule 25: open the pass's cache; it is dropped when the pass ends, never kept for the next one.
-    ``ENGINE_RUN_CACHE=off`` runs the pass without it (the scenario suite's with-and-without comparison)."""
-    import os
-
-    token = _RUN_CACHE.set(None if os.getenv("ENGINE_RUN_CACHE", "on").strip().lower() == "off" else {})
+    ``RUN_CACHE_ENABLED`` false runs the pass without it."""
+    token = _RUN_CACHE.set({} if RUN_CACHE_ENABLED else None)
     try:
         yield
     finally:

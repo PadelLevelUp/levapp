@@ -502,16 +502,16 @@ STATEMENTS_SAVED_PER_SESSION = 5
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-76")
 def test_a_quiet_run_reads_each_coachs_facts_once(monkeypatch):
     from padel_app.models import Lesson
-    from padel_app.services import engine_runner
+    from padel_app.services import engine_runner, engine_store
 
     _classes(_coach(0), 14, 0)
     for lesson in Lesson.query.all():
         _history(lesson, 4, before=lesson.start_datetime)
     engine_runner.run_tick(NOW)
     engine_runner.run_tick(NOW + timedelta(minutes=1))     # what fell due is sent; nothing is due after
-    monkeypatch.setenv("ENGINE_RUN_CACHE", "off")
+    monkeypatch.setattr(engine_store, "RUN_CACHE_ENABLED", False)
     listed, _, effects_off, without = _sessions_tick(NOW + timedelta(minutes=2))
-    monkeypatch.setenv("ENGINE_RUN_CACHE", "on")
+    monkeypatch.setattr(engine_store, "RUN_CACHE_ENABLED", True)
     listed_on, snapshots, effects_on, with_cache = _sessions_tick(NOW + timedelta(minutes=3))
     print(f"\nPAD945 listed={listed} off={without.n} on={with_cache.n}")
     assert listed == listed_on > 3 and effects_off == effects_on == [] and snapshots == listed
