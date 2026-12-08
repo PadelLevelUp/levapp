@@ -16,6 +16,10 @@ from padel_app.invitation_engine import effects as fx
 from padel_app.sql_db import db
 from padel_app.tests.test_pad916_engine_store import NOW, _seed
 
+RETIRED_EN = "You're on the waiting list! We'll let you know if a spot opens."
+RETIRED_PT = "Estás na lista de espera! Avisamos-te se abrir uma vaga."
+
+
 @pytest.fixture()
 def pushes(monkeypatch):
     """Every push title, by module; nothing leaves the test."""
@@ -110,6 +114,36 @@ def test_the_waiting_list_flow_speaks_the_coachs_language(app, client, monkeypat
     assert ours["waiting_list_offer"] in texts
     assert texts[-1] == ours["waiting_list_confirm"]
     assert not {other["waiting_list_offer"], other["waiting_list_confirm"]} & set(texts)
+
+
+@pytest.mark.criterion("NOTIFICATIONS-MESSAGE-TEMPLATES-42")
+def test_a_stored_retired_confirmation_reads_in_the_coachs_language(app, client, monkeypatch, pushes):
+    from padel_app.models.notification_config import (
+        DEFAULT_MESSAGE_TEMPLATES,
+        DEFAULT_MESSAGE_TEMPLATES_PT,
+        NotificationConfig,
+    )
+    from padel_app.services.notification_service import get_config_dict
+
+    near_miss = RETIRED_PT.replace("!", ".", 1)
+    with app.app_context():
+        store, session, late, coach_id, coach_user = _seed_sorry(
+            app, monkeypatch, stored={"waiting_list_confirm": RETIRED_EN, "decline": "Ok"}, language="pt")
+        texts = _sorry_then_waiting_list(app, client, store, session, late, coach_user)
+        assert texts[-1] == DEFAULT_MESSAGE_TEMPLATES_PT["waiting_list_confirm"]
+        assert RETIRED_EN not in texts
+        assert get_config_dict(coach_id)["messageTemplates"]["waiting_list_confirm"] == \
+            DEFAULT_MESSAGE_TEMPLATES_PT["waiting_list_confirm"]
+        assert db.session.get(NotificationConfig, NotificationConfig.query.filter_by(coach_id=coach_id).one().id) \
+            .message_templates == {"waiting_list_confirm": RETIRED_EN, "decline": "Ok"}, "nothing rewritten"
+
+        config = NotificationConfig(coach_id=0, message_templates={"waiting_list_confirm": RETIRED_PT})
+        assert config.get_message_templates("en")["waiting_list_confirm"] == DEFAULT_MESSAGE_TEMPLATES["waiting_list_confirm"]
+        assert config.get_message_templates("pt")["waiting_list_confirm"] == DEFAULT_MESSAGE_TEMPLATES_PT["waiting_list_confirm"]
+        assert config.message_templates == {"waiting_list_confirm": RETIRED_PT}
+        own = NotificationConfig(coach_id=0, message_templates={"waiting_list_confirm": near_miss})
+        assert own.get_message_templates("pt")["waiting_list_confirm"] == near_miss
+        assert own.get_message_templates("en")["waiting_list_confirm"] == near_miss
 
 
 @pytest.mark.criterion("NOTIFICATIONS-MESSAGE-TEMPLATES-40")
