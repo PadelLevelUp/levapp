@@ -964,6 +964,18 @@ test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `tes
   marked one's `response` is unchanged
 test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_a_student_the_coach_marked_present_is_not_asked`
 
+#### NOTIFICATIONS-ENGINE-STORE-74: A return's retirement of the earlier round is part of the engine's unit (rule 20)
+- **Given** a new-engine class whose regular was sent the attendance request (a `ReminderAttempt` and its
+  message, live) and then said No
+- **When** a unit applies the regular's return (`Placed` `regular_returns`, which retires the earlier round,
+  PAD-318) and then fails before it ends; and, in the same class again, the unit ends normally
+- **Then** after the failure nothing of the return is written: the attempt is neither `superseded` nor
+  `expired`, its message's metadata is unchanged, the presence is still `absent`, and no `message_edited`
+  is published; after the normal end the attempt is `superseded` and `expired`, the message says so, and
+  its `message_edited` is published after the unit's commit
+- **And** outside any unit (the old engine's reminder pass) the retirement still commits by itself
+test: `backend/padel_app/tests/test_pad946_return_retirement_in_the_unit.py` › `test_a_failed_unit_leaves_no_retired_round_and_a_good_one_retires_it` (+ `backend/padel_app/tests/test_pad946_return_retirement_in_the_unit.py` › `test_outside_a_unit_the_retirement_still_commits`)
+
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,
    `dispatch`); `ApprovalRequest` joins the outbox with `notifications.engine-planning` wave 6.
