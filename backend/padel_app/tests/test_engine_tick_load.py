@@ -493,3 +493,50 @@ def test_a_session_that_only_asks_reads_a_bounded_amount():
     assert listed > 2 and effects == [] and snapshots == listed
     assert 0 < stats["asks_only"] < listed                 # both kinds listed; the run's log line counts them
     assert reads.n <= STATEMENTS_PER_IDLE_SESSION * listed + 2
+
+
+#: Engine-store rule 25 (PAD-945): an idle session's statements once the pass reads each coach's facts once.
+STATEMENTS_PER_IDLE_SESSION_CACHED = 33     # 38 before rule 25 (PAD-945), measured 32
+
+
+def _quiet_pass(sessions=14):
+    from padel_app.models import Lesson
+    from padel_app.services import engine_runner
+
+    _classes(_coach(0), sessions, 0)
+    for lesson in Lesson.query.all():
+        _history(lesson, 4, before=lesson.start_datetime)
+    engine_runner.run_tick(NOW)
+    engine_runner.run_tick(NOW + timedelta(minutes=1))     # what fell due is sent; nothing is due after
+    return _sessions_tick(NOW + timedelta(minutes=2))
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-76")
+def test_a_quiet_run_reads_each_coachs_facts_once():
+    listed, snapshots, effects, reads = _quiet_pass()
+    print(f"\nPAD945 listed={listed} statements={reads.n} per_session={reads.n / listed:.1f}")
+    assert listed > 3 and effects == [] and snapshots == listed
+    assert reads.n <= STATEMENTS_PER_IDLE_SESSION_CACHED * listed + 2
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-77")
+def test_the_run_cache_lives_for_one_pass():
+    from padel_app.models import EngineSession
+    from padel_app.models.notification_config import NotificationConfig
+    from padel_app.services.engine_store import run_cache, settings_for
+
+    coach_id, *_ = _coach(0)
+    _classes((coach_id, *_), 3, 0)
+    from padel_app.services import engine_runner
+    engine_runner.run_tick(NOW)
+    session = str(EngineSession.query.first().lesson_instance_id)
+    config = NotificationConfig.query.filter_by(coach_id=coach_id).one()
+
+    with run_cache():                                         # one pass
+        before = settings_for(session)
+        config.reminder_type = "none"                         # a config save lands during the pass
+        db.session.commit()
+        assert settings_for(session) is before                # the pass keeps what it read
+    assert settings_for(session).attendance_request.type == "none"   # outside a pass: fresh
+    with run_cache():                                         # the next pass reads it again
+        assert settings_for(session).attendance_request.type == "none"
