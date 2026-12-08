@@ -190,6 +190,11 @@ class SessionSnapshot:
     attendance_asks: dict[str, int] | None = None
     approval: Approval = field(default_factory=Approval)      # semi-automatic mode (engine-planning rule 14)
     end: datetime | None = None                       # Lisbon wall-clock: start plus the lesson's length
+    # Engine-store rule 23: naive UTC, when the session began asking again after a switch was off (or the
+    # split's deploy); no scheduled attendance-request slot before it is sent. ``None``: no limit.
+    asks_since: datetime | None = None
+    # Engine-store rule 24: going students the coach marked present before the class; never asked.
+    coach_present: frozenset[str] = frozenset()
 
     def placement(self, student: str) -> Placement | None:
         return next((p for p in self.going if p.student == student), None)

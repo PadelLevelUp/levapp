@@ -72,6 +72,11 @@ class EngineSession(db.Model, model.Model):
     removed = Column(JSON, nullable=False, default=list)
     pending = Column(JSON, nullable=False, default=list)
     dismissed_groups = Column(JSON, nullable=False, default=list)
+    # Engine-store rule 23 (PAD-938): naive UTC. ``asks_off_at``: since when the session does not ask (the
+    # coach's automatic notifications or the class's notifications off); ``asks_since``: when it began asking
+    # again. Both empty for a session that has asked since it was created.
+    asks_off_at = Column(DateTime, nullable=True)
+    asks_since = Column(DateTime, nullable=True)
 
 
 class EngineExclusion(db.Model, model.Model):

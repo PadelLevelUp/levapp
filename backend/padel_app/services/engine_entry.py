@@ -506,13 +506,15 @@ def replan(sessions, now: datetime | None = None) -> list:
 
 
 def replan_coach(coach_id: int, now: datetime | None = None) -> list:
-    """A config save: every new-engine session of the coach that the engine lists."""
+    """A config save: every new-engine session of the coach that the engine lists and that fills (engine-store
+    rule 18: one that only asks is never planned)."""
     from padel_app.models import EngineSession
     from padel_app.services.engine_store import TableStore
 
-    listed = set(TableStore(clock=lambda: now or utcnow_naive()).sessions())
+    store = TableStore(clock=lambda: now or utcnow_naive())
+    store.sessions()
     mine = [str(r.lesson_instance_id) for r in EngineSession.query.filter_by(coach_id=coach_id).all()]
-    return replan([s for s in mine if s in listed], now)
+    return replan([s for s in mine if s in store.last_fills], now)
 
 
 # --- the coach's add at a busy hour (classes.instance-enrollment rule 15) --------------------------
