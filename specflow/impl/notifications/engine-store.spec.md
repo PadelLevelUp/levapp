@@ -230,7 +230,7 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
 18. **Which switch stops what: a session asks, and it fills (`notifications.toggle-class` rule 6 on the
     new engine: "reminders … are untouched" by `auto_invites`; rule 17's owner words "same rule as the
     old engine"; PAD-938: the owner's ticket expects the reminder on a private class with automatic
-    invitations off; the split decided by the lead on 8 Dec 2026, the owner can reverse it, Open questions).** The store reads a session's
+    invitations off; the split and its questions answered by the owner on 8 Dec 2026, Open questions).** The store reads a session's
     switches once, in one predicate (`_switched_on`), into two answers, and every reader that sends,
     plans or offers an answer takes one of the two; none of them reads a switch on its own (the
     simulation and admin engine-health only show the switches):
@@ -320,6 +320,39 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
     coach's absent mark leaves, and that is no answer (rule 19). A No from a
     student who was never asked creates no attempt; a Yes keeps rule 13's. A coach's mark is no answer
     (rule 19): it reaches the engine through `coach_marks_absent`, never through these paths.
+
+
+23. **A class is reminded only from when it began asking (rule 18; the owner, 8 Dec 2026, answer 4 of PAD-942's
+    questions: the first run after the split ships, or after a switch comes back on, "must NOT remind at once
+    everyone whose reminder is already due"; the reading below is the orchestrator's, not the owner's words).**
+    A reminder whose due time passed while the class was not being worked is not sent late; only the slots
+    that fall due after the class began asking go out. So a class switched on between its reminder time and
+    its start gets no automatic reminder; the coach can still send one by hand (`notifications.engine-timeline`
+    rule 8). The store keeps, per session, when it stopped asking (`asks_off_at`) and when it began asking
+    again (`asks_since`), both empty for a session that has asked since it was created:
+    - a session row created while its session does not ask (the coach's automatic notifications or the
+      class's notifications off) is born with `asks_off_at` set to its creation time;
+    - each run, before it lists the sessions, marks the transitions of the sessions that have not started and
+      are not cancelled: one that does not ask and has no `asks_off_at` gets it (now); one that asks and has
+      an `asks_off_at` gets `asks_since` (now) and loses its `asks_off_at`. Two set-based writes that touch
+      only the rows that changed; a switch turned off and on again between two runs is not seen (Open
+      questions);
+    - the split's deploy (migration) gives every session that then asks without filling (the classes the
+      split newly reminds) `asks_since` the deploy's time, and every session that then does not ask
+      `asks_off_at` the deploy's time; every other session keeps both empty;
+    - the scheduled attendance requests (`messages.due`, `notifications.engine-timeline` rule 2) never send
+      a slot earlier than the session's `asks_since`; with none, everything is as before, the late run's
+      latest slot included. The coach's ask by hand is never limited.
+    What does not change: a class created after its reminder time (its students count as confirmed, rule 6),
+    a run that comes late on a class whose switches stayed on (the latest slot, once), the follow-up slots,
+    and a recurring occurrence materialised at its own reminder time (`notifications.config` rule 18: the
+    run materialises each occurrence when due, whatever its switches, so its row exists from that time).
+
+24. **A student the coach marked present before the reminder is not asked (the owner, 8 Dec 2026, answer 9;
+    as the old engine, `notifications.reminders` rule 23, PAD-546).** A going student whose presence the
+    coach marked present before the class (`status` `present`) gets no scheduled attendance request, and
+    the coach's ask by hand names them `already_confirmed`, the old engine's reason for that mark. Their
+    `response` stays as it was (rule 19's principle: a coach's mark never moves it).
 
 ### Not this spec
 - Which sessions the store lists and how it builds the settings (`notifications.config` rules 18, 19).
@@ -773,6 +806,63 @@ test: `backend/padel_app/tests/test_engine_afinal_vou_presence.py` › `test_a_r
   attempt's own yes time; a further Yes publishes nothing
 test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_answer_settles_the_reminder_once` (+ `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_a_no_then_afinal_vou_settles_each_once_ending_on_yes`, `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_afinal_vou_with_no_place_settles_nothing`, `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_the_coachs_absent_mark_settles_nothing`, `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_a_yes_on_a_confirmed_student_heals_an_unsettled_reminder_once`)
 
+#### NOTIFICATIONS-ENGINE-STORE-66: The split's deploy does not send a private class's passed reminder; its next one goes (rule 23)
+- **Given** a new-engine private class (automatic invitations off by its type) with its notifications and its
+  coach's automatic notifications on, two attendance sends of which the first has passed, a going regular who
+  was never asked, and the split's migration run after the first send
+- **When** the run ticks after the migration, and again at the second send
+- **Then** the migration gave the session `asks_since` its own time; the first run sends nothing; the second
+  send asks the regular once
+- **And** an academy class with every switch on at the migration keeps both columns empty
+test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_the_deploy_does_not_send_a_passed_reminder_and_the_next_one_goes`
+
+#### NOTIFICATIONS-ENGINE-STORE-67: A class whose notifications come back on after its reminder time is not reminded at once (rule 23)
+- **Given** a new-engine class with its notifications off through its first attendance send, and a going regular
+- **When** the run ticks while it is off, the coach switches the class's notifications on after the first send,
+  the run ticks, then ticks at the second send; and in another class with a single send, the coach asks by
+  hand after the switch-on
+- **Then** while off the session gets `asks_off_at`; the first run after the switch-on sets `asks_since` and
+  sends nothing; the second send asks the regular once; the single-send class gets no automatic reminder, and
+  the coach's ask reaches the regular
+test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_a_class_switched_on_after_its_reminder_time_is_not_reminded_at_once`
+
+#### NOTIFICATIONS-ENGINE-STORE-68: A coach whose automatic notifications come back on after the reminder time: the same (rule 23)
+- **Given** a new-engine class whose coach's `autoNotifyEnabled` is off through its first attendance send
+- **When** the coach switches it on after the first send and the run ticks, then ticks at the second send
+- **Then** nothing is sent at once; the second send asks the regular once
+test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_a_coach_switched_on_after_the_reminder_time_is_not_reminded_at_once`
+
+#### NOTIFICATIONS-ENGINE-STORE-69: An occurrence created while its class is off is reminded only from its switch-on (rule 23)
+- **Given** a switched coach's weekly class with its notifications off whose next occurrence has no row yet
+- **When** the run materialises it (its row is born with `asks_off_at`), the class's notifications are
+  switched on after its first send, and the run ticks, then ticks at its second send
+- **Then** the first run after the switch-on sends nothing; the second send asks the regular once
+test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_an_occurrence_created_while_off_is_reminded_only_from_its_switch_on`
+
+#### NOTIFICATIONS-ENGINE-STORE-70: What rule 23 does not change (rules 6, 23)
+- **Given** new-engine classes with every switch on throughout: one created after its first send (its
+  regular recorded as coming), one whose runs stopped before its first send and resume after it, and one
+  whose regular was asked at the first send and has not answered
+- **When** the run ticks after the first send, and at the second send
+- **Then** the class created late asks nobody; the late run sends the regular the latest passed slot once, as
+  before; the unanswered regular is asked again at the second send; none of the three has `asks_since`
+test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_what_rule_23_does_not_change`
+
+#### NOTIFICATIONS-ENGINE-STORE-71: The migration adds the two columns, backfills them, and walks back down (rule 23)
+- **Given** a scratch database with `engine_sessions` rows that ask and fill, ask only, and do not ask
+- **When** the migration runs up twice, then down twice
+- **Then** up adds `asks_off_at` and `asks_since` once, sets `asks_since` on the asking-only row and
+  `asks_off_at` on the row that does not ask, and leaves the other row empty; down drops both columns
+test: `backend/padel_app/tests/test_pad938_migration.py` › `test_the_migration_backfills_and_walks_up_and_down`
+
+#### NOTIFICATIONS-ENGINE-STORE-72: A student the coach marked present is not asked; the coach's ask names them already confirmed (rule 24)
+- **Given** a new-engine class with two going regulars, one of whom the coach marked present before the first
+  attendance send
+- **When** the run ticks at the first send, and the coach then asks by hand
+- **Then** only the other regular is asked; the coach's ask names the marked one `already_confirmed`; the
+  marked one's `response` is unchanged
+test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_a_student_the_coach_marked_present_is_not_asked`
+
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,
    `dispatch`); `ApprovalRequest` joins the outbox with `notifications.engine-planning` wave 6.
@@ -809,8 +899,8 @@ test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_
    `regular_returns`/`returns` queue the notice after commit, beside `presence_changed`),
    `services/notification_service.py` (`_notify_coach_of_return` reused, its push body by the coach's display
    name), outbox or after-commit hook so a retried apply sends once.
-14. (switches split: a session asks, a session fills, 2026-11-27; built as PAD-938 on 8 Dec 2026, the split
-   decided by the lead, Open questions) STORE-45 (amended), STORE-48 to STORE-52, `notifications.config` CONFIG-54 (amended) —
+14. (switches split: a session asks, a session fills, 2026-11-27; built as PAD-938 on 8 Dec 2026, the owner's
+   answers of 8 Dec, Open questions) STORE-45 (amended), STORE-48 to STORE-52, `notifications.config` CONFIG-54 (amended) —
    `services/engine_store.py` (`_switched_on` returns both answers from one read; `sessions()` lists the
    sessions that ask; `plans()` answers fills), `invitation_engine/engine.py` (`tick`: `messages.due` for
    every listed session, `timeline.due` and `planner.decide` only when `store.plans(session)`, read in the
@@ -833,6 +923,12 @@ test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_
    `student_not_going`: after the unit, an answer the engine recorded marks the latest attempt through
    `mark_responded` and publishes `message_edited`; `respond_reminder`'s answers mark the message read).
    Web and iOS read the same metadata and `comeBack` already; no client change.
+
+18. (PAD-938's answers 4 and 9, 2026-12-08) STORE-66 to STORE-72 — migration (`engine_sessions.asks_off_at`,
+   `asks_since`, with the deploy's backfill), `models/engine_store.py`, `services/engine_store.py` (born
+   off, the run's two transition writes, the snapshot's `asks_since` and coach-marked-present students),
+   `invitation_engine/snapshot.py`, `invitation_engine/messages.py` (`due` and `coach_ask`),
+   `services/engine_runner.py` (the transitions before the listing).
 
 ### Open questions
 - A stale `presences.side` after a cancel (rule 9) — left as is (lead, 2026-11-14): a student who joined
@@ -876,7 +972,7 @@ test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_
   not stop. Automatic entry from a waiting list (`notifications.engine-settings` rule 3) has no old-engine
   counterpart since PAD-446; it stops with the switches, as the tick already did for an unlisted session
   (`notifications.config` rule 19). Decided with the rest: it stops.
-- **Decided by the lead on 8 Dec 2026 from PAD-938's text, the owner can reverse it: on a class where only automatic invitations are off (a private lesson, by its type),
+- **Answered by the owner on 8 Dec 2026 (relayed by the orchestrator, M-15973), as picked: on a class where only automatic invitations are off (a private lesson, by its type),
   should students still get the "Vais à aula?" reminders?** (rule 18; 27 Nov 2026, spec agent.) PAD-938's
   expected behaviour answers it: "Se 'Notificações automáticas' está ligado, o aluno inscrito recebe o
   lembrete, seja a aula particular ou de academia e com ou sem convites automáticos." Its case on prod: the
@@ -890,11 +986,11 @@ test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_
   engine). Cost: the run lists more classes, each about 150 ms of the run's time today (5 s for 34
   classes); how many more needs a prod count (below). **(b)** keep today's: nothing automatic at all.
   Cost: private-lesson students who were reminded on the old engine silently stop being reminded, and the
-  coach must remember to send by hand. **Decision: (a).** The extra count, read-only on prod by whoever holds
+  coach must remember to send by hand. **Answer: (a).** The extra count, read-only on prod by whoever holds
   the go: new-engine sessions (`engine_sessions` joined to `lesson_instances`) starting from yesterday
   on, not cancelled, `notifications_enabled` true, whose coach's `auto_notify_enabled` is true and whose
   effective `auto_invites` (instance, else lesson, else the lesson's type: private off) is false.
-- **Decided by the lead on 8 Dec 2026 from PAD-938's text, the owner can reverse it: when a coach turns off "Notificações automáticas" (their whole account), should the
+- **Answered by the owner on 8 Dec 2026 (relayed by the orchestrator, M-15973), as picked: when a coach turns off "Notificações automáticas" (their whole account), should the
   reminders stop too, or only the invitations?** (rule 18's **asks**; 27 Nov 2026.) On the old engine that
   switch stopped only invitations: reminders went out whatever it said (`send_class_reminders` reads only
   the class's switch, `notification_service.py:3406`; the scheduler never reads the coach's). On the new
@@ -905,43 +1001,43 @@ test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_
   PAD-943, not on staging) reads **asks**; today on the new engine it still shows, reading only the class's
   switch). **(b)** as the old engine: it stops
   invitations only. Cost: a coach who switched off to silence the app still has students messaged.
-  **Decision: (a)**, as rule 18 is written; a prod count of switched coaches with the switch off and classes
+  **Answer: (a)**, as rule 18 is written; a prod count of switched coaches with the switch off and classes
   that relied on reminders would tell how many students it touches. (Checked: nothing in `models/`,
   `routes/`, `scheduler.py` or the reminder code reads `auto_notify_enabled`; the config save only
   stores it, `notification_service.py:467-468`.)
-- **Decided by the lead on 8 Dec 2026 from PAD-938's text, the owner can reverse it: should the app tell a two-sided student their final side, close to the class, on a
+- **Answered by the owner on 8 Dec 2026 (relayed by the orchestrator, M-15973), as picked: should the app tell a two-sided student their final side, close to the class, on a
   class where automatic invitations are off?** (rule 18's table, `notifications.engine-timeline` rule 6.)
   Options: **(a)** no, the coach arranges such a class by hand (today; rule 18 as written). **(b)** yes,
   as on every other class. Cost of (b): a "you play on the right" message the coach did not ask for on a
-  class they run by hand. **Decision: (a).**
-- **Decided by the lead on 8 Dec 2026 from PAD-938's text, the owner can reverse it: the first run after this ships (or after a class is switched back on) reminds at once
-  every student of such a class who has not answered and whose reminder time has passed.** (rule 18.)
-  Options: **(a)** accept: one reminder each, the latest one due, quiet hours still respected (rule 18
-  as written). **(b)** skip any reminder whose time passed before the class could be asked; only later
-  ones go. Cost of (b): a stored "asked from" instant per class and a rule for it; students of a class
-  whose only reminder time has passed are never asked. **Decision: (a)**; ship outside quiet hours.
-- **Decided by the lead on 8 Dec 2026 from PAD-938's text, the owner can reverse it: an invitation already queued when the switch goes off** (committed by a run, not yet
+  class they run by hand. **Answer: (a).**
+- **Answered by the owner on 8 Dec 2026 (relayed by the orchestrator, M-15973): NO, against the pick: the
+  first run after this ships, or after a switch comes back on, must not remind at once everyone whose reminder
+  is already due.** The orchestrator's reading (its words, not the owner's): a reminder whose due time passed
+  while the class was not being worked is not sent late; only reminders that fall due after the ship or after
+  the switch-on go out, so a class switched on between its reminder time and its start gets no automatic
+  reminder (the coach can still send by hand). The rule and its criteria follow this answer (rule 18).
+- **Answered by the owner on 8 Dec 2026 (relayed by the orchestrator, M-15973), as picked: an invitation already queued when the switch goes off** (committed by a run, not yet
   sent, under a minute; rule 17, P0 27 Nov 2026). Today it is still sent, because sending reads no switch.
   Options: **(a)** send it (today): the student holds an open invitation, so they are told about it.
   **(b)** do not send it and withdraw it. Cost of (b): a new check at send time and a withdrawn
-  invitation the student never saw. **Decision: (a).**
-- **Decided by the lead on 8 Dec 2026 from PAD-938's text, the owner can reverse it: invitations sent before the switch went off stay open, and a Yes still takes the
+  invitation the student never saw. **Answer: (a).**
+- **Answered by the owner on 8 Dec 2026 (relayed by the orchestrator, M-15973), as picked: invitations sent before the switch went off stay open, and a Yes still takes the
   place** (rule 17; STORE-41). Options: **(a)** keep them open (today; the engine never takes back an
   invitation, D4). **(b)** withdraw every open invitation of the class when the switch goes off. Cost of
-  (b): a new bubble state and wording, and students mid-answer lose the place. **Decision: (a).**
-- **Decided by the lead on 8 Dec 2026 from PAD-938's text, the owner can reverse it: a run already in progress when a switch goes off** (a window of seconds; review of
+  (b): a new bubble state and wording, and students mid-answer lose the place. **Answer: (a).**
+- **Answered by the owner on 8 Dec 2026 (relayed by the orchestrator, M-15973), as picked: a run already in progress when a switch goes off** (a window of seconds; review of
   rule 17's fix, 27 Nov 2026). The split (rule 18) needs the run to ask `plans` inside each class's own
   unit anyway, since it now lists classes it must not plan; so a class whose automatic invitations go
   off mid-run is no longer planned in that run. What remains: the run reads its list once, so a class
   whose notifications go off mid-run can still have its due reminder sent in that run. Options:
   **(a)** accept. **(b)** check **asks** again inside each class's unit too. Cost of (b): one small read
-  per listed class per run, for a window of seconds. **Decision: (a).**
-- **Decided by the lead on 8 Dec 2026 from PAD-938's text, the owner can reverse it: while automatic invitations are off, the class's housekeeping pauses**: a pending
+  per listed class per run, for a window of seconds. **Answer: (a).**
+- **Answered by the owner on 8 Dec 2026 (relayed by the orchestrator, M-15973), as picked: while automatic invitations are off, the class's housekeeping pauses**: a pending
   approval card and a "no one left to invite" alert stay as they were until the switch is back on (rule
   18; review of rule 17's fix). Tapping the card's approve then sends nothing. Options: **(a)** accept
   (today). **(b)** when the switch goes off, withdraw the pending approval request and clear the alert.
   Cost of (b): a run step for classes that do not fill, and the card's withdrawn state shown for a
-  reason the coach chose. **Decision: (a).**
+  reason the coach chose. **Answer: (a).**
 - How rule 16's notice is sent (27 Nov 2026, build agent; the owner can reverse it): a return's `Placed`
   row in `engine_effects` is an outbox row, sent by `dispatch` after the commit (once, claimed; a rollback
   drops it; a retried apply finds its key and writes nothing). The push names the student by the coach's
@@ -972,9 +1068,13 @@ test: `backend/padel_app/tests/test_engine_reminder_answers.py` › `test_every_
   as is).** The settle runs after the engine's unit, outside the session's lock, so two answers can
   settle in the opposite order of their units: the bubble then reads no while the student goes, or the
   reverse. The old path had the same shape (`_record_reminder_answer` after the presence's commit).
-- **A student the coach marked present before the reminder (gap E's question 9; PAD-938, 8 Dec 2026), open,
-  not decided and not built.** The pick in `docs/plans/engine/gap-e-reminders-owner-questions-2026-11-27.md`
+- **A student the coach marked present before the reminder (gap E's question 9; PAD-938) — answered by the
+  owner on 8 Dec 2026 (relayed by the orchestrator, M-15973), as picked: not asked.** What follows was
+  written before the answer: The pick in `docs/plans/engine/gap-e-reminders-owner-questions-2026-11-27.md`
   (local) was "not asked, as the old engine". Today the new engine still asks them: a coach's present mark
   never moves `response` (rule 19, `attendance.presence` rule 7), so the snapshot does not count them
   confirmed (rule 6) and `messages.due` asks them. The pick would change behaviour, not keep it, so it is
   left for the owner and is not part of rule 18.
+- **A switch turned off and on again between two runs (rule 23; accepted by the lead, 8 Dec 2026).** The run
+  marks transitions once a minute, so an off-and-on inside one minute is not seen: the session keeps its
+  earlier state, and a slot that passed in that minute may still go late.
