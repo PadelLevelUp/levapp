@@ -162,3 +162,22 @@ def test_a_push_changing_only_the_generated_index_runs_no_spec_validation(tmp_pa
     r = _spec_repo(tmp_path, "specflow/INDEX.md")
     _, out = _gate(r, _stub_cortex(tmp_path, ERROR), tmp_path / "no-nvm")
     assert "cortex validate (changed files)" not in out, out
+
+
+# Rule 5 (project rule, 8 Dec 2026): the generated index never rides in a feature push.
+
+@pytest.mark.criterion("DELIVERY-PREPUSH-4")
+def test_the_generated_index_is_refused_beside_other_changes(tmp_path):
+    r = _spec_repo(tmp_path, "specflow/INDEX.md", SPEC)
+    code, out = _gate(r, _stub_cortex(tmp_path, "ok"), tmp_path / "no-nvm")
+    assert code != 0, out
+    assert "specflow/INDEX.md" in out and "git checkout origin/staging -- specflow/INDEX.md" in out, out
+
+
+@pytest.mark.criterion("DELIVERY-PREPUSH-4")
+@pytest.mark.parametrize("files", [("specflow/INDEX.md",), (SPEC,)])
+def test_a_push_of_only_the_index_or_without_it_is_not_refused_for_it(tmp_path, files):
+    r = _spec_repo(tmp_path, *files)
+    code, out = _gate(r, _stub_cortex(tmp_path, "ok"), tmp_path / "no-nvm")
+    assert code == 0, out
+    assert "git checkout origin/staging" not in out, out
