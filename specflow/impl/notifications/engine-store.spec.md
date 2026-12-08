@@ -334,15 +334,18 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
       class's notifications off) is born with `asks_off_at` set to its creation time;
     - each run, before it lists the sessions, marks the transitions of the sessions that have not started and
       are not cancelled: one that does not ask and has no `asks_off_at` gets it (now); one that asks and has
-      an `asks_off_at` gets `asks_since` (now) and loses its `asks_off_at`. Two set-based writes that touch
-      only the rows that changed; a switch turned off and on again between two runs is not seen (Open
-      questions);
+      an `asks_off_at` gets `asks_since` and loses its `asks_off_at`. `asks_since` is the time of the
+      previous run (kept in one `app_settings` row), the last run that could have seen it off: the switch
+      went on after it, so a slot that fell due after the real switch-on is never dropped, and a slot that
+      passed between the two runs may still go (one run; after the runner was down, its whole gap). Two
+      set-based writes that touch only the rows that changed, plus the run-time row; a switch turned off and
+      on again between two runs is not seen (Open questions);
     - the split's deploy (migration) gives every session that then asks without filling (the classes the
       split newly reminds) `asks_since` the deploy's time, and every session that then does not ask
       `asks_off_at` the deploy's time; every other session keeps both empty;
     - the scheduled attendance requests (`messages.due`, `notifications.engine-timeline` rule 2) never send
-      a slot earlier than the session's `asks_since`; with none, everything is as before, the late run's
-      latest slot included. The coach's ask by hand is never limited.
+      a slot at or before the session's `asks_since` (it fell due while the session did not ask); with none,
+      everything is as before, the late run's latest slot included. The coach's ask by hand is never limited.
     What does not change: a class created after its reminder time (its students count as confirmed, rule 6),
     a run that comes late on a class whose switches stayed on (the latest slot, once), the follow-up slots,
     and a recurring occurrence materialised at its own reminder time (`notifications.config` rule 18: the
@@ -352,7 +355,9 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
     as the old engine, `notifications.reminders` rule 23, PAD-546).** A going student whose presence the
     coach marked present before the class (`status` `present`) gets no scheduled attendance request, and
     the coach's ask by hand names them `already_confirmed`, the old engine's reason for that mark. Their
-    `response` stays as it was (rule 19's principle: a coach's mark never moves it).
+    `response` stays as it was (rule 19's principle: a coach's mark never moves it). Every writer of
+    `status` `present` other than the student counts as the coach's mark: the attendance sheet, the
+    spreadsheet import, the history onboarding and the admin form (the student's own answer never writes it).
 
 ### Not this spec
 - Which sessions the store lists and how it builds the settings (`notifications.config` rules 18, 19).
@@ -728,16 +733,14 @@ test: `backend/padel_app/tests/test_engine_notifications_off.py` › `test_the_r
   for the regular and sends the reminder message
 test: `backend/padel_app/tests/test_engine_notifications_off.py` › `test_a_class_with_notifications_off_is_not_asked_by_the_run`
 
-#### NOTIFICATIONS-ENGINE-STORE-51: Switched back on, a class is asked once for the latest send and filled at once (rule 18)
+#### NOTIFICATIONS-ENGINE-STORE-51: Switched back on, a class is not asked for a passed send, and is filled at once (rules 18, 23)
 - **Given** a new-engine academy class with `notifications_enabled` off through its first and second attendance
-  sends (of three), a going regular who has not answered, a free place, and an invitation sent before the
-  switch went off whose counting-until passed while it was off
-- **When** the coach switches the class's notifications on and `engine_tick` runs twice before the third
-  send, then at the third
-- **Then** the first run sends the regular one `AttendanceRequested` (the second send's, not the first)
-  and plans the free place (the old invitation, still open, no longer counts for it); the second run sends
-  nothing more; the third send asks the regular again
-test: `backend/padel_app/tests/test_engine_notifications_off.py` › `test_a_class_switched_back_on_is_asked_once_for_the_latest_send`
+  sends (of three), a going regular who has not answered, and a free place
+- **When** the coach switches the class's notifications on, and the real run (`run_tick`) runs twice before the
+  third send, then at the third
+- **Then** the first two runs ask nobody (rule 23: the passed sends fell due while it did not ask) and plan the
+  free place at once; the third send asks the regular
+test: `backend/padel_app/tests/test_engine_notifications_off.py` › `test_a_class_switched_back_on_is_not_asked_for_a_passed_send_and_is_filled_at_once`
 
 #### NOTIFICATIONS-ENGINE-STORE-52: A listed session that only asks costs no more than one that fills (rules 7, 18)
 - **Given** switched coaches with listed sessions and nothing due, one of them a class that asks and does
@@ -820,9 +823,9 @@ test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `tes
 - **Given** a new-engine class with its notifications off through its first attendance send, and a going regular
 - **When** the run ticks while it is off, the coach switches the class's notifications on after the first send,
   the run ticks, the coach asks by hand, and the run ticks at the second send
-- **Then** while off the session gets `asks_off_at`; the first run after the switch-on sets `asks_since` and
-  sends nothing (with a single send, the class would get no automatic reminder at all); the coach's ask
-  reaches the regular; the second send asks the regular once more
+- **Then** while off the session gets `asks_off_at`; the first run after the switch-on sets `asks_since` to the
+  previous run's time and sends nothing (with a single send, the class would get no automatic reminder at
+  all); the coach's ask reaches the regular; the second send asks the regular once more
 test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_a_class_switched_on_after_its_reminder_time_is_not_reminded_at_once`
 
 #### NOTIFICATIONS-ENGINE-STORE-68: A coach whose automatic notifications come back on after the reminder time: the same (rule 23)
@@ -839,12 +842,14 @@ test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `tes
 test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_an_occurrence_created_while_off_is_reminded_only_from_its_switch_on`
 
 #### NOTIFICATIONS-ENGINE-STORE-70: What rule 23 does not change (rules 6, 23)
-- **Given** new-engine classes with every switch on throughout: one created after its first send (its
-  regular recorded as coming), one whose runs stopped before its first send and resume after it, and one
-  whose regular was asked at the first send and has not answered
-- **When** the run ticks after the first send, and at the second send
-- **Then** the class created late asks nobody; the late run sends the regular the latest passed slot once, as
-  before; the unanswered regular is asked again at the second send; none of the three has `asks_since`
+- **Given** new-engine classes with every switch on throughout: one whose row is created after its first send
+  (a class created late, or one the run materialised late) with an unanswered regular; one whose runs stopped
+  before its first send and resume after it; and one whose regular was asked at the first send and has not
+  answered
+- **When** the real run ticks after the first send, and at the second send
+- **Then** the late-created class is born with neither column and its regular gets the latest passed slot at
+  the next run; the late run sends the regular the latest passed slot once, as before; the unanswered
+  regular is asked again at the second send; none of the three has `asks_since`
 test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_what_rule_23_does_not_change_a_late_run` (+ `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_what_rule_23_does_not_change_a_follow_up`, `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_what_rule_23_does_not_change_a_class_created_late`)
 
 #### NOTIFICATIONS-ENGINE-STORE-71: The migration adds the two columns, backfills them, and walks back down (rule 23)
@@ -853,6 +858,18 @@ test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `tes
 - **Then** up adds `asks_off_at` and `asks_since` once, sets `asks_since` on the asking-only row and
   `asks_off_at` on the row that does not ask, and leaves the other row empty; down drops both columns
 test: `backend/padel_app/tests/test_pad938_migration.py` › `test_the_migration_backfills_and_walks_up_and_down`
+
+#### NOTIFICATIONS-ENGINE-STORE-73: A switch-on seconds before a slot keeps it; seconds after, it is not sent (rule 23)
+- **Given** a new-engine class with its notifications off and a going regular
+- **When** a run sees it off 60 s before its first send, it is switched on 10 s before the send, and the next
+  run comes 20 s after; in another class, runs see it off 30 s before and 20 s after the send, and it is
+  switched on 10 s later; in another, the last run before a 3 h gap sees it off, it is switched on during the
+  gap before its send, and the runner comes back after the send; and the first case again in July (Lisbon
+  UTC+1)
+- **Then** the first class is asked at the run after the send; the second is not asked for that send; the third
+  is asked once when the runner is back; in July the send 6 h before 20:00 Lisbon is 13:00 UTC, and the
+  class switched on after a run that saw it off before the send is asked once for it
+test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_a_switch_on_seconds_before_a_slot_keeps_that_slot` (+ `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_a_switch_on_seconds_after_a_slot_does_not_send_it`, `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_after_a_long_gap_a_slot_after_the_switch_on_is_sent`, `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_in_summer_time_the_switch_on_keeps_a_later_slot_and_drops_an_earlier_one`)
 
 #### NOTIFICATIONS-ENGINE-STORE-72: A student the coach marked present is not asked; the coach's ask names them already confirmed (rule 24)
 - **Given** a new-engine class with two going regulars, one of whom the coach marked present before the first
@@ -923,7 +940,7 @@ test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `tes
    `mark_responded` and publishes `message_edited`; `respond_reminder`'s answers mark the message read).
    Web and iOS read the same metadata and `comeBack` already; no client change.
 
-18. (PAD-938's answers 4 and 9, 2026-12-08) STORE-66 to STORE-72 — migration (`engine_sessions.asks_off_at`,
+18. (PAD-938's answers 4 and 9, 2026-12-08) STORE-66 to STORE-73 — migration (`engine_sessions.asks_off_at`,
    `asks_since`, with the deploy's backfill), `models/engine_store.py`, `services/engine_store.py` (born
    off, the run's two transition writes, the snapshot's `asks_since` and coach-marked-present students),
    `invitation_engine/snapshot.py`, `invitation_engine/messages.py` (`due` and `coach_ask`),
@@ -1077,3 +1094,15 @@ test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `tes
 - **A switch turned off and on again between two runs (rule 23; accepted by the lead, 8 Dec 2026).** The run
   marks transitions once a minute, so an off-and-on inside one minute is not seen: the session keeps its
   earlier state, and a slot that passed in that minute may still go late.
+- **Rule 23's edges, written down after the review of PR #1089 (lead, 8 Dec 2026), not built:**
+  - a slot held back by quiet hours while the class asks, then the class switched off and on during the night:
+    the slot is dropped at the end of the quiet hours, though it passed while the class asked;
+  - a class cancelled then restored still gets its latest passed slot late: cancelled is not a switch (the
+    run's transitions read only not-cancelled sessions), as before, outside rule 23;
+  - editing a class's start after a switch-on can move its slots to before `asks_since`: it then gets no
+    scheduled reminder for them;
+  - the deploy order: the migration runs while the previous release still serves and runs its jobs (PAD-691,
+    `deploy-prod.yaml`: migrate in a one-shot container, then the swap). A row the previous release creates
+    in that window is born without `asks_off_at`; the new code's first run marks it off if it does not ask.
+    The gap is the deploy window: a class switched on inside it is not limited, and a private occurrence
+    the old release materialised in it is reminded at the new code's first run, minutes late.
