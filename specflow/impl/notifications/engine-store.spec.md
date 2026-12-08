@@ -362,14 +362,18 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
 25. **The run reads each coach's ordering facts and settings once (PAD-945).** While one `engine_tick`
     sessions pass runs, the store keeps, for that pass only, what it read for a coach's sessions that no step
     of the pass writes:
-    - the students' ordering facts in `_students`: attendance counts, make-ups owed and unjustified absences
-      over past classes, and the coach's ladder;
+    - the students' ordering facts in `_students` that a pass never writes: make-ups owed (justified absences
+      and accepted invitations or validated guest presences: a pass's absence has no justification and its
+      placements are no accepted invitation), unjustified absences, and the coach's ladder. The attendance
+      counts stay fresh: their total counts every presence row, a placement the pass itself makes included;
     - the session's coach (`coach_of`) and the coach's mapped settings (`settings_for`).
     Every other read stays fresh in its session's unit, because an earlier session of the same pass can change
     it: the session's own row, presences, invitations, waiting list and attempts, and other sessions' same-day
     and same-hour data (`_elsewhere`, busy, the same-day restriction). What the cache can miss: a coach's
     config save or an attendance mark that lands while the pass runs is read by the next pass, one run later.
-    The cache never outlives the pass. Requests and every other caller read as before (no cache).
+    The cache never outlives the pass. Requests and every other caller read as before (no cache): the cache is
+    a context variable set only around the pass, and prod's API serves requests on sync threads
+    (`scripts/serve.sh`, `ROLE=api`: `--workers 1 --threads 64`), each of which starts with no cache.
 
 ### Not this spec
 - Which sessions the store lists and how it builds the settings (`notifications.config` rules 18, 19).
@@ -891,20 +895,26 @@ test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `tes
   marked one's `response` is unchanged
 test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_a_student_the_coach_marked_present_is_not_asked`
 
-#### NOTIFICATIONS-ENGINE-STORE-76: A quiet run reads each coach's facts once (rule 25)
-- **Given** a switched coach with 14 listed sessions and nothing due, and past classes with history
-- **When** the sessions' pass runs
-- **Then** the statements per listed session fall below the bound of rule 25 (`STATEMENTS_PER_IDLE_SESSION_CACHED`),
-  each session still takes one snapshot, and the run applies no effect
+#### NOTIFICATIONS-ENGINE-STORE-76: A quiet pass reads each coach's facts once (rule 25)
+- **Given** a switched coach with listed sessions and nothing due, and past classes with history
+- **When** the sessions' pass runs without the cache (`ENGINE_RUN_CACHE=off`), then with it
+- **Then** both apply no effect and take one snapshot per session, and the pass with the cache takes at least
+  `STATEMENTS_SAVED_PER_SESSION` fewer statements for each listed session after the coach's first
 test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_quiet_run_reads_each_coachs_facts_once`
 
-#### NOTIFICATIONS-ENGINE-STORE-77: The cache lives for one pass only (rule 25)
-- **Given** a session asked on schedule, and the coach's attendance-request setting switched to `none`
-  between two passes
-- **When** the next pass runs
-- **Then** it reads the new setting (no request goes out), and a request path outside the pass reads the
-  stored config without the cache
+#### NOTIFICATIONS-ENGINE-STORE-77: The cache lives for one pass only, and never in a request (rule 25)
+- **Given** a switched coach with listed sessions
+- **When** a pass runs and, while it handles its first session, the coach's attendance-request setting is saved
+  as `none` and a thread is started (as a web request would be); then the next pass runs
+- **Then** the pass's later sessions still read the setting it had read; the thread sees no cache; the next pass
+  reads `none`
 test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_the_run_cache_lives_for_one_pass`
+
+#### NOTIFICATIONS-ENGINE-STORE-78: A busy pass reads from the cache exactly what it would read fresh (rule 25)
+- **Given** a coach's first busy pass: invitations for free seats inside the window and attendance requests due
+- **When** the pass runs with the cache, every cached value checked against a fresh read at the moment it is used
+- **Then** every one is equal, so the pass decides what an uncached pass decides; the pass invites and asks
+test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_busy_pass_reads_from_the_cache_exactly_what_it_would_read_fresh`
 
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,
