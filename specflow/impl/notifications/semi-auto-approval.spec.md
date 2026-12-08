@@ -109,7 +109,10 @@ The card's new words (N5) are proposed, for the owner's approval.
    reads "Vaga por preencher. Convites sugeridos" / "Open spot. Suggested invitations" — never a
    student's name, never "confirmou que não vai comparecer". The payload says which with
    `openSpot` and carries the vacancy's `side`; the persisted Assistant text (rule 6) makes the
-   same split ("Open spot." / "Spot freed by {name}."). The prompt shows the FULL ordered invite queue — all eligible candidates across all rounds/groups, in the exact order the engine would invite them, computed at prompt-creation time. Exactness principle: the list shown to the coach is exactly the set of players who may receive invitations — the engine may never invite anyone not on the shown list. Eligibility is recomputed at send time using the same rules, which may shrink or reorder the list; a player who wasn't shown may be invited only because their eligibility changed between prompt creation and send time
+   same split, in the coach's locale (PAD-940): "Vaga por preencher." / "Open spot." and "Vaga libertada por
+   {name}." / "Spot freed by {name}.", then "Fila de convites: …" / "Invite queue: …" or "Sem substitutos
+   elegíveis." / "No eligible replacements found.", and last "Enviar convites de substituição?" / "Send
+   replacement invitations?". The prompt shows the FULL ordered invite queue — all eligible candidates across all rounds/groups, in the exact order the engine would invite them, computed at prompt-creation time. Exactness principle: the list shown to the coach is exactly the set of players who may receive invitations — the engine may never invite anyone not on the shown list. Eligibility is recomputed at send time using the same rules, which may shrink or reorder the list; a player who wasn't shown may be invited only because their eligibility changed between prompt creation and send time
 4b. **An empty queue says why (PAD-661, B-501 follow-up; numbering unconfirmed).** A prompt is
    created even when the engine can suggest nobody (restrictions gate sending, not asking), and
    the coach then saw only "no eligible players". The payload now carries `emptyQueueReasons` for
@@ -242,7 +245,7 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **When** the coach marks Alice absent and the prompt is built
 - **Then** the bundle has three vacancies: Alice's with `openSpot: false` and her name, and two with `openSpot: true`, `declinedPlayerName` null and each one's `side`
 - **And** on web and iOS Alice's block reads "A Alice não vai. Convites para a vaga libertada" and the open spots read "Vaga por preencher. Convites sugeridos"
-- **And** the persisted Assistant text says "Open spot." for them and "Spot freed by Alice." for hers
+- **And** the persisted Assistant text of a `pt` coach says "Vaga por preencher." for them and "Vaga libertada por Alice." for hers, and an `en` coach's says "Open spot." and "Spot freed by Alice."
 
 #### NOTIFICATIONS-SEMI-AUTO-APPROVAL-7: An empty queue tells the coach why (rule 4b, PAD-661)
 - **Given** semi-automatic mode, a class of 2 with one roster student enrolled, one free roster

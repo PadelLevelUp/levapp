@@ -275,6 +275,22 @@ owner's approval (Open questions); the keys, placeholders and editor places are 
     (unlike rule 26), so a stored text, a copy of an old default included, is used as saved and
     nothing stored is rewritten (rules 10, 20). Every path that sends these keys renders them with
     rule 3a's values, which always carry `{day}` and `{date}`.
+28. **`waiting_list_confirm` is in the editor (PAD-940; numbering unconfirmed).** The confirmation a
+    student gets after saying yes to the waiting-list offer was never in the web editor, so a coach could
+    neither see nor translate a stored copy of it, and the editor's save of the whole resolved set
+    (rule 26) kept that copy. It joins "Lista de espera" / "Waiting list" right after
+    `waiting_list_offer`, label "Confirmação da lista de espera" / "Waiting-list confirmation",
+    description "Enviada quando um aluno aceita entrar na lista de espera depois da oferta." / "Sent when a
+    student agrees to join the waiting list after the offer.", with rule 3a's badges like the others.
+    Web only: iOS has no template editor (Notes, PAD-430); the text itself reaches iOS unchanged.
+30. **A student with no name is greeted without one in Portuguese (PAD-940; numbering unconfirmed).**
+    `{name}` for a student whose account has no name renders "there" in `en` (as before) and is empty in
+    `pt`, where the English word was sent before; rule 7's collapse then reads "Olá {name}, abriu" as
+    "Olá, abriu".
+31. **Every template key has a built-in in every app language (PAD-940; numbering unconfirmed).** The
+    app's languages are `pt` and `en` (`user_service.SUPPORTED_LANGUAGES`). `DEFAULT_MESSAGE_TEMPLATES_PT`
+    and `DEFAULT_MESSAGE_TEMPLATES` hold the same keys, each a non-blank text, and every key a sending
+    path resolves is one of them. A key added to one dict only, or left empty, fails the build's tests.
 
 ### Acceptance Criteria
 
@@ -515,6 +531,30 @@ test: `backend/padel_app/tests/test_pad840_cancel_reason.py` › `test_a_text_le
 - **And** the coach's `reminder` reads as stored, `reminder_declined` resolves to the new built-in, and the stored JSON is unchanged
 test: `backend/padel_app/tests/test_pad815_approved_pt_texts.py` › `test_the_approved_pt_texts_are_the_built_ins_and_a_stored_text_is_kept`
 
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-38: The web editor lists the waiting-list confirmation after the offer (rule 28, PAD-940)
+- **Given** a coach on web Settings → message templates
+- **When** they open "Lista de espera"
+- **Then** `template-row-waiting_list_confirm` is there right after `template-row-waiting_list_offer`, with its label and description, and saving sends the edited text under `waiting_list_confirm`
+test: `frontend/apps/web/src/components/settings/MessageTemplatesSection.test.tsx` › `[NOTIFICATIONS-MESSAGE-TEMPLATES-38] the waiting-list confirmation is editable after the offer`
+
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-39: The waiting-list confirmation goes out in the coach's language (rules 11, 28, PAD-940)
+- **Given** a coach on the new engine with no stored `waiting_list_confirm`, once `pt` and once `en`, and a student invited to a place that is filled before they answer
+- **When** the student says yes, gets the waiting-list offer, and says yes to it
+- **Then** the offer and the confirmation are each the built-in of the coach's language, and no message in that conversation is in the other language
+test: `backend/padel_app/tests/test_pad940_message_language.py` › `test_the_waiting_list_flow_speaks_the_coachs_language`
+
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-40: A nameless student is not called "there" in Portuguese (rule 30, PAD-940)
+- **Given** a student whose account has no name
+- **When** `invite` is rendered from the built-in in `pt` and in `en`
+- **Then** the `pt` text starts "Olá, abriu uma vaga" and the `en` text starts "Hey there,"
+test: `backend/padel_app/tests/test_pad940_message_language.py` › `test_a_nameless_student_is_not_called_there_in_portuguese`
+
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-41: Every template key has a built-in in every app language (rule 31, PAD-940)
+- **Given** the two default dicts and the app's languages
+- **When** the key sets are compared and every key is resolved for a coach with no stored texts in each language
+- **Then** both dicts hold the same keys, every text is non-blank, every app language has a dict, and every key the backend resolves by name is in them
+test: `backend/padel_app/tests/test_pad940_message_language.py` › `test_every_template_key_has_a_built_in_in_every_language`
+
 ### Today (PAD-836)
 - Placeholder values: `backend/padel_app/services/message_text.py` `template_variables` (the one set, rule 3a)
   plus `class_placeholders` (`{type}`, `{date}`, `{court}`, `{day}`). No duration or club value exists.
@@ -622,5 +662,11 @@ test: `backend/padel_app/tests/test_pad815_approved_pt_texts.py` › `test_the_a
 - **`class_cancelled` is still not editable (PAD-928, messages-m3).** The ticket asks for the removal
   notice to be editable "como as outras"; the cancellation notice it is modelled on has never been in the
   web editor. Not added here (out of the ticket's ask); a candidate for its own ticket.
+- **Fixed texts in the student's language (PAD-940; lead, 8 Dec 2026: left as they are, question passed to
+  the owner).** Every template follows the coach's locale (rule 11), but three fixed texts follow the
+  student's own `users.language`: the class-request answers (`class_request_service._tell_student`), the
+  "shared an evaluation" notice (`evaluation_share_service`) and the chat push title (`messaging.push-notifications`
+  rule 14, PAD-713's decision). They differ from the rest of the conversation only when a student's
+  language differs from the coach's. Unchanged until the owner says otherwise.
 - **`class_cancelled` becomes editable (PAD-840, messages-m2).** Rule 26 answers the PAD-928 note above:
   PAD-840 needs the coach to see and shape the text that carries the reason.
