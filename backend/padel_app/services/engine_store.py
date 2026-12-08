@@ -79,6 +79,15 @@ ENROLMENT_SOURCE = {"regular": "roster", "invitation": "fill", "direct": "fill",
 RETURNS = ("regular_returns", "returns")
 #: Effects that reach a person: their ``engine_effects`` rows are the outbox.
 OUTBOX = (fx.Invited, fx.Message, fx.AttendanceRequested, fx.CoachAlert, fx.ApprovalRequest)
+#: Rule 23: the ``app_settings`` row holding the time of the run's last ``mark_asking`` (naive UTC, ISO).
+LAST_MARK_KEY = "engine_last_mark_at"
+
+
+def _parse_naive(value) -> "datetime | None":
+    try:
+        return datetime.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
 
 
 def _in_outbox(e: fx.Effect) -> bool:
@@ -370,15 +379,24 @@ class TableStore:
     def mark_asking(self) -> None:
         """Rule 23: the run's two transition writes, before it lists the sessions. Of the sessions that have
         not started and are not cancelled, one that does not ask and has no ``asks_off_at`` gets it; one that
-        asks and has an ``asks_off_at`` gets ``asks_since`` and loses its ``asks_off_at``. Set-based; only
-        the rows that changed are written. Committed here."""
+        asks and has an ``asks_off_at`` gets ``asks_since`` (the previous run's time, kept under
+        ``LAST_MARK_KEY``) and loses its ``asks_off_at``. Set-based; only the rows that changed are written,
+        plus the one run-time row. Committed here."""
         from sqlalchemy import and_, select, update
 
         from padel_app.models import EngineSession
         from padel_app.models.lesson_instances import LessonInstance
         from padel_app.models.notification_config import NotificationConfig
 
+        from padel_app.models.app_setting import AppSetting
+
         now = self.clock()
+        # The switch went on after the previous run (which saw it off) and at or before this one: stamping
+        # the previous run's time never drops a slot that fell due after the real switch-on; a slot that
+        # passed between the two runs may still go (one run, or the runner's whole gap after downtime).
+        mark = db.session.get(AppSetting, LAST_MARK_KEY)
+        previous = _parse_naive(mark.value) if mark is not None else None
+        since = min(previous, now) if previous is not None else now
         upcoming = (select(EngineSession.lesson_instance_id)
                     .join(LessonInstance, LessonInstance.id == EngineSession.lesson_instance_id)
                     .where(LessonInstance.start_datetime > utc_to_wall_naive(now), LessonInstance.status != "canceled"))
@@ -393,8 +411,12 @@ class TableStore:
             .execution_options(synchronize_session=False))
         db.session.execute(update(EngineSession).where(and_(
             EngineSession.asks_off_at.is_not(None), EngineSession.lesson_instance_id.in_(upcoming),
-            EngineSession.lesson_instance_id.in_(asking))).values(asks_since=now, asks_off_at=None)
+            EngineSession.lesson_instance_id.in_(asking))).values(asks_since=since, asks_off_at=None)
             .execution_options(synchronize_session=False))
+        if mark is None:
+            db.session.add(AppSetting(key=LAST_MARK_KEY, value=now.isoformat()))
+        else:
+            mark.value = now.isoformat()
         db.session.commit()
 
     def sessions(self) -> tuple[str, ...]:

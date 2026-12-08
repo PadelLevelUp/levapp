@@ -45,16 +45,13 @@ def _fresh(*sessions):
 
 
 def _run(at, monkeypatch):
-    """One run at ``at`` in the job's order: the transitions, the sessions' pass, the outbox."""
-    from padel_app.services.engine_runner import send_outbox, tick_sessions
-    from padel_app.services.engine_store import TableStore
+    """The real job at ``at`` (``engine_runner.run_tick``: adoption, the switch transitions, the sessions'
+    pass, the outbox), so a test fails if the transitions leave the run or move after the listing."""
+    from padel_app.services.engine_runner import run_tick
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, at)
-    store = TableStore(clock=lambda: at)
-    store.mark_asking()
-    tick_sessions(at, store=store)
-    send_outbox()
+    run_tick(at)
     db.session.expire_all()
 
 
@@ -129,7 +126,7 @@ def test_a_class_switched_on_after_its_reminder_time_is_not_reminded_at_once(env
     back = FIRST_SEND + timedelta(minutes=30)
     _run(back, monkeypatch)
     row = _session_row(session)
-    assert row.asks_since == back and row.asks_off_at is None
+    assert row.asks_since == FIRST_SEND and row.asks_off_at is None    # the previous run's time, which saw it off
     assert _asked(session, regular) == []                  # not reminded at once
 
     by_hand = back + timedelta(minutes=10)                 # the coach can still send it by hand
@@ -150,6 +147,7 @@ def test_a_coach_switched_on_after_the_reminder_time_is_not_reminded_at_once(env
 
     _run(FIRST_SEND - timedelta(hours=1), monkeypatch)
     assert _session_row(session).asks_off_at is not None
+    _run(FIRST_SEND, monkeypatch)                          # still off at the first send
     _config(store, session).auto_notify_enabled = True    # the coach's switch, on after the first send
     db.session.commit()
     _run(FIRST_SEND + timedelta(minutes=30), monkeypatch)
@@ -218,18 +216,30 @@ def test_what_rule_23_does_not_change_a_follow_up(env, monkeypatch):
 
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-70")
 def test_what_rule_23_does_not_change_a_class_created_late(env, monkeypatch):
-    from padel_app.models.presences import Presence
+    """An occurrence whose row is created after its first send while its switches are on (a class created
+    late, or one the run materialised late) is born with no limit: its unanswered regular gets the latest
+    passed slot at the next run, as before. Born off, or stamped, it would get nothing."""
+    from padel_app.models.Association_CoachLessonInstance import Association_CoachLessonInstance
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.services import lesson_service as ls
+    from padel_app.services.engine_switch import on_occurrence_created
 
-    store, (session,), (regular, *_) = _class(env, starts=(LATER,))
-    _reminding(store.coach_of(session))
-    _fresh(session)
-    # A class created after its reminder time: its students are recorded as coming (reminders rule 22).
-    Presence.query.filter_by(lesson_instance_id=int(session), player_id=int(regular)).one().response = "confirmed"
+    store, (first,), (regular, *_) = _class(env, starts=(LATER - timedelta(weeks=1),))
+    _reminding(store.coach_of(first))
+    lesson = _instance(first).lesson
+    inst = LessonInstance(lesson_id=lesson.id, start_datetime=LATER, end_datetime=LATER + timedelta(hours=1),
+                          max_players=2, status="scheduled", level_id=_instance(first).level_id)
+    db.session.add(inst)
+    db.session.flush()
+    db.session.add(Association_CoachLessonInstance(coach_id=store.coach_of(first), lesson_instance_id=inst.id))
+    ls.enrol(int(regular), inst, "roster")
     db.session.commit()
-    _run(FIRST_SEND + timedelta(minutes=5), monkeypatch)
-    _run(SECOND_SEND, monkeypatch)
-    assert _asked(session, regular) == []
-    assert _session_row(session).asks_since is None
+    created = FIRST_SEND + timedelta(minutes=20)           # created after its first send, every switch on
+    assert on_occurrence_created(inst, now=created)
+    session = str(inst.id)
+    assert (_session_row(session).asks_off_at, _session_row(session).asks_since) == (None, None)
+    _run(created + timedelta(minutes=1), monkeypatch)
+    assert _asked(session, regular) == [created + timedelta(minutes=1)]
 
 
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-72")
@@ -265,3 +275,69 @@ def test_a_student_the_coach_marked_present_is_not_asked(env, monkeypatch):
     db.session.expire_all()
     assert Presence.query.filter_by(lesson_instance_id=int(session), player_id=int(regular)).one().response \
         == response_before
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-73")
+def test_a_switch_on_seconds_before_a_slot_keeps_that_slot(env, monkeypatch):
+    store, (session,), (regular, *_) = _class(env, notifications=False, starts=(LATER,))
+    _reminding(store.coach_of(session))
+    _fresh(session)
+    _run(FIRST_SEND - timedelta(seconds=60), monkeypatch)   # sees it off
+    _instance(session).notifications_enabled = True       # on 10 s before the slot
+    db.session.commit()
+    _run(FIRST_SEND + timedelta(seconds=20), monkeypatch)   # notices it 20 s after the slot
+    assert _asked(session, regular) == [FIRST_SEND + timedelta(seconds=20)]   # the slot is not lost
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-73")
+def test_a_switch_on_seconds_after_a_slot_does_not_send_it(env, monkeypatch):
+    store, (session,), (regular, *_) = _class(env, notifications=False, starts=(LATER,))
+    _reminding(store.coach_of(session))
+    _fresh(session)
+    _run(FIRST_SEND - timedelta(seconds=30), monkeypatch)
+    _run(FIRST_SEND + timedelta(seconds=20), monkeypatch)   # still off at the slot
+    _instance(session).notifications_enabled = True       # on 10 s later
+    db.session.commit()
+    _run(FIRST_SEND + timedelta(seconds=80), monkeypatch)
+    assert _asked(session, regular) == []
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-73")
+def test_after_a_long_gap_a_slot_after_the_switch_on_is_sent(env, monkeypatch):
+    """The runner stops for 3 h. The class is switched on during the gap, and its first send falls after the
+    switch-on but before the runner is back: the next run sends it (late, once). Without a run time between,
+    a slot inside the gap but before the switch-on would go too: the error is the gap, never a lost slot."""
+    store, (session,), (regular, *_) = _class(env, notifications=False, starts=(LATER,))
+    _reminding(store.coach_of(session))
+    _fresh(session)
+    _run(FIRST_SEND - timedelta(hours=2), monkeypatch)      # the last run before the gap, off
+    _instance(session).notifications_enabled = True       # switched on during the gap, before the slot
+    db.session.commit()
+    back = FIRST_SEND + timedelta(hours=1)                 # the runner is back after the slot
+    _run(back, monkeypatch)
+    assert _asked(session, regular) == [back]
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-73")
+def test_in_summer_time_the_switch_on_keeps_a_later_slot_and_drops_an_earlier_one(env, monkeypatch):
+    """July (Lisbon is UTC+1): the same rule with the wall-clock start and the UTC slots apart by an hour."""
+    from datetime import datetime
+
+    from padel_app.invitation_engine.timeline import attendance_request_at
+    from padel_app.services.engine_store import settings_for
+
+    summer = datetime(2027, 7, 15, 20, 0)                  # Lisbon wall clock
+    store, (session,), (regular, *_) = _class(env, notifications=False, starts=(summer,))
+    _reminding(store.coach_of(session))
+    _fresh(session)
+    first = attendance_request_at(store.snapshot(session), settings_for(session))
+    second = first + timedelta(hours=2)
+    assert first == datetime(2027, 7, 15, 13, 0)           # 6 h before 20:00 Lisbon is 13:00 UTC
+    _run(first - timedelta(minutes=5), monkeypatch)
+    _instance(session).notifications_enabled = True       # on after the first send
+    db.session.commit()
+    _run(first + timedelta(minutes=5), monkeypatch)        # the previous run saw it off before the slot
+    _run(first + timedelta(minutes=6), monkeypatch)
+    _run(second, monkeypatch)
+    # The run at first+5 stamps first-5 (the previous run), so the first slot (after it) still goes, once.
+    assert _asked(session, regular) == [first + timedelta(minutes=5), second]

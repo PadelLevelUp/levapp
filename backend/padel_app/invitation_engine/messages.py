@@ -47,8 +47,8 @@ def due(snapshot: SessionSnapshot, settings: EngineSettings, now: datetime) -> t
     slot = _current_slot(snapshot, settings, now)
     if slot is None:
         return ()
-    if snapshot.asks_since is not None and slot < snapshot.asks_since:
-        return ()                                     # engine-store rule 23: a slot passed before it asked
+    if snapshot.asks_since is not None and slot <= snapshot.asks_since:
+        return ()                                     # engine-store rule 23: a slot that fell due while it did not ask
     first = attendance_request_at(snapshot, settings)
     out: list[Effect] = []
     for p in snapshot.going:

@@ -350,26 +350,37 @@ def test_with_the_coachs_switch_off_the_run_asks_nobody(env, monkeypatch):
 
 
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-51")
-def test_a_class_switched_back_on_is_asked_once_for_the_latest_send(env, monkeypatch):
+def test_a_class_switched_back_on_is_not_asked_for_a_passed_send_and_is_filled_at_once(env, monkeypatch):
+    """Through the real job (``run_tick``: the switch transitions, then the sessions' pass)."""
+    from padel_app.models import EngineSession
     from padel_app.models.notification_config import NotificationConfig
+    from padel_app.services.engine_runner import run_tick
+    from padel_app.tests.helpers import pin_clock
+
+    def run(at):
+        pin_clock(monkeypatch, at)
+        run_tick(at)
+        db.session.expire_all()
 
     store, (session,), (regular, *_) = _class(env, notifications=False, starts=(LATER,))
     _reminding(store.coach_of(session))
     config = NotificationConfig.query.filter_by(coach_id=store.coach_of(session)).one()
     config.reminder_count = 3                                   # sends at S-6h, S-4h, S-2h
+    row = db.session.get(EngineSession, int(session))
+    row.asks_off_at = row.asks_since = None                     # asked since created, until a run sees it off
     db.session.commit()
 
-    _run(FIRST_SEND + timedelta(minutes=1), monkeypatch)        # off through the first and second sends
-    _run(SECOND_SEND + timedelta(minutes=1), monkeypatch)
+    run(FIRST_SEND + timedelta(minutes=1))                      # off through the first and second sends
+    run(SECOND_SEND + timedelta(minutes=1))
     assert _asked(session, regular) == [] and _invited(session) == set()
 
     _instance(session).notifications_enabled = True
     db.session.commit()
     back = SECOND_SEND + timedelta(minutes=30)
-    _run(back, monkeypatch)
-    _run(back + timedelta(minutes=1), monkeypatch)
-    assert _asked(session, regular) == [back]                 # once, for the latest send passed, never the first
+    run(back)
+    run(back + timedelta(minutes=1))
+    assert _asked(session, regular) == []                       # rule 23: a send that passed while off is not sent
     assert _invited(session)                                    # the free place is planned at once
     third = LATER - timedelta(hours=2)
-    _run(third, monkeypatch)
-    assert _asked(session, regular) == [back, third]
+    run(third)
+    assert _asked(session, regular) == [third]                  # the next send goes
