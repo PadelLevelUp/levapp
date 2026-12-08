@@ -58,16 +58,10 @@ import { useDateLocale } from "@/lib/date-locale";
 import { cn } from "@/lib/utils";
 import { keyboardAvoidingBehavior } from "@/lib/keyboard-avoiding";
 
-// Monday-first, matching web's EventDetailSheet and app/event/new.tsx.
-const DAYS_OF_WEEK = [
-  { value: 1, label: "M" },
-  { value: 2, label: "T" },
-  { value: 3, label: "W" },
-  { value: 4, label: "T" },
-  { value: 5, label: "F" },
-  { value: 6, label: "S" },
-  { value: 0, label: "S" },
-];
+// Monday-first, matching web's EventDetailSheet and app/event/new.tsx. Values
+// only: the chip letter is `availability.dayInitials.<value>` and its a11y label
+// uses `availability.days.<value>`, as the create screen does (PAD-949).
+const DAYS_OF_WEEK = [1, 2, 3, 4, 5, 6, 0];
 
 function capitalize(value: string): string {
   return value
@@ -402,7 +396,7 @@ export default function EventDetailScreen() {
                       {t("calendar.eventDetail.daysOfWeek")}
                     </Text>
                     <View className="flex-row gap-1.5">
-                      {DAYS_OF_WEEK.map(({ value, label }) => {
+                      {DAYS_OF_WEEK.map((value) => {
                         const selected = active.selectedDays.includes(value);
                         return (
                           <Pressable
@@ -410,7 +404,7 @@ export default function EventDetailScreen() {
                             testID={`event-detail-day-${value}`}
                             accessibilityLabel={t(
                               "calendar.eventDetail.repeatOnDay",
-                              { day: value }
+                              { day: t(`availability.days.${value}`) }
                             )}
                             role="button"
                             disabled={!isEditing}
@@ -428,7 +422,7 @@ export default function EventDetailScreen() {
                                   : "text-foreground"
                               )}
                             >
-                              {label}
+                              {t(`availability.dayInitials.${value}`)}
                             </Text>
                           </Pressable>
                         );
