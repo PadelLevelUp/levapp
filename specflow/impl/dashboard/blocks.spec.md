@@ -49,19 +49,32 @@ Readings:
 
 The coach alert card (swap step 8, PAD-920). **Copy marked "proposed" awaits the owner's approval.**
 - **NA1. A new `needs_you` item, `engine_alert`, first in the coach's order** (`engine_alert` →
-  `empty_seats` → `reply` → `validation`): one per new-engine session and spot type holding a coach
-  alert (`notifications.engine-planning` rule 11) in the current week's window (as `empty_seats`), soonest
-  first. It carries `lessonInstanceId`, the class's title, ISO date and start time, `reason`
-  (`no_candidate`, the engine's `ALERT_NO_CANDIDATE` in `notifications/constants.md`), `side` (`left`, `right` or null for either), `level` and `count`, and
+  `empty_seats` → `reply` → `validation`): **one per new-engine session** holding a coach alert for
+  any of its spot types (`notifications.engine-planning` rule 11) in the current week's window (as
+  `empty_seats`), soonest first. The engine holds one alert per spot type (side and level); the item
+  gathers them (PAD-960: one card per class, never one per side). It carries
+  `lessonInstanceId`, the class's title, ISO date and start time (`timeLabel`, as `empty_seats`, and
+  `startTime`, the name the clients shipped before PAD-960 read),
+  `reason` (`no_candidate`, the engine's `ALERT_NO_CANDIDATE` in `notifications/constants.md`), `count`
+  (the uncovered spots of every type together) and `spots`, one entry per alert, left, right, then
+  either: `{side}` (`left`, `right` or null for either), `count`, `levelId`, `levelLabel`; for those
+  shipped clients also `side`, `levelId`, `levelLabel` and `level` of the one spot type, null when the
+  class has several (an old build shows a two-side class as one card, "2 vaga(s) · <class>, Qui 09:00",
+  with no side); and
   `href` to the class detail (`class_href(event)`, the `empty_seats` item's shape). It is listed while the store holds the alert, which it drops when a run
   finds the type covered, gone or with a candidate (`notifications.engine-planning` rule 11,
   `AlertCleared`). That class's `empty_seats` item is not shown too: the alert says more.
 - **NA2. The card**, web `NeedsYouQueue` and iOS `blocks.tsx`, both from one shared copy helper:
-  title "Ninguém para convidar" / "Nobody left to invite"; line "{count} vaga(s){side} · {class},
-  {weekday} {time}" / "{count} open spot(s){side} · {class}, {weekday} {time}"; hint "Convida alguém à
-  mão ou alarga os grupos de convite." / "Invite someone by hand or widen your invitation groups." (all
-  proposed). Test id `needs-you-engine-alert-<lessonInstanceId>-<side or either>`; the card opens the
-  class.
+  title "Ninguém para convidar" / "Nobody left to invite"; line "{count} vaga(s){sides} · {class},
+  {weekday} {dd/mm} · {time}" / "{count} open spot(s){sides} · {class}, {weekday} {dd/mm} · {time}"
+  ("vaga" / "vagas" and "open spot" / "open spots" by the count; two levels on one side read as that side once),
+  always with the class's day and start time (PAD-960: two classes of one title on one day were told
+  apart by nothing); `{sides}` is " (1 esquerda, 1 direita)" / " (1 left, 1 right)" when the spots have
+  more than one side, " (lado direito)" / " (right side)" when all have one, and empty when none has a
+  side; hint "Convida alguém à mão ou alarga os grupos de convite." / "Invite someone by hand or widen
+  your invitation groups." (all proposed). Test id `needs-you-engine-alert-<lessonInstanceId>`; the card
+  opens the class, and "Mais tarde" snoozes the whole class's card (the item's id is the class's, as
+  `empty_seats`).
 - **NA3. The alert also reaches the coach as a message.** The store's outbox posts the
   `coach_no_candidate` template (`notifications.message-templates` new-engine section) in the coach's
   Assistant conversation as `message_type` `engine_alert` with `msg_metadata` `{engine: "new",
@@ -853,18 +866,29 @@ test: `frontend/apps/mobile/src/features/dashboard/routes.test.ts` › `falls ba
 #### DASHBOARD-BLOCKS-48: A coach alert is the first needs-you item and hides that class's empty-seats item (new-engine section NA1)
 - **Given** a coach on `new` with an alert for a right spot of Thursday's class (1 uncovered) and an `empty_seats` class on Friday
 - **When** the coach's home is read on Tuesday
-- **Then** `needs_you` starts with one `engine_alert` (that class, `no_candidate`, side `right`, `count` 1, its href), then Friday's `empty_seats`, and Thursday's class has no `empty_seats` item; after the spot is covered, the next read has no `engine_alert`
+- **Then** `needs_you` starts with one `engine_alert` (that class, `no_candidate`, `count` 1, `spots` one right entry with `count` 1, its start time as `timeLabel`, its href), then Friday's `empty_seats`, and Thursday's class has no `empty_seats` item; after the spot is covered, the next read has no `engine_alert`
 test: `backend/padel_app/tests/test_pad920_dashboard_engine_alert.py` › `test_a_coach_alert_leads_the_queue_and_hides_its_empty_seats`
 
 #### DASHBOARD-BLOCKS-49: The alert card shows on web and iOS from one copy helper (new-engine section NA2)
 - **Given** an `engine_alert` item on web
-- **Then** web shows the card with the shared title, line and hint under `needs-you-engine-alert-<id>-right`, and pressing it opens the class
+- **Then** web shows the card with the shared title, line (the class's day and time) and hint under `needs-you-engine-alert-<id>`, and pressing it opens the class
 test: `frontend/apps/web/src/components/dashboard/coach/NeedsYouQueue.engineAlert.test.tsx` › `shows the coach alert card and opens the class`
 
 #### DASHBOARD-BLOCKS-50: The iOS alert card matches the web one (new-engine section NA2)
 - **Given** the same item on iOS
 - **Then** the same copy and test id show, and the card opens the native class screen
 test: `frontend/apps/mobile/src/features/dashboard/blocks-engine-alert.test.tsx` › `shows the coach alert card and opens the class`
+
+#### DASHBOARD-BLOCKS-69: One alert card per class, with every side's spots, its day and time (NA1, NA2, PAD-960)
+- **Given** a coach on `new` whose Thursday 09:00 class holds two alerts, a left spot and a right spot with 1 uncovered each, and another class of the same title at 10:30 that day
+- **When** the coach's home is read, and the card is shown on web and on iOS in `pt` and in `en`
+- **Then** `needs_you` has one `engine_alert` for the 09:00 class with `count` 2 and `spots` left 1 then right 1, and the card reads "Ninguém para convidar", "2 vagas (1 esquerda, 1 direita) · <class>, Qui 03/12 · 09:00" / "2 open spots (1 left, 1 right) · <class>, Thu 03/12 · 09:00", under `needs-you-engine-alert-<id>`, on web and iOS
+- **And** when the 10:30 class gets a right alert too, it is a second item of its own, reading "1 vaga (lado direito) · …"; a class whose spots have no side reads "2 vagas · …"
+- **And** "Mais tarde" on the 09:00 card snoozes that class whole: the next read lists only the 10:30 alert
+test: `backend/padel_app/tests/test_pad960_one_alert_card_per_class.py` › `test_one_alert_item_per_class_with_its_spots`
+test: `frontend/packages/config/src/engine-alert-copy.test.ts` › `[DASHBOARD-BLOCKS-69] one line per class with every side, its day and time`
+test: `frontend/apps/web/src/components/dashboard/coach/NeedsYouQueue.engineAlert.test.tsx` › `[DASHBOARD-BLOCKS-69] one card per class: both sides in one line, with its day and time; Mais tarde snoozes the class`
+test: `frontend/apps/mobile/src/features/dashboard/blocks-engine-alert.test.tsx` › `[DASHBOARD-BLOCKS-69] one card for a class with both sides, and the no-side line`
 
 #### DASHBOARD-BLOCKS-51: The alert reaches the coach once as a message (new-engine section NA3)
 - **Given** a `CoachAlert` in the outbox
