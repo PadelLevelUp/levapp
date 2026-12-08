@@ -72,6 +72,17 @@ def tick_sessions(now: datetime, store=None, stats: dict | None = None) -> list:
     return effects
 
 
+def _mark_asking(now: datetime) -> None:
+    """Engine-store rule 23's transition writes; a failure is logged and leaves the run to go on."""
+    from padel_app.services.engine_store import TableStore
+
+    try:
+        TableStore(clock=lambda: now).mark_asking()
+    except Exception:  # noqa: BLE001 — the run goes on; the next run marks them
+        db.session.rollback()
+        log.exception("engine_tick: marking the sessions' switch transitions failed")
+
+
 def send_outbox() -> int:
     """Send what the engine's commits left in the outbox (``engine_outbox.send_effect`` per row, each
     claimed first so two callers never send one twice). Returns how many rows were sent. A row's
@@ -97,6 +108,7 @@ def run_tick(now: datetime | None = None) -> int:
     adopted = adopt_due(now=now, stats=stats)
     t1 = clock()
     cutover_pass(now=now)                               # PAD-921 (CONFIG-79): a drained coach's old jobs go
+    _mark_asking(now)                                   # engine-store rule 23: switch transitions, before the listing
     t2 = clock()
     effects = tick_sessions(now, stats=stats)
     t3 = clock()

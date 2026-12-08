@@ -359,6 +359,44 @@ class TableStore:
         return [(inst, bool(effective_auto_invites(inst))) for coach_id, inst in rows
                 if coach_id in on and inst.notifications_enabled is True]
 
+    @staticmethod
+    def _asks_now(coach_id: int, inst) -> bool:
+        """Rule 18's **asks** for one occurrence: its coach's automatic notifications and its own on."""
+        from padel_app.models.notification_config import NotificationConfig
+
+        config = NotificationConfig.query.filter_by(coach_id=coach_id).first()
+        return bool(config is not None and config.auto_notify_enabled and inst.notifications_enabled is True)
+
+    def mark_asking(self) -> None:
+        """Rule 23: the run's two transition writes, before it lists the sessions. Of the sessions that have
+        not started and are not cancelled, one that does not ask and has no ``asks_off_at`` gets it; one that
+        asks and has an ``asks_off_at`` gets ``asks_since`` and loses its ``asks_off_at``. Set-based; only
+        the rows that changed are written. Committed here."""
+        from sqlalchemy import and_, select, update
+
+        from padel_app.models import EngineSession
+        from padel_app.models.lesson_instances import LessonInstance
+        from padel_app.models.notification_config import NotificationConfig
+
+        now = self.clock()
+        upcoming = (select(EngineSession.lesson_instance_id)
+                    .join(LessonInstance, LessonInstance.id == EngineSession.lesson_instance_id)
+                    .where(LessonInstance.start_datetime > utc_to_wall_naive(now), LessonInstance.status != "canceled"))
+        asking = (select(EngineSession.lesson_instance_id)
+                  .join(LessonInstance, LessonInstance.id == EngineSession.lesson_instance_id)
+                  .join(NotificationConfig, NotificationConfig.coach_id == EngineSession.coach_id)
+                  .where(NotificationConfig.auto_notify_enabled.is_(True),
+                         LessonInstance.notifications_enabled.is_(True)))
+        db.session.execute(update(EngineSession).where(and_(
+            EngineSession.asks_off_at.is_(None), EngineSession.lesson_instance_id.in_(upcoming),
+            EngineSession.lesson_instance_id.not_in(asking))).values(asks_off_at=now)
+            .execution_options(synchronize_session=False))
+        db.session.execute(update(EngineSession).where(and_(
+            EngineSession.asks_off_at.is_not(None), EngineSession.lesson_instance_id.in_(upcoming),
+            EngineSession.lesson_instance_id.in_(asking))).values(asks_since=now, asks_off_at=None)
+            .execution_options(synchronize_session=False))
+        db.session.commit()
+
     def sessions(self) -> tuple[str, ...]:
         """Rule 18: every session that asks, in the run's window and not cancelled. ``last_fills`` keeps,
         from the same read, the ones that also fill (for the run's counts; a run still asks ``plans``
@@ -517,6 +555,8 @@ class TableStore:
             attendance_asks=counted,
             blocked=frozenset(blocked),
             postponed=self._capped_today(coach_id, gates.daily_cap, {st.id for st in pool}),
+            asks_since=es.asks_since,                                                   # rule 23
+            coach_present=frozenset(str(p.player_id) for p in presences if p.status == "present"),   # rule 24
         )
 
     def return_snapshot(self, session: str, student: str) -> SessionSnapshot:
@@ -897,7 +937,9 @@ class TableStore:
         coach = ls.primary_coach(inst)
         if coach is None:
             raise ValueError(f"session {session} has no coach")
-        db.session.add(EngineSession(lesson_instance_id=iid, coach_id=coach.id, alerted=[]))
+        # Rule 23: a row created while its session does not ask is born "off", so a later switch-on is a start.
+        db.session.add(EngineSession(lesson_instance_id=iid, coach_id=coach.id, alerted=[],
+                                     asks_off_at=None if self._asks_now(coach.id, inst) else at))
         for student, side in regulars:
             presence = ls.enrol(int(student.id), inst, "roster", new_engine=True)
             presence.placed_how, presence.placed_at = "regular", at
