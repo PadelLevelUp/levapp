@@ -268,7 +268,10 @@ def _coach_alert(row) -> None:
     db.session.add(msg)
     db.session.commit()
     publish({"type": "message_created", "payload": serialize_message(msg, None)}, message_recipient_ids(msg))
-    send_push_notification(user_id=ctx.coach.user_id, title="Nobody left to invite", body=text[:100],
+    from padel_app.services.message_text import _resolve_locale
+    from padel_app.services.push_titles import coach_push_title  # PAD-940 (push rule 14a)
+    send_push_notification(user_id=ctx.coach.user_id, title=coach_push_title("no_candidate", ctx.locale),
+                           body=text[:100],
                            url=f"/messages/{conv.id}")
 
 
@@ -366,7 +369,10 @@ def send_approval_request(row) -> None:
     store.attach_request_message(session, request_id, msg.id)
     db.session.commit()
     publish({"type": "message_created", "payload": serialize_message(msg, None)}, message_recipient_ids(msg))
-    send_push_notification(user_id=coach.user_id, title="Replacement approval needed", body=text[:100],
+    from padel_app.services.message_text import _resolve_locale
+    from padel_app.services.push_titles import coach_push_title  # PAD-940 (push rule 14a)
+    send_push_notification(user_id=coach.user_id, body=text[:100],
+                           title=coach_push_title("replacement_approval", _resolve_locale(coach)),
                            url=f"/messages/{conv.id}")
 
 

@@ -180,30 +180,52 @@ def _vacancy_payload(vacancy, queue: list[dict], wl_player_id, instance, coach_i
     return payload
 
 
+#: PAD-940 (semi-auto-approval rule 4): the persisted prompt's words, in the coach's locale.
+PROMPT_WORDS = {
+    "pt": {"open": "Vaga por preencher.", "freed": "Vaga libertada por {name}.", "someone": "um aluno",
+           "queue": " Fila de convites: {names}.", "empty": " Sem substitutos elegíveis.",
+           "ask": "Enviar convites de substituição?"},
+    "en": {"open": "Open spot.", "freed": "Spot freed by {name}.", "someone": "a player",
+           "queue": " Invite queue: {names}.", "empty": " No eligible replacements found.",
+           "ask": "Send replacement invitations?"},
+}
+
+
+def _coach_user_locale(coach_user_id: int | None) -> str:
+    """The coach's locale by the same rule as ``message_text._resolve_locale``: pt unless English."""
+    from padel_app.models.users import User
+
+    user = db.session.get(User, coach_user_id) if coach_user_id else None
+    lang = getattr(user, "language", None)
+    return "en" if lang and not lang.startswith("pt") else "pt"
+
+
 def _build_prompt_text(vacancies_payload: list[dict], coach_user_id: int | None = None) -> str:
     """The prompt text. PAD-683 (players.nickname rule 9c): it lives in the coach's private
     Assistant conversation and is pushed to the coach alone, so a student is named by the coach's
-    display name; the payload's ``declinedPlayerName`` stays the real name (the client resolves it)."""
+    display name; the payload's ``declinedPlayerName`` stays the real name (the client resolves it).
+    PAD-940: in the coach's locale."""
     from padel_app.services.player_service import coach_display_name
 
+    words = PROMPT_WORDS[_coach_user_locale(coach_user_id)]
     parts = []
     for v in vacancies_payload:
         queue_names = ", ".join(e.get("displayName") or e["name"] for e in v.get("queue", []))
         # PAD-574 (rule 4): a never-filled spot is not a decline.
         if v.get("openSpot"):
-            part = "Open spot."
+            part = words["open"]
         else:
             declined = coach_display_name(
                 coach_user_id, v.get("declinedPlayerId"), v.get("declinedPlayerName")
             )
-            part = f"Spot freed by {declined or 'a player'}."
+            part = words["freed"].format(name=declined or words["someone"])
         if queue_names:
-            part += f" Invite queue: {queue_names}."
+            part += words["queue"].format(names=queue_names)
         else:
-            part += " No eligible replacements found."
+            part += words["empty"]
         # PAD-446: nobody is added directly any more; the waiting list heads the queue above.
         parts.append(part)
-    parts.append("Send replacement invitations?")
+    parts.append(words["ask"])
     return " ".join(parts)
 
 
@@ -342,9 +364,11 @@ def _post_bundle(bundle_id, instance, coach_user_id, window_open_dt, vacancies_p
             message_recipient_ids(msg),
         )
         # Push to the COACH (the recipient of the approval request)
+        from padel_app.services.push_titles import coach_push_title  # PAD-940 (push rule 14a)
+
         send_push_notification(
             user_id=coach_user_id,
-            title="Replacement approval needed",
+            title=coach_push_title("replacement_approval", _coach_user_locale(coach_user_id)),
             body=text[:100],
             url=f"/messages/{conv.id}",
         )
