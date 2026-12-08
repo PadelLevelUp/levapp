@@ -392,6 +392,24 @@ Readings:
     - **Regulars unchanged:** a regular's return on the new engine is `RegularReturns` as today; only the
       `comeBack` they are served now follows their side.
 
+33. **A "Não vou" on a class a week or more away asks first, naming the class's day (PAD-963; numbering
+    unconfirmed; copy proposed, awaiting the owner).** When a student cancels attendance on a class whose
+    club-local date is `const:CANCEL_FAR_DAYS` or more calendar days after the club's today (`lisbonNow()`),
+    every student surface that cancels shows one confirm that names the class before anything is sent:
+    title "Esta aula é só daqui a {{days}} dias" / "This class is {{days}} days away"; body "Vais avisar
+    que não vais à aula de {{weekday}}, {{date}} às {{time}}. A tua vaga nessa aula é libertada já. É
+    isso que queres?" / "You're saying you won't go to the class on {{weekday}}, {{date}} at {{time}}.
+    Your place in it is released now. Is that what you want?"; confirm "Sim, não vou nesse dia" / "Yes,
+    I won't go that day"; keep "Manter a minha vaga" / "Keep my place". It replaces that surface's
+    usual confirm (never two dialogs); a nearer class keeps today's confirm, or none where there is none
+    today. Surfaces: the student home's hero and schedule rows (web `DeclineButton`, iOS `blocks.tsx`),
+    the class detail (web `ClassDetailSheet`, iOS `app/class/[id].tsx`) and the chat bubble's cancel (web
+    `MessageBubble`, iOS `message-bubble.tsx`), web and iOS alike, from one shared helper in
+    `@levelup/config` that says whether a class needs it and gives the words' values. The reminder's
+    "Não" is not one: a reminder names its own class and comes the day before. The server is unchanged
+    (rules 19, 21: any future occurrence may be cancelled, no new field): the warning is the client's, so
+    an iOS build shipped before it cancels as today, with today's confirm.
+
 ### Acceptance Criteria
 
 #### ATTENDANCE-CONFIRM-1: Player confirms attendance
@@ -745,7 +763,79 @@ test: `frontend/apps/web/src/components/messages/MessageBubble.comeBack.test.tsx
   sees "A tua vaga já foi ocupada" and the waiting-list button and no "Afinal vou"
 test: `frontend/apps/web/e2e/attendance/engine-afinal-vou-free-place.spec.ts` › `[ATTENDANCE-CONFIRM-47] a student who cancelled comes back while a place is free`
 
+#### ATTENDANCE-CONFIRM-48: A class const:CANCEL_FAR_DAYS or more club days away needs the date warning; a nearer one does not (rule 33, PAD-963)
+- **Given** the club's today Thursday 26/11 at 22:14 and classes on Friday 27/11, Wednesday 02/12, Thursday 03/12 and Friday 04/12
+- **When** the shared helper is asked about each, in `pt` and in `en`
+- **Then** only 03/12 (7 days) and 04/12 (8 days) need it, and for 04/12 it gives days 8, weekday "sexta-feira" / "Friday", date "04/12" and the class's time
+- **And** across a month end, from Wednesday 25/11 a class on Tuesday 01/12 (6 days) does not need it and one on Wednesday 02/12 (7 days) does
+test: `frontend/packages/config/src/far-cancel.test.ts` › `[ATTENDANCE-CONFIRM-48] a class a week or more away needs the date warning`
+
+#### ATTENDANCE-CONFIRM-49: The web home asks before a far "Não vou", naming the class (rule 33)
+- **Given** a student whose hero is a class 8 days away, and a schedule row 2 days away
+- **When** they tap "Avisar que não vou" on each
+- **Then** the far one's dialog carries the far title and body with that class's weekday, date and time, its default (focused, the safe button) is "Manter a minha vaga", and nothing is sent until "Sim, não vou nesse dia"; keeping the place or dismissing the dialog sends nothing; the near one shows today's dialog
+test: `frontend/apps/web/src/components/dashboard/coach/AnswerButtons.farCancel.test.tsx` › `[ATTENDANCE-CONFIRM-49] a far Não vou on the home names the class first`
+
+#### ATTENDANCE-CONFIRM-50: The web class detail and chat bubble ask before a far cancel (rule 33)
+- **Given** a student on the detail of a class 9 days away, and a bubble whose class is 9 days away
+- **When** they cancel attendance from each
+- **Then** each shows the far dialog naming the class and sends `cancel_attendance` only on confirm; the bubble, which cancels a nearer class at once today, still does
+test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.farCancel.test.tsx` › `[ATTENDANCE-CONFIRM-50] the class detail asks before a far cancel`
+test: `frontend/apps/web/src/components/messages/MessageBubble.farCancel.test.tsx` › `[ATTENDANCE-CONFIRM-50] the bubble asks before a far cancel`
+
+#### ATTENDANCE-CONFIRM-51: iOS asks the same, on the home, the class detail and the bubble (rule 33)
+- **Given** the same three cases on iOS
+- **Then** the same words show from the same helper, the safe button keeps the place, and `cancel_attendance` is sent only on confirm
+test: `frontend/apps/mobile/src/features/dashboard/blocks-far-cancel.test.tsx` › `[ATTENDANCE-CONFIRM-51] the iOS home asks before a far Não vou`
+test: `frontend/apps/mobile/src/features/calendar/class-detail-far-cancel.test.tsx` › `[ATTENDANCE-CONFIRM-51] the iOS class detail and bubble ask before a far cancel`
+
+#### ATTENDANCE-CONFIRM-52: The server still takes a far cancel with no new field (rule 33, rules 19, 21)
+- **Given** a student enrolled in a class 8 days away
+- **When** a client posts `cancel_attendance` with only `lessonInstanceId` (as a build shipped before rule 33 does)
+- **Then** the cancel succeeds as today, with no confirmation field asked for
+test: `backend/padel_app/tests/test_pad963_far_cancel.py` › `test_a_far_cancel_needs_no_new_field`
+
+### Today (PAD-963)
+- The real case (prod, read-only, 8 Dec 2026; presences and the nginx access log, times UTC): the student
+  held two Friday 09:00 classes, 27/11 and 04/12 (two series of the same slot). At 21:15:17 on Thursday
+  26/11 the coach's iOS app saved the 27/11 class's presences (`POST class_instance/presences/confirm`):
+  the student's 27/11 presence became `cancelled`, `absent`, recorded by the coach. From then the student's
+  home hero skipped 27/11 and showed his next class, 04/12, as "PRÓXIMA AULA · SEXTA-FEIRA". At 22:14:15
+  his iOS app loaded the home (`GET /api/app/dashboard`) and at 22:14:20 posted `cancel_attendance` from
+  it: the 04/12 presence became `proactive_decline`, 7.4 days ahead, and the engine invited others into
+  that place. At 22:14:42 he answered a reminder in the chat. The ticket's reading holds; the home card
+  read "sexta-feira" with no date, which on Thursday night is tomorrow's class.
+- The hero's eyebrow names the weekday only: `frontend/apps/web/src/components/dashboard/coach/NextClassHero.tsx`
+  (`dashboard.hero.nextClass`, "PRÓXIMA AULA · {{weekday}}", `weekdayLong`), the same on iOS `blocks.tsx`.
+  The hero is the earliest class of the student's window (`helpers/dashboard/coach_home.py` `next_class_block`,
+  `player_home.py` `build_player_next_class_block`), up to 90 days ahead.
+- Student cancel surfaces: web `AnswerButtons.tsx` `DeclineButton` (home hero and rows, AlertDialog
+  `dashboard.answer.notGoing*`, no date in it), `ClassDetailSheet.tsx` (AlertDialog, late variant),
+  `MessageBubble.tsx` (confirm only when late); iOS `blocks.tsx` `DeclineButton`, `app/class/[id].tsx`,
+  `message-bubble.tsx` (confirm only when late). All post `cancel_attendance`
+  (`packages/api/src/resources/notificationEngine.ts` `cancelAttendance`) with an instance id or
+  `(model, originalId, date)`; the server checks enrolment, start and lateness, never distance
+  (`services/notification_service.py` `cancel_attendance`, rules 19, 21).
+
+### Waves (PAD-963)
+1. ATTENDANCE-CONFIRM-48, DASHBOARD-BLOCKS-70 (shared helper, locale keys, hero eyebrow helper)
+2. ATTENDANCE-CONFIRM-49, -50 (web)
+3. ATTENDANCE-CONFIRM-51 (iOS), DASHBOARD-BLOCKS-70's iOS half
+4. ATTENDANCE-CONFIRM-52 (backend test only, no backend change)
+
 ### Open questions
+- **PAD-963: when to warn. Decided (lead, 8 Dec 2026; the owner can reverse it): (a).** The class is
+  `const:CANCEL_FAR_DAYS` (7) or more club days away: the point at which a weekday name alone no longer says
+  which class. Not taken: (b) "not the student's nearest upcoming class of that series", which misses the real
+  case (04/12 was the nearest class of its own series); (c) both. A student who means next week's class taps
+  once more; nothing is refused.
+- **PAD-963: client-only. Decided (lead, 8 Dec 2026; the owner can reverse it).** A server that refused a far
+  cancel without a confirmation field would break every iOS build in the store, which send no such field.
+  **iOS builds shipped before this one cancel a far class without the new question** (with today's confirm
+  where one exists: the home and the class detail; the chat bubble's cancel acts at once).
+- **PAD-963: the date on the hero, the surfaces, the reminder's "Não" excluded. Decided (lead, 8 Dec 2026;
+  the owner can reverse it)** as rules 33 and `dashboard.blocks` 12f say.
+- **PAD-963: copy. Decided (lead, 8 Dec 2026; the owner can reverse it):** rule 33's pt and en texts.
 - **The reminder bubble's `comeBack` (rule 32; 26 Nov 2026) — decision (spec agent; the owner can reverse
   it):** served on the reminder message to its student rather than fetched by the bubble, so web and iOS
   read one field with no extra request; the cost is a free-place read per reminder message that records a
