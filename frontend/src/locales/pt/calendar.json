@@ -363,7 +363,8 @@
       "singleDescription": "Elimina apenas esta ocorrência",
       "futureTitle": "Esta e todas as aulas futuras",
       "futureDescription": "Elimina esta aula e todas as seguintes da série",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "hideKeyboard": "Ocultar teclado"
     },
     "eventDetail": {
       "typePersonal": "Pessoal",

@@ -175,7 +175,7 @@ test: `frontend/apps/mobile/src/features/attendance/attendance-block.test.tsx` â
 - **When** the history is bucketed
 - **Then** a range whose end is at most `31` days after its start is bucketed by day, one of at most `550` days by month, and a longer one by year
 - **And** every period in the range has a bucket, the empty ones included, across a year's end too
-- **And** the Presences trend is filled the same way
+- **And** the Presences trend shares the choice of granularity and, for month and year, the fill; its daily series leaves out days with no class (`attendance.validation` rule 17j)
 test: `backend/padel_app/tests/test_attendance_history_buckets.py` â€º `test_a_full_month_is_still_daily` (+8 more)
 
 #### ATTENDANCE-HISTORY-12: Ranges are counted on the club's calendar, whatever the device's time zone (rules 6, 10)

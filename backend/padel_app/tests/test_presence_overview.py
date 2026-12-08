@@ -228,8 +228,8 @@ def test_roster_player_with_no_activity_still_appears(app, coach_world):
     assert zed["total"] == 0
 
 
-def test_trend_buckets_are_gap_filled(app, coach_world):
-    """Empty days still appear, so the chart's x-axis stays continuous."""
+def test_daily_trend_draws_only_class_days(app, coach_world):
+    """PAD-961 (rule 17j): the two class days are buckets, the quiet days of the window are not."""
     from padel_app.services.presence_overview_service import build_presence_trend
 
     start, end = _window()
@@ -244,8 +244,7 @@ def test_trend_buckets_are_gap_filled(app, coach_world):
     assert payload["granularity"] == "day"
     assert payload["total"] == 3, "three present rows across both classes"
     counts = [b["count"] for b in payload["buckets"]]
-    assert sum(counts) == 3
-    assert any(c == 0 for c in counts), "range is wider than the activity"
+    assert counts == [2, 1], "one bucket per class day, in order, none for the days between"
 
 
 @pytest.mark.criterion("ATTENDANCE-VALIDATION-19")
