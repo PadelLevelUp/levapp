@@ -155,6 +155,10 @@ def enrol(player_id, instance, source, *, invited=True, confirmed=False, validat
         # PAD-820 (notifications.reminders rule 24): when this seat was taken; the reminder pass reads
         # it to tell a student placed before the first reminder from one placed after it.
         presence.placed_at = utcnow_naive()
+        # PAD-937 (classes.join-requests rule 23): any door in settles the student's own pending request.
+        from padel_app.services.class_join_request_service import settle_pending_request
+
+        settle_pending_request(instance.id, player_id, "accepted")
 
     # PAD-316: a re-enrolment of someone who gave their spot up is a RETURN, not
     # a no-op. The row already existed, so `created` is False, and before this

@@ -6047,6 +6047,10 @@ def respond_to_notification(
         event.answered_by = "student"  # PAD-548 (rule 9)
         event.status = "expired"
         _settle_waiting_list_entry(event, "no")  # PAD-446 (waiting-list rule 15): flushes
+        # classes.join-requests rule 23 (PAD-937): the student's No withdraws their own pending request.
+        from padel_app.services.class_join_request_service import settle_pending_request
+
+        settle_pending_request(event.lesson_instance_id, event.player_id, "withdrawn", now=now)
         db.session.flush()
 
     config = get_or_create_config(event.coach_id)

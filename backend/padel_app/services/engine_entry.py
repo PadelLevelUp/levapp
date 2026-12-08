@@ -83,6 +83,12 @@ def respond_to_invitation(invitation_id: int, action: str, user_id: int, *, now:
 
     send_outbox()
     row = db.session.get(EngineInvitation, int(invitation_id))        # the outcome, as the store wrote it
+    if action == "no" and by == "student" and _recorded(effects, fx.Answered, student):
+        # classes.join-requests rule 23 (PAD-937): the student's No withdraws their own pending request.
+        from padel_app.services.class_join_request_service import settle_pending_request
+
+        if settle_pending_request(row.lesson_instance_id, row.player_id, "withdrawn", now=now) is not None:
+            db.session.commit()
     if by == "student" and _recorded(effects, fx.Answered, student):
         # engine-store rule 22: the student's own answer gets the coach's reply, as the old path's; a Yes the
         # engine answers with its sorry (no ``Placed``) gets only that.
