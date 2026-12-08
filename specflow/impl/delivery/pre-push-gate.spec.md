@@ -30,6 +30,14 @@ tests (PAD-930).
    generated `INDEX.md`, and `cortex` is on `PATH`, the gate runs `cortex validate` and fails if
    it reports an error naming one of those files. Errors in files the push did not change do not
    fail it.
+5. **A feature push does not carry the generated index (project rule, 8 Dec 2026).** Nothing
+   checks that `specflow/INDEX.md` is current, and every pull request that regenerated it
+   conflicted with every other on its totals line. A push whose changes against staging include
+   `specflow/INDEX.md` together with any other file is refused, with the line that restores
+   staging's copy (`git checkout origin/staging -- specflow/INDEX.md`). A push that changes
+   `specflow/INDEX.md` and nothing else is the regenerate pull request, made once before each
+   promotion, and passes. The refusal does not depend on `cortex` being installed and is made in
+   dry mode too.
 
 ### Not this spec
 - Which other files trigger which check, and the backend and cortex store checks.
@@ -55,6 +63,13 @@ tests (PAD-930).
 - **When** the gate runs
 - **Then** a `cortex validate (changed files)` step runs, and a validation error naming that file
   fails the gate and names the file; a push that changes only `specflow/INDEX.md` runs no such step
+
+#### DELIVERY-PREPUSH-4: The generated index is refused in a feature push (rule 5)
+- **Given** a push whose changes against staging are `specflow/INDEX.md` and a spec file
+- **When** the gate runs
+- **Then** it exits non-zero, names `specflow/INDEX.md` and prints the line that restores staging's copy
+- **And** a push that changes only `specflow/INDEX.md` passes, and a push that does not change it is not refused for it
+test: `backend/padel_app/tests/test_pad930_prepush_node_pin.py` › `test_the_generated_index_is_refused_beside_other_changes` (+ `test_a_push_of_only_the_index_or_without_it_is_not_refused_for_it`)
 
 ### Open questions
 - Should CI read `.nvmrc` (`node-version-file`) so the two cannot drift? Not in this change.

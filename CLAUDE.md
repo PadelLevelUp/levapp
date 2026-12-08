@@ -18,6 +18,8 @@ criteria carry stable ids (`PAY-REFUND-3`). Spec text that points at `.specflow/
 spec uses is a constant in a `constants.md`; a spec sees its own folder's and its ancestors' constants, no others.
 A test cites a criterion by its id: vitest `it('[PAY-REFUND-3] …')`, pytest `@pytest.mark.criterion("PAY-REFUND-3")`.
 `specflow/INDEX.md` (criteria, their tests, `unverified` marks, constants) is generated; never edit it.
+A feature pull request does not change it: it is regenerated (`cortex specs index`) once, in a pull request of its
+own, before each promotion. If yours conflicts on it, take staging's copy (`git checkout origin/staging -- specflow/INDEX.md`).
 
 A finished change updates or adds the criterion for every behaviour it changes or adds, and a test that cites it.
 
