@@ -203,11 +203,18 @@ def _mirror(attempt, **flags):
 
 
 def mark_superseded(attempt, *, expired=False):
-    """Returns the message whose metadata changed, or None."""
+    """Returns the message whose metadata changed, or None.
+
+    PAD-946 (engine-store STORE-74): inside a unit of work (the new engine's unit, where a return's
+    placement retires the earlier round through ``lesson_service.enrol``) this only flushes, so the
+    retirement commits with the unit or not at all; outside one (the old reminder pass, the outbox)
+    it commits by itself, as before. The caller's ``message_edited`` waits for that commit."""
+    from padel_app.tools.unit_of_work import commit_or_flush
+
     attempt.superseded = True
     if expired:
         attempt.expired = True
-    db.session.commit()
+    commit_or_flush()
     flags = {"superseded": True}
     if expired:
         flags["expired"] = True
