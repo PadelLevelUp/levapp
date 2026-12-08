@@ -145,10 +145,15 @@ owner's approval (Open questions); the keys, placeholders and editor places are 
     |---|---|---|
     | the same day | hoje | today |
     | the next day | amanhã | tomorrow |
-    | two days on | depois de amanhã | the day after tomorrow |
+    | two days on | esta terça-feira / este sábado | this Tuesday |
     | later this week | esta sexta-feira / este sábado | this Friday |
     | any day next week | na próxima segunda-feira / no próximo domingo | next Monday |
     | later, or past | dia 23/02 | 23/02 |
+    **Two days on is named by its weekday, in the this-week form, even across the week boundary
+    (PAD-939, owner's ticket, 26 Nov 2026).** "depois de amanhã" made students read the class as the
+    next day; a Sunday invitation for a Tuesday class now reads "esta terça-feira" / "this Tuesday",
+    never "na próxima terça-feira", which would read as a week later. "hoje" and "amanhã" stay; three
+    days on or more follow the week rule as before.
     The four choices (name, no preposition, week boundary, send time) were the coordinator's, from
     the ticket's "to validate" table, and were relayed to the owner as information (2026-10-08).
     No English built-in default uses `{day}`; since PAD-815 (rule 27) the Portuguese built-ins of
@@ -515,6 +520,14 @@ test: `backend/padel_app/tests/test_pad840_cancel_reason.py` › `test_a_text_le
 - **And** the coach's `reminder` reads as stored, `reminder_declined` resolves to the new built-in, and the stored JSON is unchanged
 test: `backend/padel_app/tests/test_pad815_approved_pt_texts.py` › `test_the_approved_pt_texts_are_the_built_ins_and_a_stored_text_is_kept`
 
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-43: Two days on names the weekday, never "depois de amanhã" (rule 18, PAD-939)
+- **Given** a send on Sunday 22/11 at 19:00 on the club clock
+- **When** `{day}` renders for a class on that Sunday, on Monday 23/11 and on Tuesday 24/11, in `pt` and in `en`, and a Wednesday send renders it for that Friday
+- **Then** they read "hoje" / "today", "amanhã" / "tomorrow", "esta terça-feira" / "this Tuesday", and "esta sexta-feira" / "this Friday"
+- **And** a class two days on from each of the seven send weekdays never reads "depois de amanhã", "the day after tomorrow", "próxima"/"próximo" or "next"
+- **And** no class, at any distance, renders "depois de amanhã" or "the day after tomorrow", and the coach's `invite` built-in for the Tuesday class reads "Olá Ana, abriu uma vaga esta terça-feira 24/11 às 09:00. Queres vir?"
+test: `backend/padel_app/tests/test_pad549_smart_day.py` › `test_two_days_on_names_the_weekday`
+
 ### Today (PAD-836)
 - Placeholder values: `backend/padel_app/services/message_text.py` `template_variables` (the one set, rule 3a)
   plus `class_placeholders` (`{type}`, `{date}`, `{court}`, `{day}`). No duration or club value exists.
@@ -594,6 +607,12 @@ test: `backend/padel_app/tests/test_pad815_approved_pt_texts.py` › `test_the_a
   `invite`'s "{day} {date}" repeats the date for a class past next week ("dia 23/02 23/02").
 
 ### Open questions
+- **Two days on across the week boundary (PAD-939; lead, 8 Dec 2026: decided, (a)).** Weeks run Monday to
+  Sunday, so a Sunday send for a Tuesday class (the reported case) and a Saturday send for a Monday class
+  fall in "next week". Taken: (a) the this-week form, "esta terça-feira", the form the field uses for
+  the other weekdays, which never says "próxima" for a class two days away. Not taken: (b) dropping the
+  two-days case and letting the week rule say "na próxima terça-feira", which reads as a week later;
+  (c) the bare weekday "terça-feira" for two days on only, a form the field uses nowhere else.
 - Templates for the engine's new kinds (sorry, added, side moved, the coach alert) — Decision (coordinator, owner away, PAD-912, 2026-11-11; the owner can reverse it):
   written in both locales and rendered on web and iOS together; an iOS template editor stays out (the
   PAD-430 reason under Notes).
