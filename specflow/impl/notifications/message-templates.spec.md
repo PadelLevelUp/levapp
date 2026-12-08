@@ -283,6 +283,17 @@ owner's approval (Open questions); the keys, placeholders and editor places are 
     description "Enviada quando um aluno aceita entrar na lista de espera depois da oferta." / "Sent when a
     student agrees to join the waiting list after the offer.", with rule 3a's badges like the others.
     Web only: iOS has no template editor (Notes, PAD-430); the text itself reaches iOS unchanged.
+29. **A stored copy of a retired `waiting_list_confirm` built-in reads as today's, in the coach's locale
+    (PAD-940; numbering unconfirmed; built under the lead's assumption, Open questions).** A stored
+    `waiting_list_confirm` that is byte for byte one of its retired built-ins, "You're on the waiting
+    list! We'll let you know if a spot opens." or "Estás na lista de espera! Avisamos-te se abrir uma
+    vaga." (both before PAD-678), reads as today's built-in **of the coach's locale**, wherever templates
+    are read (the message, the preview and the editor), like rule 26. Any other stored text is used as
+    saved, and nothing stored is rewritten. This is not rule 27's case: rule 27 keeps the stored copies
+    of the ten keys a coach could edit, and a copy there may be the coach's choice; `waiting_list_confirm`
+    was not editable before rule 28, so a stored copy is only the editor's save of the whole resolved set
+    (rule 26), never a choice, and it was saved in whichever language the defaults were then (before
+    PAD-39 there were only English ones).
 30. **A student with no name is greeted without one in Portuguese (PAD-940; numbering unconfirmed).**
     `{name}` for a student whose account has no name renders "there" in `en` (as before) and is empty in
     `pt`, where the English word was sent before; rule 7's collapse then reads "Olá {name}, abriu" as
@@ -543,6 +554,13 @@ test: `frontend/apps/web/src/components/settings/MessageTemplatesSection.test.ts
 - **Then** the offer and the confirmation are each the built-in of the coach's language, and no message in that conversation is in the other language
 test: `backend/padel_app/tests/test_pad940_message_language.py` › `test_the_waiting_list_flow_speaks_the_coachs_language`
 
+#### NOTIFICATIONS-MESSAGE-TEMPLATES-42: A stored copy of a retired waiting-list confirmation reads in the coach's language (rule 29, PAD-940)
+- **Given** a `pt` coach storing the retired English built-in of `waiting_list_confirm`, an `en` coach storing the retired Portuguese one, and a `pt` coach storing a text of their own (one character off the retired one)
+- **When** their templates are read, the settings are fetched, a preview is rendered, and a student of each says yes to the waiting-list offer
+- **Then** the first two read and send today's built-in of their own locale, the third sends their text as saved
+- **And** nothing stored is rewritten
+test: `backend/padel_app/tests/test_pad940_message_language.py` › `test_a_stored_retired_confirmation_reads_in_the_coachs_language`
+
 #### NOTIFICATIONS-MESSAGE-TEMPLATES-40: A nameless student is not called "there" in Portuguese (rule 30, PAD-940)
 - **Given** a student whose account has no name
 - **When** `invite` is rendered from the built-in in `pt` and in `en`
@@ -662,6 +680,10 @@ test: `backend/padel_app/tests/test_pad940_message_language.py` › `test_every_
 - **`class_cancelled` is still not editable (PAD-928, messages-m3).** The ticket asks for the removal
   notice to be editable "como as outras"; the cancellation notice it is modelled on has never been in the
   web editor. Not added here (out of the ticket's ask); a candidate for its own ticket.
+- **Rule 29 and rule 27 (PAD-940; lead's assumption, 8 Dec 2026, asked upward).** Rule 29 reads rule 27's
+  "a stored copy of an old default is used as saved" as the owner's word on the ten PAD-815 keys it lists,
+  not on `waiting_list_confirm`, which was never editable. If the owner reads rule 27 wider, rule 29 and
+  its code commit come out, and the two coaches' stored English copy becomes a prod data question for the owner.
 - **Fixed texts in the student's language (PAD-940; lead, 8 Dec 2026: left as they are, question passed to
   the owner).** Every template follows the coach's locale (rule 11), but three fixed texts follow the
   student's own `users.language`: the class-request answers (`class_request_service._tell_student`), the
