@@ -19,6 +19,7 @@
 #                       --full, or a change to models/migrations, runs the whole suite
 #   cortex/             `cortex store validate` reports no error
 #   specflow/           `cortex validate` names none of the changed files (INDEX.md excluded: generated)
+#   specflow/INDEX.md   refused beside any other changed file (rule 5); alone it is the regenerate PR
 # Markdown files never trigger the frontend/backend checks, except cortex/ (B-240). Missing node_modules or backend/.venv
 # is reported as such, not as a compiler error.
 # Not covered locally (CI only): Postgres + `flask db check`, the Android/Maestro lane.
@@ -77,6 +78,17 @@ git fetch -q origin staging 2>/dev/null || echo "(could not fetch origin; using 
 MB="$(git merge-base "$SHA" "$BASE_REF")" || { red "no merge base with $BASE_REF"; exit 2; }
 CHANGED="$(git diff --name-only "$MB" "$SHA")"
 echo "levapp pre-push gate: $(git rev-parse --short "$SHA") vs $BASE_REF ($(printf '%s\n' "$CHANGED" | grep -c . ) files changed)"
+
+# 0. The generated index never rides in a feature push (delivery.pre-push-gate rule 5; project rule,
+#    8 Dec 2026). Nothing checks that specflow/INDEX.md is current, and every PR that regenerated it
+#    conflicted with every other on its totals line. Alone, it is the regenerate PR made before a
+#    promotion. Checked in dry mode too, and without cortex.
+if grep -qxF 'specflow/INDEX.md' <<<"$CHANGED" && [ "$(grep -c . <<<"$CHANGED")" -ne 1 ]; then
+  red "specflow/INDEX.md is changed beside other files: feature pushes do not carry the generated index."
+  echo "Restore staging's copy and commit:  git checkout origin/staging -- specflow/INDEX.md"
+  echo "(The index is regenerated once, in a pull request of its own, before each promotion.)"
+  FAILED+=("specflow/INDEX.md in a feature push")
+fi
 
 TREE_ONLY="${PREPUSH_TREE_ONLY:-}"
 if [ -z "$TREE_ONLY" ] && [ "$SHA" = "$(git rev-parse HEAD)" ]; then
