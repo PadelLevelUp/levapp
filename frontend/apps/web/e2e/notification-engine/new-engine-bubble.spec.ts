@@ -9,17 +9,28 @@
  * Asserted by test ids only (PAD-320).
  */
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAsCoach, loginAsStudent2, STUDENT3_PASSWORD, STUDENT3_USERNAME } from "../helpers/auth";
+import {
+  loginAsCoach,
+  loginAsStudent2,
+  STUDENT2_PASSWORD,
+  STUDENT2_USERNAME,
+  STUDENT3_PASSWORD,
+  STUDENT3_USERNAME,
+} from "../helpers/auth";
 import { API_APP, API_AUTH } from "../helpers/api";
 import { removeClassesOnDay } from "../helpers/cleanup";
 import { engineInvite, restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
+import { newestMessageIds, removeMessagesSince } from "../helpers/engine-messages";
 
 const COACH = "e2e-coach";
 const COACH_NAME = "E2E Coach";
 const STUDENT_NAME = "E2E Student Two";
 const CLASS_TITLE = "E2E New Engine Bubble";
+/** The coach's chats this test writes to: the browser student and the student who takes the spot. */
+const CHAT_NAMES = [STUDENT_NAME, "E2E Student Three"];
 
 let created: { date: string } | null = null;
+let before = new Map<number, number>();
 
 async function token(request: APIRequestContext, username: string, password: string): Promise<string> {
   const res = await request.post(`${API_AUTH}/login`, { data: { username, password } });
@@ -44,21 +55,20 @@ async function openChat(page: Page, name: string) {
   await expect(page.getByTestId("message-scroller")).toBeVisible({ timeout: 10000 });
 }
 
+test.beforeEach(async ({ request }) => {
+  before = await newestMessageIds(request, await coachToken(request), CHAT_NAMES);
+});
+
 test.afterEach(async ({ request }) => {
   const tok = await coachToken(request);
   const auth = { Authorization: `Bearer ${tok}` };
-  // The engine's messages in the coach's chat with the student, so no live new-engine bubble is left.
-  const convs = await request.get(`${API_APP}/conversations`, { headers: auth });
-  const conv = ((await convs.json()).conversations as Array<{ id: number; participantName: string }>).find(
-    (c) => c.participantName === STUDENT_NAME,
-  );
-  if (conv) {
-    const detail = await request.get(`${API_APP}/conversation/${conv.id}`, { headers: auth });
-    const messages = (await detail.json()).messages as Array<{ id: number; metadata?: { engine?: string } }>;
-    for (const m of messages.filter((x) => x.metadata?.engine === "new")) {
-      await request.delete(`${API_APP}/message/${m.id}`, { headers: auth }).catch(() => null);
-    }
-  }
+  // Every message the test left in the coach's chats: the engine's bubbles and the coach's replies
+  // (PAD-959), each removed by its sender.
+  await removeMessagesSince(request, tok, CHAT_NAMES, before, [
+    tok,
+    await token(request, STUDENT2_USERNAME, STUDENT2_PASSWORD),
+    await token(request, STUDENT3_USERNAME, STUDENT3_PASSWORD),
+  ]);
   if (created) await removeClassesOnDay(request, auth, created.date, (e) => e.title === CLASS_TITLE);
   created = null;
   restoreOldEngine(COACH);
