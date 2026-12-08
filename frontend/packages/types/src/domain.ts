@@ -1539,6 +1539,8 @@ export interface MessageTemplates {
   reminder_confirmed: string;
   reminder_declined: string;
   waiting_list_offer: string;
+  /** PAD-940 (rule 28): the confirmation after a yes to the offer. Optional: the server always sends it. */
+  waiting_list_confirm?: string;
   /** PAD-446: the waiting list is asked first (replaces `waiting_list_placed`). */
   waiting_list_invite: string;
   /** PAD-330 / PAD-489: the coach put the student in a class. Optional: older configs lack them

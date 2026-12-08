@@ -303,7 +303,9 @@ def template_variables(player, source, locale, *, side: str = "") -> dict:
 
     user = getattr(player, "user", None) if player is not None else None
     full_name = (getattr(user, "name", None) or "").strip()
-    first_name = full_name.split()[0] if full_name else "there"
+    # PAD-940 (message-templates rule 30): no name greets "there" in English only; in Portuguese the
+    # placeholder is empty and the formatter's collapse turns "Olá , abriu" into "Olá, abriu".
+    first_name = full_name.split()[0] if full_name else ("there" if locale == "en" else "")
     is_instance = isinstance(source, LessonInstance)
     start = getattr(source, "start_datetime", None)
     return {

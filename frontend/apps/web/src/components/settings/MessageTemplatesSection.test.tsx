@@ -358,3 +358,23 @@ describe("PAD-840 the cancellation notice (notifications.message-templates rule 
     expect(onChange).toHaveBeenCalledWith({ ...templates, class_cancelled: "Aula cancelada: {reason}" });
   });
 });
+
+describe("MessageTemplatesSection — the waiting-list confirmation (PAD-940, message-templates rule 28)", () => {
+  it("[NOTIFICATIONS-MESSAGE-TEMPLATES-38] the waiting-list confirmation is editable after the offer", () => {
+    const onChange = vi.fn();
+    const templates = { ...TEMPLATES, waiting_list_confirm: "You're on the waiting list!" };
+    render(<MessageTemplatesSection templates={templates} onChange={onChange} />);
+
+    const rows = Array.from(document.querySelectorAll("[data-testid^='template-row-']")).map((el) =>
+      el.getAttribute("data-testid"),
+    );
+    expect(rows.indexOf("template-row-waiting_list_confirm")).toBe(rows.indexOf("template-row-waiting_list_offer") + 1);
+    const row = within(screen.getByTestId("template-row-waiting_list_confirm"));
+    row.getByText("settings.templates.labels.waitingListConfirm");
+    row.getByText("settings.templates.descriptions.waitingListConfirm");
+    expect((row.getByRole("textbox") as HTMLTextAreaElement).value).toBe("You're on the waiting list!");
+
+    fireEvent.change(row.getByRole("textbox"), { target: { value: "Ficaste em lista de espera." } });
+    expect(onChange).toHaveBeenCalledWith({ ...templates, waiting_list_confirm: "Ficaste em lista de espera." });
+  });
+});
