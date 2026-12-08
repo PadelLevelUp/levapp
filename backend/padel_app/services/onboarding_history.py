@@ -477,11 +477,13 @@ def plan(data, coach):
                                    "lesson_minutes": length, "lessons": row["minutes"] // length,
                                    "start_time": row.get("start_time") or "09:00"})
 
-    result.table = _table(history, result)
+    # Rule 40: classes owed counts the app's balance before the run, as the proof (rule 26) expects it.
+    balances = {k: v.get("makeupsBalance", 0) for k, v in app_numbers(coach.id, first, through).items()}
+    result.table = _table(history, result, balances)
     return result
 
 
-def _table(history, result):
+def _table(history, result, balances=None):
     """Rule 18: per student, what the file's loaded rows give, beside the sheet's totals and the excluded rows."""
     rows = {}
 
@@ -513,7 +515,7 @@ def _table(history, result):
     sheet = {_key(t["student"]): t for t in history.get("sheet_totals", [])}
     for k, entry in rows.items():
         entry["balance"] = entry["guest_min"] - entry["just_min"]
-        entry["owed"] = max(entry["just_n"] - entry["guest_n"], 0)
+        entry["owed"] = max((balances or {}).get(k, 0) + entry["just_n"] - entry["guest_n"], 0)
         entry["sheet"] = sheet.get(k)
     return sorted(rows.values(), key=lambda e: _key(e["student"]))
 
