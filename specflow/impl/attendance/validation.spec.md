@@ -1018,9 +1018,9 @@ test: `frontend/apps/web/src/pages/PresencesPage.test.tsx` › `opens on the def
   (`helpers/calendar_helpers.py:271`): its events carry `date` (an instance's own day, a virtual
   occurrence's `occ_date`). The only coach cancel is the delete (`classes.delete`), which removes the
   occurrence from that feed; no route writes `LessonInstance.status = "canceled"`, and `class_request_service._busy_by_day`
-  (`class_request_service.py:221`) is the precedent for still skipping such an event. The existing
-  `test_trend_buckets_are_gap_filled` (`test_presence_overview.py`) asserts the old daily zeros and is
-  rewritten by the build.
+  (`class_request_service.py:221`) is the precedent for still skipping such an event. The old
+  `test_trend_buckets_are_gap_filled` (`test_presence_overview.py`) asserted the daily zeros and became
+  `test_daily_trend_draws_only_class_days`.
 - (PAD-961) The clients that draw the trend: web `PresenceCharts.tsx` (`trendData`, a category axis on
   `label` with `preserveStartEnd`, so missing days only shorten it); iOS `PresenceReportCharts.tsx` through
   `attendanceSeries` (`features/attendance/attendance-series.ts`, shared with the student's history, so it
@@ -1064,27 +1064,27 @@ test: `frontend/packages/config/src/presence-periods.test.ts` (+ `frontend/apps/
 - **Then** the buckets are exactly the weekdays, in order, each with its own date, and no Saturday or Sunday bucket exists
 - **And** `total` equals the sum of the buckets
 - **And** a weekday with no class (a holiday the coach removed from the series) has no bucket either
-test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `[ATTENDANCE-VALIDATION-75] a weekday coach's month has only weekday buckets` (new)
+test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `test_a_weekday_coachs_month_has_only_weekday_buckets`
 
 #### ATTENDANCE-VALIDATION-76: A class day nobody attended is a bucket with 0 (rule 17j, PAD-961)
 - **Given** a weekday on which the coach had a class with no presence at all, and another weekday whose class is a recurring one that was never opened, so it has no `LessonInstance` row
 - **When** the trend is read for the month
 - **Then** both days are buckets with `count` 0, and the line is not broken there
-test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `[ATTENDANCE-VALIDATION-76] a class day with no presences, materialised or not, is a zero bucket` (new)
+test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `test_a_class_day_with_no_presences_materialised_or_not_is_a_zero_bucket`
 
 #### ATTENDANCE-VALIDATION-77: A day with no class, or only a removed one, is left out, whoever the filter names (rules 17a, 17j, PAD-961)
 - **Given** a day on which the coach's only class was removed (one occurrence of a recurring class, or a one-off), a day with a class today later on, and `playerIds` naming one student who missed a class day
 - **When** the trend is read daily, with and without `playerIds`
 - **Then** the removed day has no bucket, in either read, and today (class later on) has one with the presences so far
 - **And** the filtered student's missed class day is a bucket with 0, and the days drawn are the same with and without `playerIds`, and with `playerIds` naming nobody
-test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `[ATTENDANCE-VALIDATION-77] removed days are left out and the player filter never changes the days` (new)
+test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `test_removed_days_are_left_out_and_the_player_filter_never_changes_the_days`
 
 #### ATTENDANCE-VALIDATION-78: Month and year trends, and the student's history, keep every period (rules 17b, 17j, PAD-961)
 - **Given** the trailing 90 days (monthly) and a window of several years (yearly), with a month that had no class at all
 - **When** the trend is read
 - **Then** every month, and every year, of the window has a bucket, the empty one at 0, and the running month is the last bucket as before (criterion 51)
 - **And** `GET /attendance_history` for a daily range still answers a bucket for every day, weekends included (`attendance.history` rule 5)
-test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `[ATTENDANCE-VALIDATION-78] month and year trends and the student history stay contiguous` (new)
+test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `test_month_and_year_trends_and_the_student_history_stay_contiguous`
 
 #### ATTENDANCE-VALIDATION-79: Both shells draw the days the server sent, each labelled by its own date (rule 17j, PAD-961)
 - **Given** a daily trend of Thursday 3, Friday 4, Monday 14 and Tuesday 15 September, with counts 2, 0, 3 and 1
@@ -1093,7 +1093,7 @@ test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `[ATTENDANCE
 - **And** the labels are the buckets' own dates (web "3 Sep"; iOS "3", "4", "14", "15"), never weekday names or positions
 - **And** a month of seven class days across three weeks is labelled by date on iOS too, not by weekday
 - **And** a daily trend of Monday to Friday of one week keeps its weekday names on iOS ("Mon" to "Fri"), as does a contiguous seven-day history
-test: `frontend/apps/web/src/components/presences/PresenceCharts.test.tsx` › `[ATTENDANCE-VALIDATION-79] draws only the buckets it is given, labelled by date` (new) (+ `frontend/apps/mobile/src/features/attendance/attendance-series.test.ts` › `[ATTENDANCE-VALIDATION-79] labels a sparse daily series by date and a single week by weekday` (new))
+test: `frontend/apps/web/src/components/presences/PresenceCharts.test.tsx` › `[ATTENDANCE-VALIDATION-79] draws only the buckets it is given, labelled by date` (+ `frontend/apps/mobile/src/features/attendance/attendance-series.test.ts` › `[ATTENDANCE-VALIDATION-79] labels a sparse daily series by date and a single week by weekday`)
 
 
 ### Open questions

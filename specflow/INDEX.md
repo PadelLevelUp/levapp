@@ -9468,6 +9468,12 @@ Untagged tests: 4288
 - **ATTENDANCE-VALIDATION-73** `frontend/packages/config/src/presence-periods.test.ts` › [ATTENDANCE-VALIDATION-73] all history sends the constant from and the club's today, with no season
 - **ATTENDANCE-VALIDATION-74** `backend/padel_app/tests/test_pad837_presence_period.py` › test_an_all_history_from_is_raised_to_the_first_occurrence
 - **ATTENDANCE-VALIDATION-74** `backend/padel_app/tests/test_pad837_presence_period.py` › test_an_all_history_period_with_no_occurrence_starts_today
+- **ATTENDANCE-VALIDATION-75** `backend/padel_app/tests/test_pad961_trend_class_days.py` › test_a_weekday_coachs_month_has_only_weekday_buckets
+- **ATTENDANCE-VALIDATION-76** `backend/padel_app/tests/test_pad961_trend_class_days.py` › test_a_class_day_with_no_presences_materialised_or_not_is_a_zero_bucket
+- **ATTENDANCE-VALIDATION-77** `backend/padel_app/tests/test_pad961_trend_class_days.py` › test_removed_days_are_left_out_and_the_player_filter_never_changes_the_days
+- **ATTENDANCE-VALIDATION-78** `backend/padel_app/tests/test_pad961_trend_class_days.py` › test_month_and_year_trends_and_the_student_history_stay_contiguous
+- **ATTENDANCE-VALIDATION-79** `frontend/apps/mobile/src/features/attendance/attendance-series.test.ts` › [ATTENDANCE-VALIDATION-79] labels a sparse daily series by date and a single week by weekday
+- **ATTENDANCE-VALIDATION-79** `frontend/apps/web/src/components/presences/PresenceCharts.test.tsx` › [ATTENDANCE-VALIDATION-79] draws only the buckets it is given, labelled by date
 - **AUTH-PUSH-SUBSCRIPTION-16** `frontend/apps/web/src/utils/messagesPushBanner.test.ts` › [AUTH-PUSH-SUBSCRIPTION-16] each browser state gives one line, and none without a Push API or before the subscription is read
 - **AUTH-PUSH-SUBSCRIPTION-16** `frontend/apps/web/src/utils/messagesPushBanner.test.ts` › [AUTH-PUSH-SUBSCRIPTION-16] the Messages page takes its line from the decision and renders each line only for its result
 - **NOTIFICATIONS-ENGINE-PLANNING-45** `backend/padel_app/tests/test_invitation_engine_planning.py` › test_a_flexible_invitation_fills_one_types_budget
