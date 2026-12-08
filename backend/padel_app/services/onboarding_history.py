@@ -866,6 +866,63 @@ def app_numbers(coach_id, first, through):
             for p in stats["players"]}
 
 
+def _row_proof(plan_, record_ids):
+    """Rule 38: every presence the run wrote, read back and set against the file's rows as multisets.
+    Returns ``(problems, per_student)`` where ``per_student`` is ``{key: (file rows, matched rows)}``."""
+    from collections import Counter
+
+    from padel_app.models import Association_PlayerLesson, Player, Presence
+    from padel_app.sql_db import db
+
+    def note_of(value):
+        return (value or "").strip() or None
+
+    want = Counter()
+    for row in plan_.absences:
+        kind = "unjustified" if row["type"] == "unjustified" else "justified"
+        want[("absent", _key(row["student"]), row["date"], row["class"].lesson.id, row["minutes"], kind,
+              note_of(row.get("note")))] += 1
+    for row in plan_.guests:
+        want[("guest", _key(row["student"]), row["date"], row["class"].lesson.id, row["minutes"], None, None)] += 1
+    for adj in plan_.adjustments:
+        want[("adjustment", _key(adj["student"]), adj["date"], None, adj["lesson_minutes"], "justified", None)] += adj["lessons"]
+
+    adjustment_lessons = {int(i) for i in record_ids.get("lessons", [])}
+    ids = {int(i) for i in record_ids.get("presences", [])} | {int(k) for k in record_ids.get("presence_before", {})}
+    have, problems = Counter(), []
+    for presence in Presence.query.filter(Presence.id.in_(ids or [-1])).all():
+        instance = presence.lesson_instance
+        day = instance.start_datetime.date().isoformat()
+        minutes = int((instance.end_datetime - instance.start_datetime).total_seconds() // 60)
+        person = db.session.get(Player, presence.player_id)
+        k = _key(person.user.name)
+        enrolled = Association_PlayerLesson.query.filter_by(
+            lesson_id=instance.lesson_id, player_id=presence.player_id).first() is not None
+        if presence.status == "absent":
+            if instance.lesson_id in adjustment_lessons:
+                have[("adjustment", k, day, None, minutes, presence.justification, None)] += 1
+            else:
+                have[("absent", k, day, instance.lesson_id, minutes, presence.justification, note_of(presence.note))] += 1
+        elif presence.status == "present" and not enrolled:
+            have[("guest", k, day, instance.lesson_id, minutes, None, None)] += 1
+        elif presence.status != "present":
+            problems.append(f"{k}, {day}: a row the run wrote has status {presence.status}")
+    per_student = {}
+    for key, n in want.items():
+        got = min(n, have.get(key, 0))
+        mine = per_student.setdefault(key[1], [0, 0])
+        mine[0] += n
+        mine[1] += got
+    for label, left, right in (("missing from the app", want - have, None), ("written but not in the file", have - want, None)):
+        for key, n in left.items():
+            kind, student, day, lesson, minutes = key[:5]
+            problems.append(f"row {label}: {student}, {kind}, {day}, {minutes} minutes"
+                            + (f", class #{lesson}" if lesson else "") + (f" (x{n})" if n > 1 else ""))
+            if student not in per_student and label.startswith("written"):
+                per_student[student] = [0, 0]
+    return problems, {k: tuple(v) for k, v in per_student.items()}
+
+
 def _prove(data, plan_, record_ids, coach, club, before):
     """Rule 26: ownership, nothing left to validate, and what the run changed in the app's numbers (``before`` is
     the reading taken just before the first write) equals the file's loaded rows."""
@@ -902,6 +959,8 @@ def _prove(data, plan_, record_ids, coach, club, before):
             problems.append(f"{c.title}: {left} rows are left to validate up to {c.cutoff(through)}")
 
     numbers = app_numbers(coach.id, first, through)
+    row_problems, row_counts = _row_proof(plan_, record_ids)
+    problems.extend(row_problems)
     lines = ["Expected vs app (file loaded rows / what the run changed, owed expected / app; ✓ = equal):"]
     for e in plan_.table:
         app = numbers.get(_key(e["student"]))
@@ -922,6 +981,8 @@ def _prove(data, plan_, record_ids, coach, club, before):
             if expected != found:
                 verb = "is" if label == "owed" else "changed by"
                 problems.append(f"{e['student']}: {label} {verb} {found} in the app, the file's rows give {expected}")
+        want_rows, got_rows = row_counts.get(_key(e["student"]), (0, 0))
+        cells.append(f"rows {got_rows}/{want_rows} " + ("✓" if got_rows == want_rows else f"Δ{got_rows - want_rows:+d}"))
         lines.append(f"  {e['student']}: " + ", ".join(cells)
                      + (f"; excluded just {e['ex_just']} unj {e['ex_unj']} guest {e['ex_guest']}"
                         if e["ex_just"] or e["ex_unj"] or e["ex_guest"] else ""))
