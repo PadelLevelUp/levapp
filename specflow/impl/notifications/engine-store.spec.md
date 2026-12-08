@@ -245,6 +245,7 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
     | Automatic invitations, rounds as invitations stop counting, re-offers, waiting-list invitations, automatic entry, coach alerts, approval requests and their withdrawal, a dismissed group reopened | the session does not fill | `planner.decide`: the tick and every request's re-plan (`plans`, rule 17) |
     | The final sides at `last_invite_at` and their `side_moved` message (`notifications.engine-timeline` rule 6) | the session does not fill (Open questions) | `timeline.due`, the tick |
     | Scheduled attendance requests and their repeats (`notifications.engine-timeline` rule 2) | the session does not ask | `messages.due`, the tick |
+    | A student's "Vou" before any request reached them (`attendance.confirm` rule 27's opener by time, `pendingConfirmation`) | the session does not ask | rule 21 |
     | A request's own effects (an answer, a No, a cancellation, a return, a waiting-list join or leave, the coach's add, side, exclusion, absence mark), and the coach's replies to the acting student (rule 22) | never | rules 17, 22 |
     | The coach's invitation by hand and attendance request by hand | never | rule 17 |
 
@@ -320,6 +321,26 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
     coach's absent mark leaves, and that is no answer (rule 19). A No from a
     student who was never asked creates no attempt; a Yes keeps rule 13's. A coach's mark is no answer
     (rule 19): it reaches the engine through `coach_marks_absent`, never through these paths.
+
+21. **A "Vou" is refused where the old path refused it (`attendance.confirm` rules 27 and 29, `_refuse_yes`,
+    PAD-570; PAD-943).** On a new-engine class, `respond_reminder` with `yes` from a student whose presence
+    is not `absent` answers before the engine is asked, and writes nothing on a refusal: no `ReminderAttempt`
+    answer, no presence field, no live event, and no reply from the coach (rule 22 sends one only for an
+    answer the engine recorded).
+    - `{"action": "already_marked"}` when the coach marked the row present (`attended`). Rule 24 already keeps
+      such a student from being asked, so only a stale screen or an old build sends it.
+    - `{"action": "not_yet_asked"}` when the student is `planned` and was not asked. They have no
+      `ReminderAttempt` row for the occurrence (scheduled, by hand, or the one a Yes leaves, rule 13; as
+      `student_may_confirm` reads it), and either the session does not ask (rule 18: the coach's automatic
+      notifications or the class's notifications off) or its first attendance-request instant has not passed.
+    - The class detail's and the dashboard's `pendingConfirmation` (`student_may_confirm`) reads the same.
+      On a new-engine class its opener by time is rule 18's **asks**, not the class's `notifications_enabled`
+      alone, so a student is never offered "Vou" on a class the run will not ask. With the coach's automatic
+      notifications off, the button shows only once the coach asks by hand: the cost the owner accepted with
+      answer 2 of PAD-942's questions (8 Dec 2026).
+    - A student already `coming` gets rule 13's answer, and rule 13's repair (STORE-26) still runs.
+      STORE-25 to STORE-27 and STORE-32 stand as written. "Afinal vou" (an absent row) is not refused here
+      (rules 14, 15).
 
 22. **Every answer the student makes gets the coach's reply, as on the old engine (PAD-959; the owner's
     ticket of 2 Dec 2026: "Quando o aluno responde 'Vou' ou 'Não vou', sai a resposta automática do
@@ -964,6 +985,33 @@ test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `tes
   marked one's `response` is unchanged
 test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `test_a_student_the_coach_marked_present_is_not_asked`
 
+#### NOTIFICATIONS-ENGINE-STORE-58: A "Vou" on a row the coach marked present answers already_marked (rule 21)
+- **Given** a new-engine class whose regular the coach marked present before the start, after the first
+  attendance-request instant, the coach's replies customised
+- **When** the regular posts `yes` to `/api/app/notify/respond_reminder`
+- **Then** the answer is `{"action": "already_marked"}`; no `ReminderAttempt` is answered or created, the
+  presence is unchanged, no live event is published and no message from the coach is sent
+test: `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_yes_on_a_row_the_coach_marked_answers_already_marked`
+
+#### NOTIFICATIONS-ENGINE-STORE-59: A "Vou" before the student was asked answers not_yet_asked (rule 21)
+- **Given** a new-engine class whose first attendance request is 6 h before it, a planned regular; the same
+  class with the class's notifications off; and the same class with the coach's automatic notifications off
+- **When** the regular posts `yes` one minute before that instant, then one minute after it; and on each
+  switched-off class after the instant, then after the coach asked by hand
+- **Then** before the instant the answer is `not_yet_asked`, `pendingConfirmation` is false and nothing is
+  written or sent; after it the answer is `confirmed`; on each switched-off class `pendingConfirmation` is
+  false and the answer `not_yet_asked` until the coach's ask, then `confirmed`
+test: `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_yes_before_the_student_was_asked_answers_not_yet_asked`
+
+#### NOTIFICATIONS-ENGINE-STORE-75: A "Vou" after an ask still confirms with the coach's reply; a refused one gets none (rules 21, 22)
+- **Given** a new-engine class past its first attendance-request instant, a regular who was asked, and the
+  coach's `reminder_confirmed` customised
+- **When** the regular posts `yes`; and a second regular, never asked on a class whose notifications are off,
+  posts `yes`
+- **Then** the first is `confirmed`, the presence reads coming, and exactly one reply from the coach is sent;
+  the second is `not_yet_asked` and no reply is sent
+test: `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_yes_after_an_ask_confirms_with_its_reply_and_a_refused_one_gets_none`
+
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,
    `dispatch`); `ApprovalRequest` joins the outbox with `notifications.engine-planning` wave 6.
@@ -1036,6 +1084,11 @@ test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `tes
    off, the run's two transition writes, the snapshot's `asks_since` and coach-marked-present students),
    `invitation_engine/snapshot.py`, `invitation_engine/messages.py` (`due` and `coach_ask`),
    `services/engine_runner.py` (the transitions before the listing).
+
+19. (PAD-943, the Vou refusals, 2026-12-08) STORE-58, STORE-59, STORE-75 — `services/notification_service.py`
+   (`respond_to_reminder`'s new-engine branch runs `_refuse_yes` first; `student_may_confirm`'s opener reads
+   rule 18's asks on a new-engine class), `services/engine_store.py` (the one-session asks read). No client
+   change: both map the two codes through `packages/config` `reminder-answer.ts`, copy in both locales.
 
 ### Open questions
 - A stale `presences.side` after a cancel (rule 9) — left as is (lead, 2026-11-14): a student who joined
@@ -1213,3 +1266,5 @@ test: `backend/padel_app/tests/test_pad938_reminders_from_switch_on.py` › `tes
     in that window is born without `asks_off_at`; the new code's first run marks it off if it does not ask.
     The gap is the deploy window: a class switched on inside it is not limited, and a private occurrence
     the old release materialised in it is reminded at the new code's first run, minutes late.
+- **PAD-943's open question (a row the coach marked present) is closed by the owner's answer 9 of 8 Dec 2026**
+  (rule 24: such a student is not asked). Rule 21's `already_marked` keeps the old answer for a stale screen.
