@@ -214,8 +214,159 @@ def test_plans_and_the_listing_read_the_same_switches(env):
             config.auto_notify_enabled = coach_on
         db.session.commit()
         listed = set(store.sessions())
-        for s in sessions:
-            assert store.plans(s) == (s in listed), (coach_on, s)
-        seen.append(listed)
-    assert seen[0] == {sessions[0], sessions[4]}                 # only the two classes with every switch on
-    assert seen[1] == seen[2] == set()
+        fills = {s for s in sessions if store.plans(s)}
+        assert fills <= listed, coach_on                          # no session fills without asking
+        assert fills == set(store.last_fills), coach_on           # the listing's own read agrees
+        seen.append((listed, fills))
+    # Rule 18: listed (asks) = the coach's switch and the class's notifications on; fills = also auto_invites.
+    assert seen[0] == ({sessions[0], sessions[2], sessions[3], sessions[4]}, {sessions[0], sessions[4]})
+    assert seen[1] == seen[2] == (set(), set())
+
+
+# --- engine-store rule 18 (PAD-938): a session asks, and it fills ---------------------------------------
+#
+# The class starts a day after START; the coach reminds 6 h before, twice, 2 h apart (two sends: S-6h and
+# S-4h); invitations open 24 h before (so every run below is inside the window).
+
+LATER = START + timedelta(days=1)
+FIRST_SEND = LATER - timedelta(hours=6)
+SECOND_SEND = LATER - timedelta(hours=4)
+
+
+def _reminding(coach_id):
+    from padel_app.models.notification_config import NotificationConfig
+
+    config = NotificationConfig.query.filter_by(coach_id=coach_id).one()
+    config.reminder_type, config.reminder_value = "hours_before", 6
+    config.reminder_count, config.hours_between_reminders = 2, 2.0
+    db.session.commit()
+
+
+def _run(at, monkeypatch):
+    """One ``engine_tick`` sessions pass at ``at``, then the outbox."""
+    from padel_app.services.engine_runner import send_outbox, tick_sessions
+    from padel_app.services.engine_store import TableStore
+    from padel_app.tests.helpers import pin_clock
+
+    pin_clock(monkeypatch, at)
+    effects = tick_sessions(at, store=TableStore(clock=lambda: at))
+    send_outbox()
+    db.session.expire_all()
+    return effects
+
+
+def _asked(session, student) -> list:
+    from padel_app.models import ReminderAttempt
+
+    return [a.sent_at for a in ReminderAttempt.query.filter_by(lesson_instance_id=int(session),
+                                                               player_id=int(student)).order_by(ReminderAttempt.id)]
+
+
+def _planned(session) -> list[str]:
+    """The kinds of what the planner or the final sides wrote for the session."""
+    from padel_app.models import EngineEffect
+
+    kinds = {"Invited", "Reopened", "Placed", "CoachAlert", "AlertCleared", "ApprovalRequest", "ApprovalWithdrawn",
+             "GroupReopened", "SideAssigned"}
+    return [r.kind for r in EngineEffect.query.filter_by(lesson_instance_id=int(session)).all() if r.kind in kinds]
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-48")
+def test_a_class_with_only_automatic_invitations_off_is_asked_and_never_filled(env, monkeypatch):
+    from padel_app.models import Message
+
+    store, (private, academy), (regular, *_) = _class(env, starts=(LATER, LATER + timedelta(hours=2)))
+    _instance(private).lesson.type = "private"                 # automatic invitations off by its type
+    db.session.commit()
+    _reminding(store.coach_of(private))
+    assert _instance(private).auto_invites is None and _instance(private).lesson.auto_invites is None
+    assert set(store.sessions()) == {private, academy} and not store.plans(private) and store.plans(academy)
+
+    _run(FIRST_SEND - timedelta(hours=1), monkeypatch)
+    assert _asked(private, regular) == []
+    _run(FIRST_SEND, monkeypatch)
+    _run(FIRST_SEND + timedelta(minutes=1), monkeypatch)        # the same send is never asked twice
+    assert _asked(private, regular) == [FIRST_SEND]
+    _run(FIRST_SEND + timedelta(hours=1), monkeypatch)
+    _run(SECOND_SEND, monkeypatch)
+    assert _asked(private, regular) == [FIRST_SEND, SECOND_SEND]
+    reminders = Message.query.filter_by(message_type="notification_reminder").all()
+    assert sum((m.msg_metadata or {}).get("lessonInstanceId") == int(private) for m in reminders) == 2
+
+    assert _planned(private) == []                              # nothing automatic but the requests
+    assert _invited(private) == set()
+    # The control: the academy class (automatic invitations on) is asked at the same sends and fills.
+    assert _asked(academy, regular) == [SECOND_SEND]          # its own first send: 6 h before its start
+    assert _invited(academy)
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-49")
+def test_the_run_plans_no_listed_session_that_does_not_fill(env, monkeypatch):
+    from padel_app.invitation_engine.store import MemoryStore
+
+    store, (session,), _ = _class(env, starts=(LATER,))
+    inst = _instance(session)
+    inst.auto_invites = False                                   # asks, does not fill
+    db.session.commit()
+    assert session in store.sessions() and not store.plans(session)
+    for hours in (20, 6, 1):                                   # inside the invitation window, three runs
+        _run(LATER - timedelta(hours=hours), monkeypatch)
+    assert _planned(session) == []
+
+    # The harness: a session set to ask only is ticked for its attendance requests only.
+    mem = MemoryStore()
+    mem.asks_only("X")
+    assert not mem.plans("X") and mem.plans("Y")
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-50")
+def test_a_class_with_notifications_off_is_not_asked_by_the_run(env, monkeypatch):
+    from padel_app.services.engine_entry import coach_asks_attendance
+    from padel_app.tests.helpers import pin_clock
+
+    store, (session,), (regular, *_) = _class(env, notifications=False, starts=(LATER,))
+    _reminding(store.coach_of(session))
+    assert session not in store.sessions()
+    _run(FIRST_SEND + timedelta(minutes=5), monkeypatch)
+    assert _asked(session, regular) == []
+
+    at = FIRST_SEND + timedelta(minutes=10)                     # the coach's "Enviar lembretes" still goes
+    pin_clock(monkeypatch, at)
+    asked, _ = coach_asks_attendance(_instance(session), {}, at)
+    db.session.expire_all()
+    assert int(regular) in asked and _asked(session, regular) == [at]
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-50")
+def test_with_the_coachs_switch_off_the_run_asks_nobody(env, monkeypatch):
+    store, (session,), (regular, *_) = _class(env, auto_notify=False, starts=(LATER,))
+    _reminding(store.coach_of(session))
+    assert session not in store.sessions()
+    _run(FIRST_SEND + timedelta(minutes=5), monkeypatch)
+    assert _asked(session, regular) == []
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-51")
+def test_a_class_switched_back_on_is_asked_once_for_the_latest_send(env, monkeypatch):
+    from padel_app.models.notification_config import NotificationConfig
+
+    store, (session,), (regular, *_) = _class(env, notifications=False, starts=(LATER,))
+    _reminding(store.coach_of(session))
+    config = NotificationConfig.query.filter_by(coach_id=store.coach_of(session)).one()
+    config.reminder_count = 3                                   # sends at S-6h, S-4h, S-2h
+    db.session.commit()
+
+    _run(FIRST_SEND + timedelta(minutes=1), monkeypatch)        # off through the first and second sends
+    _run(SECOND_SEND + timedelta(minutes=1), monkeypatch)
+    assert _asked(session, regular) == [] and _invited(session) == set()
+
+    _instance(session).notifications_enabled = True
+    db.session.commit()
+    back = SECOND_SEND + timedelta(minutes=30)
+    _run(back, monkeypatch)
+    _run(back + timedelta(minutes=1), monkeypatch)
+    assert _asked(session, regular) == [back]                 # once, for the latest send passed, never the first
+    assert _invited(session)                                    # the free place is planned at once
+    third = LATER - timedelta(hours=2)
+    _run(third, monkeypatch)
+    assert _asked(session, regular) == [back, third]

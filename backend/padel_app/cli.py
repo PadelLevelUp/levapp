@@ -305,9 +305,12 @@ def _register_engine(app):
         switched = config.engine_switched_at.isoformat() if config and config.engine_switched_at else "-"
         auto = bool(config and config.auto_notify_enabled)
         rows = {str(r.lesson_instance_id) for r in EngineSession.query.filter_by(coach_id=coach_id).all()}
-        listed = [s for s in TableStore().sessions() if s in rows]
+        store = TableStore()
+        listed = [s for s in store.sessions() if s in rows]
+        filling = [s for s in listed if s in store.last_fills]
         click.echo(f"coach #{coach_id}: engine {version}, switched at {switched}, automatic invitations "
-                   f"{'on' if auto else 'off'}; {len(rows)} new-engine sessions, {len(listed)} listed now")
+                   f"{'on' if auto else 'off'}; {len(rows)} new-engine sessions, {len(listed)} listed now, "
+                   f"{len(filling)} filling")
 
     @engine.command("drain-state")
     @click.argument("coach_id", type=int)

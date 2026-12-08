@@ -19,8 +19,9 @@ def _context(app):
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-54")
 def test_sessions_turned_off_are_not_listed(app):
-    """notifications.config rule 19 (CONFIG-54): the coach's automatic invitations off, or a class's
-    own auto_invites or notifications off, and the store lists none of those sessions."""
+    """notifications.config rule 19 (CONFIG-54): the coach's automatic notifications off, or a class's own
+    notifications off, and the store lists none of those sessions; a class with only auto_invites off is
+    listed for its attendance requests and never planned (engine-store rule 18)."""
     from padel_app.models.lesson_instances import LessonInstance
     from padel_app.models.notification_config import NotificationConfig
 
@@ -33,7 +34,8 @@ def test_sessions_turned_off_are_not_listed(app):
     db.session.get(LessonInstance, int(b)).auto_invites = False
     db.session.get(LessonInstance, int(c)).notifications_enabled = False
     db.session.commit()
-    assert store.sessions() == (a,)
+    assert store.sessions() == (a, b)                               # b asks (its reminders) ...
+    assert store.plans(a) and not store.plans(b)                    # ... and is never planned
     NotificationConfig.query.filter_by(coach_id=coach_id).one().auto_notify_enabled = False
     db.session.commit()
     assert store.sessions() == ()

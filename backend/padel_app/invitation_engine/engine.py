@@ -53,26 +53,32 @@ class Engine:
         return self.settings(session)
 
     def tick(self, now: datetime) -> list[Effect]:
-        """The periodic work (plan §6: every minute in the background), for every session."""
+        """The periodic work (plan §6: every minute in the background), for every listed session: its
+        attendance requests, and for one that fills its final sides and its plan (engine-store rule 18)."""
         out: list[Effect] = []
         for session in self.store.sessions():
             done: list[Effect] = []
             try:
                 with self.store.unit((session,)):
                     settings = self.settings_for(session)
+                    # Engine-store rule 18: every listed session asks (its attendance requests); only one
+                    # that fills, read inside its own unit, gets the final sides and the planner.
+                    fills = self.store.plans(session)
                     # A step that applied nothing left the session as it was, so the next step reads the
                     # same snapshot instead of building it again (engine-store rule 7, STORE-21: a session
                     # with nothing due costs one snapshot per run, not three).
                     snapshot = self.store.snapshot(session)
-                    applied = self._commit(timeline.due(snapshot, settings, now))
-                    if applied:
-                        snapshot = self.store.snapshot(session)
-                    done += applied
+                    if fills:
+                        applied = self._commit(timeline.due(snapshot, settings, now))
+                        if applied:
+                            snapshot = self.store.snapshot(session)
+                        done += applied
                     applied = self._commit(messages.due(snapshot, settings, now))
-                    if applied:
+                    if applied and fills:
                         snapshot = self.store.snapshot(session)
                     done += applied
-                    done += self._commit(planner.decide(snapshot, settings, now).effects)
+                    if fills:
+                        done += self._commit(planner.decide(snapshot, settings, now).effects)
             except UnitConflict:            # rolled back: nothing of this session happened; next run
                 continue
             out += done

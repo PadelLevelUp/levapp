@@ -310,6 +310,7 @@ class TableStore:
 
     def __init__(self, clock: Callable[[], datetime] = utcnow_naive) -> None:
         self.clock = clock
+        self.last_fills: frozenset[str] = frozenset()   # rule 18: of the last listing, the sessions that fill
 
     # --- transactions --------------------------------------------------------------------
 
@@ -343,21 +344,25 @@ class TableStore:
 
     @staticmethod
     def _switched_on(rows) -> list:
-        """The ``(coach_id, LessonInstance)`` rows whose notification switches are all on
-        (notifications.config rule 19, CONFIG-54; engine-store rule 17): the coach's
-        ``auto_notify_enabled`` (a coach with no row is off), the class's ``notifications_enabled`` and
-        its effective ``auto_invites``. The one predicate ``sessions()`` and ``plans()`` share, so the
-        tick and the request paths never read the switches differently (STORE-45)."""
+        """Rule 18 (notifications.config rule 19, CONFIG-54): the ``(coach_id, LessonInstance)`` rows that
+        **ask**, each with whether it **fills**, as ``(instance, fills)``. A session asks while the coach's
+        ``auto_notify_enabled`` (a coach with no row is off) and the class's ``notifications_enabled`` are
+        on; it fills while it asks and the class's effective ``auto_invites`` is on. The one predicate
+        ``sessions()`` and ``plans()`` share, so the tick and the request paths never read the switches
+        differently (STORE-45)."""
         from padel_app.models.notification_config import NotificationConfig
         from padel_app.services.notification_service import effective_auto_invites
 
         coaches = {coach_id for coach_id, _ in rows}
         on = {c.coach_id for c in NotificationConfig.query.filter(
             NotificationConfig.coach_id.in_(coaches or [-1]), NotificationConfig.auto_notify_enabled.is_(True)).all()}
-        return [inst for coach_id, inst in rows
-                if coach_id in on and inst.notifications_enabled is True and effective_auto_invites(inst)]
+        return [(inst, bool(effective_auto_invites(inst))) for coach_id, inst in rows
+                if coach_id in on and inst.notifications_enabled is True]
 
     def sessions(self) -> tuple[str, ...]:
+        """Rule 18: every session that asks, in the run's window and not cancelled. ``last_fills`` keeps,
+        from the same read, the ones that also fill (for the run's counts; a run still asks ``plans``
+        inside each session's unit)."""
         from padel_app.models import EngineSession
         from padel_app.models.lesson_instances import LessonInstance
 
@@ -367,10 +372,12 @@ class TableStore:
                 .filter(LessonInstance.start_datetime >= since, LessonInstance.status != "canceled",
                         LessonInstance.notifications_enabled.is_(True))      # narrows the read; the predicate decides
                 .order_by(LessonInstance.start_datetime, LessonInstance.id).all())
-        return tuple(str(inst.id) for inst in self._switched_on(rows))
+        asking = self._switched_on(rows)
+        self.last_fills = frozenset(str(inst.id) for inst, fills in asking if fills)
+        return tuple(str(inst.id) for inst, _ in asking)
 
     def plans(self, session: str) -> bool:
-        """Engine-store rule 17: a run plans ``session`` only while its switches are on, read by the
+        """Engine-store rules 17 and 18: a run plans ``session`` only while it fills, read by the
         listing's own predicate. The listing's window and cancelled filter are not switches and stay
         the listing's."""
         from padel_app.models import EngineSession
@@ -379,7 +386,7 @@ class TableStore:
         rows = (db.session.query(EngineSession.coach_id, LessonInstance)
                 .join(LessonInstance, LessonInstance.id == EngineSession.lesson_instance_id)
                 .filter(EngineSession.lesson_instance_id == int(session)).all())
-        return bool(self._switched_on(rows))
+        return any(fills for _, fills in self._switched_on(rows))
 
     def has_session(self, session: str) -> bool:
         from padel_app.models import EngineSession

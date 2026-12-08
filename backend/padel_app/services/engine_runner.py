@@ -49,7 +49,8 @@ class _OneSession:
 
 def tick_sessions(now: datetime, store=None, stats: dict | None = None) -> list:
     """``Engine.tick`` for each listed session, one at a time. Returns the effects applied. ``stats``,
-    when given, gets ``listed``: how many sessions were listed."""
+    when given, gets ``listed``: how many sessions were listed, and ``asks_only``: how many of them only ask
+    (engine-store rule 18)."""
     from padel_app.services import delivery_incidents
     from padel_app.services.engine_store import TableStore, settings_for
 
@@ -58,6 +59,8 @@ def tick_sessions(now: datetime, store=None, stats: dict | None = None) -> list:
     sessions = store.sessions()
     if stats is not None:
         stats["listed"] = len(sessions)
+        # Engine-store rule 18: the listed sessions that only ask (their attendance requests, no plan).
+        stats["asks_only"] = len([s for s in sessions if s not in getattr(store, "last_fills", sessions)])
     for session in sessions:
         try:
             effects += Engine(_OneSession(store, session), settings_for).tick(now)
@@ -101,7 +104,8 @@ def run_tick(now: datetime | None = None) -> int:
     t4 = clock()
     ms = lambda a, b: int((b - a) * 1000)  # noqa: E731
     log.info("engine_tick: ms=%d adopt_ms=%d cutover_ms=%d sessions_ms=%d outbox_ms=%d "
-             "materialised=%d adopted=%d listed=%d effects=%d sent=%d",
+             "materialised=%d adopted=%d listed=%d asks_only=%d effects=%d sent=%d",
              ms(t0, t4), ms(t0, t1), ms(t1, t2), ms(t2, t3), ms(t3, t4),
-             stats.get("materialised", 0), len(adopted), stats.get("listed", 0), len(effects), sent)
+             stats.get("materialised", 0), len(adopted), stats.get("listed", 0), stats.get("asks_only", 0),
+             len(effects), sent)
     return sent
