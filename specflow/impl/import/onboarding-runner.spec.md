@@ -795,7 +795,7 @@ test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `tes
 test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_the_command_refuses_what_it_should`
 
 #### IMPORT-ONBOARDING-RUNNER-52: A row on the wrong day with the right minutes fails the run (rule 38)
-- **Given** the fixture and the valid file, and a writer that puts one of Ana Exemplo's two Monday absences (60 minutes each) on the other Monday's occurrence, so both days and the totals still look right
+- **Given** the fixture and the valid file, and Lia Inventada's guest row of 2026-09-28 (Monday 18:00, 60 minutes) written on the Monday of 2026-10-05 instead, so both days are in the period and every total still looks right
 - **When** the run is applied
 - **Then** it fails as in criterion 14, leaving nothing, and names the student, the date and the class start of the row that is wrong and of the one that is missing
 test: `backend/padel_app/tests/test_pad952_history_proof.py` › `test_a_row_on_the_wrong_day_fails_the_run_though_the_totals_agree`
@@ -819,9 +819,9 @@ test: `backend/padel_app/tests/test_pad952_history_proof.py` › `test_a_row_for
 test: `backend/padel_app/tests/test_pad952_history_proof.py` › `test_a_shared_name_no_row_names_refuses_nothing`
 
 #### IMPORT-ONBOARDING-RUNNER-56: The dry run's classes owed is what the app shows after the run (rule 40)
-- **Given** the fixture, the valid file, and for Ana Exemplo two guest presences the coach made before the run that exceed her justified absences before it
+- **Given** the fixture, the valid file, and the coach's own marks before the run: Ana Exemplo justified absent twice, Eva Teste present twice as a walk-in
 - **When** the run is dry-run, then applied
-- **Then** the dry run's classes owed for her equals the proof's expected value and the app's number after the apply, and differs from what the file's rows alone would give
+- **Then** the dry run's classes owed is 3 for Ana Exemplo and 5 for Eva Teste, the proof's expected value and the app's number after the apply, where the file's rows alone would give 1 and 7
 test: `backend/padel_app/tests/test_pad952_history_proof.py` › `test_the_dry_run_owed_is_the_number_the_app_will_show`
 
 ### Notes
