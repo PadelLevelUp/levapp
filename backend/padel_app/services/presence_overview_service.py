@@ -286,6 +286,25 @@ def build_presence_stats(
     }
 
 
+def _class_days(coach_id: int, start: datetime, end: datetime) -> set:
+    """PAD-961 (rule 17j): the club-local days on which this coach has a class that is not cancelled.
+
+    Read from the calendar feed, so a recurring class nobody opened (no ``LessonInstance`` row
+    yet) counts as much as a validated one, and a removed occurrence counts for nothing. The
+    coach's own days, whatever the trend's player filter says.
+    """
+    from padel_app.helpers.calendar_helpers import build_coach_calendar_events
+    from padel_app.models import Coach
+
+    coach = db.session.get(Coach, coach_id)
+    events = build_coach_calendar_events(coach_id, coach.user_id, start, end, include_blocks=False)
+    return {
+        date.fromisoformat(ev["date"][:10])
+        for ev in events
+        if ev.get("date") and ev.get("status") != "canceled"
+    }
+
+
 def build_presence_trend(
     *,
     coach_id: int,
@@ -341,9 +360,16 @@ def build_presence_trend(
         bucket = _bucket_start(started.date(), granularity)
         counts[bucket] = counts.get(bucket, 0) + 1
 
+    series = _bucket_series(start.date(), end.date(), granularity)
+    if granularity == "day":
+        # PAD-961 (rule 17j): a daily trend draws only the days on which the coach had a class.
+        # A day with a counted presence is one too, so the buckets always add up to ``total``.
+        class_days = _class_days(coach_id, start, end) | set(counts)
+        series = [day for day in series if day in class_days]
+
     buckets = [
         {"start": bucket.isoformat(), "count": counts.get(bucket, 0)}
-        for bucket in _bucket_series(start.date(), end.date(), granularity)
+        for bucket in series
     ]
 
     return {
