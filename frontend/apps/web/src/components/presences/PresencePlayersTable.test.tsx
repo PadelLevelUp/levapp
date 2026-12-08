@@ -322,3 +322,21 @@ describe("PresencePlayersTable saved view (PAD-837b)", () => {
     expect(headingsOf()).toEqual(DEFAULT_VISIBLE_COLUMNS.map((key) => `presences.column.${key}`));
   });
 });
+
+describe("PresencePlayersTable name search (PAD-665, players.search rule 6)", () => {
+  // Typing "rita": the best match is "Rita Zé" (tier 0), but "Ana Rita" has the bigger total.
+  const players: PresencePlayerStats[] = [
+    { ...ana, playerId: 1, name: "Rita Zé", displayName: "Rita Zé", total: 1 },
+    { ...ana, playerId: 2, name: "Ana Rita", displayName: "Ana Rita", total: 5 },
+  ];
+
+  it("[PLAYERS-SEARCH-2] a typed name only filters: the column sort still orders the rows, not the best match", () => {
+    renderTable(players);
+    fireEvent.change(screen.getByPlaceholderText("presences.table.search"), { target: { value: "rita" } });
+    const names = screen.getAllByTestId("presences-player-row").map((tr) => tr.textContent ?? "");
+    expect(names).toHaveLength(2);
+    // Default sort: total, biggest first. The best-match order would put "Rita Zé" first.
+    expect(names[0]).toContain("Ana Rita");
+    expect(names[1]).toContain("Rita Zé");
+  });
+});
