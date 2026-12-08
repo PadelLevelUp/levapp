@@ -30,7 +30,8 @@ counting (PAD-899; plan §2, §8, D14, D16; coordinator rulings D-E6 and (2) of 
    `notifications.reminders` rule 19 does (a voided one is not counted; orchestrator, 2026-11-25). The recipients are the
    going students (`SessionSnapshot.going`: placed and not left), however they were placed: as a
    regular, a returning regular, by automatic entry, by direct join, or by accepting an invitation
-   (owner, 2026-11-14, PAD-820 option b: "everyone going when the reminder is sent gets it"). Never an
+   (owner, 2026-11-14, PAD-820 option b: "everyone going when the reminder is sent gets it"; narrowed by the
+   owner's PAD-964 of 2026-12-07, rule 9: not a student going by an invitation sent less than 24 h before). Never an
    absent regular, one who answered (a Yes to an attendance request, or a response the system or an
    import recorded as coming, `notifications.engine-store` rule 6), or one who blocked all
    notifications (`notifications.student-block-preferences` rule 7). A student who accepted an
@@ -126,7 +127,7 @@ counting (PAD-899; plan §2, §8, D14, D16; coordinator rulings D-E6 and (2) of 
      is never asked anyway (rule 2); a regular who came back by "Afinal vou" (`regular_returns`) or anyone
      placed another way is asked as rule 2 says.
    - The coach's ask (rule 8) names such a student `already_confirmed`, as it does PAD-820's acceptor
-     (TIMELINE-28), so the coach sees why they were not asked (lead's call pending, Open questions).
+     (TIMELINE-28), so the coach sees why they were not asked (the lead's decision, Open questions).
 
 ### Not this spec
 - The class's start stopping everything: kept as `notifications.invitations` rule 20.
@@ -441,7 +442,7 @@ Cross-spec order: `notifications/_overview.md`, "Engine waves".
   (f) Students unavailable for the slot (PAD-107): the route skips and names them. The engine's
   scheduled sends write a `ReminderAttempt` for such a student and the delivery withholds the message
   (`services/system_messages.py`); a separate finding, not this change.
-- **PAD-964 (rule 9), picks awaiting the lead (8 Dec 2026, build agent):**
+- **PAD-964 (rule 9): decided by the lead, 8 Dec 2026 (M-16069); the owner can reverse each:**
   - the coach's ask by hand: (a) names a late invitee `already_confirmed`, as PAD-820's acceptor (pick: one
     reason for "has just answered by the invitation"); (b) asks them anyway (the coach chose to);
   - invited twice: one invitation per student per session (D1), so "twice" is a reopened one: (a) its latest
@@ -451,5 +452,6 @@ Cross-spec order: `notifications/_overview.md`, "Engine waves".
     rule 2 says (pick); only a placement by an invitation counts;
   - the boundary: exactly 24 h before counts as "not within" (pick: "within 24 hours" is strictly less);
   - the clock: real hours before the class's real start, as every engine timing (pick).
-- **Rule 9 and the owner's 14 Nov decision (rule 2, PAD-820 option b).** Rule 9 is the owner's own newer ask
-  and narrows "everyone going gets it" for late invitees; recorded here so a reader sees both.
+- **Rule 9 and the owner's 14 Nov decision (rule 2, PAD-820 option b).** Changed by the owner's own ticket of 7
+  Dec 2026 (PAD-964): "everyone going gets it" no longer holds for a student going by an invitation sent less
+  than 24 h before the class; rule 2 now says so.
