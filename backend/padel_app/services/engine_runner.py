@@ -51,8 +51,7 @@ def tick_sessions(now: datetime, store=None, stats: dict | None = None) -> list:
     """``Engine.tick`` for each listed session, one at a time. Returns the effects applied. ``stats``,
     when given, gets ``listed``: how many sessions were listed, and ``asks_only``: how many of them only ask
     (engine-store rule 18)."""
-    from padel_app.services import delivery_incidents
-    from padel_app.services.engine_store import TableStore, settings_for
+    from padel_app.services.engine_store import TableStore, run_cache
 
     store = store or TableStore(clock=lambda: now)
     effects = []
@@ -61,6 +60,16 @@ def tick_sessions(now: datetime, store=None, stats: dict | None = None) -> list:
         stats["listed"] = len(sessions)
         # Engine-store rule 18: the listed sessions that only ask (their attendance requests, no plan).
         stats["asks_only"] = len([s for s in sessions if s not in getattr(store, "last_fills", sessions)])
+    with run_cache():                                 # engine-store rule 25: this pass only
+        effects += _tick_each(store, sessions, now)
+    return effects
+
+
+def _tick_each(store, sessions, now: datetime) -> list:
+    from padel_app.services import delivery_incidents
+    from padel_app.services.engine_store import settings_for
+
+    effects = []
     for session in sessions:
         try:
             effects += Engine(_OneSession(store, session), settings_for).tick(now)

@@ -79,6 +79,33 @@ ENROLMENT_SOURCE = {"regular": "roster", "invitation": "fill", "direct": "fill",
 RETURNS = ("regular_returns", "returns")
 #: Effects that reach a person: their ``engine_effects`` rows are the outbox.
 OUTBOX = (fx.Invited, fx.Message, fx.AttendanceRequested, fx.CoachAlert, fx.ApprovalRequest)
+#: Rule 25 (PAD-945): what one sessions' pass read that no step of the pass writes, for that pass only.
+_RUN_CACHE: "contextvars.ContextVar[dict | None]" = contextvars.ContextVar("engine_run_cache", default=None)
+
+
+@contextlib.contextmanager
+def run_cache():
+    """Rule 25: open the pass's cache; it is dropped when the pass ends, never kept for the next one.
+    ``ENGINE_RUN_CACHE=off`` runs the pass without it (the scenario suite's with-and-without comparison)."""
+    import os
+
+    token = _RUN_CACHE.set(None if os.getenv("ENGINE_RUN_CACHE", "on").strip().lower() == "off" else {})
+    try:
+        yield
+    finally:
+        _RUN_CACHE.reset(token)
+
+
+def _cached(key, compute):
+    """``compute()`` once per pass for ``key`` while a pass's cache is open; outside a pass, always fresh."""
+    cache = _RUN_CACHE.get()
+    if cache is None:
+        return compute()
+    if key not in cache:
+        cache[key] = compute()
+    return cache[key]
+
+
 #: Rule 23: the ``app_settings`` row holding the time of the run's last ``mark_asking`` (naive UTC, ISO).
 LAST_MARK_KEY = "engine_last_mark_at"
 
@@ -146,8 +173,12 @@ def settings_for(session: str) -> EngineSettings:
     from padel_app.services.engine_settings_mapping import settings_from_config
 
     coach_id = TableStore().coach_of(session)
-    config = NotificationConfig.query.filter_by(coach_id=coach_id).first()
-    return settings_from_config(config if config is not None else NotificationConfig(coach_id=coach_id))
+
+    def mapped():
+        config = NotificationConfig.query.filter_by(coach_id=coach_id).first()
+        return settings_from_config(config if config is not None else NotificationConfig(coach_id=coach_id))
+
+    return _cached(("settings", coach_id), mapped)                  # rule 25: once per coach per pass
 
 
 def _blocks_auto_invitations(user) -> bool:
@@ -456,7 +487,8 @@ class TableStore:
     def coach_of(self, session: str) -> int:
         from padel_app.models import EngineSession
 
-        return db.session.get(EngineSession, int(session)).coach_id
+        # Rule 25: a session's coach does not change during a pass.
+        return _cached(("coach_of", str(session)), lambda: db.session.get(EngineSession, int(session)).coach_id)
 
     def snapshot(self, session: str) -> SessionSnapshot:
         from padel_app.models import EngineExclusion, EngineInvitation, EngineSession, ReminderAttempt, User
@@ -895,11 +927,18 @@ class TableStore:
         if not ids:
             return {}
         # The coach's occurrences, as SQL inside each count (CONFIG-85): never fetched as a list.
+        # The coach's occurrences, as SQL inside each count (CONFIG-85): never fetched as a list.
         scope = coach_instance_ids_select(coach_id)
+        # Fresh every time: its total counts every presence row, a placement this pass makes included.
         counts = _attendance_counts_for(ids, coach_id, instance_ids=scope)
-        ladder = ladder_index_map(coach_id)
-        owed = makeups_owed_for(ids, coach_id, instance_ids=scope)
-        unjustified = _unjustified_absence_counts_for(ids, coach_id, instance_ids=scope)
+
+        def facts():
+            return (ladder_index_map(coach_id), makeups_owed_for(ids, coach_id, instance_ids=scope),
+                    _unjustified_absence_counts_for(ids, coach_id, instance_ids=scope))
+
+        # Rule 25: the ladder, make-ups owed and unjustified absences, which no step of a pass writes (a pass's
+        # absence has no justification and its placements are no accepted invitation), once per pass.
+        ladder, owed, unjustified = _cached(("students", coach_id, tuple(ids)), facts)
         out = {}
         for pid in ids:
             lk = by_player.get(pid)

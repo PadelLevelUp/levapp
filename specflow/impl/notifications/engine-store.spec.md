@@ -413,6 +413,22 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
     `status` `present` other than the student counts as the coach's mark: the attendance sheet, the
     spreadsheet import, the history onboarding and the admin form (the student's own answer never writes it).
 
+25. **The run reads each coach's ordering facts and settings once (PAD-945).** While one `engine_tick`
+    sessions pass runs, the store keeps, for that pass only, what it read for a coach's sessions that no step
+    of the pass writes:
+    - the students' ordering facts in `_students` that a pass never writes: make-ups owed (justified absences
+      and accepted invitations or validated guest presences: a pass's absence has no justification and its
+      placements are no accepted invitation), unjustified absences, and the coach's ladder. The attendance
+      counts stay fresh: their total counts every presence row, a placement the pass itself makes included;
+    - the session's coach (`coach_of`) and the coach's mapped settings (`settings_for`).
+    Every other read stays fresh in its session's unit, because an earlier session of the same pass can change
+    it: the session's own row, presences, invitations, waiting list and attempts, and other sessions' same-day
+    and same-hour data (`_elsewhere`, busy, the same-day restriction). What the cache can miss: a coach's
+    config save or an attendance mark that lands while the pass runs is read by the next pass, one run later.
+    The cache never outlives the pass. Requests and every other caller read as before (no cache): the cache is
+    a context variable set only around the pass, and prod's API serves requests on sync threads
+    (`scripts/serve.sh`, `ROLE=api`: `--workers 1 --threads 64`), each of which starts with no cache.
+
 ### Not this spec
 - Which sessions the store lists and how it builds the settings (`notifications.config` rules 18, 19).
 - The locks a unit takes (`notifications.engine-answers` rule 10).
@@ -1026,6 +1042,27 @@ test: `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_yes_befo
   the second is `not_yet_asked` and no reply is sent
 test: `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_yes_after_an_ask_confirms_with_its_reply_and_a_refused_one_gets_none`
 
+#### NOTIFICATIONS-ENGINE-STORE-76: A quiet pass reads each coach's facts once (rule 25)
+- **Given** a switched coach with listed sessions and nothing due, and past classes with history
+- **When** the sessions' pass runs without the cache (`ENGINE_RUN_CACHE=off`), then with it
+- **Then** both apply no effect and take one snapshot per session, and the pass with the cache takes at least
+  `STATEMENTS_SAVED_PER_SESSION` fewer statements for each listed session after the coach's first
+test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_quiet_run_reads_each_coachs_facts_once`
+
+#### NOTIFICATIONS-ENGINE-STORE-77: The cache lives for one pass only, and never in a request (rule 25)
+- **Given** a switched coach with listed sessions
+- **When** a pass runs and, while it handles its first session, the coach's attendance-request setting is saved
+  as `none` and a thread is started (as a web request would be); then the next pass runs
+- **Then** the pass's later sessions still read the setting it had read; the thread sees no cache; the next pass
+  reads `none`
+test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_the_run_cache_lives_for_one_pass`
+
+#### NOTIFICATIONS-ENGINE-STORE-78: A busy pass reads from the cache exactly what it would read fresh (rule 25)
+- **Given** a coach's first busy pass: invitations for free seats inside the window and attendance requests due
+- **When** the pass runs with the cache, every cached value checked against a fresh read at the moment it is used
+- **Then** every one is equal, so the pass decides what an uncached pass decides; the pass invites and asks
+test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_busy_pass_reads_from_the_cache_exactly_what_it_would_read_fresh`
+
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,
    `dispatch`); `ApprovalRequest` joins the outbox with `notifications.engine-planning` wave 6.
@@ -1103,6 +1140,10 @@ test: `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_yes_afte
    (`respond_to_reminder`'s new-engine branch runs `_refuse_yes` first; `student_may_confirm`'s opener reads
    rule 18's asks on a new-engine class), `services/engine_store.py` (the one-session asks read). No client
    change: both map the two codes through `packages/config` `reminder-answer.ts`, copy in both locales.
+
+20. (PAD-945, the pass's cache, 2026-12-08) STORE-76 to STORE-78 — `services/engine_store.py` (`run_cache`,
+   `_cached`: `settings_for`, `coach_of` and `_students`' ladder, make-ups owed and unjustified absences),
+   `services/engine_runner.py` (`tick_sessions` runs the pass inside `run_cache`).
 
 ### Open questions
 - A stale `presences.side` after a cancel (rule 9) — left as is (lead, 2026-11-14): a student who joined
@@ -1287,3 +1328,23 @@ test: `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_yes_afte
   not read `asks_since` (a class switched on after that instant) nor the quiet hours. Such a student may be
   offered "Vou" before the run asks them; their "Vou" is accepted as any other (`confirmed`), so nothing is
   lost or refused.
+
+- **PAD-945 beyond rule 25: to decide after the staging worker's pause and rule 25's cache are measured on
+  prod (lead, 8 Dec 2026).** Measured (prod, read-only, 8 Dec, 15:36–18:36 UTC):
+  - 112 runs, 68 skipped as still running;
+  - a quiet run is 13–15 s for 85 sessions; slow runs are 65–90 s under the staging worker's contention.
+
+  Local profile of an idle pass (STORE-21's fixture):
+  - 42 statements per session;
+  - 46% of a pass's statements are exact repeats, of which only the cache-safe ones go in rule 25 (about
+    −17% there, −20 to −25% at prod's shape).
+
+  Not built:
+  - (a) skip an idle session's snapshot until its next due instant, capped;
+  - (b) the same instant stored on `engine_sessions`;
+  - (c) cache other sessions' same-day data and update it as the pass applies each placement and invitation
+    (about −45%).
+  - A process-local instant is only invalidated by requests in one process. Prod runs one gunicorn worker
+    with the scheduler in it (`WORKER_SPLIT=off`), staging already splits it, and a deploy briefly runs
+    two API containers. So (a) would reduce to its cap there. (b) works in every topology but needs a
+    migration.
