@@ -651,7 +651,10 @@ class TableStore:
                 reasons.append({"code": "excluded_players"})
             if pid in gates.same_day:
                 reasons.append({"code": "same_day_class"})
-            if gates.exclude_inactive and getattr(users.get(lk.player_id), "status", "active") != "active":
+            status = getattr(users.get(lk.player_id), "status", "active")
+            # auth.account-deletion rule 7 (PAD-947): a deleted account is never a candidate, whatever the
+            # coach's switch says (it still governs `inactive` accounts), as on the old engine.
+            if status == "disabled" or (gates.exclude_inactive and status != "active"):
                 reasons.append({"code": "inactive_account"})
             if gates.eligible is not None:
                 if explain:
