@@ -47,6 +47,16 @@ def _told_full(player_id, since):
     return [m for m in _to_student(player_id, since) if _spot_filled_text() in (m[2] or "")]
 
 
+def _coach_alerted(rid, player_id, since):
+    """Rule 12: the coach's alert, in the requester's own conversation, naming the request as superseded."""
+    from padel_app.models import Message
+
+    db.session.expire_all()
+    uid = _user(player_id)
+    return [m for m in Message.query.filter(Message.id > since, Message.sender_id == uid)
+            if ((m.msg_metadata or {}).get("joinRequest") or {}).get("id") == rid and "ficou cheia" in m.text]
+
+
 def _told_moved(player_id, since):
     return [m for m in _to_student(player_id, since) if "lista de espera" in (m[2] or "")]
 
@@ -103,6 +113,7 @@ def test_an_invitations_yes_that_fills_the_class_closes_the_other_requests(app):
         assert _going(instance, a)
         assert _req(b_rid).status == "superseded"                            # rule 10
         assert len(_told_full(b, since)) == 1                                # rule 11, once
+        assert len(_coach_alerted(b_rid, b, since)) == 1                     # rule 12, once
 
 
 @pytest.mark.criterion("CLASSES-JOIN-REQUESTS-53")
@@ -121,6 +132,26 @@ def test_an_engine_placement_that_takes_a_sides_last_place_moves_its_requests(ap
         assert _told_full(b, since) == []                                    # the class keeps its left place
 
 
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-53")
+def test_the_runs_automatic_entry_taking_a_sides_last_place_moves_its_requests(app):
+    from padel_app.services import engine_runner
+    from padel_app.utils.dates import utcnow_naive
+
+    with app.app_context():
+        coach, level, instance = _class("nj5g", lefts=4)                    # one left, one right place
+        _config(coach, auto_accept_join_requests=False)
+        _auto_entry(coach)
+        b_rid, b = _request(coach, level, instance, "pnj5g-b", "right")
+        w = _student(coach, level, "pnj5g-w", "right")
+        _waiting(instance, coach, w, "right")
+        since = _last_message_id()
+
+        engine_runner.run_tick(utcnow_naive())
+        assert _going(instance, w)
+        assert _req(b_rid).status == "superseded" and _on_list(instance, b)
+        assert len(_told_moved(b, since)) == 1
+
+
 def _setup_for(path, tag):
     """A class with one right place left, B's pending `both` request, and what ``path`` needs to fill it."""
     lefts = 5
@@ -128,9 +159,11 @@ def _setup_for(path, tag):
     _config(coach, auto_accept_join_requests=path == "direct")
     b_rid, b = _request(coach, level, instance, f"p{tag}-b", "both")
     a = _student(coach, level, f"p{tag}-a", "right")
-    if path in ("auto entry in the run", "re-plan"):
+    if path in ("auto entry in the run", "re-plan", "semi-automatic recompute"):
         _auto_entry(coach)
         _waiting(instance, coach, a, "right")
+    if path == "semi-automatic recompute":
+        _config(coach, invitation_mode="semi_automatic")
     return coach, level, instance, b_rid, b, a
 
 
@@ -156,10 +189,14 @@ def _fill(path, coach, level, instance, a):
         engine_runner.run_tick(utcnow_naive())
     elif path == "re-plan":
         engine_entry.replan_coach(coach.id)
+    elif path == "semi-automatic recompute":
+        from padel_app.services import engine_approval
+
+        engine_approval.recompute(instance, coach.id)
     return a
 
 
-PATHS = ["invitation", "direct", "regular's return", "auto entry in the run", "re-plan"]
+PATHS = ["invitation", "direct", "regular's return", "auto entry in the run", "re-plan", "semi-automatic recompute"]
 
 
 @pytest.mark.criterion("CLASSES-JOIN-REQUESTS-54")
@@ -204,6 +241,43 @@ def test_a_coachs_add_is_unchanged(app):
         assert decide_join_request_service(a_rid, coach, accept=True, confirm=True).status == "accepted"
         assert _req(b_rid).status == "superseded"
         assert len(_told_full(b, since)) == 1                                # once, not twice
+
+
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-56")
+def test_the_best_case_for_a_chain_places_nobody_more(app, monkeypatch):
+    """The strongest setting for a chain: automatic entry on, a left place open with a fitting list entry, and
+    a right-side request that moves when the right side fills. The placing request already re-planned
+    (automatic entry included), so the move's own students'-list join places nobody, and the rules run once."""
+    from padel_app.services import class_join_request_service, engine_entry
+
+    with app.app_context():
+        coach, level, instance = _class("nj5h", lefts=4)                    # one left, one right place
+        _config(coach, auto_accept_join_requests=True)
+        _auto_entry(coach)
+        b_rid, b = _request(coach, level, instance, "pnj5h-b", "right")
+        w = _student(coach, level, "pnj5h-w", "left")
+        _waiting(instance, coach, w, "left")
+        a = _student(coach, level, "pnj5h-a", "right")
+        passes, joins = [], []
+        real_move, real_handle = class_join_request_service.move_side_requests_to_waiting_list, engine_entry.handle
+
+        def counting_move(*args, **kwargs):
+            passes.append(1)
+            return real_move(*args, **kwargs)
+
+        def watching_handle(inst, request, now=None):
+            out = real_handle(inst, request, now)
+            if type(request).__name__ == "JoinWaitingList":
+                joins.append([type(e).__name__ for e in out])
+            return out
+
+        monkeypatch.setattr(class_join_request_service, "move_side_requests_to_waiting_list", counting_move)
+        monkeypatch.setattr(engine_entry, "handle", watching_handle)
+        _direct_join(instance, coach, a, "right")
+        assert _going(instance, a) and _going(instance, w)                   # w placed in the same request
+        assert _req(b_rid).status == "superseded" and _on_list(instance, b)
+        assert joins and all("Placed" not in names for names in joins), joins
+        assert len(passes) == 1, passes                                       # no second pass
 
 
 @pytest.mark.criterion("CLASSES-JOIN-REQUESTS-56")
