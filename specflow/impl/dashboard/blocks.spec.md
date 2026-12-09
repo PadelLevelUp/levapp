@@ -118,6 +118,26 @@ The coach alert card (swap step 8, PAD-920). **Copy marked "proposed" awaits the
   week's new-engine classes in one batched query, never one per class; the class's counting invitations are the `invitations` rows that
   `invitation_engine/timeline.py` `counting` holds true for.
 
+- **NA6. The alert says when the coach's own list holds a student kept back only by the side they were given
+  (case of 8 Dec 2026, class 781; HOLD: built for the owner's choice).** A coach-list entry (`waiting_list_entries`
+  with `added_by = "coach"`, active) fixed to one side is invited only for that side (`notifications.engine-tiers`
+  rule 6, `planner._entry_admits`), so with only the other side open the engine alerts "nobody to invite" while the
+  coach's list looks full. The class's **held-by-side count** is the number of its active coach-list entries that
+  have a side, whose side is not the side of any of the class's live alerts, whose student is not going to the class
+  and has not answered No to an invitation for it; it is 0 when any live alert is for either side (an either spot
+  admits every side). It is read when the card or the message is built, never stored by the engine, so it follows
+  the list without changing `notifications.engine-planning` rule 11 (the alert's trigger and payload stay as they
+  are). With a count of 1 or more:
+  - the NA1 item carries `heldBySide` (the count; absent or 0 otherwise), and both shells' card (NA2) adds under
+    its line, from the shared copy helper, "1 aluno da tua lista de espera está noutro lado." / "{n} alunos da tua
+    lista de espera estão noutro lado." and "1 student on your waiting list is set to the other side." /
+    "{n} students on your waiting list are set to the other side." (proposed; keys
+    `dashboard.needsYou.engineAlert.heldBySide_one` / `_other`), test id `needs-you-held-by-side-<lessonInstanceId>`.
+    The card opens the class as before (NA2), and the class's detail lists its waiting list with each entry's side,
+    which is where the coach changes it; names are only those the list already shows.
+  - NA3's message adds the same sentence (pt or en, the coach's locale) after the template's text, and its
+    `msg_metadata` carries `heldBySide`. The episode, the edit in place and the push rule stay NA3's: a change in
+    this count alone neither posts nor pushes; it shows at the class's next alert run or on the card.
 ### Rules
 1. `GET /api/app/dashboard?from=ISO&to=ISO` returns `DashboardDefinition`
 2. Definition contains ordered `blocks[]`, each with a type
@@ -1007,7 +1027,32 @@ test: `backend/padel_app/tests/test_nobody_to_invite_one_message.py` › `test_a
   that one type
 test: `backend/padel_app/tests/test_nobody_to_invite_one_message.py` › `test_one_type_keeps_the_fields_older_readers_read`
 
+#### DASHBOARD-BLOCKS-76: The card counts the coach-list students held back only by their side (NA6)
+- **Given** a new-engine class with a live alert for a right spot, and on its coach's list: student A fixed to the left, student B fixed to the right, student C with no side, student D fixed to the left but already going to the class, and student E fixed to the left who answered No to an invitation for it
+- **When** the coach's dashboard is read
+- **Then** the class's `engine_alert` item carries `heldBySide` 1 (A only)
+- **And** with the alert for either side instead, the item carries no positive `heldBySide`
+test: `backend/padel_app/tests/test_alert_held_by_side.py` › `test_the_card_counts_list_students_held_back_by_side`
+
+#### DASHBOARD-BLOCKS-77: The coach's alert message says it too (NA6)
+- **Given** the same class, the coach's locale pt, and the store's alert for the right spot
+- **When** the outbox sends the alert
+- **Then** the message's text ends with "1 aluno da tua lista de espera está noutro lado." and its `msg_metadata` carries `heldBySide` 1
+- **And** in en it ends with "1 student on your waiting list is set to the other side."; with no held student the text and metadata are as before (no sentence, no `heldBySide`)
+test: `backend/padel_app/tests/test_alert_held_by_side.py` › `test_the_alert_message_says_it_in_the_coachs_locale`
+
+#### DASHBOARD-BLOCKS-78: Both cards show the line from the shared copy helper (NA6)
+- **Given** an `engine_alert` item with `heldBySide` 2, and one with no `heldBySide`
+- **When** web `NeedsYouQueue` and iOS `blocks.tsx` render them, in pt and en
+- **Then** the first shows "2 alunos da tua lista de espera estão noutro lado." / "2 students on your waiting list are set to the other side." under test id `needs-you-held-by-side-<lessonInstanceId>`, and the second shows no such line
+test: `frontend/packages/config/src/engine-alert-copy.test.ts` › `[DASHBOARD-BLOCKS-78] the held-by-side line reads per count and locale`
+
 ### Open questions
+- **NA6 is a held draft (9 Dec 2026, for the owner's choice).** The case of 8 Dec (class 781): the coach saw "nobody to
+  invite" for a right place while their list held a student fixed to the left. Options: (a) the line on the card and
+  message (as built); (b) also re-raise the alert when the count changes (changes engine-planning rule 11's trigger);
+  (c) nothing. Copy proposed. Not built: a deep link that scrolls the class detail to its waiting list (the card opens
+  the class, whose list is on the same screen).
 - Rule 14 (UI idea 1) — decisions by the stream lead under the owner's yes to the sketch (2026-11-25; the owner can
   reverse them): "Abrir" was not in the sketch and is kept, moved to the title's right, because it is the card's
   only way to the class before answering; the hero grows without a strip because the wash does not read on navy.
