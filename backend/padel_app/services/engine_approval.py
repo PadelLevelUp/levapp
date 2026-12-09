@@ -118,7 +118,8 @@ def respond(request_id: str, action: str, coach_id: int, removed=(), *, now: dat
         return {"engine": "new", "requestId": request_id, "result": "stale"}
     request = (rq.ApproveGroup(request_id, frozenset(str(r) for r in removed or ())) if action == "yes_now"
                else rq.DismissGroup(request_id))
-    _engine(_now).handle(session, request, _now)
+    effects = _engine(_now).handle(session, request, _now)
+    _after(effects, _now)
     result = "approved" if action == "yes_now" else "dismissed"
     return {"engine": "new", "requestId": request_id, "result": result,
             "state": state(instance, coach_id, now=_now)}
@@ -141,7 +142,20 @@ def recompute(instance, coach_id: int, *, now: datetime | None = None) -> dict:
     if engine_store.settings_for(session).invitation_mode != "semi_automatic":
         abort(409, "Suggestions are for the semi-automatic mode")
     engine = _engine(_now)
+    effects = []
     for tier, _ in engine_store.TableStore(clock=lambda: _now).snapshot(session).approval.dismissed_groups:
-        engine.handle(session, rq.ReopenGroup(tier), _now)
-    engine.plan(session, _now)
+        effects += engine.handle(session, rq.ReopenGroup(tier), _now)
+    effects += engine.plan(session, _now)
+    _after(effects, _now)
     return state(instance, coach_id, now=_now)
+
+
+def _after(effects, now: datetime) -> None:
+    """The outbox at once, as every other way into the engine sends it, then classes.join-requests NJ5: a
+    placement the re-plan made (automatic entry) is a fill for rules 10, 11 and 20."""
+    from padel_app.services.engine_entry import after_placements
+    from padel_app.services.engine_runner import send_outbox
+
+    db.session.expire_all()
+    send_outbox()
+    after_placements(effects, now)
