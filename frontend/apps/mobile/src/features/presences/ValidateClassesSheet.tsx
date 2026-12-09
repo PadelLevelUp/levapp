@@ -1,6 +1,14 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from "react-native";
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  useWindowDimensions,
+  View,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme } from "@levelup/config";
 import { classWhenLabel, effectiveMark, presentCount, sortClassesByStart, validationGroup, walkInEmptyReason, type PresenceMark } from "@levelup/config";
@@ -48,7 +56,7 @@ import {
  * Rows register their views under a key; each scroll area provides its own.
  */
 type RowFocus = {
-  register: (key: string, node: View | null) => void;
+  register: (key: string, node: ViewInstance | null) => void;
   show: (key: string) => void;
   highlighted: string | null;
 };
@@ -57,10 +65,10 @@ const ROW_HIGHLIGHT = { backgroundColor: "rgba(37, 99, 235, 0.10)" };
 
 /** The scroll area passes `scrollRef` as its `ref` and `contentRef` as its `innerViewRef`. */
 function useRowFocus(
-  scrollRef: React.RefObject<ScrollView | null>,
-  contentRef: React.RefObject<View | null>
+  scrollRef: React.RefObject<ScrollViewInstance | null>,
+  contentRef: React.RefObject<ViewInstance | null>
 ): RowFocus {
-  const rows = React.useRef(new Map<string, View>());
+  const rows = React.useRef(new Map<string, ViewInstance>());
   const [highlighted, setHighlighted] = React.useState<string | null>(null);
   React.useEffect(() => {
     if (!highlighted) return;
@@ -155,10 +163,10 @@ export function ValidateClassesSheet({
   const [detailId, setDetailId] = React.useState<number | null>(null);
   const [selected, setSelected] = React.useState<number[]>([]);
   const [notice, setNotice] = React.useState<string | null>(null);
-  const listScroll = React.useRef<ScrollView | null>(null);
+  const listScroll = React.useRef<ScrollViewInstance | null>(null);
   // PAD-818 (rule 5a): on Android a drag on the list puts the keyboard away even when it does not scroll.
   const listDragDismiss = useDragDismissKeyboard();
-  const listContent = React.useRef<View | null>(null);
+  const listContent = React.useRef<ViewInstance | null>(null);
   const listFocus = useRowFocus(listScroll, listContent);
 
   // Walk-ins are merged in once, here, so one behaves as an ordinary roster row
@@ -445,7 +453,7 @@ export function ValidateClassesSheet({
             <RowFocusContext.Provider value={listFocus}>
             <ScrollView
               ref={listScroll}
-              innerViewRef={listContent as React.RefObject<View>}
+              innerViewRef={listContent}
               style={{ maxHeight: height * 0.55 }}
               showsVerticalScrollIndicator
               // A short week (one class, or none) still takes the pull.
@@ -996,10 +1004,10 @@ function ClassDetail({
   const { t } = useTranslation();
   // PAD-660: the marking rows name students as the coach does (nickname); coach-only sheet.
   const displayName = useCoachDisplayName();
-  const detailScroll = React.useRef<ScrollView | null>(null);
+  const detailScroll = React.useRef<ScrollViewInstance | null>(null);
   // PAD-818 (rule 5a): as on the list.
   const detailDragDismiss = useDragDismissKeyboard();
-  const detailContent = React.useRef<View | null>(null);
+  const detailContent = React.useRef<ViewInstance | null>(null);
   const focus = useRowFocus(detailScroll, detailContent);
   const rowKey = (playerId: number) => `detail-${playerId}`;
 
@@ -1056,7 +1064,7 @@ function ClassDetail({
       <RowFocusContext.Provider value={focus}>
       <ScrollView
         ref={detailScroll}
-        innerViewRef={detailContent as React.RefObject<View>}
+        innerViewRef={detailContent}
         style={{ maxHeight }}
         showsVerticalScrollIndicator
         // As in the list: the last-minute picker's search field is inside.

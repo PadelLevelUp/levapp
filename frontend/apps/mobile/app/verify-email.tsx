@@ -11,6 +11,7 @@ import {
   ScrollView,
   TextInput,
   View,
+  type TextInputInstance,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useAuth } from "@/auth/AuthContext";
@@ -68,7 +69,7 @@ export default function VerifyEmailScreen() {
   const [emailError, setEmailError] = React.useState<string | null>(null);
   const [savingEmail, setSavingEmail] = React.useState(false);
   const [focused, setFocused] = React.useState(false);
-  const inputRef = React.useRef<TextInput>(null);
+  const inputRef = React.useRef<TextInputInstance>(null);
   const autoSent = React.useRef(false);
 
   const email = user?.email ?? "";

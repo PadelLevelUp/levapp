@@ -9,6 +9,7 @@ import { AppState, type AppStateStatus } from "react-native";
 import EventSource from "react-native-sse";
 import { useAuth } from "@/auth/AuthContext";
 import { secureTokenStorage } from "@/lib/api";
+import { toAppStateStatus } from "@/lib/app-state-focus";
 import { API_URL } from "@/lib/config";
 
 /** Shape of a parsed SSE payload from GET /app/events. */
@@ -53,7 +54,7 @@ function appEventsHub(): SseHub {
   // churn a perfectly healthy stream, and each abandoned connection holds a
   // server thread until its keep-alive notices (the 2026-06-10 SSE outage).
   // One listener for the whole app, since there is one stream.
-  let previousState: AppStateStatus = AppState.currentState;
+  let previousState: AppStateStatus = toAppStateStatus(AppState.currentState);
   AppState.addEventListener("change", (status) => {
     const resumedFromBackground = previousState === "background";
     previousState = status;
