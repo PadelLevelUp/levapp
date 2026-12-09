@@ -1136,6 +1136,12 @@ owners raises, then the failure is logged, the session's tick and the outbox sti
 session is usable afterwards.
 test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_failure_of_the_cutover_passs_shared_reads_does_not_stop_the_run`
 
+#### NOTIFICATIONS-CONFIG-89: The coach's "Notificações automáticas" description says it covers reminders and invitations on all classes (rule 2, PAD-973)
+- **Given** a coach on web or iOS Settings, in Portuguese or English
+- **Then** the description under the "Notificações automáticas" switch says it is the automatic reminders and invitations for all the coach's classes, and that off the app sends nothing on its own
+- **And** it does not say it is about when attendance is confirmed
+test: `frontend/apps/web/src/components/calendar/pad973-switch-copy.test.ts` › `[NOTIFICATIONS-CONFIG-89] the coach switch says reminders and invitations on all classes`
+
 ### Open questions
 - The timing floor (rule on `between_rounds`/`between_groups`, swap decision 7) — Decision (coordinator, owner away, PAD-912, 2026-11-11; the owner can reverse it): the clients'
   15-minute floor drops to const:ENGINE_T_FLOOR with the new timing controls
