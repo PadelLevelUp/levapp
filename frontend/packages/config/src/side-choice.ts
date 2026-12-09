@@ -23,6 +23,16 @@ export function preselectedSide(profileSide: unknown): ClassSide | null {
   return isClassSide(profileSide) ? profileSide : null;
 }
 
+/**
+ * notifications.waiting-list rule 18a (held for the owner, 9 Dec 2026): the COACH's add-to-waiting-list
+ * dialog starts on Ambos for every student, whatever the profile side and with none; the profile side
+ * keeps its "Habitual" tag (`preselectedSide` still names it). A coach-list entry bound to one side
+ * by an unnoticed default missed a place on the other. The student's own forms keep `preselectedSide`.
+ */
+export function coachListPreselectedSide(_profileSide: unknown): ClassSide {
+  return "both";
+}
+
 /** The send button stays disabled until a side is chosen (Q6). */
 export function canSendSide(chosen: ClassSide | null): chosen is ClassSide {
   return chosen !== null;

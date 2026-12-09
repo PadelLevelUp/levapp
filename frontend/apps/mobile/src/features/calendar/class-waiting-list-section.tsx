@@ -16,6 +16,7 @@ import {
   describeIneligible,
   formatShortDate,
   lightTheme,
+  coachListPreselectedSide,
   preselectedSide,
   requestedSideChipKey,
   resolveText,
@@ -233,14 +234,16 @@ function ScopeDialog({
   // PAD-724 (PAD-669 R5, waiting-list rule 18): adding a student who fails the bar asks first — the
   // warning shows in the dialog and the button turns into "Adicionar mesmo assim" (no nested modal).
   const [warned, setWarned] = React.useState(false);
-  // PAD-803 (rule 18a): the side the student waits for — the profile side pre-selected ("Habitual"),
-  // mandatory when there is none. Adding only: a change of scope keeps the row's side.
+  // PAD-803 (rule 18a): the side the student waits for. The dialog starts on Ambos for every student
+  // (`coachListPreselectedSide`, held for the owner); the profile side keeps its "Habitual" tag.
+  // Adding only: a change of scope keeps the row's side.
   const [side, setSide] = React.useState<PlayerSide | null>(null);
   const habitual = React.useMemo(
     () => preselectedSide(candidates.find((c) => String(c.playerId) === playerId)?.side),
     [candidates, playerId]
   );
-  React.useEffect(() => setSide(habitual), [habitual, open]);
+  // A new student, or the dialog reopening, starts again on the default: a pick does not carry over.
+  React.useEffect(() => setSide(coachListPreselectedSide(habitual)), [habitual, playerId, open]);
 
   React.useEffect(() => {
     if (!open) return;
