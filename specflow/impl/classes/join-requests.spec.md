@@ -131,6 +131,12 @@ approval.**
     NJ5's work, done right after, is not recorded. A crash or a deploy between the placement's commit and
     NJ5 leaves the requests `pending` with no message, as before NJ5; the coach answers them by hand (Open
     questions: the repair).
+  - **A known limit: closed before told.** Rule 11 now marks every request it closes `superseded`, and commits,
+    before it sends any message, for every caller (the old engine's fill path and NJ4's coach's add too). A
+    failure or a crash after that commit leaves the requesters not yet reached closed and untold: the coach's
+    list shows their requests closed, they get no reply and the coach no alert for them. A retry sends
+    nothing twice, since nothing is pending any more. The trade: no request is ever closed or answered twice
+    (58).
   - **Semi-automatic mode's answers send at once.** `engine_approval.respond` (approve, dismiss) and
     `recompute` now send their outbox in the request, as every other way into the engine does, so the coach's
     approval sends its invitations at once instead of at the next run, and NJ5 then runs after them.
@@ -887,7 +893,7 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` â
 - **When** rule 11 runs again; and, on Postgres, runs while the row is held, then after it is released
 - **Then** the second run closes nothing and sends nothing; the held row is skipped, then closed once with
   one reply
-test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` â€º `test_two_closers_never_close_one_request_twice`
+test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` â€º `test_two_closers_never_close_one_request_twice` (+ `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` â€º `test_a_failure_while_messaging_leaves_requesters_closed_untold_and_never_twice`)
 
 #### CLASSES-JOIN-REQUESTS-59: The run's coach push waits for the end of the quiet hours (NJ5)
 - **Given** a full class's pending request, the coach's quiet hours 00:00-07:00
@@ -1048,6 +1054,12 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` â
     hand (today); (b) a periodic sweep that runs rules 20 and 11 for every full class with pending requests
     (it would also repair requests 160 and 154's kind); (c) record NJ5's work as an outbox row written in the
     placement's own unit, sent after. Pick: (b) if it is ever needed, since it also covers the old cases.
+  - **For the owner, in two sentences (9 Dec 2026):** with automatic acceptance off, a student whose request
+    to join is waiting for the coach can still get into the class without the coach accepting that request:
+    when their side fills, the request moves them to that side's waiting list, from which the coach's
+    automatic entry (or a waiting-list invitation) can place them when a place of that side opens; or they
+    get into the class by accepting an invitation the engine sends them. Should either of those doors wait
+    for the coach's approval of the request?
   - **With automatic acceptance off, a requester can still get in without the coach's approval of the
     request (the lead asked; recorded rules, not built).** Two doors, both by recorded decisions, not by
     NJ5: rule 20's move puts them on the waiting list for their side (the owner's answer Q2, 21 Oct 2026),
