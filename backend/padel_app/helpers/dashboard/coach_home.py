@@ -444,10 +444,12 @@ def _engine_alert_items(*, coach_id: int, queue: Sequence[Dict[str, Any]]) -> Li
                 "levelLabel": only["levelLabel"] if only else None,
                 "level": only["levelLabel"] if only else None,
                 "href": class_href(event),
-                # dashboard.blocks NA6: coach-list students kept out only by the side they were given.
-                "heldBySide": held_by_side(_safe_int(event.get("originalId"), 0), [a[0] for a in alerted]),
             }
         )
+        # dashboard.blocks NA6: coach-list students kept out only by the side they were given; no key when none.
+        held = held_by_side(_safe_int(event.get("originalId"), 0), [a[0] for a in alerted])
+        if held:
+            out[-1]["heldBySide"] = held
     return out
 
 
