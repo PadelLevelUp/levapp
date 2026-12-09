@@ -48,9 +48,11 @@ It also makes the target visible inside the app.
    `plugins/with-pod-deployment-floor.js` adds a block as the last step of the Podfile's
    `post_install` (after `react_native_post_install`); the function that builds that block, and
    that the tests call, is in `plugins/pod-deployment-floor.js`. The block
-   lifts every pod build configuration whose `IPHONEOS_DEPLOYMENT_TARGET` is below 15.1 (the
-   app's own minimum) to 15.1. Xcode 27 rejects a pod below 15 (ReachabilitySwift at 12.0 via
-   expo-updates, RNSVG at 12.4, on 2026-09-29). Under Xcode 26.6 only those targets' settings move.
+   lifts every pod build configuration whose `IPHONEOS_DEPLOYMENT_TARGET` is below the app's own
+   minimum to it: 16.4 since Expo SDK 58 (its template's `platform :ios`; 15.1 under SDK 54).
+   Xcode 27 rejects a pod below 15 (ReachabilitySwift at 12.0 via expo-updates, RNSVG at 12.4, on
+   2026-09-29; on SDK 58 slider, datetimepicker and safe-area-context still declare lower targets).
+   Only those targets' settings move.
    A Podfile with no `post_install` makes the prebuild fail rather than skip the floor.
 3c. **The React Native prebuilt cache is named and checked before anything changes.** The
    script takes the cache from `RN_PREBUILT_PODS` (a Pods directory holding
@@ -152,9 +154,9 @@ It also makes the target visible inside the app.
 - And an unreadable version is refused
 
 #### MOBILE-RELEASE-BUILD-TARGET-7: Pods below the app's minimum are lifted to it (PAD-467)
-- Given the Expo SDK 54 template Podfile
+- Given the Expo SDK 58 template Podfile
 - When the prebuild runs the pod-deployment-floor plugin
-- Then `post_install` ends with the floor block (15.1), after React Native's own step, added once however many prebuilds run
+- Then `post_install` ends with the floor block (16.4, the template's own minimum), after React Native's own step, added once however many prebuilds run
 - And the rest of the Podfile is unchanged byte for byte
 - And a Podfile without `post_install` is refused
 
