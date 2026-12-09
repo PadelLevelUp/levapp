@@ -6,6 +6,7 @@ the session's unit (``engine_runner.engine``), and answers in the route's own sh
 """
 from __future__ import annotations
 
+import contextvars
 import logging
 from datetime import datetime
 
@@ -97,6 +98,7 @@ def respond_to_invitation(invitation_id: int, action: str, user_id: int, *, now:
             from padel_app.models.coaches import Coach
 
             _guarded(_coach_reply, inst, row.player_id, key, coach=db.session.get(Coach, row.coach_id))
+    after_placements(effects, now)                    # classes.join-requests NJ5
     return {**out, "action": _answer_state(row, placed())}
 
 
@@ -171,7 +173,48 @@ def handle(instance, request, now: datetime | None = None) -> list:
     effects = engine(now).handle(str(instance.id), request, now)
     db.session.expire_all()
     send_outbox()                        # an answer's sorry or a placement's notice goes out at once
+    after_placements(effects, now)       # classes.join-requests NJ5
     return effects
+
+
+#: classes.join-requests NJ5 (specflow const FILL_PASSES_MAX): the most nested passes of the fill rules.
+FILL_PASSES_MAX = 5
+_FILL_PASSES: "contextvars.ContextVar[int]" = contextvars.ContextVar("join_requests_nj5_passes", default=0)
+
+
+def after_placements(effects, now: datetime | None = None) -> None:
+    """classes.join-requests NJ5 (PAD-937 Q4): every ``Placed`` the engine applied is a fill for rules 10, 11
+    and 20, as a coach's add is (NJ4): for each session placed in, rule 20's move (through the engine's
+    students' list), then rule 11's superseding once the class is full. Called after the unit's commit and its
+    outbox, so the requesters are told when the placed student is. A failure is logged and dropped: the
+    placement stands. Rule 20's move is itself a ``handle``, so a placement it makes runs this again; nesting
+    stops at ``FILL_PASSES_MAX``, logged, the rest left pending for the coach."""
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.services import class_join_request_service as requests_service
+
+    placed: dict[str, list[str]] = {}
+    for effect in effects or ():
+        if isinstance(effect, fx.Placed):
+            placed.setdefault(effect.session, []).append(effect.student)
+    for session, students in placed.items():
+        depth = _FILL_PASSES.get()
+        if depth >= FILL_PASSES_MAX:
+            log.error("NJ5: FILL_PASSES_MAX (%d) reached at session %s; its pending requests are left to the coach",
+                      FILL_PASSES_MAX, session)
+            return
+        token = _FILL_PASSES.set(depth + 1)
+        try:
+            instance = db.session.get(LessonInstance, int(session))
+            if instance is None:
+                continue
+            filled_by = int(students[0]) if len(students) == 1 else None
+            requests_service.move_side_requests_to_waiting_list(instance, filled_by_player_id=filled_by, now=now)
+            requests_service.supersede_pending_requests(instance, filled_by_player_id=filled_by, now=now)
+        except Exception:  # noqa: BLE001 — NJ5: the placement stands
+            db.session.rollback()
+            log.exception("NJ5: the fill rules for session %s failed; the placement stands", session)
+        finally:
+            _FILL_PASSES.reset(token)
 
 
 def refusal(effects, student) -> "fx.Refused | None":
@@ -508,6 +551,7 @@ def replan(sessions, now: datetime | None = None) -> list:
     effects = engine(now).handle(sessions[0], rq.UpdateSettings(EngineSettings(), sessions), now)
     db.session.expire_all()
     send_outbox()
+    after_placements(effects, now)                    # classes.join-requests NJ5
     return effects
 
 

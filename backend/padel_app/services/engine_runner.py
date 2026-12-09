@@ -122,6 +122,11 @@ def run_tick(now: datetime | None = None) -> int:
     effects = tick_sessions(now, stats=stats)
     t3 = clock()
     sent = send_outbox()
+    # classes.join-requests NJ5: the run's placements are fills too, told after the run's own outbox so a
+    # requester hears it when the placed student does.
+    from padel_app.services.engine_entry import after_placements
+
+    after_placements(effects, now)
     t4 = clock()
     ms = lambda a, b: int((b - a) * 1000)  # noqa: E731
     log.info("engine_tick: ms=%d adopt_ms=%d cutover_ms=%d sessions_ms=%d outbox_ms=%d "
