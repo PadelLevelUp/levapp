@@ -50,7 +50,11 @@ tests (PAD-930).
    `infra/terraform/tests` reads the staging Terraform stack, production's stack and the deploy
    workflows, with nothing but pytest. When a push changes a non-Markdown file under
    `infra/terraform/`, `backend/terraform/` or `.github/workflows/`, or the gate runs with
-   `--full`, the gate runs `pytest infra/terraform/tests`. It needs no `kubectl`.
+   `--full`, the gate runs `pytest infra/terraform/tests`, as its own step with its own touch
+   pattern, after the manifests' step and independent of it: it needs no `kubectl`, and a missing
+   `kubectl` that fails rule 6's step does not skip it. With no `backend/.venv` it runs no such step,
+   names the venv and fails, like rule 6. In tree-only mode (a pushed ref that is not the checked-out
+   commit) it is skipped, like every working-tree tier.
 
 ### Not this spec
 - Which files trigger the frontend, JSON, backend and cortex store checks, and what those checks run.
@@ -92,9 +96,10 @@ test: `backend/padel_app/tests/test_pad930_prepush_node_pin.py` › `test_the_ge
 test: `backend/padel_app/tests/test_pad930_prepush_node_pin.py` › `test_a_backend_or_manifest_change_runs_the_manifest_tests` (+ `test_other_changes_run_no_manifest_tests`, `test_without_kubectl_the_gate_fails_by_name`)
 
 #### DELIVERY-PREPUSH-6: A staging-stack or workflow change runs the stack's tests (rule 7)
-- **Given** a push that changes a file under `infra/terraform/`, `backend/terraform/` or `.github/workflows/`
+- **Given** a push that changes a non-Markdown file under `infra/terraform/`, `backend/terraform/` or `.github/workflows/`, or a run with `--full`
 - **When** the gate runs, with or without `kubectl` on `PATH`
-- **Then** a step runs `pytest infra/terraform/tests`; a push that changes none of those runs no such step
+- **Then** a step runs `pytest infra/terraform/tests`; a push that changes none of those (or only Markdown there) runs no such step
+- **And** with no `backend/.venv` the gate names the venv and exits non-zero
 test: `backend/padel_app/tests/test_pad930_prepush_node_pin.py` › `test_a_staging_stack_change_runs_the_stack_tests` (+ `test_other_changes_run_no_stack_tests`)
 
 ### Open questions

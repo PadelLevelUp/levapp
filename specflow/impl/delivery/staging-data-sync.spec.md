@@ -55,9 +55,14 @@ reload and a live copy stay available through `workflow_dispatch`.
 5. **`live` is the PAD-200 path, by hand only.** `live` streams `pg_dump` of `padel_app` into the
    target as before; it runs only from `workflow_dispatch`, never on push. It records no state, so
    the next `auto` run still restores the next nightly dump. It needs the production database in
-   the same Postgres container. On a server whose Postgres holds no `padel_app` (staging's own
-   machine, PAD-974), `live` refuses: it logs `SKIPPED: live mode needs the production database on
-   this server; use auto or reload` and exits 0 before stopping staging (rule 7's shape).
+   the same Postgres container. Before anything else in `live` mode the script asks the container
+   for the source: `select count(*) from users` on `$SOURCE_DB`. When that query fails (no such
+   database, as on staging's own machine, PAD-974) or counts no user (an empty `padel_app`, e.g. a
+   container created with production's `POSTGRES_DB` recipe), `live` refuses: it logs
+   `SKIPPED: live mode needs the production database on this server; use auto or reload` and exits
+   0 before the free-space guard and before stopping staging (rule 7's shape: the job stays green by
+   design, and its verdict summary shows the `SKIPPED` line). Where the source has users (the old
+   shared server), `live` runs exactly as before.
 6. **Unchanged from PAD-200:** the target-database and same-as-source guards; the free-space
    guard; the staging app stopped before and always restarted after (EXIT trap); the target
    schema wiped before the restore; the scrub, which since PAD-606 is rule 9's (push
@@ -258,15 +263,16 @@ test: `backend/padel_app/tests/test_pad922_tester_logins.py`
 test: `backend/padel_app/tests/test_pad922_tester_logins.py` › `test_on_postgres_a_roster_of_placeholders_still_yields_a_tester_student`
 
 #### DELIVERY-STAGING-DATA-SYNC-17: Live refuses where the production database is not on the server (rule 5)
-- **Given** a Postgres container that holds `padel_app_staging` and no `padel_app`
+- **Given** a Postgres container in which the source query fails (no `padel_app` database), or one in which `padel_app` has no user
 - **When** the script runs in `live` mode
-- **Then** it logs `SKIPPED: live mode needs the production database on this server`, exits 0, and calls neither `docker stop`, `pg_dump` nor `pg_restore`; the state file is unchanged
+- **Then** it logs `SKIPPED: live mode needs the production database on this server`, exits 0 (the job stays green by design), and calls neither `docker stop`, `pg_dump` nor `pg_restore`; the state file is unchanged
+- **And** with a source that has users, `live` still streams `pg_dump` (DELIVERY-STAGING-DATA-SYNC-4): the test harness's Postgres stub answers the source query with a user count by default, and a knob makes it fail or answer 0
 test: `backend/padel_app/tests/test_pad589_staging_sync.py` › `test_live_refuses_without_the_production_database_on_the_server`
 
 #### DELIVERY-STAGING-DATA-SYNC-18: The bucket the deploy hands over wins over the file (rule 1)
-- **Given** `BACKUP_BUCKET` in the environment naming one bucket, and `~/.backup.env` naming another (or absent)
+- **Given** `BACKUP_BUCKET` in the environment naming one bucket, and `~/.backup.env` naming another
 - **When** the script runs in `auto` mode
-- **Then** it lists dumps under the environment's bucket only
+- **Then** it lists dumps under the environment's bucket only (this pins what `sync-staging-db.sh:114-118` does today; the test is green before PR B)
 test: `backend/padel_app/tests/test_pad589_staging_sync.py` › `test_backup_bucket_from_the_environment_wins_over_the_file`
 
 ### Notes
