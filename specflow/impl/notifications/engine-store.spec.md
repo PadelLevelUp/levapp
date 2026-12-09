@@ -1145,8 +1145,9 @@ test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_every_app_wr
 test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_a_quiet_session_writes_nothing_before_its_wake_instant`
 
 #### NOTIFICATIONS-ENGINE-STORE-81: Whenever the run would skip, the full run writes nothing (rule 26)
-- **Given** every scenario of the invitation scenario harness, run through the table store
-- **When** each run judges its skips but still runs every session in full (`shadow`)
+- **Given** every scenario of the invitation scenario harness, driven the way the app drives it (`engine_tick`;
+  opt-in with the rest of the scenario suite, `INVITATION_SCENARIOS=1`: about 16 minutes)
+- **When** each run judges its skips but still runs every session in full (`shadow`), and again with `on`
 - **Then** no session it would skip writes anything in that run; the test fails naming every such session and
   effect; and the scenarios' effects are the same with `on` as with `off`
 test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_the_skip_never_hides_a_write_in_the_scenarios`
