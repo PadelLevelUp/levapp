@@ -42,13 +42,13 @@ tests (PAD-930).
    its config test fails on an environment key the backend reads that no manifest, template or
    `unset-keys.txt` line accounts for. CI runs that folder in every backend lane, and the gate did
    not, so such a key passed locally and went red on CI. When a push changes a non-Markdown file
-   under `backend/` or `infra/k8s/`, or a deploy workflow (`deploy-staging.yaml`,
-   `deploy-prod.yaml`), or the gate runs with `--full`, the gate runs `pytest infra/k8s/tests`.
+   under `backend/`, `infra/k8s/` or `.github/workflows/` (those tests read the deploy and lint
+   workflows too), or the gate runs with `--full`, the gate runs `pytest infra/k8s/tests`.
    Those tests skip themselves without `kubectl`; the gate does not: with no `kubectl` on `PATH` it
    runs no such step, names `kubectl` and the install line, and fails.
 
 ### Not this spec
-- Which other files trigger which check, and the backend and cortex store checks.
+- Which files trigger the frontend, JSON, backend and cortex store checks, and what those checks run.
 - The `[skip-prepush: <reason>]` escape hatch (see `.githooks/README.md`).
 
 ### Acceptance Criteria
