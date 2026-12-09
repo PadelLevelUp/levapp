@@ -397,7 +397,12 @@ def bulk_create_lessons(rows, coach, club):
                 "club": club.id,
                 "coach": coach.id,
             }
-            create_lesson_helper(payload)
+            created = create_lesson_helper(payload)
+            # PAD-951 (import.confirm rule 12): an imported class starts with notifications off, like a class added
+            # by hand. Set after the helper: its form layer drops a False boolean (PAD-729), so the payload cannot
+            # carry it. Occurrences take the lesson's value when they are made.
+            created.notifications_enabled = False
+            created.save()
             # Look up the newly created lesson
             from padel_app.models import Lesson as LessonModel
             new_lesson = LessonModel.query.filter_by(title=title, club_id=club.id).first()
