@@ -105,8 +105,8 @@ appId: com.padellevelup.app
     id: "player-back"
 
 # 5. messages list. Conversations now list newest first and the seed's invitation engine adds
-#    vacancy invitations above the coach <-> Ana Ribeiro thread (conversation 1), so the list
-#    shot is taken as the screen opens and the thread is scrolled to afterwards.
+#    vacancy invitations above the coach <-> Ana Ribeiro thread (conversation 1); the list shot
+#    is taken after scrolling to that thread (below), where the rows differ.
 - tapOn:
     id: "tab-messages"
 - extendedWaitUntil:
@@ -117,11 +117,8 @@ appId: com.padellevelup.app
     visible:
       id: "conversation-item-.*"
     timeout: 20000
-- waitForAnimationToEnd
-- runFlow: guard-fictional.yaml
-- takeScreenshot: ${OUT}/05-messages
 
-# 6. an open conversation: Android lists only what is on screen, so scroll to the seeded thread
+# 5/6. the messages shot, then an open conversation: Android lists only what is on screen, so scroll to the seeded thread
 #    (same as .maestro/flows/19-message-reply.yaml); centred, so the tap clears the tab bar.
 - scrollUntilVisible:
     element:
@@ -129,6 +126,11 @@ appId: com.padellevelup.app
     direction: DOWN
     centerElement: true
     timeout: 30000
+# The top of the list is the run's vacancy invitations, seven near-identical rows. Scrolled to the
+# seeded threads the list shows distinct conversations, the unread badge and the unread reply.
+- waitForAnimationToEnd
+- runFlow: guard-fictional.yaml
+- takeScreenshot: ${OUT}/05-messages
 - tapOn:
     id: "conversation-item-1"
 - extendedWaitUntil:
