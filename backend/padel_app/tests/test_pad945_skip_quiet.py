@@ -75,23 +75,45 @@ def _quiet_cases():
     yield "across summer time", _base(DST_START), True
 
 
+def _settings_cases():
+    from padel_app.invitation_engine.settings import AttendanceRequest, FirstInvite
+
+    yield "defaults", EngineSettings()
+    yield "automatic entry on", EngineSettings(auto_entry_before_attendance_request=True)
+    yield "semi-automatic", EngineSettings(invitation_mode="semi_automatic")
+    yield "fill_never_held off", EngineSettings(fill_never_held=False)
+    yield "hours-before timings", EngineSettings(first_invite=FirstInvite(type="hours_before", hours=30),
+                                                 attendance_request=AttendanceRequest(type="hours_before", hours=20))
+    # last_invite_at before first_invite_at, no attendance request: the final sides are the first clock.
+    yield "last invitation before the window", EngineSettings(
+        first_invite=FirstInvite(type="hours_before", hours=1), last_invite_before=timedelta(hours=2),
+        attendance_request=AttendanceRequest(type="none"))
+
+
+def _clocks(snapshot, settings):
+    out = [timeline.first_invite_at(snapshot, settings), timeline.last_invite_at(snapshot, settings),
+           timeline.wall_to_utc_naive(snapshot.start)]
+    ask = timeline.attendance_request_at(snapshot, settings)
+    return min(out + ([ask] if ask is not None else []))
+
+
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-80")
+@pytest.mark.parametrize("sname,settings", list(_settings_cases()), ids=[c[0] for c in _settings_cases()])
 @pytest.mark.parametrize("name,snapshot,fills", list(_quiet_cases()), ids=[c[0] for c in _quiet_cases()])
-def test_a_quiet_session_writes_nothing_before_its_wake_instant(name, snapshot, fills):
+def test_a_quiet_session_writes_nothing_before_its_wake_instant(name, snapshot, fills, sname, settings):
     from padel_app.invitation_engine.quiet import quiet_until
 
-    settings = EngineSettings()
     wake = quiet_until(snapshot, settings, datetime(2000, 1, 1))     # far before anything
-    assert wake == min(timeline.first_invite_at(snapshot, settings),
-                       timeline.attendance_request_at(snapshot, settings))
+    assert wake == _clocks(snapshot, settings)
     now = wake - timedelta(hours=30)                                 # a club-local midnight and both quiet edges
     assert any(timeline.is_quiet(settings, now + timedelta(minutes=m)) for m in range(0, 30 * 60, 60))
+    assert any(not timeline.is_quiet(settings, now + timedelta(minutes=m)) for m in range(0, 30 * 60, 60))
     while now < wake:
         assert quiet_until(snapshot, settings, now) == wake, (name, now)
         assert _steps(snapshot, settings, now, fills) == [], (name, now)
         now += timedelta(minutes=1)
     assert quiet_until(snapshot, settings, wake) is None             # the wake instant runs in full
-    if name == "free seats, empty waiting list":
+    if name == "free seats, empty waiting list" and sname == "defaults":
         assert _steps(snapshot, settings, wake) != []                # and it is the first minute that writes
 
 
@@ -221,20 +243,25 @@ def test_every_app_write_changes_what_the_skip_keeps():
             {"created_at": NOW - timedelta(days=8)}, synchronize_session=False))                   # a bulk update
         assert _kept(session) != orm, f"{model.__name__}: a bulk update left the kept set as it was"
 
+    # A bulk delete, then an insert, on every table whose rows can go while the session stays.
+    children = [(m, w) for m, w in rows if m not in (EngineSession, LessonInstance, Lesson)]
+    for model, where in children:
+        before = _kept(session)
+        model.query.filter(where).delete(synchronize_session=False)
+        db.session.commit()
+        assert _kept(session) != before, f"{model.__name__}: a bulk delete left the kept set as it was"
     before = _kept(session)
-    Presence.query.filter_by(lesson_instance_id=iid).delete(synchronize_session=False)              # a bulk delete
-    db.session.commit()
-    deleted = _kept(session)
-    assert deleted != before
     db.session.add(Presence(lesson_instance_id=iid, player_id=coach[3][4], status="planned"))       # an insert
     db.session.commit()
-    assert _kept(session) != deleted
+    assert _kept(session) != before
 
 
 def _run(now):
+    """``run_tick``'s order: rule 23's transitions, then the sessions' pass."""
     from padel_app.services import engine_runner
 
     stats: dict = {}
+    engine_runner._mark_asking(now)
     effects = engine_runner.tick_sessions(now, stats=stats)
     return stats, effects
 
@@ -473,3 +500,42 @@ def test_the_skip_never_hides_a_write_in_the_scenarios(path, app_with_config, mo
     assert [r.as_dict() for r in on.log] == [r.as_dict() for r in shadow.log], f"{path.stem}: its log differs"
     _WOULD_SKIP_SEEN.append(would)
     print(f"\nWOULD_SKIP {path.stem} {would}")
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-82")
+def test_a_write_landing_before_the_kept_read_is_in_the_snapshot_that_judges(fresh_process):
+    """The listing loads the occurrences before the kept read; the snapshot that judges must not read them as the
+    listing left them, or a write between the two is kept but never seen (rule 26: kept before the snapshot)."""
+    from sqlalchemy import update
+
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.models.waiting_list_entry import WaitingListEntry
+    from padel_app.services.engine_store import TableStore
+    from padel_app.services.notification_service import update_config
+
+    coach = _coach(0)
+    update_config(coach[0], {"engine": {"autoEntryBeforeAttendanceRequest": True}})
+    session, _ = _session(coach)
+    iid = int(session)
+    db.session.get(LessonInstance, iid).max_players_override = 2                 # full: its two regulars
+    db.session.add(WaitingListEntry(lesson_instance_id=iid, player_id=coach[3][6], coach_id=coach[0],
+                                    is_active=True, added_by="coach"))
+    db.session.commit()
+    _mode("on")
+    stats, effects = _run(NOW)
+    assert effects == [] and session in __import__("padel_app.services.engine_runner",
+                                                   fromlist=["x"]).quiet_sessions()
+    real = TableStore.kept
+
+    def kept_after_a_write(self, sessions):
+        with db.engine.begin() as other:                                       # a seat opens, another process
+            other.execute(update(LessonInstance.__table__).where(LessonInstance.id == iid)
+                          .values(max_players_override=4))
+        return real(self, sessions)
+
+    TableStore.kept = kept_after_a_write
+    try:
+        stats, effects = _run(NOW + timedelta(minutes=1))
+    finally:
+        TableStore.kept = real
+    assert any(type(e).__name__ == "Placed" for e in effects), effects           # placed in that same run

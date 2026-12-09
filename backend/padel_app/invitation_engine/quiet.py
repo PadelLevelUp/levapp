@@ -22,13 +22,17 @@ from padel_app.invitation_engine.snapshot import SessionSnapshot
 
 
 def wake_at(snapshot: SessionSnapshot, settings: EngineSettings) -> datetime | None:
-    """The earliest instant a quiet session could have something due: ``first_invite_at``, or
-    ``attendance_request_at`` when earlier. ``None`` when there is no invitation window to wait for."""
+    """The earliest instant a quiet session could have something due: the earliest of ``first_invite_at``,
+    ``attendance_request_at``, ``last_invite_at`` (the final sides) and the class's start, whatever order the
+    coach's timings put them in. ``None`` when there is no invitation window to wait for."""
     first = timeline.first_invite_at(snapshot, settings)
     if first is None:
         return None
+    clocks = [first, timeline.last_invite_at(snapshot, settings), timeline.wall_to_utc_naive(snapshot.start)]
     ask = timeline.attendance_request_at(snapshot, settings)
-    return first if ask is None else min(first, ask)
+    if ask is not None:
+        clocks.append(ask)
+    return min(clocks)
 
 
 def quiet_until(snapshot: SessionSnapshot, settings: EngineSettings, now: datetime) -> datetime | None:

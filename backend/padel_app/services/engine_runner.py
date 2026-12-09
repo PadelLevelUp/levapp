@@ -140,8 +140,14 @@ def _tick_each(store, sessions, now: datetime, stats: dict | None = None) -> lis
     # Rule 26: read once, before any session's unit, so before every snapshot it judges (a write landing
     # between this read and a snapshot only wakes the session at the next run).
     kept = store.kept(sessions) if mode != "off" and hasattr(store, "kept") else {}
+    if kept:
+        # The listing loaded the occurrences (and their classes) before the kept read: forget them, so every
+        # snapshot of this pass reads at or after it (a write in between then only wakes, never hides).
+        db.session.expire_all()
     if mode == "off":
         _QUIET.clear()
+    for gone in set(_QUIET) - set(sessions):        # no longer listed (started, cancelled, switched off)
+        del _QUIET[gone]
     fills_of = getattr(store, "last_fills", frozenset(sessions))
     effects, would = [], 0
     for session in sessions:
