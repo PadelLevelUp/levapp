@@ -331,7 +331,6 @@ def test_the_startup_and_daily_passes_leave_a_pending_follow_up_where_it_is(app,
     db.session.commit()
 
     scheduler._startup_reschedule(app)
-    scheduler._run_extend_schedule_window()
 
     assert _follow_ups(armed["sched"]) == [datetime(2027, 7, 11, 19, 0)]
 
@@ -487,20 +486,6 @@ def test_the_startup_pass_removes_a_stale_job_and_sends_nothing(app, armed):
     assert attempts.count_attempts(armed["instance"], armed["student"]) == 0
 
 
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-19")
-def test_the_daily_pass_removes_a_stale_job_and_sends_nothing(armed):
-    from padel_app import scheduler
-    from padel_app.services import reminder_attempt_service as attempts
-
-    job_id = _plant_stale_reminder(armed)
-
-    scheduler._run_extend_schedule_window()
-
-    assert armed["sched"].get_job(job_id) is None
-    assert attempts.count_attempts(armed["instance"], armed["student"]) == 0
-
-
-# ── overlapping saves, and a reschedule that hangs ──────────────────────────
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-25")
 def test_two_overlapping_derivations_for_one_coach_run_one_after_the_other():

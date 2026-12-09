@@ -16,13 +16,13 @@ Jobs
                                                  occurrence not yet materialised)
 - ``reminder_{instance_id}``                   — DateTrigger — fires send_class_reminders() (legacy, for already-materialized instances)
 - ``invite_start_{instance_id}``               — DateTrigger — fires trigger_invitations()
-- ``process_batches``                          — IntervalTrigger (2 min) — fires process_invitation_batches()
 - ``engine_tick``                              — IntervalTrigger (1 min) — the new engine's run (PAD-918)
 - ``read_push_receipts``                       — IntervalTrigger (10 min) — redeems Expo tickets (PAD-745)
-- ``extend_schedule_window``                   — CronTrigger (daily 02:47 UTC) — extends 60-day reminder horizon
-                                                 and re-derives any missing lesson reminder jobs
-- ``prune_delivery_incidents`` / ``retention_sweep`` — CronTrigger (daily 03:07 / 03:17 UTC)
+- ``prune_delivery_incidents`` / ``retention_sweep`` / ``finance_gcp_import`` — CronTrigger (daily 03:07 / 03:17 / 04:07 UTC)
 - ``<daily id>_catchup``                       — DateTrigger — one late run of a daily job a boot found missed (B-667)
+
+Retired (PAD-944 wave 2a, notifications.config rule 18): ``process_batches`` (the old engine's 2-minute tick)
+and the daily ``extend_schedule_window``. ``RETIRED_JOB_IDS`` are removed from the store by ``_become_runner``.
 
 Public API (no ``app`` argument needed)
 ---------------------------------------
@@ -786,18 +786,6 @@ def _run_send_next_on_decline(vacancy_id: int) -> None:
             app.logger.error("send_next_on_decline(%s) failed: %s", vacancy_id, exc)
 
 
-def _run_process_batches() -> None:
-    app = _app
-    if app is None:
-        return
-    with app.app_context():
-        from padel_app.services.notification_service import process_invitation_batches
-        try:
-            process_invitation_batches()
-        except Exception as exc:
-            app.logger.error("process_invitation_batches failed: %s", exc)
-
-
 def _run_engine_tick() -> None:
     """The new invitation engine's run (PAD-918, notifications.engine-store rule 7): adopt, tick every
     listed session in its own unit, send the outbox. Nothing is listed until a coach is switched."""
@@ -899,43 +887,6 @@ def _run_finance_gcp_import() -> None:
             app.logger.info("finance_gcp_import skipped: another run is live")
         except Exception as exc:  # noqa: BLE001
             app.logger.error("finance_gcp_import failed: %s", exc)
-
-
-def _run_extend_schedule_window() -> None:
-    """Extend the rolling 60-day reminder horizon for all coaches.
-
-    Runs daily so that lesson occurrences entering the 60-day window are always
-    covered, even for long-running recurring series.
-
-    This doubles as the safety net for scheduling gaps: it re-derives jobs for
-    every active lesson of every coach, so a lesson that somehow ends up with no
-    reminder jobs (PAD-121: a "this and all future" edit split a series into a
-    new Lesson without scheduling it) recovers on the next pass. It ran weekly
-    until PAD-121, which meant such a gap could silence a class for up to 7 days
-    before self-healing. Re-scheduling is idempotent — job ids are deterministic
-    and added with ``replace_existing=True``, and reminders already in the past
-    are skipped rather than re-fired.
-    """
-    app = _app
-    if app is None:
-        return
-    with app.app_context():
-        try:
-            from padel_app.models import Coach
-            total = 0
-            # PAD-478: per coach, so one failure does not end the pass for everyone after.
-            for coach_id in [coach.id for coach in Coach.query.all()]:
-                try:
-                    total += _schedule_lesson_occurrences_for_coach(coach_id)
-                except Exception as exc:  # noqa: BLE001 — logged; tomorrow's pass derives again
-                    app.logger.error("extend_schedule_window failed for coach %s: %s", coach_id, exc)
-            app.logger.info(
-                "extend_schedule_window: scheduled %d lesson occurrence reminder jobs",
-                total,
-            )
-        except Exception as exc:
-            app.logger.error("extend_schedule_window failed: %s", exc)
-
 
 
 # ---------------------------------------------------------------------------
@@ -1040,18 +991,6 @@ def init_scheduler(app, test_config=None) -> None:
         app.logger.info("APScheduler in job-store client mode (WORKER_SPLIT on, ROLE=api): the worker runs the jobs.")
         return
 
-    # TEST_MODE shortens the batch interval for E2E verification
-    batch_seconds = 30 if test_mode else 120
-
-    sched.add_job(
-        func=_run_process_batches,
-        trigger=IntervalTrigger(seconds=batch_seconds),
-        id="process_batches",
-        replace_existing=True,
-        coalesce=True,
-        max_instances=1,
-        misfire_grace_time=60,
-    )
     # PAD-918: the new engine's run, every ENGINE_RUN_EVERY (engine-store rule 7).
     from padel_app.invitation_engine.constants import ENGINE_RUN_EVERY
 
@@ -1089,7 +1028,9 @@ def init_scheduler(app, test_config=None) -> None:
     # scheduler paused; only the holder of the scheduler-leader advisory lock resumes it. The
     # startup reschedule runs in the leadership thread, off gunicorn's boot path.
     lead = use_scheduler_leadership(test_mode=test_mode, held=held)
-    sched.start(paused=held or lead)
+    # Always started paused: a process resumes only in _become_runner, after the retired ids are gone
+    # (PAD-944, notifications.config rule 18), so it never reads a stored job naming deleted code.
+    sched.start(paused=True)
     _scheduler = sched
     app.extensions["scheduler"] = sched
     # B-667: registered on the started scheduler, so the run each one missed is still readable.
@@ -1109,10 +1050,8 @@ def init_scheduler(app, test_config=None) -> None:
         )
         return
 
-    # Re-schedule all future jobs in case the server restarted and jobs were lost
-    _startup_reschedule(app)
     # No leadership thread (SCHEDULER_LEADERSHIP off): this process runs the jobs, and the outbox.
-    _start_push_drainer(app)
+    _become_runner(app, sched)
     atexit.register(stop_push_drainer, app)
 
 
@@ -1121,18 +1060,19 @@ def init_scheduler(app, test_config=None) -> None:
 #: interval's next run to boot + 24 h, so with a deploy a day it never fired. The minutes are spread
 #: so the daily passes never share the leader's pool.
 DAILY_JOBS = (
-    ("extend_schedule_window", 2, 47),
     ("prune_delivery_incidents", 3, 7),
     ("retention_sweep", 3, 17),
     ("finance_gcp_import", 4, 7),
 )
+#: PAD-944 wave 2a (notifications.config rule 18): the old engine's global jobs. No process registers
+#: them; the process that runs the jobs removes their stored ids before it resumes (``_become_runner``).
+RETIRED_JOB_IDS = ("process_batches", "extend_schedule_window", "extend_schedule_window_catchup")
 #: A daily run missed while the leader was paused (a deploy's lock handover) still runs late.
 DAILY_MISFIRE_GRACE_SECONDS = 6 * 3600
 
 
 def _daily_job_funcs():
     return {
-        "extend_schedule_window": _run_extend_schedule_window,
         "prune_delivery_incidents": _run_prune_delivery_incidents,
         "retention_sweep": _run_retention_sweep,
         "finance_gcp_import": _run_finance_gcp_import,
@@ -1242,13 +1182,34 @@ def use_scheduler_leadership(*, test_mode: bool, held: bool) -> bool:
     return os.environ.get("SCHEDULER_LEADERSHIP", "on").strip().lower() not in ("0", "false", "no", "off")
 
 
+def _remove_retired_jobs(sched, logger) -> None:
+    """PAD-944 wave 2a: drop the retired ids from the store by id. The store deletes the row without
+    reading it, so a row naming a function this version no longer has is never unpickled."""
+    from apscheduler.jobstores.base import JobLookupError
+
+    for job_id in RETIRED_JOB_IDS:
+        try:
+            sched.remove_job(job_id)
+        except JobLookupError:
+            continue
+        logger.info("removed the retired scheduler job %s (PAD-944)", job_id)
+
+
+def _become_runner(app, sched) -> None:
+    """This process now runs the jobs (the lock holder, a scheduler released after an E2E hold, or a
+    process with leadership off): re-arm, drop the retired jobs, resume, and drain the push outbox where
+    the jobs run (PAD-699). The scheduler is paused until here."""
+    _startup_reschedule(app)
+    _remove_retired_jobs(sched, app.logger)
+    sched.resume()
+    _start_push_drainer(app)
+
+
 def _start_scheduler_leadership(app, sched) -> None:
     from padel_app.scheduler_leadership import SchedulerLeadership, pg_lock_connector
 
     def on_acquire() -> None:
-        _startup_reschedule(app)
-        sched.resume()
-        _start_push_drainer(app)  # PAD-699: the push outbox drains where the jobs run
+        _become_runner(app, sched)
 
     def on_lose() -> None:
         sched.pause()
@@ -1286,9 +1247,7 @@ def release_scheduler(app) -> dict:
         raise RuntimeError("no scheduler in this process")
     if _scheduler.state != STATE_PAUSED:
         return {"released": False, "state": "running"}
-    _startup_reschedule(app)
-    _scheduler.resume()
-    _start_push_drainer(app)
+    _become_runner(app, _scheduler)
     return {"released": True, "state": "running"}
 
 

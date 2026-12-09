@@ -66,14 +66,15 @@ def test_the_startup_pass_goes_on_after_one_coach_fails(app, two_coaches, monkey
 
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-16")
-def test_the_daily_pass_goes_on_after_one_coach_fails(two_coaches, monkeypatch, caplog):
+def test_the_startup_pass_goes_on_after_one_coachs_lesson_pass_fails(app, two_coaches, monkeypatch, caplog):
+    """The lesson-level half of the startup pass (the daily pass did it until PAD-944 retired it)."""
     import logging
 
     module = two_coaches["module"]
     _fail_for(module, monkeypatch, "_schedule_lesson_occurrences_for_coach", two_coaches["first"])
 
     with caplog.at_level(logging.WARNING):
-        module._run_extend_schedule_window()
+        module._startup_reschedule(app)
 
     assert two_coaches["sched"].get_job(f"reminder_{two_coaches['second_instance']}") is not None
     assert any(f"coach {two_coaches['first']}" in r.getMessage() for r in caplog.records)

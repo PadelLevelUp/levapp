@@ -148,8 +148,8 @@ def test_no_old_engine_job_is_armed_for_a_new_engine_session(app, live_scheduler
                                       trigger="date", run_date=LATER)
     assert len(_jobs(live_scheduler, not_opened)) >= 4
 
-    live_scheduler._reschedule_for_coach(coach_id)                          # the scheduler starts
-    live_scheduler._run_extend_schedule_window()
+    live_scheduler._reschedule_for_coach(coach_id)                          # the scheduler starts:
+    live_scheduler._schedule_lesson_occurrences_for_coach(coach_id)         # both halves of its pass
     assert _jobs(live_scheduler, not_opened) == []
     assert f"reminder_{opened}" in _jobs(live_scheduler, opened)            # the draining one keeps its own
     assert live_scheduler.arm_invitations_now(int(not_opened), coach_id) is False

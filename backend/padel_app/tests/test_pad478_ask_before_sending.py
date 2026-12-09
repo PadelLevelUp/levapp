@@ -394,7 +394,6 @@ def test_the_startup_and_daily_passes_send_nothing_and_leave_an_armed_pass(app, 
     _send(klass["coach"], klass["key"])
 
     klass["module"]._startup_reschedule(app)
-    klass["module"]._run_extend_schedule_window()
 
     assert _attempts(klass) == 0
     assert len([j for j in klass["sched"].get_jobs() if j.id.startswith("pastdue_")]) == 1

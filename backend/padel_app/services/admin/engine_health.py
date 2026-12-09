@@ -19,7 +19,8 @@ JOB_FAMILIES = (
     "reminder_lesson_", "invite_start_lesson_", "invite_start_", "pastdue_", "ask_", "reminder_",
 )
 SINGLETONS = (
-    "process_batches", "extend_schedule_window", "prune_delivery_incidents", "retention_sweep",
+    # process_batches and extend_schedule_window are retired (PAD-944, notifications.config rule 18).
+    "prune_delivery_incidents", "retention_sweep",
     "finance_gcp_import",  # admin.finance rule 9 (PAD-742)
     "read_push_receipts",  # messaging.push-notifications rule 10b (PAD-745)
     "engine_tick",  # notifications.engine-store rule 7 (PAD-918)

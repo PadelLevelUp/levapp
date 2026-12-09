@@ -118,14 +118,14 @@ def test_api_under_the_split_is_a_paused_job_store_client(boot):
 @pytest.mark.criterion("DELIVERY-WORKER-ROLE-2")
 def test_without_the_split_the_api_competes_as_before(boot):
     app, sched, started = boot(ROLE="api", WORKER_SPLIT="off")
-    assert {j.id for j in sched.get_jobs()} >= {"process_batches", "extend_schedule_window"}
+    assert {j.id for j in sched.get_jobs()} >= {"engine_tick", "prune_delivery_incidents"}
     assert started == ["leadership"]
 
 
 @pytest.mark.criterion("DELIVERY-WORKER-ROLE-2")
 def test_a_worker_competes_under_the_split(boot):
     app, sched, started = boot(ROLE="worker", WORKER_SPLIT="on")
-    assert {j.id for j in sched.get_jobs()} >= {"process_batches", "retention_sweep"}
+    assert {j.id for j in sched.get_jobs()} >= {"engine_tick", "retention_sweep"}
     assert started == ["leadership"]
 
 

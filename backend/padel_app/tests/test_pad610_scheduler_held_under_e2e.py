@@ -20,6 +20,7 @@ class _FakeScheduler:
         self._states = {"paused": STATE_PAUSED, "running": STATE_RUNNING}
         self.state = STATE_STOPPED
         self.calls = []
+        self.removed = []  # PAD-944: (job id, state when removed); an empty store has none of them
 
     def add_job(self, *args, **kwargs):
         pass
@@ -29,6 +30,12 @@ class _FakeScheduler:
 
     def add_listener(self, *args, **kwargs):
         pass
+
+    def remove_job(self, job_id, jobstore=None):
+        from apscheduler.jobstores.base import JobLookupError
+
+        self.removed.append((job_id, self.state))
+        raise JobLookupError(job_id)
 
     def start(self, paused=False):
         self.calls.append(("start", paused))
@@ -69,7 +76,9 @@ def test_without_the_flag_the_scheduler_starts_running_and_reschedules_at_boot(a
     made, reschedules = fake
     monkeypatch.delenv("E2E_SCHEDULER_HELD", raising=False)
     scheduler_mod.init_scheduler(app)
-    assert made[0].calls == [("start", False)]
+    # Started paused and resumed once the retired jobs are gone (PAD-944, notifications.config rule 18).
+    assert made[0].calls == [("start", True), ("resume",)]
+    assert made[0].removed == [(job_id, made[0]._states["paused"]) for job_id in scheduler_mod.RETIRED_JOB_IDS]
     assert reschedules == [app]
 
 
