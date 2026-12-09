@@ -80,7 +80,18 @@ The coach alert card (swap step 8, PAD-920). **Copy marked "proposed" awaits the
   Assistant conversation as `message_type` `engine_alert` with `msg_metadata` `{engine: "new",
   lessonInstanceId, reason, side, levelId, levelLabel, count, href, date}` (`notifications.invite-simulation`
   N2's spot-type shape; `href` the class's `class_href(event)`, `date` the class's club-local
-  `YYYY-MM-DD`), and pushes it, once per alert (`notifications.engine-store` rule 2). Both shells show
+  `YYYY-MM-DD`), and pushes it, **once per episode of the class** (2026-12-08; PAD-969): an episode
+  runs from the class's first alert until all its alerts are cleared, read from the class's stored
+  `CoachAlert` and `AlertCleared` effect rows in order, a run at a time (the rows the store writes in the same
+  unit as `engine_sessions.alerted`, so no clear is missed whenever the outbox sends). Inside an episode a
+  later alert edits that message in place (`message_edited`, no new message), and pushes only when the
+  class's total uncovered count grows; a change of sides with the same or a smaller total pushes nothing.
+  The text names the class's live alerts at that run: the count summed, `{side}` " (lado direito)" /
+  " (right side)" when every spot has that one side, " (1 esquerda, 1 direita)" / " (1 left, 1 right)"
+  (with "sem lado" / "either side") when they differ, empty when none has a side. `msg_metadata` adds
+  `spots` (`[{side, levelId, levelLabel, count}]`), `episode` (the episode's first alert row id) and `runAt`;
+  with one type it keeps `side`, `levelId` and `levelLabel` for older readers. After a full clear, a new
+  alert is a new message with its push. Both shells show
   it as a text bubble with a link to the class, which reads "Abrir aula" / "Open class" (proposed; its
   own key `messages.engineAlert.openClass`, not a fallback title).
 - **NA4. No rename.** The wire names `vacancy_invite` and `empty_seats` stay: renaming them breaks older
@@ -902,9 +913,9 @@ test: `frontend/apps/web/src/components/dashboard/coach/NeedsYouQueue.engineAler
 test: `frontend/apps/mobile/src/features/dashboard/blocks-engine-alert.test.tsx` › `[DASHBOARD-BLOCKS-69] one card for a class with both sides, and the no-side line`
 
 #### DASHBOARD-BLOCKS-51: The alert reaches the coach once as a message (new-engine section NA3)
-- **Given** a `CoachAlert` in the outbox
+- **Given** a `CoachAlert` in the outbox, the class's first
 - **When** the outbox sends it twice
-- **Then** the coach's Assistant conversation has one `coach_no_candidate` message, its metadata carrying the class's `href` and club-local `date`, and the coach one push
+- **Then** the coach's Assistant conversation has one `coach_no_candidate` message, its metadata carrying the class's `href`, club-local `date` and `episode`, and the coach one push
 test: `backend/padel_app/tests/test_pad920_dashboard_engine_alert.py` › `test_the_alert_reaches_the_coach_once_as_a_message`
 
 #### DASHBOARD-BLOCKS-52: The alert message links to its class on web (new-engine section NA3)
@@ -962,6 +973,40 @@ test: `frontend/apps/mobile/src/features/dashboard/blocks-engine-empty-seats.tes
 - **Then** both rows carry `engineVersion` (`new`, `old`), and on web both rows show `dashboard-schedule-invite`
 test: `frontend/apps/web/src/components/dashboard/coach/Schedule7Days.engineVersion.test.tsx` › `keeps Convidar on a new-engine class`
 
+#### DASHBOARD-BLOCKS-71: Two sides alerted in one run are one message and one push (NA3)
+- **Given** a class whose run alerts its left side (1 spot) and its right side (1 spot) together
+- **When** the outbox sends both rows
+- **Then** the coach's Assistant conversation has one `engine_alert` message for the class, reading "2 vaga(s)
+  por preencher (1 esquerda, 1 direita)", with `count` 2 and both types in `spots`, and the coach one push
+test: `backend/padel_app/tests/test_nobody_to_invite_one_message.py` › `test_two_sides_in_one_run_are_one_message_and_one_push`
+
+#### DASHBOARD-BLOCKS-72: A later run whose total grows edits the message and pushes (NA3)
+- **Given** a class alerted for 1 right spot, its message sent
+- **When** a later run alerts the right side again with 2 spots, and the outbox sends it
+- **Then** there is still one message, now reading "2 vaga(s) por preencher (lado direito)", edited in place
+  with one `message_edited`, and the coach has two pushes in all
+test: `backend/padel_app/tests/test_nobody_to_invite_one_message.py` › `test_a_later_growth_edits_the_message_and_pushes`
+
+#### DASHBOARD-BLOCKS-73: A side change with the same total edits the message and does not push (NA3)
+- **Given** a class alerted for 1 left spot, its message sent
+- **When** a later run clears the left alert and alerts 1 right spot in the same run, and the outbox sends it
+- **Then** the one message now names the right side, edited in place, and the coach still has one push
+test: `backend/padel_app/tests/test_nobody_to_invite_one_message.py` › `test_a_side_change_with_the_same_total_edits_without_a_push`
+
+#### DASHBOARD-BLOCKS-74: After every alert is cleared, a new alert is a new message and a push (NA3)
+- **Given** a class alerted for 1 right spot and its message sent, then a run that clears it
+- **When** a later run alerts 1 right spot again, even if the outbox sends nothing between the clear and it
+- **Then** the coach's Assistant conversation has two messages for the class, the first unchanged, and two
+  pushes
+test: `backend/padel_app/tests/test_nobody_to_invite_one_message.py` › `test_a_new_alert_after_a_full_clear_is_a_new_message`
+
+#### DASHBOARD-BLOCKS-75: With one type the message keeps the fields older readers read (NA3)
+- **Given** a class alerted for one type (right, the class's level, 1 spot)
+- **When** the outbox sends it
+- **Then** its metadata has `side` "right", `levelId`, `levelLabel` and `count` 1 as before, plus `spots` with
+  that one type
+test: `backend/padel_app/tests/test_nobody_to_invite_one_message.py` › `test_one_type_keeps_the_fields_older_readers_read`
+
 ### Open questions
 - Rule 14 (UI idea 1) — decisions by the stream lead under the owner's yes to the sketch (2026-11-25; the owner can
   reverse them): "Abrir" was not in the sketch and is kept, moved to the title's right, because it is the card's
@@ -980,3 +1025,12 @@ test: `frontend/apps/web/src/components/dashboard/coach/Schedule7Days.engineVers
   the pending count counts counting invitations only, as the class detail's "N pending" (ND2), so the two
   never disagree; an older server's item without `engineVersion` reads as old, so the button stays where
   nobody knows the engine. The pending copy is proposed, **for the owner's approval**.
+- **NA3, one message per class (2026-12-08, PAD-969): decided by the lead, 8 Dec 2026, the owner can
+  reverse each.** (1) Scope: one message per episode, from the class's first alert until all its alerts are
+  cleared; a new alert after a full clear is a new message with its push (other options: one per class for
+  its life; only the alerts of one run merged). (2) Push inside an episode: only when the total uncovered
+  count grows; none when it moves sides or shrinks (other options: never; only for a new side). (3) The
+  update is edited in place, not reposted at the bottom. (4) When everything is cleared the message stays as
+  it is. Prod since the swap (read-only, 8 Dec): 14 alerts on 7 classes gave 14 messages and 14 pushes;
+  these picks give 11 messages, 13 pushes and 2 edits, because most repeats followed a full clear, two of
+  them within a minute of it (classes cleared and alerted again by the next run).

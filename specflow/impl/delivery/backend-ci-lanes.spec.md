@@ -20,7 +20,9 @@ another hour, and a test that no lane runs is a test nobody runs.
 ### Rules
 1. The SQLite lane runs the whole suite in one job (60-minute cap).
 2. The Postgres lane runs as two pytest-split shards (`--splits 2 --group N`). Each shard is a job
-   with its own database and a 60-minute cap. `flask db check` runs on group 1 only. The split is
+   with its own database and a 75-minute cap (raised from 60 on 9 Dec 2026, the owner's word: group
+   2 ran 52 to 57 minutes and was cancelled at 60 three times on 8 Dec with no test failing).
+   `flask db check` runs on group 1 only. The split is
    by test count until a durations file is committed.
 3. Each shard writes the ids it selected (`LEVAPP_SHARD_IDS`). The `shards` job compares their union
    with a full `--collect-only` and fails, naming the ids, on a test that is in no shard, in two
@@ -74,7 +76,7 @@ another hour, and a test that no lane runs is a test nobody runs.
 
 #### DELIVERY-BACKEND-CI-LANES-4: Each shard has its own cap
 - **Given** `backend-tests.yaml`
-- **Then** the Postgres matrix job has `timeout-minutes: 60` and the SQLite job has 60
+- **Then** the Postgres matrix job has `timeout-minutes: 75` and the SQLite job has 60
 
 ### Notes
 - Rule 6 comes from the 2026-10-14 incident. py-vapid 1.9.5 (sdist with an absolute symlink) broke
