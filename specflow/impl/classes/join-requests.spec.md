@@ -93,15 +93,28 @@ approval.**
     the placement stands; the next placement or the coach's own answer settles what is left pending.
   - **Nothing changes on the old engine** (`notification_service` already runs rules 10-11 on its fill path)
     **nor for a coach's add** (NJ4 already runs them; a second run finds nothing left to move or supersede).
-  - **A chain ends, and is bounded.** Rule 20's move is the student's own students'-list join, another
-    `handle`; a placement it made would be a fill too and run NJ5 again. In practice none can: the request
-    that placed someone already re-planned (automatic entry included) before NJ5 runs, and rule 20 moves a
-    request only when its side has no place left, so the join finds nothing new to place. The nesting is cut
+  - **The move waits for the side asked, and only that side.** Rule 20's move joins the students' list with
+    the request's side fixed (`notifications.engine-settings` rule 4's fixed side), never the student's own
+    sides: before this (agent 2's review, 9 Dec 2026), a student who plays both sides was placed at once on
+    the other side by the join's own re-plan with automatic entry on, then told they wait and their request
+    closed; on the coach's-add path (NJ4) that bug is on prod today. **Guard:** after the joins, a requester
+    who is going anyway has the request `accepted` (rule 23), silently: never moved, superseded or told they
+    wait.
+  - **A chain ends, and is bounded.** Rule 20's move is another `handle`; a placement it made would be a fill
+    too and run NJ5 again. With the side fixed, the join can place the requester only on the side that has
+    just filled, so in practice it places nobody (CLASSES-JOIN-REQUESTS-56's best case). The nesting is cut
     all the same at const:FILL_PASSES_MAX passes, with an error logged naming the session, and what is left
     stays `pending` for the coach.
+  - **Never twice.** Both helpers read the pending requests `FOR UPDATE SKIP LOCKED`; rule 11 marks every
+    row it closes and commits before it sends any message, so a second closer of the same class (a request
+    and the run) finds none of them pending. A second move of the same request is refused by the engine
+    (`already_on_list`) and sends nothing.
   - **Messages go at the moment the engine tells the placed student.** Rule 11's reply, rule 20's message and
     rule 12's coach alert are sent directly (as `coach_added` sends them), right after the placement's own
-    outbox. Nothing on the new engine holds a placement's message for the night: the outbox sends at once
+    outbox. **Except the coach's push from the run (the lead's decision of 9 Dec 2026, the owner can reverse
+    it; asked upward):** when the per-minute run's own placement closes requests inside the coach's quiet
+    hours (the engine's quiet-hours setting), rule 12's alert message is written but its push is not sent;
+    a request path (a person acted) pushes as today. Nothing on the new engine holds a placement's message for the night: the outbox sends at once
     (`engine_store.dispatch` has no quiet-hours hold, nor has `_send_system_message`), and automatic entry
     places at any hour before the attendance request (`planner.auto_entries`, not gated by the quiet hours),
     telling the placed student at once. So B is told exactly when A is; no message goes out at an hour the
@@ -113,6 +126,13 @@ approval.**
     waiting-list entry, which also wakes the session) or none of the snapshot's inputs (the requests
     themselves). So NJ5 cannot make a skipped session miss a write. Tested once both branches are on
     staging (not stacked; both edit `run_tick`, expect a merge conflict there).
+  - **A known limit: not durable.** The placement and the engine's own messages are durable (the outbox);
+    NJ5's work, done right after, is not recorded. A crash or a deploy between the placement's commit and
+    NJ5 leaves the requests `pending` with no message, as before NJ5; the coach answers them by hand (Open
+    questions: the repair).
+  - **Semi-automatic mode's answers send at once.** `engine_approval.respond` (approve, dismiss) and
+    `recompute` now send their outbox in the request, as every other way into the engine does, so the coach's
+    approval sends its invitations at once instead of at the next run, and NJ5 then runs after them.
   - **Not a repair.** NJ5 acts on placements from its release on. Requests already left pending by an
     earlier placement stay as they are (prod, 9 Dec: request 160, Open questions).
 
@@ -809,7 +829,7 @@ test: `backend/padel_app/tests/test_pad937_one_request_one_presence.py` › `tes
 - **When** A says Yes
 - **Then** A is placed; B's request is `superseded` and B gets the coach's `spot_filled` reply, once; the coach
   gets rule 12's alert
-test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_an_invitations_yes_that_fills_the_class_closes_the_other_requests`
+test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_an_invitations_yes_that_fills_the_class_closes_the_other_requests` (+ `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_the_placed_student_and_those_in_the_class_are_told_nothing`)
 
 #### CLASSES-JOIN-REQUESTS-53: An engine placement that takes a side's last place moves that side's requests (NJ5, rule 20)
 - **Given** a new-engine class with a free right place and a free left place, and a pending request of B for
@@ -823,12 +843,14 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
 #### CLASSES-JOIN-REQUESTS-54: Every engine placement path runs the fill rules, and a failure leaves the placement (NJ5)
 - **Given** a pending request of B in each case
 - **When** the engine places A (or the returning regular) through each of: an invitation's Yes, a direct
-  join, a regular's return ("Afinal vou" on the class's last place), automatic entry in the run, and
-  automatic entry at a config save's re-plan, and automatic entry at semi-automatic mode's recompute; and
-  once more with the superseding raising
+  join, a regular's return ("Afinal vou" on the class's last place), a non-regular's return, automatic entry
+  in the run (also two placements in one session in one run), automatic entry at a config save's re-plan,
+  automatic entry at semi-automatic mode's recompute and at the coach's answer (`engine_approval.respond`,
+  whose outbox now goes at once); and once more with the superseding raising, in a request and in the run
+  (one session's failure leaves the others')
 - **Then** each path runs rule 20 then rule 11 for that session after its commit; with the raise, A stays
   placed, the error is logged, and nothing else is rolled back
-test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_every_engine_placement_runs_the_fill_rules` (+ `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_failing_fill_rule_leaves_the_placement`)
+test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_every_engine_placement_runs_the_fill_rules` (+ `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_failing_fill_rule_leaves_the_placement`, `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_non_regulars_return_is_a_fill`, `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_two_placements_in_one_session_in_one_run_close_once`, `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_one_sessions_failure_in_the_run_leaves_the_others`, `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_semi_automatic_mode_answers_send_at_once_and_their_placements_fill`)
 
 #### CLASSES-JOIN-REQUESTS-55: A coach's add is unchanged (NJ5, guard)
 - **Given** a coach's acceptance of a request (a coach's add) on a new-engine class, with a pending request of
@@ -848,6 +870,32 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
   const:FILL_PASSES_MAX times, an error naming `FILL_PASSES_MAX` and the session is logged
 test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_the_best_case_for_a_chain_places_nobody_more` (+ `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_chain_of_fills_ends_and_is_cut_at_the_bound`)
 
+#### CLASSES-JOIN-REQUESTS-57: A both-sides requester moved by rule 20 waits for the side they asked (NJ5, rule 23)
+- **Given** a class with one left and one right place, automatic entry on, and B, who plays both sides, with a
+  pending request for the right
+- **When** the right's last place is taken by an engine placement (a direct join); and, apart, by a coach's
+  acceptance of another request (NJ4's path)
+- **Then** B is not placed: B's request is `superseded`, B is on the list for the right only and is told
+  once that they wait; B is never told they are in the class. And if a move's join ever left the requester
+  going, the request is `accepted` and nothing is sent to them
+test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_both_sides_requester_moved_by_rule_20_waits_for_the_side_they_asked` (+ `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_requester_the_moves_join_left_going_is_accepted_quietly`)
+
+#### CLASSES-JOIN-REQUESTS-58: Two closers of one class never close a request twice (NJ5)
+- **Given** a full class whose pending request NJ5 has just closed; and, on Postgres, a pending request whose
+  row another connection holds `FOR UPDATE`
+- **When** rule 11 runs again; and, on Postgres, runs while the row is held, then after it is released
+- **Then** the second run closes nothing and sends nothing; the held row is skipped, then closed once with
+  one reply
+test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_two_closers_never_close_one_request_twice`
+
+#### CLASSES-JOIN-REQUESTS-59: The run's coach push waits for the end of the quiet hours (NJ5)
+- **Given** a full class's pending request, the coach's quiet hours 00:00-07:00
+- **When** at 03:00 the per-minute run's automatic entry fills the class; and, apart, at 03:00 a student's own
+  direct join fills it
+- **Then** in both the request is closed and rule 12's alert message written; the coach's "Aula cheia" push
+  is not sent for the run's placement and is sent for the student's
+test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_the_runs_coach_push_waits_for_the_end_of_the_quiet_hours`
+
 ### Waves (PAD-929)
 1. Backend, no client change: constants, CLASSES-ACADEMY-CLASS-BOOKING-20, -21, CLASSES-JOIN-REQUESTS-42, ELIGIBILITY-OPEN-SPOT-VISIBILITY-18 — `academy_class_service.list_academy_classes(player, coach_id, lesson_type=…)`, `helpers/calendar_helpers.load_open_spot_events_for_player` (the type filter), `academy_class_service.join_class_waiting_list_service`, `class_join_request_service.create_join_request_service`, `frontend_api.py` (the `type` arg, both POST bodies), `utils/client_capabilities.py` (`PRIVATE_CONFIRM`, registered `compat`), the admin switch copy; plus tracing the six direct waiting-list callers, written in Notes.
 2. The no-free-time list on both shells, actions hidden: CLASSES-CLASS-REQUESTS-45 — `packages/api` `listAcademyClasses(coachId, type?)` (no `type` sent for academy, so the old call is unchanged), query key `["academy-classes", coachId, type]`, web and mobile `PrivateClassStep.tsx`, the locales; the existing wizard tests that reach the empty state (`PrivateClassStep.endMode.test.tsx` and its iOS twin) mock the new read. E2E `class-request-wizard.spec.ts` and Maestro flows 62/86/121 pass through the empty state: noted, run at the stream's gate.
@@ -860,7 +908,7 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
    `services/engine_entry.py` (`respond_to_invitation`: a No withdraws), `services/notification_service.py`
    (the old engine's No, for an old session if any is left).
 
-- (PAD-937 Q4, the lead's go of 9 Dec) CLASSES-JOIN-REQUESTS-52 to 56 — `services/engine_entry.py` (one `after_placements`
+- (PAD-937 Q4, the lead's go of 9 Dec) CLASSES-JOIN-REQUESTS-52 to 59 — `services/engine_entry.py` (one `after_placements`
   hook in `handle`, `respond_to_invitation`, `replan`), `services/engine_runner.py` (`run_tick`, after the
   run's outbox), `services/class_join_request_service.py` (unchanged helpers).
 
@@ -994,10 +1042,22 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
   - **Automatic entry at night.** `auto_entries` places, and tells the placed student, at any hour before the
     attendance request, quiet hours included (as today). Not changed by NJ5; a question for the owner if a
     03:00 "added" message is unwanted.
-  - **A new push to the coach at night (for the lead).** Rule 12's alert pushes the coach when a request is
+  - **NJ5's durability (for the owner, through the lead; not built).** A crash or deploy between a placement's
+    commit and NJ5 leaves requests pending, as before NJ5. Repair options: (a) none, the coach answers by
+    hand (today); (b) a periodic sweep that runs rules 20 and 11 for every full class with pending requests
+    (it would also repair requests 160 and 154's kind); (c) record NJ5's work as an outbox row written in the
+    placement's own unit, sent after. Pick: (b) if it is ever needed, since it also covers the old cases.
+  - **With automatic acceptance off, a requester can still get in without the coach's approval of the
+    request (the lead asked; recorded rules, not built).** Two doors, both by recorded decisions, not by
+    NJ5: rule 20's move puts them on the waiting list for their side (the owner's answer Q2, 21 Oct 2026),
+    and a waiting-list student is placed by the coach's own automatic entry or invited by the engine when a
+    place of that side opens; and an engine invitation the requester accepts places them, settling the
+    request as `accepted` (rule 23). What NJ5 had added, an immediate placement on the other side, is gone
+    (57). Changing either door contradicts Q2 or rule 23: a question for the owner.
+  - **A new push to the coach at night (decided).** Rule 12's alert pushes the coach when a request is
     superseded. Today the engine tells the coach nothing on a placement by automatic entry (only a return's
     placement is an outbox row to the coach, `engine_outbox._return_notice`), so NJ5 adds a coach push at the
     moment of an automatic entry, at night too. Options: (a) as built, the push goes with the alert, as a
     coach's add makes it; (b) hold rule 12's push during the coach's quiet hours (the alert message itself
-    stays). Pick: (a): an automatic entry at night needs a place freed at night, which a student's own
-    request does (they are awake), and the coach's add already pushes at any hour.
+    stays). The lead first picked (a), then reversed it on 9 Dec 2026 to (b) for the run only (rule NJ5
+    above), the owner can reverse it.
