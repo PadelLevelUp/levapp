@@ -86,7 +86,7 @@ batch 2; `notifications.config` rule 18's cutover).
    schedule at that moment. When an edit changes the occurrence's start, its pending follow-ups are
    removed (`drop_pending_followups`) before the base job is re-armed for the new time (PAD-478); the
    re-armed pass then sends whatever reminder is still owed, with the count and the spacing as
-   always. Only an edit that moves the class does this: startup, the daily pass and a settings save
+   always. Only an edit that moves the class does this: startup and a settings save
    (which re-times follow-ups, `notifications.config` rule 10b) leave the chain alone. The jobs are
    found by the id prefixes read from the occurrence before the edit (both id forms; the date in a
    lesson-occurrence id is the old one), and the drop is best-effort after the edit's commit, like
@@ -125,8 +125,8 @@ batch 2; `notifications.config` rule 18's cutover).
     Rule 1's `reminder_lesson_{lesson_id}_{date}` job exists only while the occurrence is NOT
     materialised. Once a `LessonInstance` exists, `reminder_{instance_id}` is the occurrence's
     only reminder job: arming it cancels the occurrence job, and the lesson-occurrence scheduler
-    (class creation, future edits, the startup re-arm, the daily window extension, a settings
-    save) hands a date that already has an instance to `schedule_instance_jobs` instead of
+    (class creation, future edits, the startup re-arm, a settings
+    save; the daily window extension is retired, `notifications.config` rule 18) hands a date that already has an instance to `schedule_instance_jobs` instead of
     arming its own job — a canceled or completed instance gets no job at all. The instance job
     is the truth because its `start_datetime` survives a single-occurrence edit; the occurrence
     job's fire time is derived from the template. Second and later reminders still arrive
@@ -286,7 +286,7 @@ batch 2; `notifications.config` rule 18's cutover).
 
 #### NOTIFICATIONS-REMINDERS-10: The re-arm does not bring the pair back (PAD-347)
 - **Given** a materialised occurrence with only `reminder_<instance>` armed
-- **When** the startup re-arm or the daily window extension schedules the lesson's occurrences again
+- **When** the startup re-arm schedules the lesson's occurrences again
 - **Then** the occurrence still has exactly one reminder job
 
 #### NOTIFICATIONS-REMINDERS-11: Two reminders are two passes, not one minute (PAD-347)
