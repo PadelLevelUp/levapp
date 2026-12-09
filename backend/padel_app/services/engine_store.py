@@ -371,15 +371,19 @@ class TableStore:
                 self._coach_sides(sid)
             yield
 
-    @staticmethod
-    def _coach_sides(iid: int) -> None:
+    def _coach_sides(self, iid: int) -> None:
         """Rule 9: a going presence whose side for the session (the coach's, PAD-551) is set and is not the
-        side the engine holds takes it, so a ``CoachSetsSide`` that failed after its commit heals here."""
+        side the engine holds takes it, so a ``CoachSetsSide`` that failed after its commit heals here. It is
+        recorded as the engine's firm ``SideAssigned`` (STORE-86, PAD-965): the effect row, ``assigned_side``
+        and ``side_moved_at`` as ``apply`` writes them, so every coach side change is in the effect log; the
+        call's own engine step then sees the side already held and adds nothing."""
         from padel_app.models.presences import Presence
 
-        for p in Presence.query.filter_by(lesson_instance_id=iid).all():
-            if _going(p) and p.side in ("left", "right") and p.assigned_side != p.side:
-                p.assigned_side = p.side
+        healed = [fx.SideAssigned(str(iid), self.clock(), str(p.player_id), SIDE_FROM_APP[p.side], firm=True)
+                  for p in Presence.query.filter_by(lesson_instance_id=iid).order_by(Presence.player_id).all()
+                  if _going(p) and p.side in ("left", "right") and p.assigned_side != p.side]
+        if healed:
+            self.apply(healed)
 
     # --- reading -------------------------------------------------------------------------
 
