@@ -166,8 +166,8 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    materialises and opens the place through every gate; the save itself still sends nothing. The class gets nothing from the save itself; rule 10f says how the coach can have it sent. A
    job already armed at exactly the implied time is left alone, even when that time has just
    passed, so it fires or expires inside its grace time. No job armed from a previous or an
-   intermediate value remains. The startup re-arm and the daily window pass use the same
-   derivation, and for them a past fire time always means no job and nothing sent — with the one
+   intermediate value remains. The startup re-arm uses the same
+   derivation, and for it a past fire time always means no job and nothing sent — with the one
    exception of invitations rule 1c's catch-up: a past invite-start time of an occurrence not yet
    materialised and still ahead arms the lesson-level start job two minutes out, so the first
    startup after PAD-661 opens every such class of every engine-on coach (the deploy burst). Both passes
@@ -202,9 +202,10 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    line sits under the reminders heading and is visible with the section closed (the answer can
    arrive after the coach closed it), and goes when a later timing save re-arms them; a Save that
    does not carry the timing leaves it as it is. The
-   daily window pass derives the jobs of every active lesson inside its 60-day window again with
-   rule 10a's derivation, so for those a failed reschedule heals within a day. Follow-ups (rule
-   10b) are not part of that pass. Creating or editing a class is committed before its jobs are
+   startup pass derives the jobs of every active lesson inside its 60-day window again with
+   rule 10a's derivation, so for those a failed reschedule heals at the next boot (the daily window
+   pass that healed it within a day is retired, rule 18). Follow-ups (rule 10b) are not part of that
+   pass. Creating or editing a class is committed before its jobs are
    derived: a derivation that fails there is logged and the class still answers as saved; the
    next startup pass derives its jobs (the daily pass is retired, rule 18).
 10d. **The timing is held until the tab's Save (PAD-506, `settings.explicit-save`).** The reminders
