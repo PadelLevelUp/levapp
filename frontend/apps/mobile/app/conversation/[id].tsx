@@ -1189,7 +1189,7 @@ export default function ConversationScreen() {
         instanceId,
         action
       );
-      const outcome = waitingListResponseOutcome(result?.action);
+      const outcome = waitingListResponseOutcome(result?.action, result?.code);
       if (outcome.toastKey) toast.error(t(outcome.toastKey));
       if (outcome.write === null) return;
       const response = outcome.write;

@@ -33,6 +33,7 @@ Coaches create classes (lessons) that can be one-off or recurring. Classes are t
    sent `false`, the web form showed it only with the engine on and started off on the first open
    but on after a save, so classes were created off without the coach seeing it; PAD-729 then
    made their new occurrences honour that `false` and their reminders stopped.
+   A class the spreadsheet import creates starts off too (`import.confirm` rule 12, PAD-951).
    The switch's description names both things it gates: pt "Lembretes e convites automáticos para
    esta aula", en "Automatic reminders and invitations for this class" (the create form and the
    class detail, both shells). It used to say invitations only ("Os alunos serão convidados
