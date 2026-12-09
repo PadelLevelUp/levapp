@@ -5,6 +5,7 @@ failures and was cancelled four seconds later, which blocked every PR. The caps 
 (Postgres) and 60 (SQLite).
 PAD-654 (2026-10-13): the Postgres lane then ran 46-73 min against 75 and is two shards of 60. This pins them, read as text like test_pad534_image_knows_its_commit:
 lowering either back, or losing it, turns this red.
+2026-12-09 (owner): each Postgres shard has 75; group 2 was cancelled at 60 three times on 8 Dec.
 """
 import pytest
 import pathlib
@@ -24,9 +25,10 @@ def _timeout_of(job_name: str) -> int:
 
 
 @pytest.mark.criterion("DELIVERY-BACKEND-CI-LANES-4")
-def test_each_postgres_shard_has_60_minutes():
+def test_each_postgres_shard_has_75_minutes():
     # PAD-654: the lane ran 46-73 min against its 75 cap (12-13 Oct), so it is two pytest-split shards.
-    assert _timeout_of("pytest (postgres, real migrations, group ${{ matrix.group }}/2)") == 60
+    # 2026-12-09 (owner): group 2 ran 52-57 min and was cancelled at 60 three times on 8 Dec; 75 each.
+    assert _timeout_of("pytest (postgres, real migrations, group ${{ matrix.group }}/2)") == 75
 
 
 @pytest.mark.criterion("DELIVERY-BACKEND-CI-LANES-4")
