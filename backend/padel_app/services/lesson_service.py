@@ -155,6 +155,10 @@ def enrol(player_id, instance, source, *, invited=True, confirmed=False, validat
         # PAD-820 (notifications.reminders rule 24): when this seat was taken; the reminder pass reads
         # it to tell a student placed before the first reminder from one placed after it.
         presence.placed_at = utcnow_naive()
+        # PAD-937 (classes.join-requests rule 23): any door in settles the student's own pending request.
+        from padel_app.services.class_join_request_service import settle_pending_request
+
+        settle_pending_request(instance.id, player_id, "accepted")
 
     # PAD-316: a re-enrolment of someone who gave their spot up is a RETURN, not
     # a no-op. The row already existed, so `created` is False, and before this
@@ -707,6 +711,10 @@ def create_lesson_instance_helper(data, parent_lesson=None, *, quiet=False):
     values = form.set_values(fake_request)
 
     lesson_instance.update_with_dict(values)
+    # PAD-941 (classes.edit rules 4, 11): the create form has no `max_players_override` field, so the override
+    # computed above never reached the row and a "single" capacity edit of a date not materialised yet answered
+    # 201 and changed nothing. Set here, after the form, as the court below.
+    lesson_instance.max_players_override = instance_data['max_players_override']
     # PAD-729 (B-617): the form layer drops a False boolean, so a class created with notifications off
     # materialised its occurrences with the column default (on) and the engine invited for it.
     # The lesson's (or the caller's) value is set here, after the form.

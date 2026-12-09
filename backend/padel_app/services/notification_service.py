@@ -3904,6 +3904,12 @@ def respond_to_reminder(
         # PAD-918 (swap plan §3.1): the attendance request's answer is the new engine's.
         from padel_app.services.engine_entry import answer_attendance_request
 
+        if action == "yes":
+            # engine-store rule 21 (PAD-943): the old path's refusals first; a refusal writes, publishes and
+            # replies nothing ("Afinal vou", an absent row, is the engine's: _refuse_yes answers None for it).
+            refusal = _refuse_yes(presence, instance, _primary_coach_config(instance), now=_now)
+            if refusal is not None:
+                return {"action": refusal}
         answered = answer_attendance_request(instance, presence, action, _now)
         _clear_decline_source(player.id, lesson_instance_id, answered)  # PAD-772 rule 23: the reminder's answer is never a block decline
         return answered
@@ -4188,7 +4194,8 @@ def proactive_decline_window_is_open(
 
 
 def student_may_confirm(
-    presence, instance, config=None, *, now: datetime | None = None, was_asked: bool | None = None
+    presence, instance, config=None, *, now: datetime | None = None, was_asked: bool | None = None,
+    new_engine: bool | None = None,
 ) -> bool:
     """PAD-570 (attendance.confirm rule 27): may this student answer "Vou" right now?
 
@@ -4232,6 +4239,19 @@ def student_may_confirm(
             return True
     if not getattr(instance, "notifications_enabled", True):
         return False
+    if new_engine is None:
+        # A row: its engine_sessions row (one get; dashboard loops pass ``new_engine`` from one batched
+        # ``engine_switch.new_engine_ids``). No row yet (a projected occurrence): its coach's switch, since a
+        # switched coach's new occurrences are adopted at creation (notifications.config rule 18, CONFIG-63).
+        new_engine = (_on_new_engine(instance) if instance_id is not None
+                      else getattr(config, "engine_version", None) == "new")
+    if new_engine:
+        coach_config = config if config is not None or instance_id is None else _primary_coach_config(instance)
+        # engine-store rule 21 (PAD-943): on the new engine the opener by time is rule 18's asks, so the
+        # coach's automatic notifications too: a class the run never asks never offers "Vou" before an ask.
+        # A missing config, or the dashboard's default timing stand-in, reads as off (rule 18).
+        if not getattr(coach_config, "auto_notify_enabled", False):
+            return False
     deadline = proactive_decline_deadline(instance, config)
     if deadline is None:
         return False
@@ -4402,6 +4422,14 @@ def _notify_coach_of_return(
     return msg
 
 
+def _primary_coach_config(instance) -> "NotificationConfig | None":
+    """The class's primary coach's stored config (PAD-275 rule 4), never created here."""
+    from padel_app.services.lesson_service import primary_coach
+
+    coach = primary_coach(instance)
+    return NotificationConfig.query.filter_by(coach_id=coach.id).first() if coach is not None else None
+
+
 def _refuse_yes(presence, instance, config, *, now: datetime) -> "str | None":
     """PAD-570: why a "yes" is refused, or None when it may be recorded.
 
@@ -4548,7 +4576,8 @@ def cancel_attendance(
         # PAD-918 (swap plan §3.1): the new engine records the absence and plans the spot.
         from padel_app.services.engine_entry import student_not_going
 
-        result = student_not_going(instance, presence, _now)
+        # engine-store rule 22 (PAD-959): the coach's notice and reply, none for an availability block's decline.
+        result = student_not_going(instance, presence, _now, cancellation=True, block=bool(source))
         # The engine wrote the absence; the source (none included: a plain decline drops an earlier block's)
         # and the mark's instant are ours (rule 23).
         presence = Presence.query.filter_by(player_id=player.id, lesson_instance_id=lesson_instance_id).first()
@@ -6046,6 +6075,10 @@ def respond_to_notification(
         event.answered_by = "student"  # PAD-548 (rule 9)
         event.status = "expired"
         _settle_waiting_list_entry(event, "no")  # PAD-446 (waiting-list rule 15): flushes
+        # classes.join-requests rule 23 (PAD-937): the student's No withdraws their own pending request.
+        from padel_app.services.class_join_request_service import settle_pending_request
+
+        settle_pending_request(event.lesson_instance_id, event.player_id, "withdrawn", now=now)
         db.session.flush()
 
     config = get_or_create_config(event.coach_id)
@@ -6763,18 +6796,15 @@ def respond_to_waiting_list(
     if action not in ("yes", "no"):
         return {"action": "unknown"}
 
-    # PAD-124: mark the offer message answered so the bubble renders its settled
-    # state on reload, exactly as the reminder bubble does. Done for both answers
-    # — "no" also closes the question.
-    _mark_waiting_list_offer_responded(
-        coach.user_id, acting_user_id, lesson_instance_id, action
-    )
-
     if action == "yes" and _on_new_engine(instance):
         # PAD-918 (invitations NB2, INVITATIONS-121): the sorry's yes joins the session's students' list.
         from padel_app.services.engine_entry import sorry_joins_waiting_list
 
         result = sorry_joins_waiting_list(instance, player, config, now)
+        if result.get("action") != "added_to_waiting_list":
+            # NB7: the engine refused the join, so nothing is confirmed and the offer stays answerable.
+            return result
+        _mark_waiting_list_offer_responded(coach.user_id, acting_user_id, lesson_instance_id, action)
         if coach.user_id and not result.get("alreadyWaiting"):
             _send_system_message(
                 coach_user_id=coach.user_id,
@@ -6786,6 +6816,13 @@ def respond_to_waiting_list(
                 class_instance_id=instance.id,
             )
         return result
+
+    # PAD-124: mark the offer message answered so the bubble renders its settled
+    # state on reload, exactly as the reminder bubble does. Done for both answers
+    # — "no" also closes the question.
+    _mark_waiting_list_offer_responded(
+        coach.user_id, acting_user_id, lesson_instance_id, action
+    )
 
     if action == "yes":
         # Upsert waiting list entry

@@ -24,6 +24,8 @@ import {
   shortDate,
   validationTier,
   weekdayLong,
+  heroDayLabel,
+  farCancel,
   weekdayShort,
 } from "@levelup/config";
 import type {
@@ -43,6 +45,7 @@ import type {
 } from "@levelup/types";
 import { router } from "expo-router";
 import { pushRoute } from "@/features/messages/open-conversation";
+import { waitingListResponseOutcome } from "@/features/messages/waiting-list-state";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -503,12 +506,18 @@ function AskButtons({
 function DeclineButton({
   target,
   onNavy,
+  classDate,
+  startTime,
 }: {
   target: number | { model: string; originalId: string | number; date: string };
   onNavy?: boolean;
+  /** PAD-963 (attendance.confirm rule 33): the class's date and start, so a far cancel names it. */
+  classDate?: string | null;
+  startTime?: string | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [open, setOpen] = React.useState(false);
+  const far = farCancel(classDate, startTime, i18n?.language);
   const decline = useDeclineFromDashboard();
   const confirm = () => {
     setOpen(false);
@@ -534,20 +543,24 @@ function DeclineButton({
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("dashboard.answer.notGoingTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("dashboard.answer.notGoingBody")}</AlertDialogDescription>
+            <AlertDialogTitle testID={far ? "far-cancel-title" : undefined}>
+              {far ? t("dashboard.farCancel.title", { ...far }) : t("dashboard.answer.notGoingTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription testID={far ? "far-cancel-body" : undefined}>
+              {far ? t("dashboard.farCancel.body", { ...far }) : t("dashboard.answer.notGoingBody")}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <Button
               testID="dashboard-decline-confirm"
-              accessibilityLabel={t("dashboard.answer.notGoingConfirm")}
+              accessibilityLabel={far ? t("dashboard.farCancel.confirm") : t("dashboard.answer.notGoingConfirm")}
               variant="destructive"
               onPress={confirm}
             >
-              <Text>{t("dashboard.answer.notGoingConfirm")}</Text>
+              <Text>{far ? t("dashboard.farCancel.confirm") : t("dashboard.answer.notGoingConfirm")}</Text>
             </Button>
-            <AlertDialogCancel>
-              <Text>{t("dashboard.answer.notGoingKeep")}</Text>
+            <AlertDialogCancel testID="dashboard-decline-keep">
+              <Text>{far ? t("dashboard.farCancel.keep") : t("dashboard.answer.notGoingKeep")}</Text>
             </AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -653,6 +666,8 @@ function WaitingListOfferCard({ item }: { item: DashboardNeedsYouWaitingListOffe
           if (result.action === "added_to_waiting_list") toast.success(t("dashboard.answer.joinedWaitingList"));
           else if (result.action === "declined") toast.success(t("dashboard.answer.offerDeclined"));
           else if (result.action === "expired") toast.error(t("dashboard.answer.expired"));
+          // invitations NB7: the engine refused the join; the card stays and the student reads why.
+          else if (result.action === "refused") toast.error(t(waitingListResponseOutcome(result.action, result.code).toastKey!));
           else toast.error(t("dashboard.answer.failed"));
         },
         onError: () => toast.error(t("dashboard.answer.failed")),
@@ -730,7 +745,10 @@ function HeroCard({
             ? t("dashboard.hero.inProgress", { start: d.startTime, end: d.endTime })
             : d.isToday
               ? t("dashboard.hero.upNext", { time: d.startTime })
-              : t("dashboard.hero.nextClass", { weekday: weekdayLong(d.date, i18n.language) })}
+              : // PAD-963 (dashboard.blocks rule 12f): a student's hero names the date beside the weekday.
+                t("dashboard.hero.nextClass", {
+                  weekday: student ? heroDayLabel(d.date, i18n.language) : weekdayLong(d.date, i18n.language),
+                })}
         </Text>
         {d.minutesUntil !== null && (
           <View className="rounded-full bg-sidebar-primary/20 px-2.5 py-1">
@@ -759,7 +777,7 @@ function HeroCard({
       )}
       {heroAction === "decline" && heroDeclineTarget !== null && (
         <View className="mt-4 flex-row items-center">
-          <DeclineButton target={heroDeclineTarget} onNavy />
+          <DeclineButton target={heroDeclineTarget} onNavy classDate={d.date} startTime={d.startTime} />
         </View>
       )}
       {heroAction === "declined" && (
@@ -870,8 +888,8 @@ function EmptySeatsCard({ item: it }: { item: DashboardNeedsYouEmptySeats }) {
 }
 
 /**
- * PAD-920 (dashboard.blocks NA1, NA2): the coach alert — nobody left to invite for a spot type of a
- * new-engine class. Title, line, hint and test id come from the shared `engineAlertCopy`, the same
+ * PAD-920 / PAD-960 (dashboard.blocks NA1, NA2): the coach alert — nobody left to invite for a
+ * new-engine class, one card per class with every side's spots. Title, line, hint and test id come from the shared `engineAlertCopy`, the same
  * words the web card shows; the card opens the class, and "Later" snoozes it like its siblings
  * (rule 3c). The server puts it first and drops that class's `empty_seats` item; no client sort.
  */
@@ -888,7 +906,7 @@ function EngineAlertCard({ item: it }: { item: DashboardNeedsYouEngineAlert }) {
     <ActionCard
       accent="attention"
       testID={copy.testId}
-      onPress={() => go(it.href, { title: it.classTitle, timeLabel: it.startTime })}
+      onPress={() => go(it.href, { title: it.classTitle, timeLabel: it.timeLabel ?? it.startTime })}
     >
       <View className="gap-0.5">
         <Text className="text-[15px] font-sans-bold text-foreground">{t(copy.titleKey)}</Text>
@@ -1118,7 +1136,7 @@ export function Schedule7Days({
                   )}
                   {action === "decline" && declineTarget !== null && (
                     <View className="mt-1 flex-row">
-                      <DeclineButton target={declineTarget} />
+                      <DeclineButton target={declineTarget} classDate={row.date} startTime={row.timeLabel} />
                     </View>
                   )}
                   {action === "declined" && (

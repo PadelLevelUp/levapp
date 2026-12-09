@@ -1,6 +1,7 @@
 /** Yes / No for a class the student was asked to confirm (PAD-202 correction). */
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { farCancel } from "@levelup/config";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -97,14 +98,20 @@ export function DeclineButton({
   onDecline,
   className,
   onNavy = false,
+  classDate,
+  startTime,
 }: {
   busy: boolean;
   onDecline: () => void;
   className?: string;
   onNavy?: boolean;
+  /** PAD-963 (attendance.confirm rule 33): the class's date and start, so a far cancel names it. */
+  classDate?: string | null;
+  startTime?: string | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
+  const far = farCancel(classDate, startTime, i18n?.language);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
     <div className={className} onClick={stop} onKeyDown={stop} data-testid="dashboard-decline">
@@ -121,11 +128,18 @@ export function DeclineButton({
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent onClick={stop}>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("dashboard.answer.notGoingTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("dashboard.answer.notGoingBody")}</AlertDialogDescription>
+            <AlertDialogTitle data-testid={far ? "far-cancel-title" : undefined}>
+              {far ? t("dashboard.farCancel.title", { ...far }) : t("dashboard.answer.notGoingTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription data-testid={far ? "far-cancel-body" : undefined}>
+              {far ? t("dashboard.farCancel.body", { ...far }) : t("dashboard.answer.notGoingBody")}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>{t("dashboard.answer.notGoingKeep")}</AlertDialogCancel>
+            {/* The safe button comes first, so it holds the dialog's initial focus (rule 33). */}
+            <AlertDialogCancel disabled={busy} data-testid="dashboard-decline-keep">
+              {far ? t("dashboard.farCancel.keep") : t("dashboard.answer.notGoingKeep")}
+            </AlertDialogCancel>
             <AlertDialogAction
               data-testid="dashboard-decline-confirm"
               disabled={busy}
@@ -136,7 +150,7 @@ export function DeclineButton({
                 onDecline();
               }}
             >
-              {t("dashboard.answer.notGoingConfirm")}
+              {far ? t("dashboard.farCancel.confirm") : t("dashboard.answer.notGoingConfirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

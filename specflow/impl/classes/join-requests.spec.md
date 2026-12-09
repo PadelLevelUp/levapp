@@ -364,6 +364,27 @@ approval.**
       the side choice, NÃO closes with nothing sent. A `409 private_unconfirmed` answer reads the
       class again and opens the warning again.
 
+23. **A student's request, invitation and presence for one class are one thing (PAD-937; the ticket's own
+    words, decided by the lead on 8 Dec 2026; the conflict with rules 10, 11 and 20 waits on the owner, Open
+    questions).** On both engines:
+    - **Any door in settles the request.** When a presence is created for a student with a `pending`
+      request for that occurrence, the request becomes `accepted`, silently: no message to the student (the
+      door already told them) and no "accepted" bubble, the coach's lists updated by the usual
+      `join_request_decided` event, `decided_by_coach_id` empty. The doors are an invitation's Yes (old or new
+      engine), a coach's add, a waiting-list placement and automatic entry. The settle sits at the one
+      writer of presences (`lesson_service.enrol`).
+    - **A No to an invitation withdraws the request.** A student's own No to an invitation for an occurrence
+      where they have a `pending` request makes it `withdrawn`, silently, as their own withdrawal (rule 4).
+    - **A student in the class is out of rules 10, 11 and 20.** When a spot fills, a request of a student who
+      holds a presence on the occurrence is never moved to the waiting list, superseded or answered; it was
+      settled above, and a row left from before this rule is left alone. Every other pending request follows
+      rules 10, 11 and 20 as before (P-CLASSES-4, "First fill wins").
+    - Rule 3 holds: a student who holds a presence cannot request (`already_enrolled`), and one occurrence
+      never has two presences for a student (unique on occurrence and player).
+    - Web and iOS change nothing: both hide the join block from a student in the class
+      (`ClassDetailSheet.tsx` `isStudentParticipant`, iOS `app/class/[id].tsx` `myPresence`/`isParticipant`),
+      and an `accepted` request shows no status line (`join-request-status.ts`).
+
 ### Acceptance Criteria
 
 #### CLASSES-JOIN-REQUESTS-1: Eligible student requests an open spot
@@ -681,10 +702,76 @@ test: `backend/padel_app/tests/test_pad929_private_lessons.py` › `test_a_priva
 - **And** both shells declare `const:CAP_PRIVATE_CONFIRM`
 test: `frontend/apps/web/src/components/calendar/ClassSideChoice.privateConfirm.test.tsx` › `[CLASSES-JOIN-REQUESTS-43] the private-lesson warning precedes any join`, `frontend/apps/mobile/src/features/calendar/private-confirm.test.tsx` › `[CLASSES-JOIN-REQUESTS-43] the private-lesson warning precedes any join`, `frontend/apps/web/src/components/class-requests/wizard/PrivateClassStep.privateLessons.test.tsx` › `[CLASSES-JOIN-REQUESTS-43] a list row joins through the warning`, `frontend/apps/mobile/src/features/class-requests/wizard/private-lessons-empty.test.tsx` › `[CLASSES-JOIN-REQUESTS-43] a list row joins through the warning`
 
+#### CLASSES-JOIN-REQUESTS-44: The ticket's case: a pending request, an invitation's Yes, the class filled by another (rule 23)
+- **Given** a new-engine class with one free place left after this student's, the coach approving by hand
+  (`auto_accept_join_requests` off), automatic replies on, and a student with a `pending` request for a
+  side with a free spot
+- **When** the engine invites the student and they say Yes; then another student's request is accepted
+  and fills the class
+- **Then** after the Yes the student has one presence and the request is `accepted` (no
+  `decided_by_coach_id`), with no message from the coach about the request; after the fill the request is
+  still `accepted`, the student has no waiting-list entry, and no message is sent to them (no move, no
+  `spot_filled` reply, no "was taken")
+test: `backend/padel_app/tests/test_pad937_one_request_one_presence.py` › `test_the_tickets_case_a_yes_accepts_the_request_and_the_fill_leaves_her_alone`
+
+#### CLASSES-JOIN-REQUESTS-45: A No to an invitation withdraws the student's pending request (rule 23)
+- **Given** a new-engine class and a student with a `pending` request who is invited
+- **When** the student says No to the invitation
+- **Then** the request is `withdrawn`, no message is sent about it, and the coach gets no request alert
+test: `backend/padel_app/tests/test_pad937_one_request_one_presence.py` › `test_a_no_to_an_invitation_withdraws_the_pending_request`
+
+#### CLASSES-JOIN-REQUESTS-46: A coach's add settles the student's pending request (rule 23)
+- **Given** a new-engine class and a student with a `pending` request
+- **When** the coach adds the student to the class by hand
+- **Then** the student has one presence and the request is `accepted`, silently
+test: `backend/padel_app/tests/test_pad937_one_request_one_presence.py` › `test_a_coachs_add_accepts_the_pending_request`
+
+#### CLASSES-JOIN-REQUESTS-47: Automatic entry from a waiting list settles a pending request (rule 23)
+- **Given** a new-engine class with a student on the coach's waiting list for it who also has a `pending`
+  request
+- **When** a place opens and the engine places the student from the list
+- **Then** the request is `accepted`, silently, and the student has one presence
+test: `backend/padel_app/tests/test_pad937_one_request_one_presence.py` › `test_a_waiting_list_placement_accepts_the_pending_request`
+
+#### CLASSES-JOIN-REQUESTS-48: Never two presences, and a settled request ignores a late decision (rule 23)
+- **Given** a student whose `pending` request was settled `accepted` by an invitation's Yes
+- **When** the coach then accepts or rejects that request from their list
+- **Then** the student still has exactly one presence, the request stays `accepted`, and the coach's
+  answer is the existing refusal for a decided request (`409 not_pending`)
+test: `backend/padel_app/tests/test_pad937_one_request_one_presence.py` › `test_never_two_presences_and_a_late_decision_changes_nothing`
+
+#### CLASSES-JOIN-REQUESTS-49: With automatic acceptance on, the same links hold (rules 21, 23)
+- **Given** a new-engine class with `auto_accept_join_requests` on and a student whose request the direct
+  join left `pending` (below the bar, NJ1)
+- **When** the coach invites the student by hand and they say Yes
+- **Then** the request is `accepted`, silently, with one presence
+test: `backend/padel_app/tests/test_pad937_one_request_one_presence.py` › `test_with_automatic_acceptance_on_a_yes_still_accepts_the_pending_request`
+
+#### CLASSES-JOIN-REQUESTS-50: A pending request of a student not in the class still follows rules 10, 11 and 20 (guard)
+- **Given** a new-engine class with automatic replies on and two students outside it with `pending` requests:
+  one for a side, one for `both`
+- **When** a coach's accept of a third request fills the side and then the class
+- **Then** the side request is moved to that side's waiting list with rule 20's message, and the `both`
+  request is `superseded` with the `spot_filled` reply, as before
+test: `backend/padel_app/tests/test_pad937_one_request_one_presence.py` › `test_a_pending_request_of_a_student_outside_the_class_follows_rules_10_11_and_20`
+
+#### CLASSES-JOIN-REQUESTS-51: A student in a new-engine class cannot request it (rule 3)
+- **Given** a new-engine class and a student who holds a presence on it
+- **When** the student posts a join request for it
+- **Then** the route refuses `already_enrolled` and writes no request
+test: `backend/padel_app/tests/test_pad937_one_request_one_presence.py` › `test_a_student_in_a_new_engine_class_cannot_request_it`
+
 ### Waves (PAD-929)
 1. Backend, no client change: constants, CLASSES-ACADEMY-CLASS-BOOKING-20, -21, CLASSES-JOIN-REQUESTS-42, ELIGIBILITY-OPEN-SPOT-VISIBILITY-18 — `academy_class_service.list_academy_classes(player, coach_id, lesson_type=…)`, `helpers/calendar_helpers.load_open_spot_events_for_player` (the type filter), `academy_class_service.join_class_waiting_list_service`, `class_join_request_service.create_join_request_service`, `frontend_api.py` (the `type` arg, both POST bodies), `utils/client_capabilities.py` (`PRIVATE_CONFIRM`, registered `compat`), the admin switch copy; plus tracing the six direct waiting-list callers, written in Notes.
 2. The no-free-time list on both shells, actions hidden: CLASSES-CLASS-REQUESTS-45 — `packages/api` `listAcademyClasses(coachId, type?)` (no `type` sent for academy, so the old call is unchanged), query key `["academy-classes", coachId, type]`, web and mobile `PrivateClassStep.tsx`, the locales; the existing wizard tests that reach the empty state (`PrivateClassStep.endMode.test.tsx` and its iOS twin) mock the new read. E2E `class-request-wizard.spec.ts` and Maestro flows 62/86/121 pass through the empty state: noted, run at the stream's gate.
 3. The warning on both shells (waits for owner question 2): CLASSES-JOIN-REQUESTS-43, the list rows' actions, `private_unconfirmed` in `JOIN_REFUSAL_CODES` with its NJ2 copy (CLASSES-JOIN-REQUESTS-37 stays green), the token declared in `WEB_CAPABILITIES` (`apps/web/src/api/client.ts`) and the iOS list (`apps/mobile/src/lib/api.ts`), with MOBILE-RELEASE-BUILD-TARGET-11 (thirteen tokens) amended in that wave's own spec step; then the student-account walk on web and iOS, Visível and Invisível.
+
+### Waves (PAD-937)
+1. Backend, no client change: CLASSES-JOIN-REQUESTS-44 to -51 — `services/lesson_service.py` (`enrol`: settle
+   the student's pending request), `services/class_join_request_service.py` (the settle and withdraw helpers;
+   `move_side_requests_to_waiting_list` and `supersede_pending_requests` skip students in the class),
+   `services/engine_entry.py` (`respond_to_invitation`: a No withdraws), `services/notification_service.py`
+   (the old engine's No, for an old session if any is left).
 
 ### Notes
 - Rule 8 (credit consumption) is the one rule carrying an explicit assumption; see the flag in the
@@ -705,6 +792,51 @@ test: `frontend/apps/web/src/components/calendar/ClassSideChoice.privateConfirm.
   part of the class, so a declaring client's join is refused `private_unconfirmed`, which is right. The
   gave-up case is pinned by CLASSES-JOIN-REQUESTS-42's test.
 
+### Today (PAD-937, read 8 Dec 2026 at `origin/staging` e648eb36f; prod read-only)
+- **The ticket's case, on prod, old engine (ids only).** Coach 2's academy class of 16, instance 778
+  (16 Nov 2026 09:00). The coach approved requests by hand then: request 100 was accepted by the coach 41 s
+  after it was sent. The setting is on today, and its history is not stored.
+  - Request 96 (player 1245, side `right`) was created on 13 Nov 16:35:27 and left `pending`.
+  - The old engine invited the same student on 14 Nov 19:08:36 (`notification_events` 1660, round 2).
+  - She said yes at 19:46:35. Her presence was written then (`fill`), with the confirmation message.
+    Request 96 stayed `pending`: no path links the invitation's Yes to the student's own request.
+  - On 14 Nov 23:28:57 another student's fill took the last place.
+  - `move_side_requests_to_waiting_list` (`services/class_join_request_service.py`; rule 20, PAD-672) then
+    marked request 96 `superseded`, put her on the right-side waiting list, and sent "A vaga da direita em …
+    foi ocupada. Ficaste em lista de espera…" (message 16971), 3 h 42 m after her own Yes. Its `pending`
+    list excludes only the student who just filled (`filled_by_player_id`), never the students already in
+    the class.
+- **What links the three today, on both engines:**
+  - **Rule 3 holds.** `create_join_request_service` refuses `already_enrolled` when the student has a
+    presence (`_is_enrolled` → `instance.enrolled_player_ids`). On the new engine the direct join refuses
+    `already_enrolled` too (`invitation_engine/answers.py` `_direct_join`).
+  - **Two presences are impossible.** `presences` is unique on (instance, player), and
+    `lesson_service.enrol` is idempotent.
+  - **The gap is a request that was already `pending` when the student got in another way**: an
+    invitation's Yes, a coach's add, a waiting-list placement. Nothing closes or accepts it. No answer path
+    reads `class_join_requests`: neither `notification_service.respond_to_notification` (old engine) nor
+    `engine_entry.respond_to_invitation` and the engine store (new engine).
+- **What the new engine does in the same sequence today** (every coach switched on 24 Nov):
+  - An engine invitation's Yes (`engine_entry.respond_to_invitation` → `Placed`) leaves the student's own
+    pending request `pending`, as before.
+  - It never runs rule 10 or rule 20 for the others either. On the new engine
+    `move_side_requests_to_waiting_list` and `supersede_pending_requests` run only from
+    `engine_entry.coach_added`: a coach's add, an accepted request, an old invitation's Yes. They don't
+    run from the engine's own placements (an invitation's Yes, automatic entry from a waiting list). So on
+    a new-engine class, a fill by an engine invitation supersedes nobody, against rule 10 and promise
+    P-CLASSES-4's "First fill wins".
+  - When `coach_added` does run:
+    - rule 20's move for a student already in the class is the engine's students'-list join, which the
+      engine refuses (`already_enrolled`), so the request stays `pending` and nothing is sent (NJ4). The
+      ticket's exact message cannot reach an enrolled student on the new engine;
+    - rule 11 (`supersede_pending_requests`, `fill=True` and the class full) closes every other pending
+      request, an enrolled student's included, and with `auto_notify_enabled` on sends that student the
+      coach's `spot_filled` text ("Desculpa, esta vaga já foi preenchida!…"). So the ticket's confusion is
+      still reachable on the new engine, with the other message.
+- Clients: web and iOS show the request in the student's requests list and the coach's "Pedidos de Aula"
+  (rule 17). They read `status` from the server, so a server-side link needs no client change. Not read
+  in the code: whether either client hides a "Pedir para entrar" button for an enrolled student.
+
 ### Open questions
 - What happens on a new-engine class when the engine refuses rule 20's move (NJ4)? — closed (lead,
   2026-11-14): the request stays `pending` and nothing is sent; the coach still sees it, and NJ3's
@@ -722,3 +854,46 @@ test: `frontend/apps/web/src/components/calendar/ClassSideChoice.privateConfirm.
   owner's approval.
 - The direct-join refusal copy and the two codes missing copy today (NJ2) — proposed by S (PAD-913,
   2026-11-12), **for the owner's approval**.
+- **(PAD-937) Conflict, for the owner: a pending request when the class fills under manual approval.** The
+  ticket (Problema 2) wants, with automatic acceptance off: "o pedido continua simplesmente pendente quando a
+  aula enche. O aluno não recebe esta notificação nem é posto na lista de espera, porque a decisão é do
+  professor." This contradicts recorded rules and decisions:
+  - promise P-CLASSES-4: "First fill wins: whichever accepted request or invitation fills the spot first
+    closes every other pending request for it.";
+  - rule 10: "all other `pending` requests for that spot become `superseded`";
+  - rule 11: the superseded requesters get the automatic reply when `auto_notify_enabled` is on;
+  - rule 20: "A pending request whose side lost its last spot … is **moved to that side's waiting list**
+    (Q2)" — the owner's answer Q2 of 2026-10-21.
+  Options:
+  - (a) the ticket wins under manual approval: the request stays `pending` with no message and no waiting
+    list (rules 10, 11 and 20 and the promise amended for manual approval, kept for automatic acceptance);
+  - (b) the rules stand, and only the confusing case is fixed: a request of a student who is already in
+    the class is never moved, superseded or answered when the class fills; it is closed by Problema 1's link
+    instead (below);
+  - (c) (a) for the waiting-list move only (rule 20), rule 10/11's closing kept.
+  - Pick: (b). It answers the real case: the student was in the class. It also keeps the owner's 21 Oct
+    answer and the promise. (a) leaves a full class with requests the coach must clear by hand.
+- **(PAD-937) Problema 1 — decided by the lead on 8 Dec 2026 (M-16008), the ticket's own words: (a) and (a)
+  below; built as rule 23 while the conflict above waits on the owner (Q1(a) and (c) are fenced: nothing of
+  them is built).** What was asked:
+  - a student with a `pending` request who gets into the class by any other door (an invitation's Yes, old
+    or new engine; a coach's add; a waiting-list placement): the request becomes `accepted`, with no second
+    "accepted" message, because the door already told them. Options: (a) `accepted`, silent; (b) a new
+    status `fulfilled`; (c) `withdrawn`. Pick: (a), as the ticket says ("o pedido passa a aceite
+    automaticamente"), so both request lists read it as accepted. The coach sees it decided;
+  - a student with a `pending` request who says No to an invitation for the same class: the request becomes
+    `withdrawn`, silently, as the student's own withdrawal (rule 4). Options: (a) withdraw, as the ticket
+    says; (b) keep it pending, since a No to an invitation sent at one time may not be a No to the class.
+    Pick: (a), the ticket's words;
+  - an enrolled student cannot send a request: rule 3 already holds on both engines (above). A criterion
+    pins it on the new engine;
+  - never two presences: already structural (above). A criterion pins it through every door with a
+    pending request;
+  - the same paths with automatic acceptance on: a pending request exists there only when the direct join
+    left it waiting (NJ1's soft refusals), and the same links apply.
+- **(PAD-937) A gap found on the way, for the lead:** on a new-engine class the engine's own placements (an
+  invitation's Yes, automatic entry from a waiting list) never run rule 10 or rule 20. A class filled that
+  way supersedes no pending request and moves none to the waiting list, against P-CLASSES-4's "First fill
+  wins". Options: (a) run them after the engine's `Placed` (in `respond_to_invitation`, and in the run for
+  automatic entry); (b) leave it until the conflict above is answered, since (a) of the conflict would
+  remove most of it. Pick: (b), then build with the answer.

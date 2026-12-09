@@ -290,7 +290,7 @@ def test_a_difference_between_the_file_and_the_app_fails_the_run_and_leaves_noth
     def wrong(*args, **kwargs):
         numbers = real(*args, **kwargs)
         readings.append(1)
-        if len(readings) == 2:  # the reading after the write
+        if len(readings) == 3:  # the reading after the write (the plan's, then the one before the write, come first)
             numbers["ana exemplo"] = dict(numbers["ana exemplo"], justified=99)
         return numbers
 

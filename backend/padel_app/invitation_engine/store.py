@@ -38,8 +38,8 @@ class UnitConflict(Exception):
 class SessionStore(Protocol):
     def sessions(self) -> tuple[str, ...]: ...
     def plans(self, session: str) -> bool:
-        """Whether a run may plan ``session`` (engine-store rule 17): false while its notification
-        switches are off. A table store answers from the same predicate as ``sessions()``."""
+        """Whether a run may plan ``session`` (engine-store rules 17, 18): whether it fills. ``sessions()``
+        lists every session that asks; a table store answers both from one predicate."""
         ...
     def snapshot(self, session: str) -> SessionSnapshot: ...
     def add_session(self, session: str, level: int | None, capacity: int, start: datetime,
@@ -86,6 +86,7 @@ class MemoryStore:
         self._sessions: dict[str, _Session] = {}
         self._students: dict[str, Student] = {}
         self._hidden: set[str] = set()
+        self._asks_only: set[str] = set()      # engine-store rule 18: sessions that ask and do not fill
         self.history: list[fx.Effect] = []
 
     # --- seeding -------------------------------------------------------------------------
@@ -137,8 +138,13 @@ class MemoryStore:
         return tuple(self._sessions)
 
     def plans(self, session: str) -> bool:
-        """The harness has no notification switches: every session plans (engine-store rule 17)."""
-        return True
+        """The harness has no notification switches: every session fills (engine-store rules 17, 18),
+        unless ``asks_only`` set it to ask only."""
+        return session not in self._asks_only
+
+    def asks_only(self, session: str, value: bool = True) -> None:
+        """Engine-store rule 18 in the harness: ``session`` asks (its attendance requests) and does not fill."""
+        (self._asks_only.add if value else self._asks_only.discard)(session)
 
     def has_session(self, session: str) -> bool:
         return session in self._sessions
@@ -208,14 +214,15 @@ class MemoryStore:
                 if i is not None:
                     s.invitations[i] = replace(s.invitations[i], offer=e.offer, side_named=e.side_named, tier=e.tier,
                                                counts_until=e.counts_until, sorry_at=None, answer=None,
-                                               answered_at=None, closed_at=None, manual=True)
+                                               answered_at=None, closed_at=None, manual=True, reopened_at=e.at)
             elif isinstance(e, (fx.Sorry, fx.Reopened)):
                 i = self._latest_open(s, e.student)
                 if i is not None and isinstance(e, fx.Sorry):
                     s.invitations[i] = replace(s.invitations[i], sorry_at=e.at)
                 elif i is not None:
                     s.invitations[i] = replace(s.invitations[i], offer=e.offer, side_named=e.side_named,
-                                               tier=e.tier, counts_until=e.counts_until, sorry_at=None)
+                                               tier=e.tier, counts_until=e.counts_until, sorry_at=None,
+                                               reopened_at=e.at)
             elif isinstance(e, fx.InvitationClosed):
                 i = self._latest_open(s, e.student)
                 if i is not None:

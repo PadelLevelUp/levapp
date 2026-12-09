@@ -243,6 +243,9 @@ def serialize_class_instance(obj, viewer_player_id=None, occurrence_date=None) -
         # calendar.event-detail rule 5 (PO M-7512): the class's filled spots, one number with no names, from the
         # helper the calendar event uses. A student's `participants` lists only themselves, so the sheet needs it.
         "participantCount": filled_spots(obj),
+        # classes.detail-visibility rule 7 (PAD-941): the occurrence's own capacity, the number the calendar event
+        # carries. Without it the client kept the capacity of the card that opened the screen, even after a save.
+        "maxPlayers": obj.effective_max_players,
         "levelId": (
             str(lesson.default_level_id)
             if lesson.default_level_id

@@ -30,7 +30,8 @@ counting (PAD-899; plan §2, §8, D14, D16; coordinator rulings D-E6 and (2) of 
    `notifications.reminders` rule 19 does (a voided one is not counted; orchestrator, 2026-11-25). The recipients are the
    going students (`SessionSnapshot.going`: placed and not left), however they were placed: as a
    regular, a returning regular, by automatic entry, by direct join, or by accepting an invitation
-   (owner, 2026-11-14, PAD-820 option b: "everyone going when the reminder is sent gets it"). Never an
+   (owner, 2026-11-14, PAD-820 option b: "everyone going when the reminder is sent gets it"; narrowed by the
+   owner's PAD-964 of 2026-12-07, rule 9: not a student going by an invitation sent less than 24 h before). Never an
    absent regular, one who answered (a Yes to an attendance request, or a response the system or an
    import recorded as coming, `notifications.engine-store` rule 6), or one who blocked all
    notifications (`notifications.student-block-preferences` rule 7). A student who accepted an
@@ -109,6 +110,24 @@ counting (PAD-899; plan §2, §8, D14, D16; coordinator rulings D-E6 and (2) of 
    reminder message) and the student answers the same way. Rule 2's schedule is not moved: as with any
    request, a scheduled send whose time has passed counts as made for a student asked at or after it
    (`due`'s rule), and a later scheduled send asks again whoever has still not answered by then.
+
+9. **No attendance request after a late invitation (the owner, 7 Dec 2026, PAD-964: "If a player is invited
+   to a class … and the invitation was sent within 24 hours of that class's start, do not also send them
+   reminders for that same class. The invitation itself already tells them about the class and asks whether
+   they are coming").** A second exception to rule 2's "everyone going gets it" (the owner's own decision of
+   2026-11-14, PAD-820), beside the first: a student going by an invitation (`Placement.how` `invitation`,
+   the engine's automatic invitations and the coach's by hand alike) whose invitation was last sent less
+   than const:NO_REMINDER_AFTER_INVITATION_WITHIN before the class's real start (real hours, never
+   wall-clock arithmetic) is never sent a scheduled attendance request for that session, by any send.
+   - "Last sent": the invitation's latest bubble, its `sent_at`, or its `reopened_at` when it was reopened
+     (one invitation per student per session, D1).
+   - An invitation sent at or before const:NO_REMINDER_AFTER_INVITATION_WITHIN before the start keeps rule
+     2 as it is (asked when placed by the first send).
+   - Only a student going by that invitation: an invitee who has not answered, or said No, is not going and
+     is never asked anyway (rule 2); a regular who came back by "Afinal vou" (`regular_returns`) or anyone
+     placed another way is asked as rule 2 says.
+   - The coach's ask (rule 8) names such a student `already_confirmed`, as it does PAD-820's acceptor
+     (TIMELINE-28), so the coach sees why they were not asked (the lead's decision, Open questions).
 
 ### Not this spec
 - The class's start stopping everything: kept as `notifications.invitations` rule 20.
@@ -313,6 +332,35 @@ asked only by the first send, when the second send is due, then only the second 
 and a coach's ask after it gives all three `reminder_limit`.
 test: `backend/padel_app/tests/test_invitation_engine_messages.py` › `test_no_student_is_asked_more_than_max_times_scheduled_and_coachs_asks_together`
 
+#### NOTIFICATIONS-ENGINE-TIMELINE-32: A student going by an invitation sent less than 24 h before the class is never asked (rule 9; PAD-964)
+- **Given** a session whose first attendance send is 6 h before its start and two more follow, and students
+  placed before the first send by an automatic invitation sent 23 h before the start, by the coach's
+  invitation by hand sent 10 h before, and by an automatic invitation sent 30 h before
+- **When** the run ticks at each send
+- **Then** the two late invitees are never asked; the one invited 30 h before is asked at each send as rule 2
+  says; at exactly const:NO_REMINDER_AFTER_INVITATION_WITHIN before the start, the invitation keeps rule 2
+test: `backend/padel_app/tests/test_invitation_engine_messages.py` › `test_a_student_invited_within_24h_is_never_asked`
+
+#### NOTIFICATIONS-ENGINE-TIMELINE-33: The latest bubble of an invitation decides (rule 9)
+- **Given** a student whose invitation was first sent 30 h before the start and reopened 12 h before, then
+  accepted before the first send
+- **When** the run ticks at the sends
+- **Then** they are never asked
+test: `backend/padel_app/tests/test_invitation_engine_messages.py` › `test_a_reopened_invitation_counts_from_its_latest_bubble` (+ `backend/padel_app/tests/test_pad964_reopened_invitation_in_the_store.py` › `test_the_store_hands_the_engine_the_invitations_latest_bubble`)
+
+#### NOTIFICATIONS-ENGINE-TIMELINE-34: Students who came another way are asked as before (rules 2, 9)
+- **Given** a regular who said No and came back by "Afinal vou", a student placed by direct join, and an
+  invitee who has not answered, all within 24 h of the start
+- **When** the run ticks at the first send
+- **Then** the returning regular and the direct joiner are asked; the unanswered invitee is not (not going)
+test: `backend/padel_app/tests/test_invitation_engine_messages.py` › `test_students_who_came_another_way_are_asked_as_before`
+
+#### NOTIFICATIONS-ENGINE-TIMELINE-35: The coach's ask names a late invitee already_confirmed (rules 8, 9)
+- **Given** a session with a student going by an invitation sent less than 24 h before it
+- **When** `messages.coach_ask` runs
+- **Then** that student gets `NotAsked` `already_confirmed`; every other going student is asked as before
+test: `backend/padel_app/tests/test_invitation_engine_messages.py` › `test_the_coachs_ask_names_a_late_invitee_already_confirmed`
+
 ### Waves
 Cross-spec order: `notifications/_overview.md`, "Engine waves".
 1. (W1) TIMELINE-2, TIMELINE-4 — `invitation_engine/timeline.py` (T at send), `invitation_engine/settings.py`
@@ -394,3 +442,21 @@ Cross-spec order: `notifications/_overview.md`, "Engine waves".
   (f) Students unavailable for the slot (PAD-107): the route skips and names them. The engine's
   scheduled sends write a `ReminderAttempt` for such a student and the delivery withholds the message
   (`services/system_messages.py`); a separate finding, not this change.
+- **PAD-964 (rule 9): decided by the lead, 8 Dec 2026 (M-16069); the owner can reverse each:**
+  - the coach's ask by hand: (a) names a late invitee `already_confirmed`, as PAD-820's acceptor (pick: one
+    reason for "has just answered by the invitation"); (b) asks them anyway (the coach chose to);
+  - invited twice: one invitation per student per session (D1), so "twice" is a reopened one: (a) its latest
+    bubble (`reopened_at`) counts (pick: the student was last told then); (b) its first `sent_at`;
+  - follow-up slots: none of the session's sends (pick, the owner's "do not also send them reminders");
+  - a regular who left and came back: by "Afinal vou" they are not going by an invitation and are asked as
+    rule 2 says (pick); only a placement by an invitation counts;
+  - the boundary: exactly 24 h before counts as "not within" (pick: "within 24 hours" is strictly less);
+  - the clock: real hours before the class's real start, as every engine timing (pick).
+- **Rule 9 and the owner's 14 Nov decision (rule 2, PAD-820 option b).** Changed by the owner's own ticket of 7
+  Dec 2026 (PAD-964): "everyone going gets it" no longer holds for a student going by an invitation sent less
+  than 24 h before the class; rule 2 now says so.
+- **Rule 9 and invitations sent before a coach's switch (review of 8 Dec 2026; written down, not built).** An
+  invitation the old engine sent before the coach was switched is a `notification_events` row, not an
+  `engine_invitations` one, so the snapshot has no invitation for that student and rule 9 does not apply: a
+  student who accepted such an invitation is reminded as rule 2 says. It can only happen for classes adopted on
+  the switch day, with an old invitation already accepted.

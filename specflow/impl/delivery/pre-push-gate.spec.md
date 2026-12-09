@@ -30,9 +30,25 @@ tests (PAD-930).
    generated `INDEX.md`, and `cortex` is on `PATH`, the gate runs `cortex validate` and fails if
    it reports an error naming one of those files. Errors in files the push did not change do not
    fail it.
+5. **A feature push does not carry the generated index (project rule, 8 Dec 2026).** Nothing
+   checks that `specflow/INDEX.md` is current, and every pull request that regenerated it
+   conflicted with every other on its totals line. A push whose changes against staging include
+   `specflow/INDEX.md` together with any other file is refused, with the line that restores
+   staging's copy (`git checkout origin/staging -- specflow/INDEX.md`). A push that changes
+   `specflow/INDEX.md` and nothing else is the regenerate pull request, made once before each
+   promotion, and passes. The refusal does not depend on `cortex` being installed and is made in
+   dry mode too.
+6. **A backend change runs the manifests' tests (8 Dec 2026).** `infra/k8s/tests` reads the backend:
+   its config test fails on an environment key the backend reads that no manifest, template or
+   `unset-keys.txt` line accounts for. CI runs that folder in every backend lane, and the gate did
+   not, so such a key passed locally and went red on CI. When a push changes a non-Markdown file
+   under `backend/`, `infra/k8s/` or `.github/workflows/` (those tests read the deploy and lint
+   workflows too), or the gate runs with `--full`, the gate runs `pytest infra/k8s/tests`.
+   Those tests skip themselves without `kubectl`; the gate does not: with no `kubectl` on `PATH` it
+   runs no such step, names `kubectl` and the install line, and fails.
 
 ### Not this spec
-- Which other files trigger which check, and the backend and cortex store checks.
+- Which files trigger the frontend, JSON, backend and cortex store checks, and what those checks run.
 - The `[skip-prepush: <reason>]` escape hatch (see `.githooks/README.md`).
 
 ### Acceptance Criteria
@@ -55,6 +71,20 @@ tests (PAD-930).
 - **When** the gate runs
 - **Then** a `cortex validate (changed files)` step runs, and a validation error naming that file
   fails the gate and names the file; a push that changes only `specflow/INDEX.md` runs no such step
+
+#### DELIVERY-PREPUSH-4: The generated index is refused in a feature push (rule 5)
+- **Given** a push whose changes against staging are `specflow/INDEX.md` and a spec file
+- **When** the gate runs
+- **Then** it exits non-zero, names `specflow/INDEX.md` and prints the line that restores staging's copy
+- **And** a push that changes only `specflow/INDEX.md` passes, and a push that does not change it is not refused for it
+test: `backend/padel_app/tests/test_pad930_prepush_node_pin.py` › `test_the_generated_index_is_refused_beside_other_changes` (+ `test_a_push_of_only_the_index_or_without_it_is_not_refused_for_it`)
+
+#### DELIVERY-PREPUSH-5: A backend or manifest change runs the manifests' tests (rule 6)
+- **Given** a push that changes a Python file under `backend/`, or a file under `infra/k8s/`
+- **When** the gate runs with `kubectl` on `PATH`
+- **Then** a step runs `pytest infra/k8s/tests`; a push that changes neither runs no such step
+- **And** with no `kubectl` on `PATH` the gate runs no such step, names `kubectl` and exits non-zero
+test: `backend/padel_app/tests/test_pad930_prepush_node_pin.py` › `test_a_backend_or_manifest_change_runs_the_manifest_tests` (+ `test_other_changes_run_no_manifest_tests`, `test_without_kubectl_the_gate_fails_by_name`)
 
 ### Open questions
 - Should CI read `.nvmrc` (`node-version-file`) so the two cannot drift? Not in this change.

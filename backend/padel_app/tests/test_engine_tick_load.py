@@ -471,3 +471,118 @@ def test_a_failure_of_the_cutover_passs_shared_reads_does_not_stop_the_run(live_
     assert ran == ["tick", "outbox"]
     assert any("shared reads failed" in r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR)
     assert Coach.query.count() == 1                           # the session was rolled back, not left failed
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-52")
+def test_a_session_that_only_asks_reads_a_bounded_amount():
+    """Engine-store rule 18 (PAD-938): a listed session that asks and does not fill (its automatic
+    invitations off) is snapshotted once and reads no more than STORE-21's bound."""
+    from padel_app.models import Lesson
+    from padel_app.services import engine_runner
+
+    coach = _coach(0)
+    _classes(coach, 14, 0)
+    for lesson in Lesson.query.all()[::2]:
+        lesson.auto_invites = False                        # half of them ask, and do not fill
+    db.session.commit()
+    engine_runner.run_tick(NOW)
+    engine_runner.run_tick(NOW + timedelta(minutes=1))     # what fell due is sent; nothing is due after
+    listed, snapshots, effects, reads = _sessions_tick(NOW + timedelta(minutes=2))
+    stats: dict = {}
+    engine_runner.tick_sessions(NOW + timedelta(minutes=2), stats=stats)
+    assert listed > 2 and effects == [] and snapshots == listed
+    assert 0 < stats["asks_only"] < listed                 # both kinds listed; the run's log line counts them
+    assert reads.n <= STATEMENTS_PER_IDLE_SESSION * listed + 2
+
+
+#: Engine-store rule 25 (PAD-945): what each listed session after the coach's first saves with the pass's cache.
+STATEMENTS_SAVED_PER_SESSION = 5
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-76")
+def test_a_quiet_run_reads_each_coachs_facts_once(monkeypatch):
+    from padel_app.models import Lesson
+    from padel_app.services import engine_runner, engine_store
+
+    _classes(_coach(0), 14, 0)
+    for lesson in Lesson.query.all():
+        _history(lesson, 4, before=lesson.start_datetime)
+    engine_runner.run_tick(NOW)
+    engine_runner.run_tick(NOW + timedelta(minutes=1))     # what fell due is sent; nothing is due after
+    monkeypatch.setattr(engine_store, "RUN_CACHE_ENABLED", False)
+    listed, _, effects_off, without = _sessions_tick(NOW + timedelta(minutes=2))
+    monkeypatch.setattr(engine_store, "RUN_CACHE_ENABLED", True)
+    listed_on, snapshots, effects_on, with_cache = _sessions_tick(NOW + timedelta(minutes=3))
+    print(f"\nPAD945 listed={listed} off={without.n} on={with_cache.n}")
+    assert listed == listed_on > 3 and effects_off == effects_on == [] and snapshots == listed
+    assert without.n - with_cache.n >= STATEMENTS_SAVED_PER_SESSION * (listed - 1)
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-78")
+def test_a_busy_pass_reads_from_the_cache_exactly_what_it_would_read_fresh(monkeypatch):
+    """A busy first pass (invitations for free seats inside the window, attendance requests due): every value
+    the pass's cache returns equals a fresh read at that moment, so every decision is the one an uncached pass
+    makes."""
+    from padel_app.models import EngineEffect
+    from padel_app.services import engine_runner, engine_store
+
+    real = engine_store._cached
+    checked = []
+
+    def checking(key, compute):
+        value = real(key, compute)
+        if engine_store._RUN_CACHE.get() is not None:
+            assert compute() == value, key
+            checked.append(key[0])
+        return value
+
+    monkeypatch.setattr(engine_store, "_cached", checking)
+    _classes(_coach(0, reminder_hours=48), 14, 0)
+    engine_runner.run_tick(NOW)
+    kinds = {e.kind for e in EngineEffect.query.all()}
+    assert {"Invited", "AttendanceRequested"} <= kinds
+    assert {"students", "settings", "coach_of"} <= set(checked) and len(checked) > 10
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-77")
+def test_the_run_cache_lives_for_one_pass():
+    """Through real passes: a config save between passes is seen by the next one; a save made while a pass
+    runs is not seen by that pass's later sessions; a thread started during a pass (a web request) sees no
+    cache."""
+    import threading
+
+    from padel_app.invitation_engine.engine import Engine
+    from padel_app.models.notification_config import NotificationConfig
+    from padel_app.services import engine_runner
+    from padel_app.services.engine_store import _RUN_CACHE, settings_for
+
+    coach_id, *_rest = _coach(0)
+    _classes((coach_id, *_rest), 4, 0)
+    engine_runner.run_tick(NOW)
+    config = NotificationConfig.query.filter_by(coach_id=coach_id).one()
+    seen, outside, saved = [], [], []
+    real_tick = Engine.tick
+
+    def tick(self, now):
+        session = self.store.sessions()[0]
+        seen.append(settings_for(session).attendance_request.type)
+        if not saved:                                          # the first pass's first session: a save lands now
+            saved.append(True)
+            config.reminder_type = "none"
+            db.session.commit()
+            worker = threading.Thread(target=lambda: outside.append(_RUN_CACHE.get()))
+            worker.start()
+            worker.join()
+        return real_tick(self, now)
+
+    Engine.tick = tick
+    try:
+        engine_runner.tick_sessions(NOW + timedelta(minutes=1))
+        first_pass = list(seen)
+        seen.clear()
+        engine_runner.tick_sessions(NOW + timedelta(minutes=2))
+    finally:
+        Engine.tick = real_tick
+    assert len(first_pass) > 1 and set(first_pass) == {"hours_before"}     # the pass kept what it read
+    assert set(seen) == {"none"}                                          # the next pass reads the save
+    assert outside == [None]                                              # a request thread: no cache

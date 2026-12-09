@@ -234,10 +234,62 @@ def _attendance_request(row) -> None:
         db.session.commit()
 
 
+_SIDE_PARTS = {"pt": {"left": "{n} esquerda", "right": "{n} direita", None: "{n} sem lado"},
+               "en": {"left": "{n} left", "right": "{n} right", None: "{n} either side"}}
+
+
+def _alert_episode(row):
+    """Dashboard.blocks NA3: the class's alert episode at ``row``'s run, replayed from the class's stored
+    ``CoachAlert`` and ``AlertCleared`` rows in order, a run (one ``at``) at a time. The store writes each of
+    those rows in the same unit as the ``engine_sessions.alerted`` change it makes, so a clear is seen
+    whenever the outbox sends, even when a new alert followed it before any send. Returns ``(episode, before,
+    after)``: the episode's first alert row id, and the live alerts ``[(side, level, spots)]`` before and after
+    that run; ``episode`` is None when nothing is alerted after it."""
+    from itertools import groupby
+
+    from padel_app.models import EngineEffect
+
+    rows = (EngineEffect.query.filter(EngineEffect.lesson_instance_id == row.lesson_instance_id,
+                                      EngineEffect.kind.in_(("CoachAlert", "AlertCleared")),
+                                      EngineEffect.at <= row.at)
+            .order_by(EngineEffect.at, EngineEffect.id).all())
+    live: list[tuple] = []
+    episode, before = None, []
+    for _at, run in groupby(rows, key=lambda r: r.at):
+        before = list(live)
+        for r in run:
+            side, level = (r.payload.get("spot_type") or [None, None])[:2]
+            # The store's `_same_type`: a stored alert with no level is of any level.
+            live = [a for a in live if not (a[0] == side and a[1] in (level, None))]
+            if r.kind == "CoachAlert":
+                live.append((side, level, int(r.payload.get("spots") or 0)))
+                episode = episode or r.id
+        if not live:
+            episode = None
+    return episode, before, live
+
+
+def _sides_phrase(live, locale: str) -> str:
+    """`{side}` for the class's live alerts: one side for all, each side's count when they differ, else ""."""
+    from padel_app.services.engine_store import SIDE_TO_APP
+
+    by_side: dict = {}
+    for side, _level, spots in live:
+        by_side[SIDE_TO_APP[side]] = by_side.get(SIDE_TO_APP[side], 0) + spots
+    if len(by_side) == 1:
+        from padel_app.services.notification_service import _side_phrase as phrase
+
+        (side,) = by_side
+        return phrase(side, locale)                # " (lado direito)", or "" for either side
+    parts = _SIDE_PARTS["en" if locale == "en" else "pt"]
+    return " (" + ", ".join(parts[s].format(n=by_side[s]) for s in ("left", "right", None) if s in by_side) + ")"
+
+
 def _coach_alert(row) -> None:
     """The nobody-left-to-invite alert (dashboard.blocks NA3; owner decision 14): the ``coach_no_candidate``
     text as an ``engine_alert`` message in the coach's Assistant conversation, with the class's link and
-    club-local date, then the coach's push."""
+    club-local date, then the coach's push. One message per episode of the class (its first alert until all
+    are cleared): a later alert edits it in place and pushes only when the total uncovered count grows."""
     from padel_app.helpers.dashboard.coach_home import class_href
     from padel_app.invitation_engine.snapshot import SpotType
     from padel_app.models import Message
@@ -251,25 +303,45 @@ def _coach_alert(row) -> None:
     ctx = _Ctx(row)
     if ctx.coach is None or ctx.coach.user_id is None or not ctx.payload.get("spot_type"):
         return
-    spot_type = SpotType(*ctx.payload["spot_type"])
+    episode, before, live = _alert_episode(row)
+    if episode is None:
+        return                                    # cleared in the same run: nothing left to tell
+    run_at = row.at.isoformat()
+    conv, assistant = _get_or_create_assistant_conversation(ctx.coach.user_id)
+    msg = next((m for m in Message.query.filter_by(conversation_id=conv.id, message_type="engine_alert")
+                .order_by(Message.id.desc()).limit(200)
+                if (m.msg_metadata or {}).get("lessonInstanceId") == ctx.instance.id
+                and (m.msg_metadata or {}).get("episode") == episode), None)
+    if msg is not None and (msg.msg_metadata or {}).get("runAt") == run_at:
+        return                                    # another row of this run already told it
     start = ctx.instance.start_datetime
     date = start.date().isoformat() if start else None
     href = class_href({"id": f"lessoninstance-{ctx.instance.id}", "date": date})
-    count = int(ctx.payload.get("spots") or 0)
-    text = ctx.text("coach_no_candidate", None, count=count,
-                    **({"side": _side_phrase(spot_type.side, ctx.locale)} if spot_type.side else {}),
+    count = sum(spots for _s, _l, spots in live)
+    text = ctx.text("coach_no_candidate", None, count=count, side=_sides_phrase(live, ctx.locale),
                     **{"class": getattr(getattr(ctx.instance, "lesson", None), "title", None) or ""})
-    conv, assistant = _get_or_create_assistant_conversation(ctx.coach.user_id)
-    msg = Message(text=text, sender_id=assistant.id, conversation_id=conv.id, message_type="engine_alert",
-                  msg_metadata={"engine": "new", "lessonInstanceId": ctx.instance.id,
-                                "reason": ctx.payload.get("reason"),
-                                **spot_type_wire(spot_type, get_level_ladder(ctx.coach_id)),
-                                "count": count, "href": href, "date": date})
-    db.session.add(msg)
-    db.session.commit()
-    publish({"type": "message_created", "payload": serialize_message(msg, None)}, message_recipient_ids(msg))
-    send_push_notification(user_id=ctx.coach.user_id, title="Nobody left to invite", body=text[:100],
-                           url=f"/messages/{conv.id}")
+    ladder = get_level_ladder(ctx.coach_id)
+    spots = [{**spot_type_wire(SpotType(side, level), ladder), "count": n} for side, level, n in live]
+    metadata = {"engine": "new", "lessonInstanceId": ctx.instance.id, "reason": ctx.payload.get("reason"),
+                **({k: spots[0][k] for k in ("side", "levelId", "levelLabel")} if len(spots) == 1 else {}),
+                "count": count, "spots": spots, "href": href, "date": date, "episode": episode, "runAt": run_at}
+    if msg is None:
+        msg = Message(text=text, sender_id=assistant.id, conversation_id=conv.id, message_type="engine_alert",
+                      msg_metadata=metadata)
+        db.session.add(msg)
+        db.session.commit()
+        publish({"type": "message_created", "payload": serialize_message(msg, None)}, message_recipient_ids(msg))
+        push = True
+    else:
+        msg.text, msg.msg_metadata = text, metadata
+        db.session.commit()
+        publish({"type": "message_edited", "payload": serialize_message(msg, None)}, message_recipient_ids(msg))
+        push = count > sum(spots for _s, _l, spots in before)
+    if push:
+        from padel_app.services.push_titles import coach_push_title  # PAD-940 (push rule 14a)
+        send_push_notification(user_id=ctx.coach.user_id, title=coach_push_title("no_candidate", ctx.locale),
+                               body=text[:100],
+                               url=f"/messages/{conv.id}")
 
 
 # --- the approval request (semi-auto-approval N4; owner decisions 5 and 10) ---------------------------
@@ -366,7 +438,10 @@ def send_approval_request(row) -> None:
     store.attach_request_message(session, request_id, msg.id)
     db.session.commit()
     publish({"type": "message_created", "payload": serialize_message(msg, None)}, message_recipient_ids(msg))
-    send_push_notification(user_id=coach.user_id, title="Replacement approval needed", body=text[:100],
+    from padel_app.services.message_text import _resolve_locale
+    from padel_app.services.push_titles import coach_push_title  # PAD-940 (push rule 14a)
+    send_push_notification(user_id=coach.user_id, body=text[:100],
+                           title=coach_push_title("replacement_approval", _resolve_locale(coach)),
                            url=f"/messages/{conv.id}")
 
 

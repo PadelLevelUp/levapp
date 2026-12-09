@@ -60,7 +60,8 @@ class TestTemplateVariables:
 
         with app.app_context():
             assert template_variables(None, None, "pt", side=" (lado esquerdo)")["side"] == " (lado esquerdo)"
-            assert template_variables(None, None, "pt")["name"] == "there"
+            assert template_variables(None, None, "en")["name"] == "there"
+            assert template_variables(None, None, "pt")["name"] == ""     # PAD-940 (rule 30)
 
 
 # ── reminder answers ───────────────────────────────────────────────────────────────────────────

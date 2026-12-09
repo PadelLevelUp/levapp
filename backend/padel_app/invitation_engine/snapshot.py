@@ -86,6 +86,12 @@ class Invitation:
     sorry_at: datetime | None = None                  # a Yes got "sorry": open, not counting, re-offerable
     closed_at: datetime | None = None                 # closed by a same-hour placement (engine-answers rule 10)
     manual: bool = False                              # the coach sent or reopened it by hand (engine-answers rule 15)
+    reopened_at: datetime | None = None               # its latest bubble when reopened (engine-timeline rule 9)
+
+    @property
+    def last_sent(self) -> datetime:
+        """When the student was last told about it (engine-timeline rule 9): its latest bubble."""
+        return max(self.sent_at, self.reopened_at) if self.reopened_at is not None else self.sent_at
 
     @property
     def open(self) -> bool:
@@ -190,6 +196,11 @@ class SessionSnapshot:
     attendance_asks: dict[str, int] | None = None
     approval: Approval = field(default_factory=Approval)      # semi-automatic mode (engine-planning rule 14)
     end: datetime | None = None                       # Lisbon wall-clock: start plus the lesson's length
+    # Engine-store rule 23: naive UTC, when the session began asking again after a switch was off (or the
+    # split's deploy); no scheduled attendance-request slot before it is sent. ``None``: no limit.
+    asks_since: datetime | None = None
+    # Engine-store rule 24: going students the coach marked present before the class; never asked.
+    coach_present: frozenset[str] = frozenset()
 
     def placement(self, student: str) -> Placement | None:
         return next((p for p in self.going if p.student == student), None)

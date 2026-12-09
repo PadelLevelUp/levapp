@@ -38,3 +38,7 @@ def method_b_share(useful: timedelta, n: int, i: int) -> timedelta:
     """Tier i's T under Method B: its parts over the sum of the parts, applied to the useful time."""
     parts = method_b_parts(n)
     return useful * parts[i] / sum(parts)
+
+#: engine-timeline rule 9 (PAD-964, the owner 2026-12-07): a student going by an invitation last sent less than
+#: this before the class's real start is not sent the scheduled attendance request.
+NO_REMINDER_AFTER_INVITATION_WITHIN = timedelta(hours=24)

@@ -1,6 +1,6 @@
 ---
 id: import.onboarding-runner
-status: implemented
+status: implementing
 depends_on: [import.confirm, import.revert]
 serves: [P-IMPORT-2]
 governed_by: [R-002, R-003, R-005, R-023, R-024, R-036]
@@ -32,12 +32,14 @@ a history row, like a roster run.
 - **CREATES:** User, Player, Association_CoachPlayer, PlayerLevelHistory (through `import.confirm`'s
   player creation); Lesson, Association_CoachLesson, Association_PlayerLesson (through the add-class
   service); BulkImport (one row per run)
+- **UPDATES (notifications command, rules 32 to 37):** `Lesson.notifications_enabled`, `LessonInstance.notifications_enabled`, and the run's `BulkImport.record_ids`
 - **DELETES:** on revert or on a failed run, exactly the rows the run created (`import.revert`)
 
 ### Rules
-1. **Three commands, no other surface.** `flask onboarding apply <file> --database <name>`,
+1. **Four commands, no other surface.** `flask onboarding apply <file> --database <name>`,
    `flask onboarding apply <file> --dry-run`, `flask onboarding revert <onboarding-id> --database
-   <name>` and `flask onboarding list`. `<file>` is a path, or `-` for standard input. There is no
+   <name>`, `flask onboarding list` and `flask onboarding notifications <onboarding-id> on|off
+   [--dry-run] [--database <name>]` (rule 32). `<file>` is a path, or `-` for standard input. There is no
    route, no web screen and no iOS screen (R-024: a team tool run on the server; nobody would use
    it in an app). Nothing runs it automatically: it is not an Alembic revision, because the API
    container runs `flask db upgrade` on every start in every environment.
@@ -184,8 +186,8 @@ a history row, like a roster run.
     the move, the number of occurrences to be created, its cut-off date and the date of the
     first coach-made mark that causes it (rule 20); then the unresolved rows; then the
     **expected-vs-file table**, one line per student with a row: justified, unjustified and guest
-    (count and minutes), hours balance, classes owed, each computed from the file's rows and set
-    beside `sheet_totals` with a ✓ or the difference. Exit code 0 when no row is unresolved and rules
+    (count and minutes), hours balance, classes owed (rule 40: the app's balance counts), each
+    computed from the file's rows and set beside `sheet_totals` with a ✓ or the difference. Exit code 0 when no row is unresolved and rules
     4 and 25 hold, 1 otherwise.
 19. **The series start moves back first (D8).** For every weekly class of the coach that starts
     after its first date on or after `from`, the class's first occurrence is moved to that date,
@@ -310,6 +312,73 @@ a history row, like a roster run.
     as "starts after through, left as is". Its predecessor, which holds the period, is the class the
     rows resolve to. A student who is only in the new lesson is "in no class" for a row in the period
     and the row is refused, never guessed.
+
+32. **One more command: `flask onboarding notifications <onboarding-id> on|off`.** It sets the
+    class notifications flag (`notifications_enabled`) on or off for the classes of one roster run
+    (rule 33), with `--dry-run` (rule 35) and, for a real run, `--database <name>` as rule 6. The
+    owner's decision that a run loads classes off (rule 9) stands: this command is the later,
+    separate step that switches them. It refuses, exit code 1, nothing written, an id that was
+    never applied, a run already reverted, and a history run (it created no class). It never
+    touches the coach's own automatic-invitations switch (`notification_configs.auto_notify_enabled`)
+    nor a class's `auto_invites`: a class sends on its own only when all three are on, and the
+    dry run says which of them are not (rule 35).
+33. **Scope: the run's classes, their series, and what has not ended.** Series: every lesson in the
+    run's recorded `lessons`, and every lesson with the same `series_id` as one of them (a series
+    the coach split since the load: the fork is a new lesson the run did not record), whose first
+    coach is the run's coach, that is `active`, and whose `recurrence_end` is empty or not before
+    the club's local today (a one-off: whose end is after the club's now). Occurrences: every
+    `LessonInstance` of those lessons that has not ended (`end_datetime` after the club's now)
+    and is not `canceled`; each carries its own flag (`notifications.toggle-class` rule 3c), so
+    the series flag alone is not enough. Left out, and listed with the reason: a lesson
+    recorded by a history run (its adjustment lessons), an ended or inactive series, an occurrence
+    that has ended or was canceled, and any row already at the wanted value. An occurrence
+    materialised later takes the series flag (`notifications.toggle-class` rule 3a), so it needs no
+    row now.
+34. **A flag write, and nothing else.** The command writes the two columns on the rows of rule 33
+    in one commit. It does not go through `edit_class_service`, does not re-plan any class
+    (`vacancies_after_class_edit`, `engine_entry.replan`), arms no job, and calls no sender. The
+    app's own "this and future" save re-plans each class as it goes and, with the coach's switch
+    on, sent invitations from the process that ran it (rehearsal, 2 Dec 2026); the command must
+    not. Sending, if any, is the engine's own run after the commit (`engine_tick`, every minute)
+    or the reminder jobs the server derives daily; the process of the command starts no scheduler
+    (Notes). No other column of any row changes but `updated_at`.
+35. **The dry run lists, and writes nothing.** It prints the ids of the series and of the
+    occurrences it would write, the left-out rows with their reasons (rule 33) and counts, the
+    coach's engine (`engine_version`) and automatic-invitations switch, the series whose
+    effective `auto_invites` is off (they stay silent whatever the flag), and **what would be
+    sent at once after an `on`**: for a coach on the new engine, the occurrences whose reminder
+    time (`timeline.attendance_request_at`) is already past, and those whose invitation window
+    (`timeline.first_invite_at`) is already open, with their free places; for a coach on the old
+    engine, that reminders come from armed jobs and a past-due class is only offered to the coach in
+    the app, so nothing is sent by the switch itself. Nothing is sent to compute it.
+36. **The change is recorded in the run and undone by its revert.** A real run adds to the run's
+    `record_ids` a `notifications` entry: for each lesson and occurrence it wrote, the value before and the
+    value it wrote (the earliest `before` kept when the same row is written twice). It is committed
+    with the flags. `revert` (rule 13), before it deletes, puts back each recorded row whose flag
+    still has the value the command wrote; a row the coach has toggled since is left as the coach
+    set it and printed. The revert is not refused for that. Rows revert does not delete (a fork,
+    an occurrence) are thereby back as they were.
+37. **A second run changes nothing.** `on` on a run whose rows are all on writes nothing, records
+    nothing and says so, exit code 0; the same for `off`.
+38. **Every row the run wrote is compared with the file (PAD-952).** After the last write, and
+    with rule 26's proof, each presence the run created or updated (`record_ids` `presences` and
+    `presence_before`) that is not a regular's present mark is read back as (student, class start
+    time, date, minutes, status, justification kind, note) and set against the file's absences,
+    guests and adjustments, as multisets: an adjustment of `minutes` and `lesson_minutes` is
+    `minutes / lesson_minutes` rows on its date. A file row with no written row, a written row no
+    file row asks for, and a row on another day, in another class or of another length than its
+    file row fail the run as rule 11 and are named (student, date, start, minutes). Totals that
+    agree do not excuse a row that does not. The proof's table prints "rows n/n" per student.
+39. **Two people with one name are refused, not guessed (PAD-952).** Names are compared as `_key`
+    compares them. When a row's student matches more than one person among the coach's roster and
+    the file's `players`, the row is unresolved (rule 17): it is named with its position and the
+    number of matches, in the dry run and in a real run, which writes nothing. A duplicated name
+    that no row, `sheet_totals` line or `excluded` row names refuses nothing.
+40. **The dry run's classes owed is the number the proof will expect (PAD-952).** For each student of
+    the table the dry run reads, without writing, the app's make-ups balance before the run (zero for
+    a student the run creates) and prints classes owed as rule 26 computes it: that balance plus
+    the file's justified absences minus its guest rows, floored at 0. The comparison with
+    `sheet_totals` uses that number.
 
 ### Acceptance Criteria
 
@@ -483,7 +552,7 @@ the roster in no class. No instance exists. History file `2026_11_19_rui_history
 - **When** the operator runs `--dry-run`
 - **Then** the output names each class's start now and after the move (2026-08-31 and 2026-09-03),
   its occurrence count, and a line per student with justified, unjustified, guest, balance and
-  classes owed from the file, beside the sheet's totals with ✓ or the difference
+  classes owed as rule 40 computes it, beside the sheet's totals with ✓ or the difference
 - **And** the exit code is 0 and no Lesson, LessonInstance, Presence or BulkImport row was created
 
 #### IMPORT-ONBOARDING-RUNNER-24: The series start moves back and the past occurrences exist (rules 19, 20)
@@ -670,6 +739,91 @@ the roster in no class. No instance exists. History file `2026_11_19_rui_history
 - **And** after the apply the new lesson still starts on its own Monday and has no instance in the
   period; the old lesson starts on 2026-08-31
 
+#### IMPORT-ONBOARDING-RUNNER-45: The dry run lists what an `on` would write and send, and writes nothing (rules 35, 33)
+- **Given** a roster run with two weekly classes (one with a future occurrence materialised, one with
+  an ended one and a canceled one), a history run's adjustment lesson, a coach on the new engine
+  with her switch on, and a class whose reminder time has already passed
+- **When** `flask onboarding notifications <id> on --dry-run` runs
+- **Then** every table is identical before and after
+- **And** the output names the series and occurrence ids it would write, each left-out row with its
+  reason, the coach's engine and switch, and the occurrence that would be reminded at once
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_the_dry_run_lists_and_writes_nothing`
+
+#### IMPORT-ONBOARDING-RUNNER-46: An `on` writes the flag on exactly the rows in scope (rules 33, 34)
+- **Given** the same data and a second coach's class at the same club
+- **When** the real command runs with `on`
+- **Then** the two series and their not-ended, not-canceled occurrences are on
+- **And** the ended and canceled occurrences, the adjustment lesson and the other coach's class are as before
+- **And** no column of any row changed but `notifications_enabled` and `updated_at`, and the coach's
+  `auto_notify_enabled` and every `auto_invites` are as before
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_on_writes_exactly_the_rows_in_scope`
+
+#### IMPORT-ONBOARDING-RUNNER-47: A series the coach split since the load is switched whole (rule 33)
+- **Given** a roster run's weekly class that the coach then split with "this and following" (a fork with
+  the same `series_id`, not in the run's `lessons`), and an occurrence of each not ended
+- **When** `on` runs
+- **Then** the fork, the old lesson if it still runs, and their occurrences are on; an old lesson
+  that ended the day before the split is left out as ended
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_a_split_series_is_switched_whole`
+
+#### IMPORT-ONBOARDING-RUNNER-48: The command itself contacts nobody (rule 34)
+- **Given** a coach on the new engine with her automatic-invitations switch on, a class with a free
+  place and a student who could be invited, and the senders and `replan` patched to fail the test
+- **When** `on` runs
+- **Then** no message, notification event, vacancy, engine session or job row is created
+- **And** the same switch made through `edit_class_service` in the same data does re-plan the class it edits (`vacancies_after_class_edit` is called: the test's own control)
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_the_command_contacts_nobody_where_the_edit_path_does`
+
+#### IMPORT-ONBOARDING-RUNNER-49: The change is recorded and the run's revert puts it back (rule 36)
+- **Given** `on` was run, a fork was among the rows, and the coach has since switched one occurrence off by hand
+- **When** the run is reverted
+- **Then** the fork and its other occurrences are off again, as before the command; the occurrence the
+  coach switched is left as she set it and printed; the revert is not refused; the run's classes are deleted as before
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_revert_puts_the_flags_back_and_keeps_a_hand_toggle`
+
+#### IMPORT-ONBOARDING-RUNNER-50: `off`, and a second run, change what they should (rules 32, 37)
+- **Given** a run switched on
+- **When** `on` runs again, then `off` runs, then `off` again
+- **Then** the second `on` and the second `off` write and record nothing and exit 0; `off` puts the flags
+  off on the same rows
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_a_repeat_changes_nothing_and_off_undoes_on`
+
+#### IMPORT-ONBOARDING-RUNNER-51: Refusals (rule 32)
+- **Given** an id never applied, a reverted run, a history run's id, and a real run with no or the wrong `--database`
+- **When** the command runs
+- **Then** each exits 1 with nothing written
+test: `backend/padel_app/tests/test_pad950_onboarding_notifications.py` › `test_the_command_refuses_what_it_should`
+
+#### IMPORT-ONBOARDING-RUNNER-52: A row on the wrong day with the right minutes fails the run (rule 38)
+- **Given** the fixture and the valid file, and Lia Inventada's guest row of 2026-09-28 (Monday 18:00, 60 minutes) written on the Monday of 2026-10-05 instead, so both days are in the period and every total still looks right
+- **When** the run is applied
+- **Then** it fails as in criterion 14, leaving nothing, and names the student, the date and the class start of the row that is wrong and of the one that is missing
+test: `backend/padel_app/tests/test_pad952_history_proof.py` › `test_a_row_on_the_wrong_day_fails_the_run_though_the_totals_agree`
+
+#### IMPORT-ONBOARDING-RUNNER-53: A correct run shows every row compared (rule 38)
+- **Given** the fixture and the valid file of criterion 23
+- **When** it is applied
+- **Then** the proof's table shows "rows n/n" for every student with a row, n being the file's absence, guest and adjustment rows, and the run succeeds
+test: `backend/padel_app/tests/test_pad952_history_proof.py` › `test_a_correct_run_compares_every_row`
+
+#### IMPORT-ONBOARDING-RUNNER-54: A row for a name two people share is refused (rule 39)
+- **Given** the fixture with a second student on the coach's roster named like Ana Exemplo, and the valid file
+- **When** the run is dry-run and then applied
+- **Then** both exit 1; each row naming her is listed with its position and "2 people have this name"; no row of any table was written
+test: `backend/padel_app/tests/test_pad952_history_proof.py` › `test_a_row_for_a_name_two_people_share_is_refused`
+
+#### IMPORT-ONBOARDING-RUNNER-55: A shared name that no row names refuses nothing (rule 39)
+- **Given** the same two students, and a valid file that has no row, total or exclusion for that name
+- **When** it is dry-run
+- **Then** exit code 0
+test: `backend/padel_app/tests/test_pad952_history_proof.py` › `test_a_shared_name_no_row_names_refuses_nothing`
+
+#### IMPORT-ONBOARDING-RUNNER-56: The dry run's classes owed is what the app shows after the run (rule 40)
+- **Given** the fixture, the valid file, and the coach's own marks before the run: Ana Exemplo justified absent twice, Eva Teste present twice as a walk-in
+- **When** the run is dry-run, then applied
+- **Then** the dry run's classes owed is 3 for Ana Exemplo and 5 for Eva Teste, the proof's expected value and the app's number after the apply, where the file's rows alone would give 1 and 7
+test: `backend/padel_app/tests/test_pad952_history_proof.py` › `test_the_dry_run_owed_is_the_number_the_app_will_show`
+
 ### Notes
 - Reused, not reimplemented: player creation is `import.confirm`'s, class creation is
   `classes.create`'s service, deletion is `import.revert`'s. `bulk_create_lessons` is not used: it
@@ -704,3 +858,39 @@ the roster in no class. No instance exists. History file `2026_11_19_rui_history
   `attendance.presence`); `attendance.stats` rule 3 as amended by D2 (classes owed, rule 26 and
   criterion 29); instance creation, `enrol` and the marking path must be callable without the
   engine adoption, the waiting-list fan-out and the engine call (rule 22).
+
+### Today (PAD-950; read at origin/staging 268bf1aa4)
+- No command switches a loaded class: `cli.py:_register_onboarding` has `apply`, `revert`, `list`; `_register_engine` has `status`, `switch`, `pause`, `resume`. Loaded off by `onboarding_service._class_payload` (rule 9).
+- The app's bare toggle, `POST /notify/toggle_class` (`modules/notification_engine_api.py:279`), flips one row's flag and re-plans nothing. The app's save, `edit_class_service` (`lesson_service.py`), sets the series and each not-ended occurrence (`_edit_future_instances_for_lesson`) and then calls `vacancies_after_class_edit` (`notification_service.py:5537`): new engine, `engine_entry.replan` (which sends the outbox); old engine, `trigger_invitations`. That is the path that sent 3 invitations in the rehearsal.
+- Reminder jobs are armed whatever the flag: `scheduler.schedule_lesson_reminder_jobs` and `schedule_instance_jobs` never read `notifications_enabled`; the sender does at fire time (`notification_service.py:3406`). A CLI process has no scheduler (`scheduler.init_scheduler`), so the loader armed none; the server's daily pass (`extend_schedule_window`, 02:47 UTC) does. A flag write needs no job arming.
+- The new engine reads the flag at plan time (`engine_store.TableStore._switched_on`, with the coach's `auto_notify_enabled` and `effective_auto_invites`) and runs every minute (`engine_tick`); occurrences that are due are materialised by `engine_switch._materialise_due`, which is where `timeline.attendance_request_at` and `first_invite_at` are read without sending.
+- Old engine, past-due: `past_due_service.past_due` only reads, and skips a class with the flag off; the coach is asked in the app.
+- A fork keeps `series_id` (`lesson_service.py` `duplicate_lesson_helper`, `models/lessons.py:72`). History adjustment lessons are in a history run's `record_ids["lessons"]` (`onboarding_history.is_history_run`).
+- `import_service.revert_import` reads only its named keys; extra keys in `record_ids` are ignored (as `_onboarding`, `presence_before`).
+
+### Waves (PAD-950)
+1. Rules 32, 33, 35, 37 with criteria 45, 46, 47, 50, 51: the command, scope, dry run. `cli.py`, `services/onboarding_service.py`.
+2. Rules 34, 36 with criteria 48, 49: the no-contact proof and the record and revert. `services/onboarding_service.py`.
+
+### Open questions (PAD-950)
+- **Rule 1 says "Three commands, no other surface".** Rule 32 adds a fourth. Rule 1's text has to change; it is not changed here. Proposed: "Four commands, no other surface" and the list gains `flask onboarding notifications <onboarding-id> on|off [--dry-run] [--database <name>]` (rule 32). Asked to the lead.
+- **A one-off class the roster file loaded (`weekly: false`)** is in scope while it has not ended (rule 33); only the history adjustments are one-offs left out. Pick: in, because it is a real class the coach would switch on. The prepared script left all one-offs out.
+- **Revert after sending has started: settled by a local rehearsal (PAD-950, 8 Dec 2026).** A coach on the new engine, a roster run with a class due that evening, `on`, then the engine's run (`adopt_due`, `run_tick`): 4 engine sessions, 3 engine invitations, 3 engine effects and 3 chat messages appeared, as the dry run listed (2 reminders, 1 invitation window). The command itself created none (rule 34). `revert` then succeeded, exit code 0: it removed the run's 2 classes, their occurrences, engine sessions, invitations and effects (by cascade), and left the 3 chat messages, which had already been sent. Nothing was refused; so no refusal rule is added. The messages stay: a revert cannot unsend.
+- **What would be sent at once for an old-engine coach.** Pick: not computed; the dry run says why nothing is sent by the switch (rule 35). Both coaches now on the new engine.
+- **A class created before the engine move that still holds old-engine occurrences:** the old engine sends their reminders from jobs once the flag is on; the dry run counts them as "armed jobs, not at once".
+
+### Today (PAD-952; read at origin/staging 268bf1aa4)
+- (a) `onboarding_history._prove` (:850-926) compares per student the change in the app's numbers (`app_numbers`, :835) with the file's totals; it never reads a written presence back. The evidence script read every row back (`docs/onboardings/checks_c_b.py`, local).
+- (b) `plan` builds `roster` as a dict by `_key(name)` (:381-383), so two roster people with one name collapse, the last one winning; `apply` does the same (:713, `players[_key(...)]`), `app_numbers` (:846) and the table (:888) key by name too. Nothing refuses it.
+- (c) `_table` (:516) computes `owed = max(just_n - guest_n, 0)` from the file's rows; `_prove` (:899) expects `max(was.makeupsBalance + just_n - guest_n, 0)`. The dry run can show a number the run then fails on, or one the app will not show.
+
+### Waves (PAD-952)
+1. Rule 40 with criterion 56: the dry run reads the app's balance. `services/onboarding_history.py`.
+2. Rule 39 with criteria 54, 55: the same-name refusal in `plan`. `services/onboarding_history.py`.
+3. Rule 38 with criteria 52, 53: the per-row proof in `_prove`. `services/onboarding_history.py`.
+
+### Open questions (PAD-952)
+- **Rule 18 says classes owed is "computed from the file's rows".** Rule 40 contradicts that phrase. Proposed wording for rule 18: "...hours balance, and classes owed (computed as rule 40), each set beside `sheet_totals`...". Asked to the lead; rule 18 is not changed here, and criterion 23's "classes owed from the file" has the same phrase.
+- **Rule 26 says "what the run changed equals the file's rows"** in counts and minutes; rule 38 adds the per-row check beside it and changes no wording.
+- **Whether a duplicated name with no row stays allowed** (rule 39): pick yes, since the roster run (rule 4d) already refuses a taken name for new students and the coach's own duplicates harm only the rows that name them.
+- **Regular present marks** are not compared row by row (rule 38): the proof already requires nothing left to validate and no number changed; comparing them would need the whole class roster per day. Pick: not compared.

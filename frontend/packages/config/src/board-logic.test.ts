@@ -163,7 +163,7 @@ describe("basket start position (rule 14)", () => {
     expect(addPlayer(d4)).toBe(d4);
   });
 
-  it("removePlayer goes down to one player and never below", () => {
+  it("[TRAINING-TACTICAL-BOARD-33] removePlayer goes down to one player and never below", () => {
     const d1 = removePlayer(basket(), "a2");
     expect(d1.pieces.filter((p) => p.kind === "player")).toHaveLength(1);
     expect(removePlayer(d1, "a1")).toBe(d1);
@@ -192,7 +192,7 @@ describe("boardPress — basket tools (rule 15)", () => {
     expect(r.state.selectedId).toBe("a3");
   });
 
-  it("a selected player can be deleted in basket mode, the feeder cannot", () => {
+  it("[TRAINING-TACTICAL-BOARD-33] a selected player can be deleted in basket mode, the feeder cannot", () => {
     const d = basket();
     const r = boardDeleteSelected(d, { ...INITIAL_BOARD_STATE, selectedId: "a2" });
     expect(r.diagram?.pieces.map((p) => p.id)).toEqual(["a1", "feeder"]);
@@ -277,7 +277,7 @@ describe("Magnético pieces (rule 16)", () => {
     expect(withBall.steps).toEqual([]);
   });
 
-  it("any piece can be deleted in magnetic mode and the board counts as content", () => {
+  it("[TRAINING-TACTICAL-BOARD-33] any piece can be deleted in magnetic mode and the board counts as content", () => {
     const d = boardPress(magnetic(), { ...INITIAL_BOARD_STATE, tool: "player" }, { x: 30, y: 30 }, null).diagram!;
     expect(boardHasContent(d)).toBe(true);
     expect(boardDeleteSelected(d, { ...INITIAL_BOARD_STATE, selectedId: "a1" }).diagram?.pieces).toEqual([]);

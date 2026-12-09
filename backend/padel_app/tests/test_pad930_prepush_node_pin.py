@@ -85,7 +85,7 @@ def _stub_node(tmp_path, version):
     return d
 
 
-def _gate(repo, stub_dir, nvm_dir, dry=True):
+def _gate(repo, stub_dir, nvm_dir, dry=True, extra=None):
     # A clean environment: no git repository variables (B-173) and none of the outer gate's
     # PREPUSH_* settings, which a pre-push hook exports while this very test runs under it.
     base = {k: v for k, v in git_env().items() if not k.startswith("PREPUSH_")}
@@ -98,6 +98,7 @@ def _gate(repo, stub_dir, nvm_dir, dry=True):
     env.pop("PREPUSH_DRY", None)
     if dry:
         env["PREPUSH_DRY"] = "1"
+    env.update(extra or {})
     p = subprocess.run(
         ["bash", ".githooks/prepush-gate.sh"], cwd=repo, env=env, capture_output=True, text=True,
     )
@@ -162,3 +163,78 @@ def test_a_push_changing_only_the_generated_index_runs_no_spec_validation(tmp_pa
     r = _spec_repo(tmp_path, "specflow/INDEX.md")
     _, out = _gate(r, _stub_cortex(tmp_path, ERROR), tmp_path / "no-nvm")
     assert "cortex validate (changed files)" not in out, out
+
+
+# Rule 5 (project rule, 8 Dec 2026): the generated index never rides in a feature push.
+
+@pytest.mark.criterion("DELIVERY-PREPUSH-4")
+def test_the_generated_index_is_refused_beside_other_changes(tmp_path):
+    r = _spec_repo(tmp_path, "specflow/INDEX.md", SPEC)
+    code, out = _gate(r, _stub_cortex(tmp_path, "ok"), tmp_path / "no-nvm")
+    assert code != 0, out
+    assert "specflow/INDEX.md" in out and "git checkout origin/staging -- specflow/INDEX.md" in out, out
+
+
+@pytest.mark.criterion("DELIVERY-PREPUSH-4")
+@pytest.mark.parametrize("files", [("specflow/INDEX.md",), (SPEC,)])
+def test_a_push_of_only_the_index_or_without_it_is_not_refused_for_it(tmp_path, files):
+    r = _spec_repo(tmp_path, *files)
+    code, out = _gate(r, _stub_cortex(tmp_path, "ok"), tmp_path / "no-nvm")
+    assert code == 0, out
+    assert "git checkout origin/staging" not in out, out
+
+
+# Rule 6 (8 Dec 2026): a backend or manifest change runs infra/k8s/tests, which CI runs in every
+# backend lane; an unknown environment key passed the gate and went red on CI (#1100).
+
+K8S_STEP = "infra/k8s/tests"
+
+
+def _backend_repo(tmp_path, *files):
+    """A repo whose last commit changes only ``files``, with a stand-in ``backend/.venv`` python."""
+    r = _spec_repo(tmp_path, *files)
+    py = r / "backend" / ".venv" / "bin" / "python"
+    py.parent.mkdir(parents=True)
+    py.write_text("#!/bin/sh\nexit 0\n")
+    py.chmod(0o755)
+    (r / "backend" / "padel_app" / "tests").mkdir(parents=True, exist_ok=True)
+    return r
+
+
+def _stub_kubectl(tmp_path):
+    d = tmp_path / "stub-bin"
+    d.mkdir(exist_ok=True)
+    k = d / "kubectl"
+    k.write_text("#!/bin/sh\nexit 0\n")
+    k.chmod(0o755)
+    return d
+
+
+@pytest.mark.criterion("DELIVERY-PREPUSH-5")
+@pytest.mark.parametrize("path", [
+    "backend/padel_app/services/engine.py", "backend/.env.staging", "infra/k8s/unset-keys.txt",
+    ".github/workflows/deploy-prod.yaml", ".github/workflows/_deploy-gke.yaml", ".github/workflows/k8s-lint.yaml",
+])
+def test_a_backend_or_manifest_change_runs_the_manifest_tests(tmp_path, path):
+    r = _backend_repo(tmp_path, path)
+    code, out = _gate(r, _stub_kubectl(tmp_path), tmp_path / "no-nvm")
+    assert code == 0, out
+    assert [ln for ln in out.splitlines() if K8S_STEP in ln and "pytest" in ln], out
+
+
+@pytest.mark.criterion("DELIVERY-PREPUSH-5")
+@pytest.mark.parametrize("path", [SPEC, "backend/README.md", "docs/x.txt"])
+def test_other_changes_run_no_manifest_tests(tmp_path, path):
+    r = _backend_repo(tmp_path, path)
+    _, out = _gate(r, _stub_kubectl(tmp_path), tmp_path / "no-nvm")
+    assert K8S_STEP not in out, out
+
+
+@pytest.mark.criterion("DELIVERY-PREPUSH-5")
+def test_without_kubectl_the_gate_fails_by_name(tmp_path):
+    r = _backend_repo(tmp_path, "backend/padel_app/services/engine.py")
+    code, out = _gate(r, _stub_kubectl(tmp_path), tmp_path / "no-nvm",
+                      extra={"PREPUSH_KUBECTL": "kubectl-that-is-not-installed"})
+    assert code != 0, out
+    assert "kubectl is not on PATH" in out and "brew install kubectl" in out, out
+    assert not [ln for ln in out.splitlines() if K8S_STEP in ln and "pytest" in ln], out

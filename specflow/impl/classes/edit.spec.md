@@ -121,6 +121,15 @@ Edit a class or a specific instance. Supports editing single occurrences or all 
    - **Web limit, named:** the browser's Back/Forward and a programmatic `navigate()` do not ask
      (`settings.unsaved-edits` rule 6); the page unmounts and the draft goes with it.
 
+11. **A save says what happened, and what it says is true (PAD-941).** The coach's Save shows
+   "Aula atualizada" only when the server answered success, and the server answers success only
+   once every field it was sent is written where the reads look for it. A capacity sent with scope
+   `single` for a date whose occurrence is not materialised yet lands on the new occurrence's
+   override (rule 4), exactly as on an occurrence that already exists: before PAD-941 the create
+   path computed the override and the form layer dropped it, so the first "Só esta aula" capacity
+   edit of a date answered 201, showed success and changed nothing; a second edit worked. A refused
+   or failed save shows an error on web and iOS, never nothing and never success.
+
 ### Acceptance Criteria
 
 #### CLASSES-EDIT-1: An edit never follows the coach to another class (rule 10, PAD-525)
@@ -289,3 +298,19 @@ test: `backend/padel_app/tests/test_pad515_future_edit_reaches_the_current_occur
 - **Then** that occurrence is edited, its attendance is kept, and no second occurrence exists for the date
 - **And** on a date with no occurrence yet, the edit creates exactly one, carrying the override
 test: `backend/padel_app/tests/test_edit_single_on_materialised_date.py` › `test_single_edit_on_a_materialised_date_edits_that_instance` (+1 more)
+
+#### CLASSES-EDIT-24: A capacity edit lands on the dates it names, materialised or not (rules 4, 11, PAD-941)
+- **Given** a weekly class of 16 with no occurrence materialised on a future date
+- **When** the coach sets that date's capacity to 12 with scope `single`
+- **Then** that date reads 12 in the calendar and in the class read, the dates before and after it
+  read 16, and the series is still 16
+- **And** a second date set to 12 with scope `single` once it is materialised reads 12 too
+- **When** the coach sets a later date's capacity to 10 with scope `future`
+- **Then** that date and every later one read 10 and the earlier ones keep their own capacity
+
+#### CLASSES-EDIT-25: A failed save shows an error, never success (rule 11, PAD-941)
+- **Given** a coach saving a class edit in the iOS app
+- **When** the server answers success
+- **Then** "Aula atualizada" shows and the draft closes
+- **When** the server answers an error, or does not answer
+- **Then** an error shows, no success message shows, and the edit is not reported as saved

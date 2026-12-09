@@ -105,8 +105,17 @@
       },
       "engineAlert": {
         "title": "Nobody left to invite",
-        "line": "{{count}} open spot(s) · {{class}}, {{weekday}} {{time}}",
-        "lineSided": "{{count}} open spot(s) ({{side}}) · {{class}}, {{weekday}} {{time}}",
+        "line_one": "{{count}} open spot · {{class}}, {{weekday}} {{day}} · {{time}}",
+        "line_other": "{{count}} open spots · {{class}}, {{weekday}} {{day}} · {{time}}",
+        "line_zero": "{{count}} open spots · {{class}}, {{weekday}} {{day}} · {{time}}",
+        "lineSided_one": "{{count}} open spot ({{side}}) · {{class}}, {{weekday}} {{day}} · {{time}}",
+        "lineSided_other": "{{count}} open spots ({{side}}) · {{class}}, {{weekday}} {{day}} · {{time}}",
+        "lineSided_zero": "{{count}} open spots ({{side}}) · {{class}}, {{weekday}} {{day}} · {{time}}",
+        "lineParts2": "{{count}} open spots ({{a}}, {{b}}) · {{class}}, {{weekday}} {{day}} · {{time}}",
+        "lineParts3": "{{count}} open spots ({{a}}, {{b}}, {{c}}) · {{class}}, {{weekday}} {{day}} · {{time}}",
+        "partLeft": "{{nLeft}} left",
+        "partRight": "{{nRight}} right",
+        "partEither": "{{nEither}} either side",
         "sideLeft": "left side",
         "sideRight": "right side",
         "hint": "Invite someone by hand or widen your invitation groups."
@@ -182,6 +191,12 @@
       "text": "Add your email so you can recover your password and receive notices.",
       "add": "Add email",
       "dismiss": "Not now"
+    },
+    "farCancel": {
+      "title": "This class is {{days}} days away",
+      "body": "You're saying you won't go to the class on {{weekday}}, {{date}} at {{time}}. Your place in it is released now. Is that what you want?",
+      "confirm": "Yes, I won't go that day",
+      "keep": "Keep my place"
     }
   }
 }

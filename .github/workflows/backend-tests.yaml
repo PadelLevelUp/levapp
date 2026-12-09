@@ -66,9 +66,10 @@ jobs:
     runs-on: ubuntu-latest
     # Raised 45 -> 75 (2026-10-08): the lane took 44-45 min. PAD-654 (2026-10-13): it then ran 46-73
     # min against 75 (14 green runs, median 54), so it is two pytest-split shards, each with its own
-    # database and a 60-minute cap. test_backend_ci_timeouts.py pins it; the `shards` job below checks
-    # that the two groups together run every test exactly once.
-    timeout-minutes: 60
+    # database. The cap was 60; on 2026-12-08 group 2 ran 52-57 min and was cancelled at 60 three
+    # times with no test failing, so it is 75 (owner, 2026-12-09). test_backend_ci_timeouts.py pins
+    # it; the `shards` job below checks that the two groups together run every test exactly once.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:

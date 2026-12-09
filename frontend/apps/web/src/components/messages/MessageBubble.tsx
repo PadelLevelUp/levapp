@@ -13,7 +13,7 @@ import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys, refreshAfterRequestChange, useInviteWaitingList } from '@levelup/hooks';
-import { classRequestRefusalLines, comeBackFromAnswer, lisbonNowMs, reminderBubbleComeBack, resolveText, retiredInviteLabelKey, wallClockISOMs } from "@levelup/config";
+import { farCancel, classRequestRefusalLines, comeBackFromAnswer, lisbonNowMs, reminderBubbleComeBack, resolveText, retiredInviteLabelKey, wallClockISOMs } from "@levelup/config";
 import { classRequestBubbleState, isEngineApproval, isEngineInvite, joinRefusalKey, joinRequestBubbleState } from '@levelup/config';
 import { EngineInviteResponse } from './EngineInviteResponse';
 import { busySameHourDescription } from '@/components/calendar/busySameHourDescription';
@@ -317,6 +317,9 @@ export function MessageBubble({
         setLocalResponse('accepted');
       } else if (result.action === "declined") {
         setLocalResponse('declined');
+      } else if (result.action === "refused") {
+        // invitations NB7: the engine refused the join; nothing was recorded and the offer stays open.
+        toast.error(t("calendar.waitingList.failed"), { description: t(joinRefusalKey(result.code)) });
       } else {
         toast.error(t("messages.somethingWentWrong"));
       }
@@ -611,6 +614,8 @@ export function MessageBubble({
           const deadlineIso = message.metadata?.cancellationDeadline;
           const isLateCancellation =
             !!deadlineIso && wallClockISOMs(deadlineIso) <= lisbonNowMs();
+          // PAD-963 (attendance.confirm rule 33): a class a week or more away asks first, naming it.
+          const far = startsAt ? farCancel(startsAt.slice(0, 10), startsAt.slice(11, 16), i18n?.language) : null;
           // Rule 32: "Afinal vou" only while the served `comeBack` says a place is free.
           const comeBackKind =
             comeBackShown ??
@@ -631,34 +636,40 @@ export function MessageBubble({
                     {t("messages.confirmed")}
                   </span>
                   {classInFuture && (
-                    isLateCancellation && confirmingLateCancel ? (
+                    (isLateCancellation || far) && confirmingLateCancel ? (
                       <div className="flex flex-col gap-1.5 w-full">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-warning">
+                        <span
+                          data-testid={far ? "far-cancel-body" : undefined}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-warning"
+                        >
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                          {t("messages.lateCancellationWarning")}
+                          {far ? t("dashboard.farCancel.body", { ...far }) : t("messages.lateCancellationWarning")}
                         </span>
                         <div className="flex gap-2">
                           <button
+                            data-testid="message-cancel-attendance-confirm"
                             onClick={handleCancelAttendance}
                             disabled={responding}
                             className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-destructive/15 text-destructive hover:bg-destructive/25 disabled:opacity-50 transition-colors"
                           >
                             <X className="w-3.5 h-3.5" />
-                            {responding ? "…" : t("messages.cancelAttendance")}
+                            {responding ? "…" : far ? t("dashboard.farCancel.confirm") : t("messages.cancelAttendance")}
                           </button>
                           <button
+                            data-testid="message-cancel-attendance-abort"
                             onClick={() => setConfirmingLateCancel(false)}
                             disabled={responding}
                             className="inline-flex items-center text-xs font-medium px-3 py-1.5 rounded-full bg-muted text-foreground disabled:opacity-50 transition-colors"
                           >
-                            {t("messages.no")}
+                            {far ? t("dashboard.farCancel.keep") : t("messages.no")}
                           </button>
                         </div>
                       </div>
                     ) : (
                       <button
+                        data-testid="message-cancel-attendance"
                         onClick={() =>
-                          isLateCancellation
+                          isLateCancellation || far
                             ? setConfirmingLateCancel(true)
                             : handleCancelAttendance()
                         }

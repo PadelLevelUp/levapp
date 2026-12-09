@@ -483,8 +483,9 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
       bar fails everyone closed (PAD-86);
     - `restrictions.maxInvitesPerStudentPerDay` → the store's `postponed`; `restrictions.noSameDayClass`,
       `excludedPlayers` and `excludeUnpaidSubscription` → the store's `pool` gates;
-    - `autoNotifyEnabled` off, or a class's `auto_invites` or `notifications_enabled` off → the store
-      lists none of those sessions;
+    - `autoNotifyEnabled` off, or a class's `notifications_enabled` off → the store lists none of those
+      sessions; a class's effective `auto_invites` off → the store lists the session for its attendance
+      requests and never plans it (`notifications.engine-store` rule 18: it asks and does not fill);
     - `openSpotsVisible`, `notificationGroups` and `messageTemplates` stay the app's.
     The owner's answers (2026-11-11, PAD-912 decisions 2–5):
     - `invitationMode` → carried as stored; `semi_automatic` turns on the engine's hold
@@ -928,9 +929,11 @@ Given a coach with an eligibility rule, when the store builds the coach's `Engin
 engine's own bar admits every student, so the rule acts only through `pool` (CONFIG-53).
 test: `backend/padel_app/tests/test_engine_settings_mapping.py` › `test_the_engine_bar_is_wide_open`
 
-#### NOTIFICATIONS-CONFIG-54: A session the coach or class turned off is never listed (rule 19)
-Given a new-engine coach with `autoNotifyEnabled` off, and another with one class's `auto_invites` off,
-when the store lists sessions, then none of the first coach's sessions and not that class's are listed.
+#### NOTIFICATIONS-CONFIG-54: A session the coach or class turned off is never listed; one with automatic invitations off is listed and never planned (rule 19)
+Given a new-engine coach with `autoNotifyEnabled` off, and another with one class's `notifications_enabled`
+off and another class's `auto_invites` off, when the store lists sessions, then none of the first coach's
+sessions and not the class with notifications off are listed, and the class with `auto_invites` off is
+listed and does not plan (`plans` false).
 test: `backend/padel_app/tests/test_engine_settings_mapping.py` › `test_sessions_turned_off_are_not_listed`
 
 #### NOTIFICATIONS-CONFIG-55: A new-engine coach's ordering is the enabled priority criteria, then the enabled tiebreakers (rule 19)
@@ -1184,3 +1187,21 @@ test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_failure_of_
   per session, about 110 statements per listed session) is left for a follow-up: it is the pure engine
   under `notifications.engine-planning`, and it grows only with listed sessions. Pausing a coach
   (`autoNotifyEnabled` off) still materialises their due occurrences, as before.
+- **A students'-list member skipped by the same-day restriction (rule 6e; PAD-958, 8 Dec 2026), open for
+  the owner, nothing decided.** The owner's ticket PAD-958 asks that a class's waiting list be served
+  before anyone else when a place on its side opens. Rule 6e says "The waiting list (group 0) is not a
+  bypass", and the new engine applies it (`noSameDayClass` → the store's `pool` gates, rule 19's
+  mapping; `notifications.engine-tiers` rule 4 and `planner.py` `in_pool`). The case, read on prod
+  (times UTC, Lisbon in December): a right-side student joined the students' list of the 3 Dec 10:30
+  class on 29 Nov 03:42 (instance 1203, player 1375); on 1 Dec 21:13 he booked the 13:30 class the same
+  day himself (instance 948); on 2 Dec 10:34:22 a right-side regular said no, and the engine invited
+  three tier-4 students for the right place instead of him, because he held a place in another class
+  that club-day; the coach invited him by hand at 16:34:34 (manual invitations skip the restriction) and
+  he was placed at 17:14:46. Options:
+  - (a) a students'-list entry bypasses the same-day restriction (perhaps only when the entry is older
+    than the other booking); the coach then sometimes gets a student in two classes that day, which the
+    restriction exists to stop;
+  - (b) rule 6e stands, and the coach sees why a list member is not being invited (the class's waiting
+    list row says the student has another class that day), so they can invite by hand;
+  - (c) rule 6e stands, and the student is told, when they book a second class that day, that it takes
+    them off the other class's list for that day.

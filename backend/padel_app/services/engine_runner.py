@@ -49,15 +49,27 @@ class _OneSession:
 
 def tick_sessions(now: datetime, store=None, stats: dict | None = None) -> list:
     """``Engine.tick`` for each listed session, one at a time. Returns the effects applied. ``stats``,
-    when given, gets ``listed``: how many sessions were listed."""
-    from padel_app.services import delivery_incidents
-    from padel_app.services.engine_store import TableStore, settings_for
+    when given, gets ``listed``: how many sessions were listed, and ``asks_only``: how many of them only ask
+    (engine-store rule 18)."""
+    from padel_app.services.engine_store import TableStore, run_cache
 
     store = store or TableStore(clock=lambda: now)
     effects = []
     sessions = store.sessions()
     if stats is not None:
         stats["listed"] = len(sessions)
+        # Engine-store rule 18: the listed sessions that only ask (their attendance requests, no plan).
+        stats["asks_only"] = len([s for s in sessions if s not in getattr(store, "last_fills", sessions)])
+    with run_cache():                                 # engine-store rule 25: this pass only
+        effects += _tick_each(store, sessions, now)
+    return effects
+
+
+def _tick_each(store, sessions, now: datetime) -> list:
+    from padel_app.services import delivery_incidents
+    from padel_app.services.engine_store import settings_for
+
+    effects = []
     for session in sessions:
         try:
             effects += Engine(_OneSession(store, session), settings_for).tick(now)
@@ -67,6 +79,17 @@ def tick_sessions(now: datetime, store=None, stats: dict | None = None) -> list:
             delivery_incidents.record(SESSION_FAILED, "scheduler", subject_type="lesson_instance",
                                       subject_id=int(session), error=exc, detail=str(exc))
     return effects
+
+
+def _mark_asking(now: datetime) -> None:
+    """Engine-store rule 23's transition writes; a failure is logged and leaves the run to go on."""
+    from padel_app.services.engine_store import TableStore
+
+    try:
+        TableStore(clock=lambda: now).mark_asking()
+    except Exception:  # noqa: BLE001 — the run goes on; the next run marks them
+        db.session.rollback()
+        log.exception("engine_tick: marking the sessions' switch transitions failed")
 
 
 def send_outbox() -> int:
@@ -94,6 +117,7 @@ def run_tick(now: datetime | None = None) -> int:
     adopted = adopt_due(now=now, stats=stats)
     t1 = clock()
     cutover_pass(now=now)                               # PAD-921 (CONFIG-79): a drained coach's old jobs go
+    _mark_asking(now)                                   # engine-store rule 23: switch transitions, before the listing
     t2 = clock()
     effects = tick_sessions(now, stats=stats)
     t3 = clock()
@@ -101,7 +125,8 @@ def run_tick(now: datetime | None = None) -> int:
     t4 = clock()
     ms = lambda a, b: int((b - a) * 1000)  # noqa: E731
     log.info("engine_tick: ms=%d adopt_ms=%d cutover_ms=%d sessions_ms=%d outbox_ms=%d "
-             "materialised=%d adopted=%d listed=%d effects=%d sent=%d",
+             "materialised=%d adopted=%d listed=%d asks_only=%d effects=%d sent=%d",
              ms(t0, t4), ms(t0, t1), ms(t1, t2), ms(t2, t3), ms(t3, t4),
-             stats.get("materialised", 0), len(adopted), stats.get("listed", 0), len(effects), sent)
+             stats.get("materialised", 0), len(adopted), stats.get("listed", 0), stats.get("asks_only", 0),
+             len(effects), sent)
     return sent
