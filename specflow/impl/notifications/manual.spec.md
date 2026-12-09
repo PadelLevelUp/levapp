@@ -93,6 +93,12 @@ class; with NM1 they are back (NM2).
     `services/notification_service.py`), the engine's refusals of a coach's invitation
     (`invitation_engine/planner.py` `coach_invites`) and the engine's reasons for not asking
     (`invitation_engine/messages.py` `coach_ask`). A cause added there without a client text fails a test.
+  - **Decided: a real block's day and hours stay private (the orchestrator, 9 Dec 2026, for the owner; the
+    owner may ask for more later).** The ticket asked the refusal to show the blocker's day and hours.
+    `calendar.student-blockers` rule 8 stands: blocker titles, descriptions and times are the student's
+    private calendar, never exposed to the coach (CALENDAR-STUDENT-BLOCKERS-4), as the promise
+    `calendar.student-controls-invitation-availability` says. A `cause: "unavailable"` row keeps today's
+    line, which says only that the student marked themselves unavailable at that time.
 
 ### Intent
 Coaches manually select players to notify about a class, bypassing the automatic matching engine.
@@ -273,12 +279,6 @@ test: `backend/padel_app/tests/test_pad966_blocked_causes_covered.py` › `test_
 3. (PAD-966) NM4, MANUAL-17 to 19 — `packages/config` `notify-blocked.ts`, pt and en `calendar.json`, web `ManualNotificationModal` and `ClassDetailSheet`, iOS `notify-modal` and `send-reminders-report`; the backend coverage test.
 
 ### Open questions
-- **(PAD-966) Show a real block's day and hours to the coach?** The ticket asks the refusal to show the
-  blocker's day and hours. `calendar.student-blockers` rule 8 says blocker titles, descriptions **and times**
-  are the student's private calendar, never exposed to the coach (pinned by CALENDAR-STUDENT-BLOCKERS-4's
-  test), and the promise `calendar.student-controls-invitation-availability` lets the coach see only that a
-  student is unavailable at a time. Not built; for the owner. Options: (a) keep the hours private, as today;
-  (b) show only the covering window's hours on that class's day, never its title or reason (amends rule 8).
 - **(PAD-966) "Invite anyway" over a real block?** The ticket asks the coach to be able to invite a student
   over their own block. `notifications.engine-tiers` rule 4 ("the coach decides who is asked, never over the
   student's own choices") and `calendar.student-blockers` rule 4 forbid it; adding the student to the class
