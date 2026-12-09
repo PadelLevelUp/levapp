@@ -75,8 +75,8 @@ approval.**
   `ineligible`), the request stays `pending` and nothing is sent: the coach still sees it, and NJ3's
   warning covers an accept (lead, 2026-11-14). Once the class is full, rule 11 still closes what is
   left pending.
-- **NJ5. The engine's own placements fill too (rules 10, 11, 20; PAD-937 Q4; proposed, the lead's go
-  pending).** On a new-engine session every placement the engine makes is a fill for rules 10, 11 and 20, as
+- **NJ5. The engine's own placements fill too (rules 10, 11, 20; PAD-937 Q4; the lead's go of 9 Dec
+  2026).** On a new-engine session every placement the engine makes is a fill for rules 10, 11 and 20, as
   a coach's add already is (NJ4, `engine_entry.coach_added`): an invitation's Yes (`invitation`), a direct
   join (`direct`), a regular's or a student's return (`regular_returns`, `returns`) and automatic entry from a
   waiting list (`auto_from_waiting_list`), whether a request made it or the run did.
@@ -121,12 +121,12 @@ approval.**
     telling the placed student at once. So B is told exactly when A is; no message goes out at an hour the
     engine would not have messaged A. (Whether automatic entry should itself wait for the quiet hours to end
     is not this rule: Open questions.)
-  - **The run's quiet-session skip (`notifications.engine-store` rule 26, PAD-945 part 2, on another branch)**:
+  - **The run's quiet-session skip (`notifications.engine-store` rule 26, PAD-945 part 2, on staging since #1110)**:
     NJ5 runs only for a session that placed someone, and a run that applied a `Placed` never judges that
     session quiet, so its next run is a full one anyway. What NJ5 writes is either a kept row (rule 20's
     waiting-list entry, which also wakes the session) or none of the snapshot's inputs (the requests
-    themselves). So NJ5 cannot make a skipped session miss a write. Tested once both branches are on
-    staging (not stacked; both edit `run_tick`, expect a merge conflict there).
+    themselves). So NJ5 cannot make a skipped session miss a write. That is argued, not a test of its own:
+    both branches' tests pass on the merged code (`run_tick` merged without a conflict).
   - **A known limit: not durable.** The placement and the engine's own messages are durable (the outbox);
     NJ5's work, done right after, is not recorded. A crash or a deploy between the placement's commit and
     NJ5 leaves the requests `pending` with no message, as before NJ5; the coach answers them by hand (Open
