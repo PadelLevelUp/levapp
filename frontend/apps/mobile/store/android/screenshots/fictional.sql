@@ -104,6 +104,32 @@ UPDATE messages
    SET text = replace(text, 'E2E Pending Confirm Class', 'Aula de Grupo Tarde')
  WHERE text LIKE '%E2E Pending Confirm Class%';
 
+-- 6b. The Messages list (Play screenshot 5). The vacancy invitations all land in the same minute
+--     and read alike, which looks like spam. Give them staggered times, and put the two real threads
+--     (coach <-> Ana Ribeiro with its unread reply, and 'Até para a semana!') first. The list orders
+--     by conversations.last_message_at; the two threads' messages stay as seeded (the unread
+--     divider reads last-read against sent_at), only their list position moves.
+WITH inv AS (
+  SELECT m.id, m.conversation_id,
+         row_number() OVER (ORDER BY m.conversation_id) AS rn
+    FROM messages m
+   WHERE m.text LIKE 'Olá %abriu uma vaga%'
+)
+UPDATE messages m
+   SET sent_at = date_trunc('minute', m.sent_at) - (inv.rn * interval '47 minutes')
+  FROM inv
+ WHERE m.id = inv.id;
+UPDATE conversations c
+   SET last_message_at = (SELECT max(sent_at) FROM messages WHERE conversation_id = c.id)
+ WHERE c.id IN (SELECT conversation_id FROM messages WHERE text LIKE 'Olá %abriu uma vaga%');
+UPDATE conversations c
+   SET last_message_at = (now() at time zone 'utc') + interval '1 hour'
+ WHERE c.id IN (SELECT conversation_id FROM messages WHERE text = 'Obrigada, treinador!');
+UPDATE conversations c
+   SET last_message_at = (now() at time zone 'utc') + interval '50 minutes'
+ WHERE c.id IN (SELECT conversation_id FROM messages WHERE text = 'Até para a semana!')
+   AND c.last_message_at < (now() at time zone 'utc') + interval '50 minutes';
+
 -- 7. Coach's notes on players (Association_CoachPlayer.py:30, table coach_in_player):
 --    "E2E test player", "E2E test player 2" (seed.py:~268-284) and "Filler player NN" (seed.py:~326).
 UPDATE coach_in_player AS cp

@@ -49,6 +49,13 @@ appId: com.padellevelup.app
     visible:
       id: "calendar-time-grid"
     timeout: 15000
+# The day sheet opens over the lower half of the grid and today (Wednesday) has no class, so it
+# says "0 aulas". Drag it down by its handle so the grid shows the whole week's classes.
+- swipe:
+    from:
+      id: "calendar-sheet-handle"
+    direction: DOWN
+    duration: 400
 - waitForAnimationToEnd
 - runFlow: guard-fictional.yaml
 - takeScreenshot: ${OUT}/02-calendar-week
