@@ -1311,7 +1311,7 @@ def edit_lesson_from_data(lesson, data):
     return lesson
 
 
-def add_class_service(data, coach, club, *, notify_students=True, counted_player_ids=None):
+def add_class_service(data, coach, club, *, notify_students=True, counted_player_ids=None, count_though_off=False):
     """Builds a lesson payload from frontend add_class data and creates the lesson.
 
     PAD-390 (B-136 step 5): a missing, empty or blank name and a capacity that is
@@ -1322,6 +1322,8 @@ def add_class_service(data, coach, club, *, notify_students=True, counted_player
     ``counted_player_ids`` (PAD-489, rule 22): the players counted as coming when the
     class is created after its reminder time; ``None`` means everyone in ``playerIds``.
     A request's accept passes the requester alone, so invitees are told and asked.
+    ``count_though_off`` (PAD-951, ``classes.class-requests`` rule 22): a class that starts off is not
+    counted unless this is set; the request's accept sets it, the requester asked for the class.
     """
     refused = _refused_class_fields(
         {"title": data.get("name"), "max_players": data.get("maxPlayers"),
@@ -1404,10 +1406,11 @@ def add_class_service(data, coach, club, *, notify_students=True, counted_player
     counted = list(lesson_payload["player_ids"]) if counted_player_ids is None else [
         p for p in lesson_payload["player_ids"] if int(p) in {int(c) for c in counted_player_ids}
     ]
-    # A class whose notifications are off would never have asked: nothing has "passed".
+    # A class whose notifications are off would never have asked: nothing has "passed". Except the one a
+    # student's request made: it starts off, and its requester is still counted (reminders rule 22).
     late_dates = (
         _occurrence_dates_past_their_reminder_time(lesson_payload, coach.id)
-        if counted and data.get("notificationsEnabled") is not False else []
+        if counted and (count_though_off or data.get("notificationsEnabled") is not False) else []
     )
     told_as_coming = bool(late_dates) and notify_students
 
