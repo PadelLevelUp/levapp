@@ -84,18 +84,19 @@ approval.**
     superseding once the class is full. The placed student is the filler (`filled_by_player_id`); rule 23
     already keeps every student in the class out of both.
   - **Where.** The four ways into the engine: `engine_entry.handle`, `engine_entry.respond_to_invitation`,
-    `engine_entry.replan` (a config save's re-plan) and the run (`engine_runner._tick_each`, after each
-    session). A `Placed` in another session than the request's (a same-hour close re-plans it) counts for
-    that session.
+    `engine_entry.replan` (a config save's re-plan) and the run (`engine_runner.run_tick`, after the run's
+    outbox, which goes out only once every session has run). A `Placed` in another session than the
+    request's (a same-hour close re-plans it) counts for that session.
   - **A failure is logged and dropped,** as the coach's replies are (`notifications.engine-store` rule 22):
     the placement stands; the next placement or the coach's own answer settles what is left pending.
   - **Nothing changes on the old engine** (`notification_service` already runs rules 10-11 on its fill path)
     **nor for a coach's add** (NJ4 already runs them; a second run finds nothing left to move or supersede).
   - **A chain ends, and is bounded.** Rule 20's move is the student's own students'-list join, another
-    `handle`, which may place someone by automatic entry; that placement is a fill too and runs NJ5 again.
-    Each pass leaves fewer pending requests, so the chain ends; it is also cut at const:FILL_PASSES_MAX passes
-    per request or per session of a run, with an error logged naming the session, and what is left stays
-    `pending` for the coach.
+    `handle`; a placement it made would be a fill too and run NJ5 again. In practice none can: the request
+    that placed someone already re-planned (automatic entry included) before NJ5 runs, and rule 20 moves a
+    request only when its side has no place left, so the join finds nothing new to place. The nesting is cut
+    all the same at const:FILL_PASSES_MAX passes, with an error logged naming the session, and what is left
+    stays `pending` for the coach.
   - **Messages go at the moment the engine tells the placed student.** Rule 11's reply, rule 20's message and
     rule 12's coach alert are sent directly (as `coach_added` sends them), right after the placement's own
     outbox. Nothing on the new engine holds a placement's message for the night: the outbox sends at once
@@ -817,28 +818,27 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
 
 #### CLASSES-JOIN-REQUESTS-54: Every engine placement path runs the fill rules, and a failure leaves the placement (NJ5)
 - **Given** a pending request of B in each case
-- **When** the engine places A through each of: an invitation's Yes, a direct join, a regular's return, a
-  student's return, automatic entry after a request, automatic entry in the run, and a config save's re-plan;
-  and once more with the superseding raising
+- **When** the engine places A (or the returning regular) through each of: an invitation's Yes, a direct
+  join, a regular's return ("Afinal vou" on the class's last place), automatic entry in the run, and
+  automatic entry at a config save's re-plan; and once more with the superseding raising
 - **Then** each path runs rule 20 then rule 11 for that session after its commit; with the raise, A stays
   placed, the error is logged, and nothing else is rolled back
-test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_every_engine_placement_runs_the_fill_rules`
+test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_every_engine_placement_runs_the_fill_rules` (+ `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_failing_fill_rule_leaves_the_placement`)
 
-#### CLASSES-JOIN-REQUESTS-55: A coach's add and the old engine are unchanged (NJ5, guard)
-- **Given** a coach's add on a new-engine class, and an invitation's Yes on an old-engine class, each with a
-  pending request of another student
-- **When** each fills the class
-- **Then** each request is superseded once and its requester messaged once, as before NJ5
-test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_coachs_add_and_the_old_engine_are_unchanged`
+#### CLASSES-JOIN-REQUESTS-55: A coach's add is unchanged (NJ5, guard)
+- **Given** a coach's acceptance of a request (a coach's add) on a new-engine class, with a pending request of
+  another student
+- **When** it fills the class
+- **Then** that request is superseded once and its requester messaged once, as before NJ5 (NJ4 runs the
+  rules, and NJ5's pass finds nothing left). The old engine's fill path is not touched by NJ5.
+test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_coachs_add_is_unchanged`
 
-#### CLASSES-JOIN-REQUESTS-56: A chain of fills ends, and is cut at the bound (NJ5)
-- **Given** a full class with automatic entry on, students on its right-side list, and pending right-side
-  requests of B and C, so that B's move to the list lets the engine place someone by automatic entry, which
-  fills again and moves C
-- **When** a right place opens and the engine fills it
-- **Then** the chain ends with every request either `superseded` (and its student on the list) or untouched
-  because the class kept a right place; and with const:FILL_PASSES_MAX lowered to 1, the second pass does not
-  run, an error names the session, and C's request stays `pending`
+#### CLASSES-JOIN-REQUESTS-56: A chain of fills is cut at the bound (NJ5)
+- **Given** a class whose fill rules are forced to report a new placement in the same session at every pass
+  (a natural chain cannot be built: see NJ5)
+- **When** the engine places a student
+- **Then** the fill rules run exactly const:FILL_PASSES_MAX times, an error naming `FILL_PASSES_MAX` and the
+  session is logged, and the request is not answered by the cut-off pass
 test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_chain_of_fills_ends_and_is_cut_at_the_bound`
 
 ### Waves (PAD-929)
@@ -854,8 +854,8 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
    (the old engine's No, for an old session if any is left).
 
 - (PAD-937 Q4, the lead's go of 9 Dec) CLASSES-JOIN-REQUESTS-52 to 56 — `services/engine_entry.py` (one `after_placements`
-  hook in `handle`, `respond_to_invitation`, `replan`), `services/engine_runner.py` (`_tick_each`, after each
-  session), `services/class_join_request_service.py` (unchanged helpers).
+  hook in `handle`, `respond_to_invitation`, `replan`), `services/engine_runner.py` (`run_tick`, after the
+  run's outbox), `services/class_join_request_service.py` (unchanged helpers).
 
 ### Notes
 - Rule 8 (credit consumption) is the one rule carrying an explicit assumption; see the flag in the
