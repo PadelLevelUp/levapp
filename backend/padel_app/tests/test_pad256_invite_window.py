@@ -43,7 +43,7 @@ def at(day, hour, minute=0):
     (at(WINTER, 23, 30), {"type": "days_before_at_time", "days": 1, "time": "18:00"}, datetime(2027, 1, 11, 18, 0)),
 ])
 def test_invitation_window_opens_on_the_club_clock(wall_start, timing, opens_utc):
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
 
     assert _compute_invite_start_dt(SimpleNamespace(start_datetime=wall_start), timing) == opens_utc
 

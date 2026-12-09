@@ -97,7 +97,7 @@ def test_a_later_window_pauses_a_started_spot_and_keeps_its_invitations_live(app
 def test_an_earlier_window_starts_a_held_spot_at_the_next_tick(app, monkeypatch):
     from padel_app.models.lesson_instances import LessonInstance
     from padel_app.models.notification_config import NotificationConfig
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
     from padel_app.services.notification_service import _ensure_vacancy_for_player, update_config
     from padel_app.tests.helpers import pin_clock
 

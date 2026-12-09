@@ -69,8 +69,8 @@ def _switched_config(instance):
 
 def _window_opens(instance, config) -> datetime:
     """When the session's invitation window opens, naive UTC: the coach's invitation start
-    (``scheduler._fire_time_utc``), or the occurrence's creation for ``none``."""
-    from padel_app.scheduler import _compute_invite_start_dt
+    (``utils.fire_time.fire_time_utc``), or the occurrence's creation for ``none``."""
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
 
     opens = _compute_invite_start_dt(instance, config.get_invitation_start_timing())
     return opens if opens is not None else instance.created_at

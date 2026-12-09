@@ -72,7 +72,7 @@ def _candidates(coach_id: int, now: datetime) -> list[dict]:
 
     from padel_app.models import Association_CoachLesson, Association_CoachLessonInstance
     from padel_app.models.coaches import Coach
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
     from padel_app.services.notification_service import _reminder_recipients
     from padel_app.sql_db import db
 

@@ -2904,7 +2904,7 @@ def _player_in_class(player_id, lesson_id, instance_id=None):
 @bp.post("/class_instance/presences/confirm")
 @jwt_required()
 def confirm_presences():
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
     from padel_app.services.notification_service import (
         _ensure_vacancy_for_player,
         _is_semi_auto,

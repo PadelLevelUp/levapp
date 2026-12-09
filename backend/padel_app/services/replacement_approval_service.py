@@ -247,7 +247,7 @@ def create_approval_prompts(
     """
     from padel_app.models import Coach, Message
     from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
     from padel_app.serializers.message import serialize_message
 
     existing_prompts = []
@@ -409,7 +409,7 @@ def respond_to_approval(
 
     from padel_app.models import Message
     from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
     from padel_app.serializers.message import serialize_message
     from padel_app.services.notification_service import (
         get_or_create_config,
@@ -712,7 +712,7 @@ def recompute_suggestions(instance_id: int, coach_id: int, *, now: datetime | No
 
     from padel_app.models import Coach
     from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
     from padel_app.services.notification_service import _instance_is_over, get_or_create_config
 
     instance = _coached_instance(instance_id, coach_id)

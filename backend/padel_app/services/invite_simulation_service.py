@@ -134,7 +134,7 @@ def _gates(instance, config, now: datetime) -> list[dict]:
     client needs to say when it clears (notifications.invite-simulation rule 6).
     Nothing here is applied — the queue is computed regardless."""
     from padel_app.models.notification_event import NotificationEvent
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
     from padel_app.services.notification_service import _instance_is_over
 
     restrictions = config.get_restrictions()

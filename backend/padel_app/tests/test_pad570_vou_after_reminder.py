@@ -26,7 +26,7 @@ FIRE = None  # computed once the app is up (needs the timing helper)
 
 def _fire():
     from padel_app.models.notification_config import DEFAULT_REMINDER_TIMING
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
 
     return _fire_time_utc(START, DEFAULT_REMINDER_TIMING)
 

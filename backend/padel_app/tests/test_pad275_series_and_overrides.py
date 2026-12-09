@@ -591,7 +591,7 @@ def test_d2_two_coaches_resolve_to_the_same_primary_coach_everywhere(app, recurr
         assert primary_coach(instance).id == coach_a_id
 
         # Read path: the proactive-decline instant comes from A's timing (48h), not B's (12h).
-        from padel_app.scheduler import _fire_time_utc
+        from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
 
         assert ns.proactive_decline_deadline(instance) == _fire_time_utc(
             instance.start_datetime, cfg_a.get_reminder_timing()

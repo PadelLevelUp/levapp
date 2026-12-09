@@ -108,7 +108,7 @@ def test_hours_before_counts_real_hours_across_a_clock_change():
     and 24 real hours before is Saturday 10:00 UTC, 11:00 on Saturday's wall clock."""
     settings = EngineSettings(first_invite=FirstInvite(type="hours_before", hours=24),
                               attendance_request=AttendanceRequest(type="hours_before", hours=3))
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
 
     sunday = _session(datetime(2026, 10, 25, 10, 0))
     assert first_invite_at(sunday, settings) == datetime(2026, 10, 24, 10, 0)
@@ -126,7 +126,7 @@ def test_days_before_at_time_is_the_wall_date_at_lisbon_time():
     """engine-settings rule 10 (PAD-915): the day forms take the class's own wall date minus N days,
     at the coach's Lisbon time; ``days_before`` and ``days_before_at_time`` are the same, as in the
     scheduler. A 00:30 class gets its day-before slot on the calendar day before."""
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
 
     for kind in ("days_before", "days_before_at_time"):
         settings = EngineSettings(first_invite=FirstInvite(2, time(19, 0), kind),

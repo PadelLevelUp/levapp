@@ -576,7 +576,7 @@ def _release_pending_approval(vacancy: Vacancy, at: datetime) -> None:
     coach's current timing gives, as an automatic spot gets it on opening; a window already past
     is not stored and the spot starts on the tick."""
     from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
 
     vacancy.approval_status = "not_required"
     timing = get_or_create_config(vacancy.coach_id).get_invitation_start_timing()
@@ -619,7 +619,7 @@ def rederive_invite_windows(coach_id: int, config: NotificationConfig, *, now: d
     "at the window") keeps bypassing it; pending and dismissed spots send nothing either way.
     Locked in ascending id like `release_pending_approvals`; flushed, not committed: the caller's
     commit carries the timing and the re-timing together. Returns the ids re-timed."""
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
     from padel_app.services.lesson_service import coach_instance_ids, primary_coach
 
     _now = now or utcnow_naive()
@@ -2273,7 +2273,7 @@ def next_ask_time(instance, player_id, *, config=None, now=None):
     # would ask a student the instant they are added — three weeks early for a
     # class three weeks out, and exactly the noise the timing exists to avoid.
     # This gap is only for students who join AFTER that pass has come and gone.
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
 
     fire = _fire_time_utc(instance.start_datetime, _config.get_reminder_timing())
     if fire is not None and fire > _now:
@@ -3296,7 +3296,7 @@ def _reminder_recipients(instance, config, coach_user_id, now, *, scheduled: boo
     blocked_ids = set(_blocked_by_id)
     reminder_count = config.get_reminder_count()
 
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
     first_reminder = _fire_time_utc(instance.start_datetime, config.get_reminder_timing())
     on_new_engine = None        # read only when an acceptance is on the class (the listing's query budget)
 
@@ -4079,7 +4079,7 @@ def _free_spot_for_declining_player(
     # Always pre-create vacancy so the invite_start job finds it when window opens.
     # If the invitation window is already open, trigger invitations immediately.
     if coach and config:
-        from padel_app.scheduler import _compute_invite_start_dt
+        from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
         vacancy = _ensure_vacancy_for_player(instance, coach.id, player.id)
         if _is_semi_auto(config):
             # Semi-automatic: ask the coach for approval instead of sending.
@@ -4154,7 +4154,7 @@ def proactive_decline_deadline(
         DEFAULT_REMINDER_TIMING,
         NotificationConfig,
     )
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
 
     _config = config
     if _config is None:
@@ -5588,7 +5588,7 @@ def vacancies_after_class_edit(instance: LessonInstance, *, place_freed: bool,
     reconcile_vacancies(instance)
     if not place_freed or _instance_is_over(instance, now):
         return
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
     from padel_app.services.lesson_service import primary_coach
 
     coach = primary_coach(instance)
@@ -5718,7 +5718,7 @@ def _open_never_filled_places(*, now: datetime) -> int:
     """
     from sqlalchemy import exists
 
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
     from padel_app.services.lesson_service import primary_coach
 
     wall_now = utc_to_wall_naive(now)
@@ -5882,7 +5882,7 @@ def process_invitation_batches(*, now: datetime | None = None) -> int:
             # the one the coach's current timing gives; a window already past stays unstored.
             # "Yes, right now" (approved, no window) is not touched.
             if vacancy.approval_status == "not_required" and vacancy.invite_not_before is None:
-                from padel_app.scheduler import _compute_invite_start_dt
+                from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
 
                 timing = get_or_create_config(vacancy.coach_id).get_invitation_start_timing()
                 opens_at = _compute_invite_start_dt(instance, timing)
