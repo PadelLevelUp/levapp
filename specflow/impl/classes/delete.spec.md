@@ -268,6 +268,13 @@ test: `frontend/apps/mobile/src/features/calendar/cancel-reason.test.tsx` › `[
 - **And** that row is there only while the keyboard is up, and the control keeps CLASSES-DELETE-22's clauses (on screen, puts the keyboard away keeping what was typed, never reaches the close X)
 test: `frontend/apps/mobile/src/features/calendar/cancel-reason.test.tsx` › `[CLASSES-DELETE-23] Ocultar teclado sits in its own row above the body, never over it`; layout seen on the simulator (iPhone 17 Pro, one-off and recurring), not on a 320x568 phone
 
+#### CLASSES-DELETE-24: Web's cancel dialogs fit a phone's width (rule 12, PAD-971)
+- **Given** the web app at 375 px wide, a reason typed and its preview shown, in the one-off delete dialog and in the recurring one (the scope choice)
+- **When** the coach scrolls the dialog from top to bottom
+- **Then** nothing in the dialog is wider than the dialog: the reason, "Repor mensagem original", the message editor, the preview and the scope buttons (their descriptions wrap) stay inside it, with no sideways scroll
+- **And** the delete or scope buttons and Cancelar can be scrolled into view, inside the screen's width
+test: `frontend/apps/web/e2e/schedule-calendar/pad971-cancel-dialog-phone-width.spec.ts` › `[CLASSES-DELETE-24]` (one-off and recurring)
+
 ### Today (PAD-840)
 - The only coach cancel is the delete: web `ClassScopeDialog` (delete mode, recurring) and the one-off
   `AlertDialog` in `ClassDetailSheet.tsx` (~2698), iOS's delete `AlertDialog` in `app/class/[id].tsx`
