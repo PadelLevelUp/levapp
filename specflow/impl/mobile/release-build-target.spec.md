@@ -38,19 +38,18 @@ It also makes the target visible inside the app.
    from the table for that target, which overrides anything already set in the shell or in a
    `.env` file. It never passes through a value it was not given.
 3a. **A release linked against the iOS 27 SDK comes from a project that adopts UIScene.** Before
-   it touches anything, the script runs `scripts/check-xcode.sh`. That reads the Xcode version and
-   refuses one it cannot read (exit 3). Xcode 26.x passes. Xcode 27 and later link the iOS 27 SDK,
-   and UIKit traps at launch on iOS 27 in such an app unless it adopts the UIScene lifecycle
+   it touches anything, the script runs `scripts/check-xcode.sh`, which reads the Xcode version and
+   refuses one it cannot read (exit 3). Xcode 27 and later link the iOS 27 SDK, and UIKit traps at
+   launch on iOS 27 in such an app unless it adopts the UIScene lifecycle
    (`_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`, found on 2026-09-29 under
-   Expo SDK 54). So under Xcode 27 or later the check reads the app's resolved config
-   (`expo config --type introspect`) and refuses (exit 3) unless its Info.plist declares
-   `UIApplicationSceneManifest` with a `UISceneDelegateClassName`; the refusal names UIScene and
-   `DEVELOPER_DIR` pointing at an Xcode 26.x. After the prebuild, before `pod install` and the
-   archive, the script runs the check again on the written `ios/LevApp/Info.plist`
-   (`check-xcode.sh --plist <file>`). Expo SDK 58's template adopts UIScene, so both Xcode 26.x
-   and 27 archive this app; which one builds a store release is the owner's choice.
-   (Until PAD-512 the check refused Xcode 27 outright, with a `LEVAPP_ALLOW_XCODE_27` override;
-   both are gone.)
+   Expo SDK 54). The scene manifest comes from Expo's prebuild template, not from a config plugin,
+   so it can only be read once the prebuild has written `ios/`: after the prebuild, before
+   `pod install` and the archive, the script runs `check-xcode.sh --plist ios/LevApp/Info.plist`.
+   Under Xcode 27 or later that refuses (exit 3) a plist with no `UIApplicationSceneManifest`
+   holding a `UISceneDelegateClassName`, naming UIScene and `DEVELOPER_DIR` pointing at an Xcode
+   26.x; Xcode 26.x passes both calls. Expo SDK 58's template adopts UIScene, so both Xcode 26.x
+   and 27 archive this app; which one builds a store release is the owner's choice. (Until PAD-512
+   the check refused Xcode 27 outright, with a `LEVAPP_ALLOW_XCODE_27` override; both are gone.)
 3b. **No pod targets below the app's minimum (PAD-467).** The config plugin
    `plugins/with-pod-deployment-floor.js` adds a block as the last step of the Podfile's
    `post_install` (after `react_native_post_install`); the function that builds that block, and
@@ -153,13 +152,12 @@ It also makes the target visible inside the app.
 - When it is read
 - Then it takes the target from its first argument, exits for anything not in the table, exports `EXPO_PUBLIC_API_URL` from the table, and runs the bundle checker before export
 
-#### MOBILE-RELEASE-BUILD-TARGET-6: An Xcode 27 release without UIScene is refused before anything changes
+#### MOBILE-RELEASE-BUILD-TARGET-6: An Xcode 27 release without UIScene is refused before the build
 - Given `xcodebuild -version` reports `Xcode 27.0`
 - When `scripts/ios-release.sh production 1.2.0 <build>` runs
-- Then it exits 3 before editing `app.json` or prebuilding when the app's resolved Info.plist has no `UIApplicationSceneManifest` scene delegate, naming UIScene and `DEVELOPER_DIR`; with one (the app on Expo SDK 58), the check passes
-- And with `Xcode 26.6` the check passes without reading the config
-- And an unreadable version is refused
-- And after the prebuild, the check runs again on the written `ios/LevApp/Info.plist`, before `pod install`
+- Then after the prebuild and before `pod install` it exits 3 when the written `ios/LevApp/Info.plist` has no `UIApplicationSceneManifest` scene delegate, naming UIScene and `DEVELOPER_DIR`; with one (Expo SDK 58's prebuilt plist), it goes on
+- And with `Xcode 26.6` both checks pass
+- And an unreadable version is refused before `app.json` is edited or the prebuild runs
 
 #### MOBILE-RELEASE-BUILD-TARGET-7: Pods below the app's minimum are lifted to it (PAD-467)
 - Given the Expo SDK 58 template Podfile
