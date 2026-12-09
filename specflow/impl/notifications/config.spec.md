@@ -194,7 +194,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    coach, including a class with no coach row of its own (coached through its lesson). Such a
    class used to get its first reminder and never a follow-up. Nothing is armed retroactively
    for a reminder that went out before this rule. Only a settings
-   change re-times; the startup and daily passes leave follow-ups where they are.
+   change re-times; the startup pass leaves follow-ups where they are (the daily pass is retired, rule 18).
 10c. **A failed reschedule is reported, not swallowed (PAD-478).** The configuration is saved. The
    failure is logged with the coach, and the response carries `rescheduleFailed: true`. The form,
    on web and on iOS (PAD-776 part 3), then treats the save as saved, like any saved value (the tab is clean), and says on a line of its
@@ -206,7 +206,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    rule 10a's derivation, so for those a failed reschedule heals within a day. Follow-ups (rule
    10b) are not part of that pass. Creating or editing a class is committed before its jobs are
    derived: a derivation that fails there is logged and the class still answers as saved; the
-   daily pass derives its jobs.
+   next startup pass derives its jobs (the daily pass is retired, rule 18).
 10d. **The timing is held until the tab's Save (PAD-506, `settings.explicit-save`).** The reminders
    form shows each stepper tap and each edit of the time field at once and sends nothing; the
    timing goes in the engine's part of the tab's one Save, with any other engine field that
@@ -225,8 +225,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    no reason written for it: a coach could not set when invitations start from the phone.)
 10e. **Any sequence of saves gives the same jobs (PAD-478).** The jobs are determined by the last
    saved configuration alone, whatever sequence of saves led to it and in whatever order the
-   requests arrived. Every derivation of a class's jobs, by a save, the startup re-arm or the
-   daily pass, holds that class's primary coach's lock and reads the configuration again inside
+   requests arrived. Every derivation of a class's jobs, by a save or the startup re-arm, holds that class's primary coach's lock and reads the configuration again inside
    it, taking no value from its request and none from a row loaded earlier. So whichever
    derivation runs last arms what is saved at that moment. A derivation waits at most 30 seconds
    for the lock; a save that gives up is reported as in rule 10c. Limit: the lock is per process,
@@ -278,7 +277,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    (`notifications.reminders` rule 18), `pastDue.quietUntil` tells the form so before the coach
    confirms, and a class that starts before then is not listed. That armed pass is removed when a
    later save arms the class's ordinary reminder again. No, or a dismissed dialog, sends nothing.
-   Nothing here runs at startup or in the daily pass, and neither removes an armed pass. The
+   Nothing here runs at startup, and the startup pass does not remove an armed pass. The
    send takes at most 200 classes per request and answers with counts and with the classes it
    acted on; a class it skipped is counted, never named back. A listing that fails does not fail
    the save: the configuration is saved and the response says the check could not be made
@@ -670,7 +669,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **And** a class that is another coach's, or that is no longer past due, is skipped and reported
 - **And** a class cancelled or completed after it was listed is no longer listed, and a send that names it sends nothing
 - **And** inside quiet hours nothing is sent at once: `quietUntil` is given, one pass is armed for that instant, and it sends when it runs; a later save that moves the reminder into the future removes that pass
-- **And** the startup and daily passes send nothing and leave an armed pass in place
+- **And** the startup pass sends nothing and leaves an armed pass in place
 
 #### NOTIFICATIONS-CONFIG-15: The tab's Save asks, and only a yes sends (PAD-478, PAD-506)
 - **Given** the coach changes a reminder timing on the web, and nothing is asked while they edit
@@ -688,7 +687,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 
 #### NOTIFICATIONS-CONFIG-16: One failure does not cost the rest (PAD-478)
 - **Given** two coaches with a class each, and a derivation that fails for the first coach
-- **When** the startup re-arm or the daily pass runs
+- **When** the startup re-arm runs
 - **Then** the second coach's class is armed, and the failure is logged with the first coach
 - **And** creating a class, or editing a series, whose derivation fails still answers as saved
 
@@ -702,9 +701,9 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **When** the startup re-arm runs
 - **Then** the job is still armed for Sunday 18:00
 
-#### NOTIFICATIONS-CONFIG-19: The startup and daily passes send nothing (PAD-478)
+#### NOTIFICATIONS-CONFIG-19: The startup pass sends nothing (PAD-478)
 - **Given** a class whose reminder time is already past and whose student was never reminded
-- **When** the startup re-arm and the daily window pass run
+- **When** the startup re-arm runs
 - **Then** no reminder is sent and no reminder job is armed for it
 
 #### NOTIFICATIONS-CONFIG-20: A pending follow-up moves with the spacing (PAD-478)
@@ -717,7 +716,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **And** with a second student reminded at 17:30, it is re-timed to 23:30 and both are sent then
 - **And** when the only student still owed one has had no reminder yet, it stays at 19:00
 - **And** two follow-ups of one class become one; quiet hours do not defer it
-- **And** the startup and daily passes leave it at 19:00
+- **And** the startup pass leaves it at 19:00
 
 #### NOTIFICATIONS-CONFIG-21: A failed reschedule is reported (PAD-478)
 - **Given** a scheduler whose job store cannot be reached
@@ -755,7 +754,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **When** A's reschedule runs after B's
 - **Then** the jobs are B's
 - **And** two derivations for one primary coach started on two threads run one after the other
-- **And** a derivation triggered by a co-coach, by the startup pass or by the daily pass holds the primary coach's lock
+- **And** a derivation triggered by a co-coach or by the startup pass holds the primary coach's lock
 - **And** a configuration changed after the session loaded it is read again: the job is armed from the saved row
 - **And** a derivation that cannot get the lock within its bound is reported as `rescheduleFailed`
 
