@@ -1867,13 +1867,18 @@ def edit_class_service(data):
     lesson_cap_before = (_lesson.max_players or 0) if _lesson else 0
     free_before = {inst.id: _free_places(inst) for inst in _future_occurrences([lesson_id])}
 
+    from padel_app.services.engine_store import deferred_plans
+
     token = _REMOVAL_NOTICES.set([])
     try:
-        result, status = _edit_class_service(data)
+        # engine-planning rule 1a: the engine requests on the way apply their effects; their plans wait for the end.
+        with deferred_plans() as deferred:
+            result, status = _edit_class_service(data)
         owed = _REMOVAL_NOTICES.get()
     finally:
         _REMOVAL_NOTICES.reset(token)
     if status not in (200, 201):
+        _replan_once(deferred)
         return result, status
     # PAD-928: the edit is written, so the students it took off are told (best-effort, per student).
     _send_removal_notices(owed)
@@ -1884,10 +1889,18 @@ def edit_class_service(data):
     seen = set()
     candidates = _future_occurrences([lesson_id, result.get("id") if isinstance(result, dict) else None])
     candidates += [i for i in (LessonInstance.query.get(k) for k in free_before) if i is not None]
+    from padel_app.services.engine_switch import engine_for
+    from padel_app.services.notification_service import _instance_is_over
+
     for inst in candidates:
         if inst.id in seen:
             continue
         seen.add(inst.id)
+        if engine_for(inst) == "new":
+            # Rule 1a: a new-engine date is planned once, below, with what the edit's requests deferred.
+            if not _instance_is_over(inst, None):
+                deferred.add(str(inst.id))
+            continue
         before = free_before.get(inst.id)
         if before is None:
             # Materialised by this edit: before it, the occurrence had the lesson's capacity.
@@ -1897,7 +1910,21 @@ def edit_class_service(data):
         except Exception:  # noqa: BLE001 — the edit is committed; the tick reconciles later
             db.session.rollback()
             _log_exception("PAD-552: vacancies after the edit of instance %s failed", inst.id)
+    _replan_once(deferred)
     return result, status
+
+
+def _replan_once(sessions) -> None:
+    """engine-planning rule 1a: plan every session the class edit reached or deferred, once, in one call."""
+    if not sessions:
+        return
+    from padel_app.services.engine_entry import replan
+
+    try:
+        replan(sorted(sessions, key=int))
+    except Exception:  # noqa: BLE001 — the edit is committed; the next tick plans
+        db.session.rollback()
+        _log_exception("rule 1a: the class edit's re-plan of %s failed", sorted(sessions))
 
 
 def _edit_class_service(data):
