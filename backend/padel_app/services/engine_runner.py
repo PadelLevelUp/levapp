@@ -138,8 +138,16 @@ def _tick_each(store, sessions, now: datetime, stats: dict | None = None) -> lis
 
     mode = skip_mode()
     # Rule 26: read once, before any session's unit, so before every snapshot it judges (a write landing
-    # between this read and a snapshot only wakes the session at the next run).
-    kept = store.kept(sessions) if mode != "off" and hasattr(store, "kept") else {}
+    # between this read and a snapshot only wakes the session at the next run). A failed read skips nothing
+    # that run (STORE-84): every session runs in full, as with the setting off.
+    kept = {}
+    if mode != "off" and hasattr(store, "kept"):
+        try:
+            kept = store.kept(sessions)
+        except Exception:  # noqa: BLE001 — STORE-6, STORE-84: the run goes on without skipping
+            db.session.rollback()
+            log.exception("engine_tick: rule 26's kept read failed; no session is skipped this run")
+            kept = {}
     if kept:
         # The listing loaded the occurrences (and their classes) before the kept read: forget them, so every
         # snapshot of this pass reads at or after it (a write in between then only wakes, never hides).
@@ -151,11 +159,13 @@ def _tick_each(store, sessions, now: datetime, stats: dict | None = None) -> lis
     fills_of = getattr(store, "last_fills", frozenset(sessions))
     effects, would = [], 0
     for session in sessions:
-        skip = mode != "off" and _would_skip(session, kept, settings_for(session), session in fills_of, now)
-        would += skip
-        if skip and mode == "on":
-            continue
         try:
+            # Inside the session's guard (STORE-6, STORE-84): a coach's settings that fail to map fail this
+            # session alone, recorded as today, never every session of the run.
+            skip = bool(kept) and _would_skip(session, kept, settings_for(session), session in fills_of, now)
+            would += skip
+            if skip and mode == "on":
+                continue
             engine = Engine(_OneSession(store, session), settings_for)
             done = engine.tick(now)
             effects += done

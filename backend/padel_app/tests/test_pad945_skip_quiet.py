@@ -214,6 +214,9 @@ def test_every_app_write_changes_what_the_skip_keeps():
     session, lesson = _session(coach)
     _rows_of_every_kept_table(session, lesson, coach)
     iid = int(session)
+    # On Postgres (CI's lane runs this file, backend-tests.yaml) every kept row carries its xmin as well.
+    width = 3 if db.engine.dialect.name == "postgresql" else 2
+    assert all(len(row) == width for table in _kept(session)[1:] for row in table), "the kept rows' shape"
     rows = [
         (EngineSession, EngineSession.lesson_instance_id == iid),
         (LessonInstance, LessonInstance.id == iid),
@@ -291,7 +294,7 @@ def fresh_process():
 @pytest.mark.parametrize("change", [
     "presence update", "presence insert", "presence hard delete", "presence bulk update", "waiting list insert",
     "invitation insert", "roster insert", "capacity edit", "config save", "switch off and on",
-    "write between kept read and snapshot",
+    "write between kept read and snapshot", "coach change", "cancellation", "exclusion deleted", "lesson_id change",
 ])
 def test_any_change_to_what_it_read_wakes_the_session(change, fresh_process):
     from sqlalchemy import update
@@ -331,6 +334,11 @@ def test_any_change_to_what_it_read_wakes_the_session(change, fresh_process):
         assert stats["skipped"] == 0, "the write landed after the kept read: the next run must run it in full"
         return
 
+    if change == "exclusion deleted":
+        from padel_app.models import EngineExclusion
+
+        db.session.add(EngineExclusion(lesson_instance_id=iid, player_id=pids[5]))
+        db.session.commit()
     stats, _ = _run(t)
     assert stats["skipped"] == 0                                             # a new process runs everything
     stats, _ = _run(t + timedelta(minutes=1))
@@ -364,6 +372,20 @@ def test_any_change_to_what_it_read_wakes_the_session(change, fresh_process):
             NotificationConfig.query.filter_by(coach_id=coach[0]).one().invitation_start_timing = {
                 "type": "hours_before", "value": 200}
             db.session.commit()
+        elif change == "coach change":
+            from padel_app.models import EngineSession
+
+            other.execute(update(EngineSession.__table__).where(EngineSession.lesson_instance_id == iid)
+                          .values(coach_id=_coach(1)[0]))
+        elif change == "cancellation":
+            other.execute(update(LessonInstance.__table__).where(LessonInstance.id == iid).values(status="canceled"))
+        elif change == "exclusion deleted":
+            from padel_app.models import EngineExclusion
+
+            other.execute(EngineExclusion.__table__.delete().where(EngineExclusion.lesson_instance_id == iid))
+        elif change == "lesson_id change":
+            moved_to = _weekly(coach, lesson.start_datetime + timedelta(hours=3))
+            other.execute(update(LessonInstance.__table__).where(LessonInstance.id == iid).values(lesson_id=moved_to.id))
         elif change == "switch off and on":
             db.session.get(LessonInstance, iid).notifications_enabled = False
             db.session.commit()
@@ -372,6 +394,10 @@ def test_any_change_to_what_it_read_wakes_the_session(change, fresh_process):
             db.session.commit()
     stats, _ = _run(t + timedelta(minutes=3))
     assert stats["skipped"] == 0, change
+    if change == "cancellation":                                             # no longer listed: forgotten
+        from padel_app.services import engine_runner
+
+        assert session not in engine_runner.quiet_sessions()
 
 
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-82")
@@ -539,3 +565,126 @@ def test_a_write_landing_before_the_kept_read_is_in_the_snapshot_that_judges(fre
     finally:
         TableStore.kept = real
     assert any(type(e).__name__ == "Placed" for e in effects), effects           # placed in that same run
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-84")
+@pytest.mark.parametrize("mode", ["off", "shadow", "on"])
+def test_one_coachs_broken_settings_never_stop_the_others(mode, fresh_process, monkeypatch):
+    """STORE-6 with rule 26: a session whose settings raise is recorded and skipped alone; every other coach's
+    session still runs, in each mode."""
+    from padel_app.services import engine_store
+
+    broken_coach, healthy_coach = _coach(0), _coach(1)
+    broken, _ = _session(broken_coach)
+    healthy, _ = _session(healthy_coach)
+    _mode(mode)
+    real = engine_store.settings_for
+    ran = []
+
+    def settings_for(session):
+        if session == broken:
+            raise ValueError("malformed stored timing")
+        ran.append(session)
+        return real(session)
+
+    monkeypatch.setattr(engine_store, "settings_for", settings_for)
+    _run(NOW)
+    assert healthy in ran, (mode, ran)
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-84")
+def test_a_failed_kept_read_skips_nothing_that_run(fresh_process, monkeypatch, caplog):
+    import logging
+
+    from padel_app.services.engine_store import TableStore
+
+    coach = _coach(0)
+    session, _ = _session(coach)
+    _mode("on")
+    _run(NOW)
+    stats, _ = _run(NOW + timedelta(minutes=1))
+    assert stats["skipped"] == 1
+    monkeypatch.setattr(TableStore, "kept", lambda self, sessions: (_ for _ in ()).throw(RuntimeError("read failed")))
+    caplog.set_level(logging.ERROR)
+    stats, _ = _run(NOW + timedelta(minutes=2))
+    assert stats["skipped"] == 0 and stats["listed"] == 1
+    assert any("kept read failed" in r.getMessage() for r in caplog.records)
+
+
+#: Rule 26's kept tables (TableStore.kept).
+KEPT_TABLES = {"engine_sessions", "lesson_instances", "lessons", "coach_in_lesson_instance", "coach_in_lesson",
+               "player_in_lesson", "presences", "invitations", "waiting_list_entries", "reminder_attempts",
+               "engine_exclusions"}
+#: What snapshot() reads besides, for fields the quiet check never reads (the pool, ordering, gates, settings).
+OUTSIDE_TABLES = {"calendar_blocks", "coach_in_player", "coach_levels", "notification_configs",
+                  "notification_events", "players", "users"}
+
+
+def _quiet_view(session):
+    """Every snapshot field quiet.quiet_until reads (rule 26), fresh."""
+    from padel_app.services.engine_store import TableStore
+
+    db.session.expire_all()
+    s = TableStore(clock=lambda: NOW).snapshot(session)
+    return (s.approval, tuple(sorted(s.alerted.items(), key=repr)), s.invitations, s.waiting_list, s.going,
+            s.capacity, s.start)
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-85")
+def test_the_quiet_check_reads_only_kept_tables():
+    """The proof's invariant: the fields the quiet check reads are built from kept tables only. Fails if
+    snapshot() reads a table on neither list, or if any outside table (or another session's rows) changes one
+    of those fields."""
+    import re
+
+    from sqlalchemy import event
+
+    from padel_app.models import CalendarBlock, User
+    from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
+    from padel_app.models.coach_levels import CoachLevel
+    from padel_app.models.notification_config import NotificationConfig
+    from padel_app.models.players import Player
+    from padel_app.models.presences import Presence
+    from padel_app.models.waiting_list_entry import WaitingListEntry
+
+    coach = _coach(0)
+    session, lesson = _session(coach)
+    iid, pids = int(session), coach[3]
+    db.session.add(WaitingListEntry(lesson_instance_id=iid, player_id=pids[6], coach_id=coach[0], is_active=True,
+                                    added_by="student"))
+    db.session.commit()
+
+    seen = set()
+    listen = lambda c, cur, st, p, ctx, m: seen.update(re.findall(r"(?:FROM|JOIN)\s+\(?\s*([a-z_]+)", st))  # noqa: E731
+    event.listen(db.engine, "before_cursor_execute", listen)
+    try:
+        before = _quiet_view(session)
+    finally:
+        event.remove(db.engine, "before_cursor_execute", listen)
+    assert seen <= KEPT_TABLES | OUTSIDE_TABLES, f"snapshot() reads a table rule 26 has not judged: {seen - KEPT_TABLES - OUTSIDE_TABLES}"
+
+    # Each outside table, changed as hard as it can be for these students and this coach:
+    users = [db.session.get(Player, p).user_id for p in pids]
+    for u in User.query.filter(User.id.in_(users)).all():
+        u.status, u.notif_block_all, u.notif_block_auto_invitations = "disabled", True, True
+    for link in Association_CoachPlayer.query.filter_by(coach_id=coach[0]).all():
+        link.side, link.level_id = "left", None
+    for p in Player.query.filter(Player.id.in_(pids)).all():
+        p.created_at = NOW - timedelta(days=400)
+    for uid in users:
+        db.session.add(CalendarBlock(user_id=uid, type="unavailable", start_datetime=NOW,
+                                     end_datetime=NOW + timedelta(days=30), blocks_auto_invitations=True))
+    db.session.add(CoachLevel(coach_id=coach[0], label="N1", code="N1", display_order=1))
+    NotificationConfig.query.filter_by(coach_id=coach[0]).one().exclude_inactive_accounts = True
+    db.session.commit()
+    # ... and another session the same day, with the same students going (busy, same day, elsewhere).
+    other, _ = _session(_coach(1), days=5)
+    for p in pids:
+        if not Presence.query.filter_by(lesson_instance_id=int(other), player_id=p).first():
+            db.session.add(Presence(lesson_instance_id=int(other), player_id=p))
+    db.session.commit()
+    assert _quiet_view(session) == before
+
+    Presence.query.filter_by(lesson_instance_id=iid).delete(synchronize_session=False)           # control: kept
+    db.session.commit()
+    assert _quiet_view(session) != before
