@@ -20,7 +20,7 @@ vi.mock("@/components/ui/alert-dialog", async () => {
 import { EligibilityConfirmDialog } from "./eligibility-confirm-dialog";
 
 describe("EligibilityConfirmDialog side ask", () => {
-  it("[CLASSES-INSTANCE-ENROLLMENT-45] asks the side, preselected on the open one", async () => {
+  it("[CLASSES-INSTANCE-ENROLLMENT-46] asks the side, preselected on the open one", async () => {
     const onConfirm = vi.fn();
     const ui = await renderNative(
       <EligibilityConfirmDialog

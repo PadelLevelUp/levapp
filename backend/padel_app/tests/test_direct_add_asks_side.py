@@ -60,7 +60,7 @@ def _add(instance, player_id, sides=None):
     assert status == 200, result
 
 
-@pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-43")
+@pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-44")
 def test_the_add_check_asks_the_side_and_the_chosen_side_is_firm(app, client, monkeypatch, _jwt_secret):  # noqa: F811
     from padel_app.services import engine_entry
 
@@ -80,7 +80,7 @@ def test_the_add_check_asks_the_side_and_the_chosen_side_is_firm(app, client, mo
         assert engine_entry.open_sides(instance) == []
 
 
-@pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-43")
+@pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-44")
 def test_no_ask_off_a_session_and_an_add_without_a_side_is_unchanged(app, client, monkeypatch, _jwt_secret):  # noqa: F811
     from padel_app.tests.test_pad715_join_accept_closes_the_right_side import _class_of_ten
 

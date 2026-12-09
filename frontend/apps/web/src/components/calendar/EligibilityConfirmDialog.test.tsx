@@ -7,7 +7,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 describe("EligibilityConfirmDialog side ask", () => {
-  it("[CLASSES-INSTANCE-ENROLLMENT-44] asks the side, preselected on the open one", () => {
+  it("[CLASSES-INSTANCE-ENROLLMENT-45] asks the side, preselected on the open one", () => {
     const onConfirm = vi.fn();
     render(
       <EligibilityConfirmDialog
