@@ -8,7 +8,9 @@ suites call the real code here, against the database the env names (read as seed
   python engine_e2e.py invite <class-title> <username>… one invitation each to the one-off class's first
                                                          open spot type, then the outbox is sent (the bubbles)
   python engine_e2e.py tick                             engine_runner.run_tick
-  python engine_e2e.py restore <coach-username>         back on the old engine, for the suites after
+  python engine_e2e.py restore <coach-username>         a fresh switch (sessions dropped, then the real switch
+                                                         again), for the suites after (PAD-944: the seed's coach
+                                                         is on the new engine, as every prod coach is)
   python engine_e2e.py unsnooze <coach-username> <item>  drops the coach's "Later" on one needs-you item
 
 ``invite`` writes the engine's own ``Invited`` effect, as the backend tests do, so a spec does not depend
@@ -118,7 +120,11 @@ def restore(username: str) -> dict:
     if config is not None:
         config.engine_version, config.engine_switched_at = "old", None
     db.session.commit()
-    return {"sessionsRemoved": gone}
+    # PAD-944: back to the seed's state, the new engine, through the real switch (rule 18).
+    from padel_app.services.engine_switch import switch_coach
+
+    adopted = switch_coach(coach_id)
+    return {"sessionsRemoved": gone, "adopted": adopted}
 
 
 def unsnooze(username: str, item_id: str) -> dict:

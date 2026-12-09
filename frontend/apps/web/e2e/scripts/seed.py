@@ -1057,8 +1057,15 @@ with app.app_context(), unit_of_work():
     for _seeded in User.query.filter(User.id.in_(db.session.query(Player.user_id))).all():
         _seeded.setup_guide_hidden_at = _guide_hidden_at
     db.session.commit()
+    # PAD-944: every coach on prod is on the new engine (drained 24 Nov 2026), and the old engine's tick
+    # and daily pass are retired (notifications.config rule 18). The seeded coach is switched too, through
+    # the real switch, after its classes exist (a config made while it has classes would stay ``old``,
+    # CONFIG-84). The coaches with no classes get a new-engine config on first use (CONFIG-83).
+    from padel_app.services.engine_switch import switch_coach
+
+    _adopted = switch_coach(coach.id)
     print("[seed] Done. Created:")
-    print(f"  Coach: {coach_user.username} / E2eCoach123!")
+    print(f"  Coach: {coach_user.username} / E2eCoach123! (new engine, {len(_adopted)} sessions adopted)")
     print(f"  Student 1: {student_user.username} / E2eStudent123!")
     print(f"  Student 2: {student2_user.username} / E2eStudent2123!")
     print(f"  Legacy student (PAD-637 catch-up): {legacy_user.username} / E2eLegacy123!")
