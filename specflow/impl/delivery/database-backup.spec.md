@@ -1,6 +1,6 @@
 ---
 id: delivery.database-backup
-status: implemented
+status: implementing
 depends_on: []
 serves: [P-DELIVERY-8]
 governed_by: []
@@ -18,8 +18,11 @@ the same dumps.
 
 ### Rules
 1. **A backup dumps each database from inside the Postgres container and uploads it.** `backup.sh`
-   runs `pg_dump -Fc` through `docker exec`, never over the network, for the production and the
-   staging database, and uploads one object per database to `BACKUP_BUCKET`. It prints
+   runs `pg_dump -Fc` through `docker exec`, never over the network, for each database in
+   `BACKUP_DATABASES`, whose default and whose deployed value are the production database only, and
+   uploads one object per database to `BACKUP_BUCKET`. Staging's database is not backed up: since
+   PAD-974 it lives on staging's own machine as a scrubbed copy that every refresh rebuilds
+   (`delivery.staging-host`), and that machine backs up nothing. It prints
    `BACKUP OK <database>` for each and records `ok` in `~/backup.status`. After the uploads it
    deletes dumps older than the retention; a delete that fails is logged as `PRUNE FAILED` and does
    not fail the backup.
@@ -38,12 +41,12 @@ the same dumps.
 ### Acceptance Criteria
 
 #### DELIVERY-DATABASE-BACKUP-1: A backup dumps each database inside the container, uploads it and prunes old dumps (rule 1)
-- **Given** the production server with its two databases and a bucket that holds one very old dump
+- **Given** the production server with its production database and a bucket that holds one very old dump
 - **When** the backup runs
-- **Then** each database is dumped through `docker exec` and never over the network, and the bucket gains one dump per database
+- **Then** the production database is dumped through `docker exec` and never over the network, no staging database is dumped (neither the default list nor the list the deploy writes names it), and the bucket gains that one dump
 - **And** it prints `BACKUP OK` for each and records `ok`
 - **And** the very old dump is deleted; if that delete fails the run prints `PRUNE FAILED` and still succeeds
-test: `backend/padel_app/tests/test_backup_script.py` › `test_dumps_both_databases_inside_the_container_and_uploads_them` (+2 more)
+test: `backend/padel_app/tests/test_backup_script.py` › `test_dumps_the_production_database_inside_the_container_and_uploads_it` (renamed from `test_dumps_both_databases_inside_the_container_and_uploads_them`; +2 more, and a text test that `backup.sh`'s default and `deploy-prod.yaml`'s `BACKUP_DATABASES` line name `padel_app` only)
 
 #### DELIVERY-DATABASE-BACKUP-2: A backup that cannot finish says so and leaves nothing partial (rule 2)
 - **Given** a dump that fails half-way, and a server with no `BACKUP_BUCKET`
