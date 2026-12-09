@@ -365,8 +365,8 @@ approval.**
       class again and opens the warning again.
 
 23. **A student's request, invitation and presence for one class are one thing (PAD-937; the ticket's own
-    words, decided by the lead on 8 Dec 2026; the conflict with rules 10, 11 and 20 waits on the owner, Open
-    questions).** On both engines:
+    words, decided by the lead on 8 Dec 2026; with rules 10, 11 and 20 standing, the owner, 9 Dec 2026:
+    Decided).** On both engines:
     - **Any door in settles the request.** When a presence is created for a student with a `pending`
       request for that occurrence, the request becomes `accepted`, silently: no message to the student (the
       door already told them) and no "accepted" bubble, the coach's lists updated by the usual
@@ -837,6 +837,17 @@ test: `backend/padel_app/tests/test_pad937_one_request_one_presence.py` › `tes
   (rule 17). They read `status` from the server, so a server-side link needs no client change. Not read
   in the code: whether either client hides a "Pedir para entrar" button for an enrolled student.
 
+### Decided
+- **(PAD-937) A pending request when the class fills under manual approval: the rules stand (the owner, 9 Dec
+  2026; option (b) of the question raised on 8 Dec).** P-CLASSES-4 ("First fill wins"), rule 10's superseding,
+  rule 11's automatic reply and rule 20's move to the waiting list (the owner's answer Q2 of 2026-10-21) are
+  unchanged under manual approval as under automatic acceptance. The ticket's real case (a student already in
+  the class answered "class full") is answered by rule 23 as built: a student already in the class has no
+  pending request left to supersede or move. Nothing of option (a) or (c) is built.
+- **(PAD-937) Problema 1: decided by the lead on 8 Dec 2026 (M-16008), the ticket's own words, built as rule
+  23:** any door in makes the pending request `accepted`, silently; a No to an invitation for the same class
+  makes it `withdrawn`, silently; an enrolled student cannot request (rule 3); never two presences.
+
 ### Open questions
 - What happens on a new-engine class when the engine refuses rule 20's move (NJ4)? — closed (lead,
   2026-11-14): the request stays `pending` and nothing is sent; the coach still sees it, and NJ3's
@@ -854,43 +865,6 @@ test: `backend/padel_app/tests/test_pad937_one_request_one_presence.py` › `tes
   owner's approval.
 - The direct-join refusal copy and the two codes missing copy today (NJ2) — proposed by S (PAD-913,
   2026-11-12), **for the owner's approval**.
-- **(PAD-937) Conflict, for the owner: a pending request when the class fills under manual approval.** The
-  ticket (Problema 2) wants, with automatic acceptance off: "o pedido continua simplesmente pendente quando a
-  aula enche. O aluno não recebe esta notificação nem é posto na lista de espera, porque a decisão é do
-  professor." This contradicts recorded rules and decisions:
-  - promise P-CLASSES-4: "First fill wins: whichever accepted request or invitation fills the spot first
-    closes every other pending request for it.";
-  - rule 10: "all other `pending` requests for that spot become `superseded`";
-  - rule 11: the superseded requesters get the automatic reply when `auto_notify_enabled` is on;
-  - rule 20: "A pending request whose side lost its last spot … is **moved to that side's waiting list**
-    (Q2)" — the owner's answer Q2 of 2026-10-21.
-  Options:
-  - (a) the ticket wins under manual approval: the request stays `pending` with no message and no waiting
-    list (rules 10, 11 and 20 and the promise amended for manual approval, kept for automatic acceptance);
-  - (b) the rules stand, and only the confusing case is fixed: a request of a student who is already in
-    the class is never moved, superseded or answered when the class fills; it is closed by Problema 1's link
-    instead (below);
-  - (c) (a) for the waiting-list move only (rule 20), rule 10/11's closing kept.
-  - Pick: (b). It answers the real case: the student was in the class. It also keeps the owner's 21 Oct
-    answer and the promise. (a) leaves a full class with requests the coach must clear by hand.
-- **(PAD-937) Problema 1 — decided by the lead on 8 Dec 2026 (M-16008), the ticket's own words: (a) and (a)
-  below; built as rule 23 while the conflict above waits on the owner (Q1(a) and (c) are fenced: nothing of
-  them is built).** What was asked:
-  - a student with a `pending` request who gets into the class by any other door (an invitation's Yes, old
-    or new engine; a coach's add; a waiting-list placement): the request becomes `accepted`, with no second
-    "accepted" message, because the door already told them. Options: (a) `accepted`, silent; (b) a new
-    status `fulfilled`; (c) `withdrawn`. Pick: (a), as the ticket says ("o pedido passa a aceite
-    automaticamente"), so both request lists read it as accepted. The coach sees it decided;
-  - a student with a `pending` request who says No to an invitation for the same class: the request becomes
-    `withdrawn`, silently, as the student's own withdrawal (rule 4). Options: (a) withdraw, as the ticket
-    says; (b) keep it pending, since a No to an invitation sent at one time may not be a No to the class.
-    Pick: (a), the ticket's words;
-  - an enrolled student cannot send a request: rule 3 already holds on both engines (above). A criterion
-    pins it on the new engine;
-  - never two presences: already structural (above). A criterion pins it through every door with a
-    pending request;
-  - the same paths with automatic acceptance on: a pending request exists there only when the direct join
-    left it waiting (NJ1's soft refusals), and the same links apply.
 - **(PAD-937) A gap found on the way, for the lead:** on a new-engine class the engine's own placements (an
   invitation's Yes, automatic entry from a waiting list) never run rule 10 or rule 20. A class filled that
   way supersedes no pending request and moves none to the waiting list, against P-CLASSES-4's "First fill
