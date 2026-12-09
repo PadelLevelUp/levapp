@@ -12,6 +12,7 @@
  * inline inside its `MessageBubble`, and pulling it out here is what makes it
  * reachable from a unit test on iOS, where the screen itself is not testable.
  */
+import { JOIN_REFUSAL_CODES, joinRefusalKey } from "@levelup/config";
 
 export type WaitingListOfferMetadata = {
   responded?: boolean;
@@ -95,8 +96,15 @@ export type WaitingListResponseOutcome = {
 };
 
 export function waitingListResponseOutcome(
-  action: string | null | undefined
+  action: string | null | undefined,
+  code?: string | null
 ): WaitingListResponseOutcome {
+  // invitations NB7: the new engine refused the join (`code` its reason). Nothing was recorded, so the
+  // offer stays answerable, and the student reads why, in the class screen's words.
+  if (action === "refused") {
+    const known = !!code && (JOIN_REFUSAL_CODES as readonly string[]).includes(code);
+    return { write: null, toastKey: known ? joinRefusalKey(code) : "calendar.waitingList.failed" };
+  }
   if (action === "added_to_waiting_list") {
     return { write: "yes", toastKey: null };
   }
