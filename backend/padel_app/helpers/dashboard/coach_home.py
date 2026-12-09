@@ -395,6 +395,7 @@ def _engine_alert_items(*, coach_id: int, queue: Sequence[Dict[str, Any]]) -> Li
     then either) and sums ``count``, so a class is one card, never one per side. The store drops an
     alert on ``AlertCleared``, and the item goes when none is left."""
     from padel_app.invitation_engine.constants import ALERT_NO_CANDIDATE
+    from padel_app.services.engine_readers import held_by_side
     from padel_app.services.engine_store import SIDE_TO_APP
     from padel_app.services.level_ladder import get_level_ladder
 
@@ -443,6 +444,8 @@ def _engine_alert_items(*, coach_id: int, queue: Sequence[Dict[str, Any]]) -> Li
                 "levelLabel": only["levelLabel"] if only else None,
                 "level": only["levelLabel"] if only else None,
                 "href": class_href(event),
+                # dashboard.blocks NA6: coach-list students kept out only by the side they were given.
+                "heldBySide": held_by_side(_safe_int(event.get("originalId"), 0), [a[0] for a in alerted]),
             }
         )
     return out

@@ -194,3 +194,31 @@ def class_engine_fields(obj) -> dict:
         config = notification_config_for(coach_id)          # the request's one config read (PAD-591)
         choice = bool(config and config.waiting_list_side_choice)
     return {"engineVersion": "new" if new else "old", "waitingListSideChoice": choice}
+
+
+def held_by_side(instance_id: int, alert_sides) -> int:
+    """dashboard.blocks NA6: how many of the class's active coach-list entries are fixed to a side that none of its
+    live alerts is for (``alert_sides``: the engine's ``"L"``, ``"R"`` or ``None`` per alert), whose student is not
+    going to the class and has not answered No to an invitation for it. 0 when any alert is for either side, which
+    admits every side. Read when the card or the message is built; the engine stores nothing for it."""
+    from padel_app.models import EngineInvitation
+    from padel_app.models.presences import Presence
+    from padel_app.models.waiting_list_entry import WaitingListEntry
+    from padel_app.services.engine_store import SIDE_TO_APP, _going
+
+    sides = list(alert_sides)
+    if not sides or None in sides:
+        return 0
+    open_sides = {SIDE_TO_APP[s] for s in sides}
+    players = {e.player_id for e in WaitingListEntry.query.filter(
+        WaitingListEntry.lesson_instance_id == instance_id, WaitingListEntry.is_active.is_(True),
+        WaitingListEntry.added_by == "coach", WaitingListEntry.side.in_(("left", "right"))).all()
+        if e.side not in open_sides}
+    if not players:
+        return 0
+    going = {p.player_id for p in Presence.query.filter(Presence.lesson_instance_id == instance_id,
+                                                         Presence.player_id.in_(players)).all() if _going(p)}
+    said_no = {r.player_id for r in EngineInvitation.query.filter(EngineInvitation.lesson_instance_id == instance_id,
+                                                                  EngineInvitation.player_id.in_(players),
+                                                                  EngineInvitation.answer == "no").all()}
+    return len(players - going - said_no)

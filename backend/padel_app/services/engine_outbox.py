@@ -285,6 +285,19 @@ def _sides_phrase(live, locale: str) -> str:
     return " (" + ", ".join(parts[s].format(n=by_side[s]) for s in ("left", "right", None) if s in by_side) + ")"
 
 
+#: dashboard.blocks NA6 (proposed copy): the coach-list students kept out only by their side.
+_HELD_BY_SIDE = {
+    "pt": ("1 aluno da tua lista de espera está noutro lado.", "{n} alunos da tua lista de espera estão noutro lado."),
+    "en": ("1 student on your waiting list is set to the other side.",
+           "{n} students on your waiting list are set to the other side."),
+}
+
+
+def _held_by_side_sentence(n: int, locale: str) -> str:
+    one, many = _HELD_BY_SIDE["en" if locale == "en" else "pt"]
+    return one if n == 1 else many.format(n=n)
+
+
 def _coach_alert(row) -> None:
     """The nobody-left-to-invite alert (dashboard.blocks NA3; owner decision 14): the ``coach_no_candidate``
     text as an ``engine_alert`` message in the coach's Assistant conversation, with the class's link and
@@ -320,11 +333,17 @@ def _coach_alert(row) -> None:
     count = sum(spots for _s, _l, spots in live)
     text = ctx.text("coach_no_candidate", None, count=count, side=_sides_phrase(live, ctx.locale),
                     **{"class": getattr(getattr(ctx.instance, "lesson", None), "title", None) or ""})
+    from padel_app.services.engine_readers import held_by_side
+    held = held_by_side(ctx.instance.id, [side for side, _l, _n in live])   # dashboard.blocks NA6
+    if held:
+        text = f"{text} {_held_by_side_sentence(held, ctx.locale)}"
     ladder = get_level_ladder(ctx.coach_id)
     spots = [{**spot_type_wire(SpotType(side, level), ladder), "count": n} for side, level, n in live]
     metadata = {"engine": "new", "lessonInstanceId": ctx.instance.id, "reason": ctx.payload.get("reason"),
                 **({k: spots[0][k] for k in ("side", "levelId", "levelLabel")} if len(spots) == 1 else {}),
                 "count": count, "spots": spots, "href": href, "date": date, "episode": episode, "runAt": run_at}
+    if held:
+        metadata["heldBySide"] = held
     if msg is None:
         msg = Message(text=text, sender_id=assistant.id, conversation_id=conv.id, message_type="engine_alert",
                       msg_metadata=metadata)
