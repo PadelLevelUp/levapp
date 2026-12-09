@@ -77,6 +77,14 @@ hold.
      those rules have no target tags.
    - The stack sets no `prevent_destroy` (staging data is a scrubbed copy, rebuilt by every
      refresh).
+5a. **A later apply never replaces the machine or strips a hand-added key.** The host is prepared by
+   hand and nothing rebuilds it (the stream's runbook), so the instance's `lifecycle` ignores
+   `boot_disk[0].initialize_params[0].image` (a newer Debian 12 in the family must never plan a
+   replacement; production's stack ignores the same field, PAD-230, `backend/terraform/main.tf:44-48`)
+   and `metadata["ssh-keys"]` alone: the stack sets the deploy user's key at creation, and an admin key
+   `gcloud compute ssh` writes into instance metadata (the only place it can go with project keys
+   blocked) survives a resize. `metadata` as a whole is not ignored, so `block-project-ssh-keys`
+   stays enforced by every apply.
 6. **The staging deploy reaches only the staging machine.** Every scp and ssh step in
    `deploy-staging.yaml` takes `host`, `username` and `key` from `STAGING_GCE_HOST`,
    `STAGING_GCE_USER` and `STAGING_GCE_SSH_PRIVATE_KEY`. Every path into the deploy user's home
@@ -205,6 +213,13 @@ test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_stack_holds
 
 test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_machine_shape`
 
+#### DELIVERY-STAGING-HOST-12: A later apply keeps the machine and its hand-added keys (rule 5a)
+- **Given** the stack's `google_compute_instance`
+- **When** a text test reads its `lifecycle` block
+- **Then** `ignore_changes` lists exactly `boot_disk[0].initialize_params[0].image` and `metadata["ssh-keys"]`: not `metadata` as a whole, so `block-project-ssh-keys` is still applied
+
+test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_a_later_apply_keeps_the_machine_and_hand_added_keys`
+
 #### DELIVERY-STAGING-HOST-6: Production's firewall admits the staging machine without tags (rule 5)
 - **Given** `backend/terraform/main.tf` and the staging instance
 - **When** a text test reads them
@@ -248,7 +263,7 @@ test: `backend/padel_app/tests/test_pad974_staging_deploy_target.py` › `test_p
 test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_ci_lanes_collect_the_stack_tests`
 
 ### Waves
-1. **PR A (inert).** DELIVERY-STAGING-HOST-1 to -6 and -10, on `infra/terraform/staging/**`,
+1. **PR A (inert).** DELIVERY-STAGING-HOST-1 to -6, -10 and -12, on `infra/terraform/staging/**`,
    `infra/terraform/tests/**` and `.github/workflows/backend-tests.yaml` (its three pytest lines),
    with `delivery.backend-ci-lanes`' DELIVERY-BACKEND-CI-LANES-5 amended ("the paths the lane
    collects", no longer "three"). No path under `backend/` or `frontend/`, so the deploy's
@@ -305,13 +320,9 @@ test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_ci_lanes_co
   - (c) `infra/k8s/tests`, which is collected today but is the wrong folder.
 
   Decision: (a).
-- **`vars.BACKUP_BUCKET`** — not readable from this session (not a repository variable; the
-  organisation's variables need admin access). Unset, rule 7's fallback gives the backups bucket
-  rule 3(c) grants. Set to that same bucket, the same. Set to any other bucket, production backs
-  up there and staging cannot read it: the sync's `gsutil ls` error is swallowed, it logs
-  `SKIPPED: no nightly dump` and staging stays empty behind a green job. So before PR B merges the
-  owner confirms the variable is unset or names the Terraform backups bucket (one look at the
-  organisation's Actions variables); otherwise rule 3(c) is changed to that bucket first.
+- **`vars.BACKUP_BUCKET`** — closed: read on production's machine on 9 Dec by the lead,
+  `~/.backup.env`'s `BACKUP_BUCKET` resolves to the default backups bucket, the one rule 3(c) grants.
+  Rule 7's fallback gives the same bucket.
 - **P-DELIVERY-6** is amended in its own commit with PR B's spec commits (orchestrator decision D3,
   M-16785, 2026-12-09): a live copy is refused off the shared server, and the "does not promise
   moving staging off the shared server" line is replaced.
