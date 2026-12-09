@@ -6,6 +6,9 @@
 # adds one member to one role; an _iam_binding or _iam_policy would rewrite production's own grants
 # (rule 2). The host itself (Docker, Postgres, nginx, certificates, swap) is prepared by hand from the
 # stream's runbook: this stack has no startup script and holds no secret (rule 4).
+#
+# Apply needs `deploy_user` and `deploy_ssh_public_key` (no defaults): generate the deploy key pair
+# before the apply; the private half goes to the STAGING_GCE_SSH_PRIVATE_KEY secret, never here.
 
 data "google_compute_network" "network" {
   name = "default"
@@ -45,6 +48,17 @@ resource "google_storage_bucket_iam_member" "backups_read" {
 }
 
 resource "google_compute_instance" "staging" {
+  # Rule 5a: the host is prepared by hand and nothing rebuilds it. A newer Debian 12 in the image
+  # family must never plan a replacement (production ignores the same field, PAD-230), and an admin
+  # key `gcloud compute ssh` adds to the instance metadata survives a later apply (a resize). Only
+  # that one key is ignored: block-project-ssh-keys stays enforced.
+  lifecycle {
+    ignore_changes = [
+      boot_disk[0].initialize_params[0].image,
+      metadata["ssh-keys"],
+    ]
+  }
+
   name         = "levapp-staging"
   machine_type = var.machine_type
   zone         = var.zone

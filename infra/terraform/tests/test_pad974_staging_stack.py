@@ -219,6 +219,17 @@ def test_machine_shape(stack):
     assert "prevent_destroy" not in stack
 
 
+@pytest.mark.criterion("DELIVERY-STAGING-HOST-12")
+def test_a_later_apply_keeps_the_machine_and_hand_added_keys(stack):
+    instance = [body for labels, body in _blocks(stack, "resource") if labels[0] == "google_compute_instance"][0]
+    lifecycle = re.search(r"lifecycle\s*\{(.*?)\n\s*\}", instance, re.S)
+    assert lifecycle, "the instance has no lifecycle block"
+    ignored = re.search(r"ignore_changes\s*=\s*\[(.*?)\]\s*$", lifecycle.group(1), re.S | re.M)
+    assert ignored, "the lifecycle block ignores nothing"
+    items = {i.strip() for i in ignored.group(1).replace("\n", " ").split(",") if i.strip()}
+    assert items == {"boot_disk[0].initialize_params[0].image", 'metadata["ssh-keys"]'}, items
+
+
 @pytest.mark.criterion("DELIVERY-STAGING-HOST-6")
 def test_production_firewall_admits_the_staging_machine(stack, prod):
     instance = [body for labels, body in _blocks(stack, "resource") if labels[0] == "google_compute_instance"][0]
