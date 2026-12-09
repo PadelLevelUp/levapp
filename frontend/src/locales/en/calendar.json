@@ -504,7 +504,14 @@
       "sideTitle": "Accept into a spot on the other side?",
       "sideGoneLeft": "There is no spot on the left any more in this class. If you accept, {{name}} takes a right spot and plays left. Confirm?",
       "sideGoneRight": "There is no spot on the right any more in this class. If you accept, {{name}} takes a left spot and plays right. Confirm?",
-      "sideConfirm": "Accept anyway"
+      "sideConfirm": "Accept anyway",
+      "sideAskTitle": "Choose the side",
+      "sideAskBody": "No open place on this student's side. Which side do you add them on?",
+      "sideAskOver": "No open place on the {{side}}: adding them there puts the class over on that side.",
+      "sideAskLeft": "Left",
+      "sideAskRight": "Right",
+      "sideAskSideLeft": "left",
+      "sideAskSideRight": "right"
     },
     "eligibility": {
       "title": "Eligibility",
