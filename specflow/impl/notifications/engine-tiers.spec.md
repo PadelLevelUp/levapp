@@ -386,6 +386,6 @@ Cross-spec order: `notifications/_overview.md`, "Engine waves".
 - A better-tier candidate who appears later is considered again (rule 9; `notifications.engine-planning`
   rule 7) — **confirmed by the owner** (Codex decision 9, 2026-11-12), the coach-added waiting-list
   example included.
-- **The same-day restriction and the students' list (rule 4; PAD-958, 8 Dec 2026), open for the owner:**
-  see `notifications.config` Open questions ("A students'-list member skipped by the same-day
-  restriction"): the case, and options (a)-(c). Nothing changes here until the owner answers.
+- **The same-day restriction and the students' list (rule 4; PAD-958): decided by the owner, 9 Dec 2026,**
+  rule 4's gate stands for the students' list; see `notifications.config` Decided ("A students'-list member
+  skipped by the same-day restriction"). Nothing changes here.
