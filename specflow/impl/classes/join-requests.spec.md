@@ -83,9 +83,11 @@ approval.**
     session that has one: rule 20's move (NJ4: through the engine's students' list), then rule 11's
     superseding once the class is full. The placed student is the filler (`filled_by_player_id`); rule 23
     already keeps every student in the class out of both.
-  - **Where.** The four ways into the engine: `engine_entry.handle`, `engine_entry.respond_to_invitation`,
-    `engine_entry.replan` (a config save's re-plan) and the run (`engine_runner.run_tick`, after the run's
-    outbox, which goes out only once every session has run). A `Placed` in another session than the
+  - **Where.** Every way into the engine: `engine_entry.handle`, `engine_entry.respond_to_invitation`,
+    `engine_entry.replan` (a config save's re-plan), `engine_approval.respond` and `engine_approval.recompute`
+    (semi-automatic mode's answer and re-plan; both now send their outbox at once, as the others do, before
+    the rules), and the run (`engine_runner.run_tick`, after the run's outbox, which goes out only once every
+    session has run). A `Placed` in another session than the
     request's (a same-hour close re-plans it) counts for that session.
   - **A failure is logged and dropped,** as the coach's replies are (`notifications.engine-store` rule 22):
     the placement stands; the next placement or the coach's own answer settles what is left pending.
@@ -106,9 +108,11 @@ approval.**
     engine would not have messaged A. (Whether automatic entry should itself wait for the quiet hours to end
     is not this rule: Open questions.)
   - **The run's quiet-session skip (`notifications.engine-store` rule 26, PAD-945 part 2, on another branch)**:
-    NJ5 writes (requests, waiting-list entries) land after the session's unit, so the session's kept rows
-    change and its next run runs in full; NJ5 never makes a skipped session miss a write. Tested once both
-    branches are on staging (not stacked).
+    NJ5 runs only for a session that placed someone, and a run that applied a `Placed` never judges that
+    session quiet, so its next run is a full one anyway. What NJ5 writes is either a kept row (rule 20's
+    waiting-list entry, which also wakes the session) or none of the snapshot's inputs (the requests
+    themselves). So NJ5 cannot make a skipped session miss a write. Tested once both branches are on
+    staging (not stacked; both edit `run_tick`, expect a merge conflict there).
   - **Not a repair.** NJ5 acts on placements from its release on. Requests already left pending by an
     earlier placement stay as they are (prod, 9 Dec: request 160, Open questions).
 
@@ -814,13 +818,14 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
   waiting list in the run
 - **Then** B's request is `superseded`, B is on the right side's students' list through the engine, and B
   gets rule 20's message, once; the class keeps its left place open
-test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_an_engine_placement_that_takes_a_sides_last_place_moves_its_requests`
+test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_an_engine_placement_that_takes_a_sides_last_place_moves_its_requests` (+ `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_the_runs_automatic_entry_taking_a_sides_last_place_moves_its_requests`)
 
 #### CLASSES-JOIN-REQUESTS-54: Every engine placement path runs the fill rules, and a failure leaves the placement (NJ5)
 - **Given** a pending request of B in each case
 - **When** the engine places A (or the returning regular) through each of: an invitation's Yes, a direct
   join, a regular's return ("Afinal vou" on the class's last place), automatic entry in the run, and
-  automatic entry at a config save's re-plan; and once more with the superseding raising
+  automatic entry at a config save's re-plan, and automatic entry at semi-automatic mode's recompute; and
+  once more with the superseding raising
 - **Then** each path runs rule 20 then rule 11 for that session after its commit; with the raise, A stays
   placed, the error is logged, and nothing else is rolled back
 test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_every_engine_placement_runs_the_fill_rules` (+ `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_failing_fill_rule_leaves_the_placement`)
@@ -833,13 +838,15 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
   rules, and NJ5's pass finds nothing left). The old engine's fill path is not touched by NJ5.
 test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_coachs_add_is_unchanged`
 
-#### CLASSES-JOIN-REQUESTS-56: A chain of fills is cut at the bound (NJ5)
-- **Given** a class whose fill rules are forced to report a new placement in the same session at every pass
-  (a natural chain cannot be built: see NJ5)
-- **When** the engine places a student
-- **Then** the fill rules run exactly const:FILL_PASSES_MAX times, an error naming `FILL_PASSES_MAX` and the
-  session is logged, and the request is not answered by the cut-off pass
-test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_chain_of_fills_ends_and_is_cut_at_the_bound`
+#### CLASSES-JOIN-REQUESTS-56: The best case for a chain places nobody more, and a forced chain is cut at the bound (NJ5)
+- **Given** the strongest setting for a chain (automatic entry on, a left place open with a fitting list entry,
+  a right-side request that moves when the right side fills); and, apart, a class whose fill rules are forced
+  to report a new placement in the same session at every pass
+- **When** a direct join takes the right side's last place; and, apart, the engine places a student
+- **Then** in the first, the list entry is placed in the same request, the request moves, the move's own
+  students'-list join places nobody and the rules run once; in the second, the rules run exactly
+  const:FILL_PASSES_MAX times, an error naming `FILL_PASSES_MAX` and the session is logged
+test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_the_best_case_for_a_chain_places_nobody_more` (+ `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_a_chain_of_fills_ends_and_is_cut_at_the_bound`)
 
 ### Waves (PAD-929)
 1. Backend, no client change: constants, CLASSES-ACADEMY-CLASS-BOOKING-20, -21, CLASSES-JOIN-REQUESTS-42, ELIGIBILITY-OPEN-SPOT-VISIBILITY-18 — `academy_class_service.list_academy_classes(player, coach_id, lesson_type=…)`, `helpers/calendar_helpers.load_open_spot_events_for_player` (the type filter), `academy_class_service.join_class_waiting_list_service`, `class_join_request_service.create_join_request_service`, `frontend_api.py` (the `type` arg, both POST bodies), `utils/client_capabilities.py` (`PRIVATE_CONFIRM`, registered `compat`), the admin switch copy; plus tracing the six direct waiting-list callers, written in Notes.
@@ -987,3 +994,10 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
   - **Automatic entry at night.** `auto_entries` places, and tells the placed student, at any hour before the
     attendance request, quiet hours included (as today). Not changed by NJ5; a question for the owner if a
     03:00 "added" message is unwanted.
+  - **A new push to the coach at night (for the lead).** Rule 12's alert pushes the coach when a request is
+    superseded. Today the engine tells the coach nothing on a placement by automatic entry (only a return's
+    placement is an outbox row to the coach, `engine_outbox._return_notice`), so NJ5 adds a coach push at the
+    moment of an automatic entry, at night too. Options: (a) as built, the push goes with the alert, as a
+    coach's add makes it; (b) hold rule 12's push during the coach's quiet hours (the alert message itself
+    stays). Pick: (a): an automatic entry at night needs a place freed at night, which a student's own
+    request does (they are awake), and the coach's add already pushes at any hour.
