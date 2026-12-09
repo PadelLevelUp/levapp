@@ -314,3 +314,11 @@ test: `backend/padel_app/tests/test_edit_single_on_materialised_date.py` › `te
 - **Then** "Aula atualizada" shows and the draft closes
 - **When** the server answers an error, or does not answer
 - **Then** an error shows, no success message shows, and the edit is not reported as saved
+
+#### CLASSES-EDIT-26: The weekday chips of a recurring class's edit form read in the app's language (PAD-970)
+- **Given** a recurring class open for editing on web in a Portuguese app
+- **When** the coach looks at the weekday chips under "Recorrente"
+- **Then** they read S T Q Q S S D, Monday first, and in an English app M T W T F S S
+- **And** each chip's accessible name is the full name of its day in the app's language
+- **And** iOS's class screen has no weekday editor (it edits the end date only), so nothing there repeats the letters
+test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.weekdayChips.test.tsx` › `[CLASSES-EDIT-26]`
