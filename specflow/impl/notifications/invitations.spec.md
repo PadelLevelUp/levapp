@@ -1887,12 +1887,13 @@ test: `frontend/apps/mobile/src/features/messages/waiting-list-state.test.ts` �
 - The new-engine bubble's labels (NB2, NB3) — proposed by S (PAD-913, 2026-11-12), **for the owner's
   approval**; the states and their derivation are not open. The student is never told "no longer
   counts", because a Yes is still answered (decision S, owner away; the owner can reverse it).
-- **NB7 (a refused waiting-list yes), proposed 8 Dec 2026, open for the lead and the owner:**
+- **NB7 (a refused waiting-list yes): decided by the lead, 8 Dec 2026; the owner can reverse each:**
   - the offer after a refusal: (a) left unanswered, the student may try again (pick: nothing was recorded,
     and old builds already treat an unknown answer that way); (b) settled with the code as its `response`
     and a label per code (old iOS builds read an unknown recorded answer as declined);
-  - `ineligible` for a student the coach invited by hand (the prod case was a reopened invitation): (a)
-    refused as any `ineligible` (pick until the owner says otherwise); (b) put on the coach's list, since
-    the coach chose them; (c) the engine never sends the sorry's offer to a student it would refuse;
-  - the line for `ineligible` reads "Não cumpres os critérios de elegibilidade desta aula", which is
-    hard on a student the coach invited; a softer line is the owner's call.
+  - `ineligible` for a student the coach invited by hand: (a) refused as any `ineligible` (pick); (b) put on
+    the coach's list, since the coach chose them.
+  - **For the owner:** (c) the engine never sends the sorry's offer to a student it would refuse (a planner
+    change); and a softer line for `ineligible`, whose line reads "Não cumpres os critérios de
+    elegibilidade desta aula", hard on a student the coach invited. The one prod case since the swap:
+    `engine_effects` 1175 (instance 948, 2 Dec 2026), a student holding a reopened invitation.
