@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  REFUSAL_NOTICE_KEYS,
   blockedNames,
   blockedReasons,
   shouldReportSent,
   splitBlockedByCause,
 } from "./notify-blocked";
+import pt from "../../../src/locales/pt/calendar.json";
+import en from "../../../src/locales/en/calendar.json";
 
 const unavailableRow = { name: "Ana", cause: "unavailable" };
 const optedOutRow = { name: "Bruno", cause: "preference", reason: "Só à noite" };
@@ -19,12 +22,41 @@ describe("splitBlockedByCause", () => {
     expect(optedOut).toEqual([optedOutRow]);
   });
 
-  it("counts a row with no cause as unavailable", () => {
-    // An older backend only ever produced the PAD-107 case.
+  it("[NOTIFICATIONS-MANUAL-18] an unknown or missing cause is neutral", () => {
+    // PAD-966: a cause the client did not know used to read as "marcou-se como indisponível".
     const legacy = { name: "Carla" };
-    const { unavailable, optedOut } = splitBlockedByCause([legacy]);
-    expect(unavailable).toEqual([legacy]);
-    expect(optedOut).toEqual([]);
+    const unknown = { name: "Rui", cause: "class_closed" };
+    const proto = { name: "Tó", cause: "toString" };
+    const split = splitBlockedByCause([legacy, unknown, proto]);
+    expect(split.unavailable).toEqual([]);
+    expect(split.other).toEqual([legacy, unknown, proto]);
+    expect(REFUSAL_NOTICE_KEYS.other).toBe("calendar.notify.refusedOther");
+    expect(pt.calendar.notify.refusedOther).not.toMatch(/indispon/i);
+    expect(en.calendar.notify.refusedOther).not.toMatch(/unavailable/i);
+  });
+
+  it("[NOTIFICATIONS-MANUAL-17] each engine refusal has its own group and text", () => {
+    const rows = [
+      { playerId: 1, name: "Ana", cause: "no_open_spot" },
+      { playerId: 2, name: "Bruno", cause: "already_in_class" },
+      { playerId: 3, name: "Carla", cause: "same_hour" },
+      { playerId: 4, name: "Duarte", cause: "unavailable" },
+    ];
+    const split = splitBlockedByCause(rows);
+    expect(split.noOpenSpot).toEqual([rows[0]]);
+    expect(split.alreadyInClass).toEqual([rows[1]]);
+    expect(split.sameHour).toEqual([rows[2]]);
+    expect(split.unavailable).toEqual([rows[3]]);
+    for (const group of ["noOpenSpot", "alreadyInClass", "sameHour"] as const) {
+      const leaf = REFUSAL_NOTICE_KEYS[group].split(".").pop() as keyof typeof pt.calendar.notify;
+      for (const locale of [pt, en]) {
+        const text = (locale.calendar.notify as Record<string, string>)[leaf];
+        expect(text).toContain("{{names}}");
+        expect(text).not.toMatch(/indispon|unavailable/i);
+      }
+    }
+    // A real block still reads as today's line.
+    expect(pt.calendar.unavailable.blocked_one).toMatch(/indisponível/);
   });
 
   it("[NOTIFICATIONS-STUDENT-BLOCK-PREFERENCES-9] splits on cause, not on reason being empty", () => {
@@ -44,6 +76,10 @@ describe("splitBlockedByCause", () => {
       alreadyConfirmed: [],
       notComing: [],
       reminderLimit: [],
+      noOpenSpot: [],
+      alreadyInClass: [],
+      sameHour: [],
+      other: [],
     };
     expect(splitBlockedByCause([])).toEqual(empty);
     expect(splitBlockedByCause(undefined)).toEqual(empty);
@@ -60,7 +96,8 @@ describe("splitBlockedByCause", () => {
       { playerId: 7, name: "Guida" },
     ];
     const split = splitBlockedByCause(rows);
-    expect(split.unavailable).toEqual([rows[0], rows[6]]);
+    expect(split.unavailable).toEqual([rows[0]]);
+    expect(split.other).toEqual([rows[6]]);
     expect(split.optedOut).toEqual([rows[1]]);
     expect(split.alreadyInvited).toEqual([rows[2]]);
     expect(split.alreadyConfirmed).toEqual([rows[3]]);
@@ -124,7 +161,8 @@ describe("PAD-620: already_invited is its own bucket", () => {
       { name: "Duarte" },
     ];
     const split = splitBlockedByCause(rows);
-    expect(split.unavailable.map((r) => r.name)).toEqual(["Ana", "Duarte"]);
+    expect(split.unavailable.map((r) => r.name)).toEqual(["Ana"]);
+    expect(split.other.map((r) => r.name)).toEqual(["Duarte"]);   // NM4 (PAD-966): no cause is neutral
     expect(split.optedOut.map((r) => r.name)).toEqual(["Bia"]);
     expect(split.alreadyInvited.map((r) => r.name)).toEqual(["Carla"]);
   });

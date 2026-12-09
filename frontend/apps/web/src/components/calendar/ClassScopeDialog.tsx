@@ -79,16 +79,19 @@ export function ClassScopeDialog({
 
         {children}
 
+        {/* PAD-971 (CLASSES-DELETE-24): the scope buttons wrap (whitespace-normal, min-w-0). The shared
+            Button's whitespace-nowrap kept their descriptions on one line, which pushed the whole dialog's
+            content past a phone's right edge. */}
         <div className="flex flex-col gap-3 py-4">
           <Button
             variant="outline"
-            className="justify-start h-auto p-4 hover:bg-destructive/10 hover:text-destructive hover:border-destructive"
+            className="justify-start h-auto whitespace-normal p-4 hover:bg-destructive/10 hover:text-destructive hover:border-destructive"
             onClick={() => onConfirm('single')}
             disabled={confirmDisabled}
             data-testid="class-scope-single"
           >
             <CalendarX className="w-5 h-5 mr-3 shrink-0" />
-            <div className="text-left">
+            <div className="min-w-0 text-left">
               <p className="font-medium">{text.singleTitle}</p>
               <p className="text-sm text-muted-foreground font-normal">
                 {text.singleDescription}
@@ -98,13 +101,13 @@ export function ClassScopeDialog({
 
           <Button
             variant="outline"
-            className="justify-start h-auto p-4 hover:bg-destructive/10 hover:text-destructive hover:border-destructive"
+            className="justify-start h-auto whitespace-normal p-4 hover:bg-destructive/10 hover:text-destructive hover:border-destructive"
             onClick={() => onConfirm('future')}
             disabled={confirmDisabled}
             data-testid="class-scope-future"
           >
             <CalendarX2 className="w-5 h-5 mr-3 shrink-0" />
-            <div className="text-left">
+            <div className="min-w-0 text-left">
               <p className="font-medium">{text.futureTitle}</p>
               <p className="text-sm text-muted-foreground font-normal">
                 {text.futureDescription}

@@ -23,7 +23,15 @@ another hour, and a test that no lane runs is a test nobody runs.
    with its own database and a 75-minute cap (raised from 60 on 9 Dec 2026, the owner's word: group
    2 ran 52 to 57 minutes and was cancelled at 60 three times on 8 Dec with no test failing).
    `flask db check` runs on group 1 only. The split is
-   by test count until a durations file is committed.
+   by recorded time: pytest-split reads `backend/.test_durations` (its default path; the lane runs
+   from `backend/`), a JSON map of test id to seconds from one whole-suite Postgres run, and gives
+   each group about the same total. A test the file does not know counts as an average test, so a
+   file that has gone stale only loses balance, never a test (rule 3 still proves that). Each shard
+   re-times the tests it ran (`--store-durations`) and uploads the file as `shard-durations-N`.
+   Regenerate the committed file when the two groups drift more than about ten minutes apart:
+   download `shard-durations-*` and `shard-ids-*` from one green run, run
+   `backend/scripts/merge_shard_durations.py`, commit the result. The times must come from CI:
+   on a developer Mac the same tests keep neither CI's speed nor its proportions.
 3. Each shard writes the ids it selected (`LEVAPP_SHARD_IDS`). The `shards` job compares their union
    with a full `--collect-only` and fails, naming the ids, on a test that is in no shard, in two
    shards, or unknown to the collection.
@@ -77,6 +85,22 @@ another hour, and a test that no lane runs is a test nobody runs.
 #### DELIVERY-BACKEND-CI-LANES-4: Each shard has its own cap
 - **Given** `backend-tests.yaml`
 - **Then** the Postgres matrix job has `timeout-minutes: 75` and the SQLite job has 60
+
+#### DELIVERY-BACKEND-CI-LANES-5: The shards split by recorded time
+- **Given** `backend/.test_durations` and `backend-tests.yaml`
+- **Then** the file is a JSON object that maps test ids to seconds above zero, and its ids are
+  tests of the three paths the lane collects
+- **And** the lane's pytest command runs from `backend/` with `--splits 2` and names no other
+  durations path, so pytest-split reads that file
+- **And** the command stores what it measured and the job uploads `backend/.test_durations`,
+  hidden files included
+
+#### DELIVERY-BACKEND-CI-LANES-6: A fresh durations file comes from one run's two shards
+- **Given** each shard's uploaded durations and the ids it ran
+- **When** `merge_shard_durations.py` runs
+- **Then** the output holds every test once, with the time from the shard that ran it
+- **And** it exits 1 and writes nothing when a test a shard ran has no time, or two shards ran the
+  same test
 
 ### Notes
 - Rule 6 comes from the 2026-10-14 incident. py-vapid 1.9.5 (sdist with an absolute symlink) broke

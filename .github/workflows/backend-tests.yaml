@@ -119,8 +119,19 @@ jobs:
       # B-127: the second path is the E2E seed's own pytest file (PAD-223). It lives
       # beside the seed it tests, outside padel_app/tests, and until 2026-09-21 no lane
       # collected it. test_every_test_file_is_collected.py reads THIS line.
-      # PAD-654: pytest-split runs group $SHARD of 2 (by count until a durations file is committed).
-      - run: python -m pytest padel_app/tests ../frontend/apps/web/e2e/scripts ../infra/k8s/tests -q -p no:warnings --splits 2 --group "$SHARD"
+      # PAD-654: pytest-split runs group $SHARD of 2, cut by the times in backend/.test_durations (its
+      # default path; rule 2 of delivery.backend-ci-lanes). --store-durations re-times this shard's
+      # tests into that file on the runner; the upload below keeps it, so a fresh file is two
+      # artifacts and scripts/merge_shard_durations.py away. test_backend_ci_shard_durations.py pins it.
+      - run: python -m pytest padel_app/tests ../frontend/apps/web/e2e/scripts ../infra/k8s/tests -q -p no:warnings --splits 2 --group "$SHARD" --store-durations
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shard-durations-${{ matrix.group }}
+          path: backend/.test_durations
+          # The file name starts with a dot; upload-artifact skips hidden files unless told.
+          include-hidden-files: true
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:

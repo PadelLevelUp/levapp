@@ -1,4 +1,4 @@
-import { blockedNames, blockedReasons, shouldReportSent, splitBlockedByCause, type BlockedLike } from "@levelup/config";
+import { REFUSAL_GROUPS, REFUSAL_NOTICE_KEYS, blockedNames, blockedReasons, shouldReportSent, splitBlockedByCause, type BlockedLike } from "@levelup/config";
 
 /** The toasts the class screen shows; `@/components/ui/toast`'s `toast` in the app, a fake in tests. */
 export interface ReminderToasts {
@@ -44,6 +44,12 @@ export function reportReminders(
   for (const group of ["alreadyConfirmed", "notComing", "reminderLimit"] as const) {
     if (split[group].length > 0) {
       toasts.warning(t(NOT_ASKED_KEYS[group], { names: blockedNames(split[group], nameOf) }));
+    }
+  }
+  // NM4 (PAD-966): any other cause, each in its own words, never "indisponível".
+  for (const group of REFUSAL_GROUPS) {
+    if (split[group].length > 0) {
+      toasts.warning(t(REFUSAL_NOTICE_KEYS[group], { names: blockedNames(split[group], nameOf) }));
     }
   }
   if (shouldReportSent(sent, blocked)) {

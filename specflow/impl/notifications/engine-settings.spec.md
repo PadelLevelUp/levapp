@@ -64,6 +64,11 @@ behaviour, `notifications.engine-planning` rule 13). Backend only in this wave (
    right or both, PAD-672), and the student is a candidate only for the spot types it allows; when
    nothing is sent, no choice is passed and they are a candidate for every type. An other-side
    invitation or placement names the side (D11).
+   **A fixed side (PAD-937, `classes.join-requests` NJ5).** A students'-list entry may instead carry one
+   side, left or right; only rule 20's move of a join request writes one (the side the request asked).
+   Such an entry is admitted, offered and placed by automatic entry for that side only, whatever the
+   student's own sides, so a student who plays both sides is never placed on the other side by the move.
+   An entry with no fixed side behaves as above.
 5. **`direct-join`** (`direct_join`, default off: the plan has none). When on, an eligible student who
    sees the session with a spot on a side they fit joins it at once, any time until the class starts:
    before the invitation start, alongside open invitations, and after their own No to an invitation
