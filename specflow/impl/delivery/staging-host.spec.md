@@ -32,13 +32,17 @@ hold.
 ### Rules
 
 1. **Own stack, own state, nothing under the deploy's path filters.** The stack lives in
-   `infra/terraform/staging/` and keeps its state under its own prefix, `levapp/staging`, in the
-   same state bucket production uses (`backend/terraform/backend.tf`). It shares nothing with
-   `backend/terraform` except the names of two existing buckets, written as plain strings. That
-   means no `terraform_remote_state`, no module or data source reading production's stack, and no
-   resource production's stack also declares. No file of the stack or its tests sits under a path
-   that `deploy-staging.yaml`'s `changes` job filters for `backend` or `frontend`. So merging the
-   stack deploys nothing.
+   `infra/terraform/staging/` (a `backend.tf` and exactly one `google_compute_instance`) and keeps
+   its state under its own prefix, `levapp/staging`, in the same state bucket production uses
+   (`backend/terraform/backend.tf`). With production's stack it shares only names written as plain
+   strings: that state bucket, the two bucket names of rule 3, the default network, and the region
+   and zone defaults. That means no `terraform_remote_state`, no module reading production's stack,
+   no data source naming a production resource, no Terraform address production's stack also
+   declares, and no cloud resource `name` or `account_id` equal to one in production's stack (two
+   states creating one cloud object would collide at apply). No file of the stack or its tests sits
+   under a path that `deploy-staging.yaml`'s `changes` job filters for `backend` or `frontend`. So
+   merging the stack runs none of the deploy's build and deploy jobs (`backend`, `frontend`,
+   `admin`); the unfiltered `sync-db` job still runs on every push.
 2. **Grants on existing buckets are additive.** Every IAM resource in the stack is a
    `google_*_iam_member`. A `_iam_binding` would set the role's whole member list, so it would
    remove production's service account from the backups bucket, and the nightly upload would
@@ -69,7 +73,8 @@ hold.
    - The boot image is Debian 12, on a 20 GB standard persistent disk.
    - The machine has its own static external address.
    - `block-project-ssh-keys` is `"true"`, so project-wide personal keys do not land on it.
-   - It needs no network tag, because production's firewall rules have no target tags.
+   - It sits on the network production's firewall rules name, and needs no network tag, because
+     those rules have no target tags.
    - The stack sets no `prevent_destroy` (staging data is a scrubbed copy, rebuilt by every
      refresh).
 6. **The staging deploy reaches only the staging machine.** Every scp and ssh step in
@@ -79,25 +84,34 @@ hold.
    `STAGING_POSTGRES_PW`. The file names no `secrets.GCE_*` and no `secrets.POSTGRES_PW`. The
    secret names are spelled out, not overridden through a GitHub environment: they can be grepped,
    and nothing replaces a value silently.
-7. **The sync gets the backups bucket from the workflow, by the same expression production uses.**
-   The `sync-db` ssh step exports `BACKUP_BUCKET` with exactly the value expression
-   `deploy-prod.yaml` writes into production's `~/.backup.env`: `vars.BACKUP_BUCKET`, falling back
-   to the same default bucket when the variable is empty. Whether that variable is set is not
-   visible from the repository (it is not a repository variable; an organisation variable cannot be
-   read with the session's access), and an empty value with no fallback would make the sync skip
-   (`delivery.staging-data-sync` rule 7) and leave staging's new database empty behind a green job. So the staging machine needs no file that only
-   production's deploy writes (`delivery.staging-data-sync` rule 1).
+7. **The sync gets the backups bucket from the workflow, the way production gets it.** As in
+   `deploy-prod.yaml`'s backup step, the `sync-db` ssh step takes `BACKUP_BUCKET: ${{ vars.BACKUP_BUCKET }}`
+   in its `env:`, names it in `envs:`, and applies the fallback in the remote shell,
+   `BACKUP_BUCKET="${BACKUP_BUCKET:-<default>}"`, with the same default literal production uses. That
+   default is `gs://` plus the name of production's `google_storage_bucket.backups`, the bucket rule
+   3(c) grants. So an unset variable still yields the bucket production writes to and staging can
+   read; an empty value with no fallback would make the sync skip (`delivery.staging-data-sync`
+   rule 7) and leave staging's new database empty behind a green job. The staging machine needs no
+   file that only production's deploy writes (`delivery.staging-data-sync` rule 1). If the variable
+   is set to some other bucket, production backs up there and rule 3(c) grants the wrong one: see
+   Open questions.
 8. **Production's workflows cannot reach the staging machine.** `deploy-prod.yaml` and
-   `repair.yaml` name no `STAGING_GCE_*` secret.
-9. **The stack's tests run where the other tests run.** The CI backend lanes collect
-   `infra/terraform/tests` next to `infra/k8s/tests` (PR A, so the stack's own PR is checked). The
+   `repair.yaml` name no `STAGING_GCE_*` secret. This is a guard: it holds before the switch too, so
+   a green run of it proves nothing about the switch.
+9. **The stack's tests run where the other tests run.** Every CI pytest command that collects
+   `infra/k8s/tests`, the shard-coverage `--collect-only` line included, also collects
+   `infra/terraform/tests` (PR A, so the stack's own PR is checked). The tests cite their criteria
+   with `@pytest.mark.criterion`, registered by a `conftest.py` in that folder so they run alone too. The
    pre-push gate runs them when a file under `infra/terraform/`, `backend/terraform/` or
    `.github/workflows/` changes (`delivery.pre-push-gate` rule 7). The gate's half lands with PR B,
    because its test lives in `backend/padel_app/tests/test_pad930_prepush_node_pin.py`, under the
    deploy's `backend/**` filter. Until then the stack's tests are run by hand before PR A's push.
 ### Not this spec
 - Preparing the machine (Docker, Postgres, nginx, certificates, swap), the DNS records, the
-  certificate copy and the issue bot's move. These are one-time steps, each on the owner's yes, in
+  certificate copy, the issue bot's move, and stopping then removing the old staging containers on
+  production's machine. The new machine's Postgres is created with `POSTGRES_DB=padel_app_staging`,
+  never production's `padel_app` recipe (`backend/terraform/main.tf:100`); the sync's `live` guard
+  does not rely on that alone (`delivery.staging-data-sync` rule 5). These are one-time steps, each on the owner's yes, in
   the stream's runbook (PAD-974 plan item 4). They are not repository behaviour.
 - The engine's own speed. Prod's pass is 16 to 24 s at 102 classes with nothing beside it; making
   it faster is engine work.
@@ -138,13 +152,14 @@ hold.
 
 ### Acceptance Criteria
 
-#### DELIVERY-STAGING-HOST-1: The stack has its own state and deploys nothing when merged (rule 1)
+#### DELIVERY-STAGING-HOST-1: The stack has its own state, and its merge runs no build or deploy job (rule 1)
 - **Given** `infra/terraform/staging/` and `backend/terraform/`
 - **When** a text test reads both, together with `deploy-staging.yaml`'s `changes` filters
 - **Then**:
+  - the folder holds a `backend.tf` and exactly one `google_compute_instance` (so the checks below cannot pass on an empty folder);
   - the staging stack's `backend "gcs"` prefix is `levapp/staging`, and its bucket equals the one in `backend/terraform/backend.tf`;
   - the stack holds no `terraform_remote_state` and no module source under `backend/`;
-  - no resource address appears in both stacks;
+  - no resource address appears in both stacks, and no `name` or `account_id` literal of a staging resource equals one of a production resource;
   - no file under `infra/terraform/` matches any glob of the `backend` or `frontend` filter.
 
 test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_stack_has_its_own_state_and_no_deploy_path`
@@ -193,7 +208,8 @@ test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_machine_sha
 #### DELIVERY-STAGING-HOST-6: Production's firewall admits the staging machine without tags (rule 5)
 - **Given** `backend/terraform/main.tf` and the staging instance
 - **When** a text test reads them
-- **Then** either every `google_compute_firewall` in `main.tf` has no `target_tags`, or the staging instance carries every tag those rules target
+- **Then** the instance's `network_interface` names the same network as `main.tf`'s firewall rules (both by the network's name, `default`)
+- **And** either every `google_compute_firewall` in `main.tf` has no `target_tags`, or the staging instance carries every tag those rules target (today the first holds: no rule has target tags)
 
 test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_production_firewall_admits_the_staging_machine`
 
@@ -212,49 +228,69 @@ test: `backend/padel_app/tests/test_pad974_staging_deploy_target.py` › `test_e
 - **Given** `deploy-staging.yaml`'s job `sync-db` and `deploy-prod.yaml`
 - **When** a workflow-shape test reads them
 - **Then**:
-  - the ssh step that runs `sync-staging-db.sh` passes `BACKUP_BUCKET` into the remote environment (`envs:` names it);
-  - the value it receives resolves exactly as `deploy-prod.yaml`'s `.backup.env` line does: from `vars.BACKUP_BUCKET`, else the same default bucket, so an unset variable still yields the bucket production writes to.
+  - the ssh step that runs `sync-staging-db.sh` has `env: BACKUP_BUCKET: ${{ vars.BACKUP_BUCKET }}` and names it in `envs:`;
+  - its script sets `BACKUP_BUCKET="${BACKUP_BUCKET:-<default>}"` before the sync line, and `<default>` equals the default literal of `deploy-prod.yaml`'s `.backup.env` line and equals `gs://` plus the `name` of `backend/terraform/main.tf`'s `google_storage_bucket.backups`.
 
 test: `backend/padel_app/tests/test_pad974_staging_deploy_target.py` › `test_sync_step_gets_the_backups_bucket_from_the_repo_variable`
 
 #### DELIVERY-STAGING-HOST-9: Production's workflows cannot reach the staging machine (rule 8)
 - **Given** `.github/workflows/deploy-prod.yaml` and `.github/workflows/repair.yaml`
 - **When** a text test reads them
-- **Then** neither contains `STAGING_GCE_`
+- **Then** neither contains `STAGING_GCE_` (a guard: green before the switch too)
 
 test: `backend/padel_app/tests/test_pad974_staging_deploy_target.py` › `test_production_workflows_name_no_staging_host_secret`
 
 #### DELIVERY-STAGING-HOST-10: CI collects the stack's tests (rule 9)
 - **Given** `.github/workflows/backend-tests.yaml`
 - **When** a text test reads it
-- **Then** every `pytest` command that names `../infra/k8s/tests` also names `../infra/terraform/tests`
+- **Then** every `pytest` command that names `../infra/k8s/tests`, the `--collect-only` shard-coverage line included, also names `../infra/terraform/tests`
 
-test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_ci_and_gate_collect_the_stack_tests`
+test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_ci_lanes_collect_the_stack_tests`
 
 ### Waves
 1. **PR A (inert).** DELIVERY-STAGING-HOST-1 to -6 and -10, on `infra/terraform/staging/**`,
-   `infra/terraform/tests/**` and `.github/workflows/backend-tests.yaml`. No path under `backend/`
-   or `frontend/`, so the deploy's `backend`, `frontend` and `admin` jobs are skipped (the unfiltered
-   `sync-db` job still runs; see the stream's PR table).
+   `infra/terraform/tests/**` and `.github/workflows/backend-tests.yaml` (its three pytest lines),
+   with `delivery.backend-ci-lanes`' DELIVERY-BACKEND-CI-LANES-5 amended ("the paths the lane
+   collects", no longer "three"). No path under `backend/` or `frontend/`, so the deploy's
+   `backend`, `frontend` and `admin` jobs are skipped (the unfiltered `sync-db` job still runs; see
+   the stream's PR table). `test_backend_ci_shard_durations.py`'s `OUTSIDE` tuple, which names the
+   outside paths, is updated in PR B (it is under `backend/**`; it stays green meanwhile because the
+   durations file holds no terraform ids). The cortex record of the reversed decision lands here.
 2. **PR B (the switch).** DELIVERY-STAGING-HOST-7 to -9, DELIVERY-PREPUSH-6 (the gate,
    `.githooks/prepush-gate.sh`, `test_pad930_prepush_node_pin.py`), and the amendments of
-   `delivery.staging-data-sync` (rules 1 and 5, DELIVERY-STAGING-DATA-SYNC-4, new -17) and
-   `admin.foundation` (rule 12). Surfaces: `deploy-staging.yaml`, `sync-staging-db.sh` (the live
-   guard), `test_pad588_rollout.py:375`, `:382`, `test_pad695_worker_role.py:375`, and the new
-   tests. Merged only on the owner's yes, after the machine is prepared, the secrets set and the
-   certificates in place.
+   `delivery.staging-data-sync` (rules 1 and 5, DELIVERY-STAGING-DATA-SYNC-4, new -17 and -18; -18
+   pins behaviour the script has today, so its test is green before the change) and
+   `admin.foundation` (rule 12). Surfaces: `deploy-staging.yaml` (also its comments :14-17 and :54),
+   `sync-staging-db.sh` (the live guard), `test_pad588_rollout.py:375`, `:382` and
+   `test_pad695_worker_role.py:360-375`, which are parametrized over both workflows: the secret
+   name is keyed on the workflow (`STAGING_GCE_USER` for staging, `GCE_USER` for production), never
+   renamed for both. Also `test_backend_ci_shard_durations.py` (`OUTSIDE`), and the new tests.
+   Read but unchanged: `infra/k8s/tests/test_pad702_config.py` (reads every `-e` line of the staging
+   workflow; it overrides `POSTGRES_PW`, so the rename is safe there) and the other tests that read
+   `deploy-staging.yaml` (`test_pad589`, `606`, `922`, `697`, `704`, `531`, `614`, `b666`). Merged
+   only on the owner's yes, after the machine is prepared, the secrets set and the certificates in
+   place. A green `sync-db` job is not proof that the copy happened (a missing env file, container,
+   `gsutil` or bucket makes it skip with exit 0): after the switch, one by-hand `reload` dispatch
+   must show a restore line, not `SKIPPED`.
 3. **PR C (clean-up).** DELIVERY-STAGING-HOST-11 (added with PR C's spec commit) and the
    `delivery.database-backup` amendment (rule 1, DELIVERY-DATABASE-BACKUP-1). Surfaces:
    `backend/terraform/main.tf:138-142`, `deploy-prod.yaml:354`, `:212-213`, `backup.sh:41`,
-   `test_backup_script.py`. It is promoted to production **before** the staging database is
-   dropped from production's Postgres.
+   `test_backup_script.py` (:96, :110 renamed, :115, :125, :213-217). **Not inert**: it is under
+   `backend/**`, so it deploys staging and, on promotion, production; the `main.tf` change takes
+   effect only through an owner-approved `terraform apply` of production's stack. Preconditions: the
+   old staging containers are removed from production's machine (runbook step 11; they use the
+   staging bucket through production's account until then). Order: promoted to production, prod's
+   `~/.backup.env` read back without the staging database, then the staging database dropped from
+   production's Postgres.
 
 ### Open questions
 - **The 10 Oct owner decision "No separate staging VM"**
   (`cortex/world/decisions/hosting-architecture.md` decision 1, repeated in `gke-readiness`).
   PAD-974 is the owner's own later order (2026-12-09) and reverses it. The reversal is not yet
-  recorded in cortex (plan item 4, lead). Decision: write the spec now; nothing in it merges before
-  the cortex record lands. If the owner did not mean to reverse decision 1, this spec stops.
+  recorded in cortex (plan item 4, lead). Resolved: the orchestrator confirmed PAD-974 is the
+  owner's word for the move (M-16785); the cortex record of the reversal
+  (`cortex/world/decisions/staging-on-its-own-vm.md`, plus a line in each of the two old files)
+  lands in PR A, before anything else merges.
 - **Machine size** — still open (the owner is deciding). Options: e2-micro (≈ $11.50/month) or
   e2-small (≈ $18/month). Decision until then: e2-small, because a pass is about 16 CPU-seconds and an
   e2-micro sustains 15 CPU-seconds a minute. Flipping it changes rule 5's default and
@@ -270,12 +306,18 @@ test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_ci_and_gate
 
   Decision: (a).
 - **`vars.BACKUP_BUCKET`** — not readable from this session (not a repository variable; the
-  organisation's variables need admin access). Rule 7 makes the staging step use production's
-  exact expression, fallback included, so the answer does not matter to the switch. The owner can
-  confirm it with one look at the organisation's Actions variables.
+  organisation's variables need admin access). Unset, rule 7's fallback gives the backups bucket
+  rule 3(c) grants. Set to that same bucket, the same. Set to any other bucket, production backs
+  up there and staging cannot read it: the sync's `gsutil ls` error is swallowed, it logs
+  `SKIPPED: no nightly dump` and staging stays empty behind a green job. So before PR B merges the
+  owner confirms the variable is unset or names the Terraform backups bucket (one look at the
+  organisation's Actions variables); otherwise rule 3(c) is changed to that bucket first.
 - **P-DELIVERY-6** is amended in its own commit with PR B's spec commits (orchestrator decision D3,
   M-16785, 2026-12-09): a live copy is refused off the shared server, and the "does not promise
   moving staging off the shared server" line is replaced.
+- **Retiring the old staging containers** on production's machine (API, worker, events, web,
+  admin) is runbook steps 7 and 11, not repository behaviour (see Not this spec). The done-when
+  below depends on it, and PR C's `main.tf` change waits for it.
 - **The stream's done-when** (orchestrator decision D4, M-16785) is "no skipped engine run and no
   pass over 30 s through a staging deploy". It is measured on production's log after the switch. It
   is not a repository criterion, so it has no test here.
