@@ -458,11 +458,15 @@ class TableStore:
         from padel_app.models import EngineSession
         from padel_app.models.lesson_instances import LessonInstance
 
+        from sqlalchemy.orm import selectinload
+
         since = utc_to_wall_naive(self.clock() - AFTER_CLASS)
         rows = (db.session.query(EngineSession.coach_id, LessonInstance)
                 .join(LessonInstance, LessonInstance.id == EngineSession.lesson_instance_id)
                 .filter(LessonInstance.start_datetime >= since, LessonInstance.status != "canceled",
                         LessonInstance.notifications_enabled.is_(True))      # narrows the read; the predicate decides
+                # Rule 26 (PAD-945): the fills switch reads each occurrence's class; one read for all of them.
+                .options(selectinload(LessonInstance.lesson))
                 .order_by(LessonInstance.start_datetime, LessonInstance.id).all())
         asking = self._switched_on(rows)
         self.last_fills = frozenset(str(inst.id) for inst, fills in asking if fills)
@@ -490,6 +494,62 @@ class TableStore:
 
         # Rule 25: a session's coach does not change during a pass.
         return _cached(("coach_of", str(session)), lambda: db.session.get(EngineSession, int(session)).coach_id)
+
+    def kept(self, sessions: Iterable[str]) -> dict[str, tuple]:
+        """Rule 26 (PAD-945 part 2): for each session, what the skip keeps of its own rows: per kept table, the
+        frozenset of ``(id, updated_at)`` (plus ``xmin`` on Postgres, which every write changes, the app's or
+        not, whatever the clock). Set-based: one statement per table whatever the number of sessions. An
+        insert, an update or a delete of any of those rows, by any process, changes the value."""
+        from sqlalchemy import literal_column
+
+        from padel_app.models import EngineExclusion, EngineInvitation, EngineSession, Lesson, ReminderAttempt
+        from padel_app.models.Association_CoachLesson import Association_CoachLesson
+        from padel_app.models.Association_CoachLessonInstance import Association_CoachLessonInstance
+        from padel_app.models.Association_PlayerLesson import Association_PlayerLesson
+        from padel_app.models.lesson_instances import LessonInstance
+        from padel_app.models.presences import Presence
+        from padel_app.models.waiting_list_entry import WaitingListEntry
+
+        iids = sorted({int(s) for s in sessions})
+        if not iids:
+            return {}
+        postgres = db.engine.dialect.name == "postgresql"
+
+        def rows(model, key, ids, pk=None):
+            pk = pk if pk is not None else model.id
+            version = (literal_column(f"{model.__tablename__}.xmin"),) if postgres else ()
+            out: dict[int, set] = {}
+            for r in db.session.query(key, pk, model.updated_at, *version).filter(key.in_(ids)).all():
+                out.setdefault(int(r[0]), set()).add(tuple(str(v) for v in r[1:]))
+            return out
+
+        lesson_of, cache = {}, _RUN_CACHE.get()
+        for i, lid, coach_id in (db.session.query(LessonInstance.id, LessonInstance.lesson_id, EngineSession.coach_id)
+                                 .join(EngineSession, EngineSession.lesson_instance_id == LessonInstance.id)
+                                 .filter(LessonInstance.id.in_(iids)).all()):
+            lesson_of[int(i)] = int(lid) if lid is not None else None
+            if cache is not None:                    # rule 25: the pass then asks no coach per session
+                cache.setdefault(("coach_of", str(i)), coach_id)
+        lids = sorted({lid for lid in lesson_of.values() if lid is not None})
+        by_session = [
+            rows(EngineSession, EngineSession.lesson_instance_id, iids, EngineSession.lesson_instance_id),
+            rows(LessonInstance, LessonInstance.id, iids),
+            rows(Association_CoachLessonInstance, Association_CoachLessonInstance.lesson_instance_id, iids),
+            rows(Presence, Presence.lesson_instance_id, iids),
+            rows(EngineInvitation, EngineInvitation.lesson_instance_id, iids),
+            rows(WaitingListEntry, WaitingListEntry.lesson_instance_id, iids),
+            rows(ReminderAttempt, ReminderAttempt.lesson_instance_id, iids),
+            rows(EngineExclusion, EngineExclusion.lesson_instance_id, iids),
+        ]
+        by_lesson = [
+            rows(Lesson, Lesson.id, lids),
+            rows(Association_CoachLesson, Association_CoachLesson.lesson_id, lids),
+            rows(Association_PlayerLesson, Association_PlayerLesson.lesson_id, lids),
+        ] if lids else [{}, {}, {}]
+        return {str(i): (lesson_of.get(i),
+                         *(frozenset(t.get(i, ())) for t in by_session),
+                         *(frozenset(t.get(lesson_of.get(i), ())) for t in by_lesson))
+                for i in iids}
 
     def snapshot(self, session: str) -> SessionSnapshot:
         from padel_app.models import EngineExclusion, EngineInvitation, EngineSession, ReminderAttempt, User

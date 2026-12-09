@@ -6796,18 +6796,15 @@ def respond_to_waiting_list(
     if action not in ("yes", "no"):
         return {"action": "unknown"}
 
-    # PAD-124: mark the offer message answered so the bubble renders its settled
-    # state on reload, exactly as the reminder bubble does. Done for both answers
-    # — "no" also closes the question.
-    _mark_waiting_list_offer_responded(
-        coach.user_id, acting_user_id, lesson_instance_id, action
-    )
-
     if action == "yes" and _on_new_engine(instance):
         # PAD-918 (invitations NB2, INVITATIONS-121): the sorry's yes joins the session's students' list.
         from padel_app.services.engine_entry import sorry_joins_waiting_list
 
         result = sorry_joins_waiting_list(instance, player, config, now)
+        if result.get("action") != "added_to_waiting_list":
+            # NB7: the engine refused the join, so nothing is confirmed and the offer stays answerable.
+            return result
+        _mark_waiting_list_offer_responded(coach.user_id, acting_user_id, lesson_instance_id, action)
         if coach.user_id and not result.get("alreadyWaiting"):
             _send_system_message(
                 coach_user_id=coach.user_id,
@@ -6819,6 +6816,13 @@ def respond_to_waiting_list(
                 class_instance_id=instance.id,
             )
         return result
+
+    # PAD-124: mark the offer message answered so the bubble renders its settled
+    # state on reload, exactly as the reminder bubble does. Done for both answers
+    # — "no" also closes the question.
+    _mark_waiting_list_offer_responded(
+        coach.user_id, acting_user_id, lesson_instance_id, action
+    )
 
     if action == "yes":
         # Upsert waiting list entry

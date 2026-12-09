@@ -317,6 +317,9 @@ export function MessageBubble({
         setLocalResponse('accepted');
       } else if (result.action === "declined") {
         setLocalResponse('declined');
+      } else if (result.action === "refused") {
+        // invitations NB7: the engine refused the join; nothing was recorded and the offer stays open.
+        toast.error(t("calendar.waitingList.failed"), { description: t(joinRefusalKey(result.code)) });
       } else {
         toast.error(t("messages.somethingWentWrong"));
       }

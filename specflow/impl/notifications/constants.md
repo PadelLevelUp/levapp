@@ -1,6 +1,7 @@
 ---
 constants:
   ENGINE_RUN_EVERY: "1 minute"
+  ENGINE_FULL_RUN_EVERY: "15 minutes"
   ENGINE_T_FLOOR: "1 minute"
   SIDE_QUOTA: "capacity / 2"
   LOWER_TIER_PER_SPOT: 1
@@ -21,6 +22,8 @@ Facts used by more than one surface of the redesigned invitation engine (PAD-899
 suite.
 
 - `ENGINE_RUN_EVERY`: the background planning run's period (plan §6).
+- `ENGINE_FULL_RUN_EVERY`: the longest a session that rule 26 skips goes without a full run; staggered by
+  session id (engine-store rule 26, PAD-945 part 2). A bound for out-of-app writes only.
 - `ENGINE_T_FLOOR`: the smallest value a timing setting may take (`between_rounds`, `between_groups`,
   ruling D-E6). Today's floor is 15 minutes (`MIN_INACTIVE_MINUTES`,
   `backend/padel_app/models/notification_config.py:382`).
