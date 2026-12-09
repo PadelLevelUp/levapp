@@ -25,7 +25,8 @@ tickets (PAD-687 … PAD-709) live there. Nothing in this record changed a serve
 - [2026-10-10 hosting architecture](2026-10-10-hosting-architecture.md): the host size (it was an
   e2-micro; resized, see §2) and the "Cloud Run only after the code split" platform line (the
   target is now GKE Autopilot). Its owner decisions 2 (no Cloud SQL) and 3 (`api.levapp.app`)
-  stand; decision 1 (no separate staging VM) stands while we are on the VM.
+  stand; decision 1 (no separate staging VM) stands while we are on the VM
+  (reversed 2026-12-09, PAD-974: [staging on its own VM](staging-on-its-own-vm.md)).
 - [2026-09-09 single worker until SSE broker](2026-09-09-single-worker-until-sse-broker.md): the
   broker is **Postgres LISTEN/NOTIFY**, not Redis pub/sub. The single-worker rule itself (R-027)
   stands until its exit condition below is met.
