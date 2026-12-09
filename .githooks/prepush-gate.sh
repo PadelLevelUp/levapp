@@ -17,6 +17,8 @@
 #                       module, and every source-scanning guard (ratchets, heads, registries…);
 #                       a changed route module (padel_app/modules/) adds test_frontend_api_authz.py;
 #                       --full, or a change to models/migrations, runs the whole suite
+#   backend/, infra/k8s/ or a deploy workflow changed  pytest infra/k8s/tests (rule 6): the manifests' tests read the
+#                       backend's environment keys; needs kubectl, and fails by name without it
 #   cortex/             `cortex store validate` reports no error
 #   specflow/           `cortex validate` names none of the changed files (INDEX.md excluded: generated)
 #   specflow/INDEX.md   refused beside any other changed file (rule 5); alone it is the regenerate PR
@@ -221,6 +223,29 @@ $(grep -lE 'rglob\(|os\.walk\(|ast\.parse\(|check_alembic|LEGACY_MAX|git ls-file
     echo "(backend selection: $(printf '%s\n' $SELECT | grep -c .) test paths — guards + changed + importers)"
   fi
   step "pytest (sqlite)" bash -c "cd backend && PYTHONPATH=\$PWD '$PY' -m pytest $SELECT -q -p no:warnings -p no:cacheprovider"
+fi
+
+# 4b. The GKE manifests' tests (delivery.pre-push-gate rule 6). CI runs ../infra/k8s/tests in every
+#     backend lane (backend-tests.yaml) and in k8s-lint.yaml. They read the backend: an environment
+#     key the code reads with no manifest source fails test_pad702_config, which passed this gate
+#     and went red on CI (#1100). They skip themselves without kubectl, so the gate refuses instead.
+K8S_TOUCH='^backend/|^infra/k8s/|^\.github/workflows/deploy-(staging|prod)\.yaml$'
+KUBECTL="${PREPUSH_KUBECTL:-kubectl}"
+if [ -n "$TREE_ONLY" ]; then
+  :
+elif changed "$K8S_TOUCH" || [ $FULL -eq 1 ]; then
+  if [ ! -x "$PY" ]; then
+    if ! backend_due && [ $FULL -eq 0 ]; then   # otherwise step 4 has said so already
+      red "infra/k8s or a deploy workflow changed but backend/.venv is missing: create it (or symlink the main checkout's) first."
+      FAILED+=("backend dependencies")
+    fi
+  elif ! command -v "$KUBECTL" >/dev/null 2>&1; then
+    red "backend/ or infra/k8s changed but kubectl is not on PATH: the manifests' tests (infra/k8s/tests) skip without it, and CI runs them."
+    red "Fix: brew install kubectl   (the client alone; no cluster is contacted)"
+    FAILED+=("kubectl")
+  else
+    step "k8s manifest and config tests" "$PY" -m pytest infra/k8s/tests -q -p no:warnings -p no:cacheprovider
+  fi
 fi
 
 # 5. The knowledge layer: the 4.0 store has no error; the 3.x spec tree names none of the changed files.
