@@ -769,6 +769,31 @@ def open_sides(instance) -> list[str]:
     return sorted(TO_APP_SIDE[v] for v in sides)
 
 
+def side_ask(instance, coach_id: int, player_ids) -> list[dict]:
+    """classes.instance-enrollment rule 16 (PAD-965): of the students a coach is about to add to this
+    new-engine session, those whose sides (their side with this coach: ``both`` is both) contain no open
+    side while the session has one, as ``{playerId, playerSides, openSides}``. ``[]`` for an occurrence that
+    is not a new-engine session yet, and when the session has no open place at all. A student with no side
+    is not asked (the engine leaves them unplaced)."""
+    from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
+    from padel_app.services.engine_switch import new_engine_ids
+
+    ids = [int(p) for p in player_ids]
+    if not ids or getattr(instance, "id", None) is None or not new_engine_ids([instance.id]):
+        return []
+    opened = open_sides(instance)
+    if not opened:
+        return []
+    links = {cp.player_id: cp.side for cp in Association_CoachPlayer.query.filter(
+        Association_CoachPlayer.coach_id == coach_id, Association_CoachPlayer.player_id.in_(ids)).all()}
+    asked = []
+    for pid in ids:
+        sides = {"left": ["left"], "right": ["right"], "both": ["left", "right"]}.get(links.get(pid), [])
+        if sides and not set(sides) & set(opened):
+            asked.append({"playerId": pid, "playerSides": sides, "openSides": opened})
+    return asked
+
+
 def coach_invites(instance, player_ids, now: datetime | None = None) -> tuple[list[int], dict[int, str]]:
     """notifications.manual NM1 (engine-answers rule 15): the coach's invitation by hand on a new-engine
     session, one ``CoachInvites`` for the students the route let through. Returns the students invited
