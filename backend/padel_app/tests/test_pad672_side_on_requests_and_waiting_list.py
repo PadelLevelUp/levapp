@@ -282,7 +282,7 @@ def _moved_state(instance, player_id):
     entry = next(w for w in snap.waiting_list if w.student == str(player_id))
     student, settings = snap.students[str(player_id)], settings_for(str(instance.id))
     admits = tuple(planner._entry_admits(entry, student, frozenset({v}), settings) for v in ("L", "R"))
-    return status, (entry.list, entry.sides), admits
+    return status, (entry.list, entry.side), admits
 
 
 @pytest.mark.parametrize("lefts,accepted,moves", [(4, "left", True), (5, "right", True), (4, "right", False)],
@@ -306,7 +306,7 @@ def test_on_a_new_engine_class_a_request_whose_side_fills_moves_through_the_engi
         rid, _ = _request(coach, level, instance, f"p{tag}-taker", accepted)
         assert decide_join_request_service(rid, coach, accept=True, confirm=True).status == "accepted"
         if moves:
-            assert _moved_state(instance, seeker) == ("superseded", ("students", "own"), (True, False))
+            assert _moved_state(instance, seeker) == ("superseded", ("students", "L"), (True, False))
         else:
             assert _moved_state(instance, seeker) == ("pending", None, None)
 

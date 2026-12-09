@@ -302,3 +302,251 @@ def test_a_chain_of_fills_ends_and_is_cut_at_the_bound(app, monkeypatch, caplog)
         _invite_and_answer(instance, a, "yes")
         assert len(calls) == engine_entry.FILL_PASSES_MAX
         assert any("FILL_PASSES_MAX" in r.getMessage() for r in caplog.records)
+
+
+def _messages_to(player_id, since):
+    return [m[2] or "" for m in _to_student(player_id, since)]
+
+
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-57")
+@pytest.mark.parametrize("path", ["engine placement", "coach's add"])
+def test_a_both_sides_requester_moved_by_rule_20_waits_for_the_side_they_asked(app, path):
+    """Rule 20's move of a requester who plays both sides joins the list for the side they asked, never their
+    own sides: automatic entry must not place them on the other side, and they are never told they wait
+    while placed (agent 2's review of 9 Dec 2026, finding 1)."""
+    from padel_app.services.class_join_request_service import decide_join_request_service
+    from padel_app.tests.test_pad808_coach_add_side import _flexible
+
+    with app.app_context():
+        coach, level, instance = _class(f"nj5i{path[0]}", lefts=4)          # one left, one right place
+        _config(coach, auto_accept_join_requests=path == "engine placement")
+        _auto_entry(coach)
+        b_rid, b = _request(coach, level, instance, f"pnj5i{path[0]}-b", "right")
+        _flexible(coach, b)                                                  # B plays both sides
+        since = _last_message_id()
+        if path == "engine placement":
+            a = _student(coach, level, f"pnj5i{path[0]}-a", "right")
+            _direct_join(instance, coach, a, "right")                        # A takes the last right place
+        else:
+            a_rid, a = _request(coach, level, instance, f"pnj5i{path[0]}-a", "right")
+            assert decide_join_request_service(a_rid, coach, accept=True, confirm=True).status == "accepted"
+        assert _going(instance, a)
+        assert not _going(instance, b), "B was placed on the other side by the move's own join"
+        assert _req(b_rid).status == "superseded" and _on_list(instance, b)
+        assert len(_told_moved(b, since)) == 1
+        assert not [t for t in _messages_to(b, since) if "inscrito" in t]   # never told they are in the class
+
+
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-57")
+def test_a_requester_the_moves_join_left_going_is_accepted_quietly(app, monkeypatch):
+    """The guard behind the explicit side: if the move's own join ever leaves the student going, their request
+    is accepted (rule 23), they are not told they wait, and they are not superseded."""
+    from padel_app.services import engine_entry
+
+    with app.app_context():
+        coach, level, instance = _class("nj5j", lefts=4)                    # one left, one right place
+        _config(coach, auto_accept_join_requests=True)
+        b_rid, b = _request(coach, level, instance, "pnj5j-b", "right")
+        a = _student(coach, level, "pnj5j-a", "right")
+        real = engine_entry.request_moves_to_waiting_list
+
+        def join_that_places(inst, player_id, side, now=None):
+            ok = real(inst, player_id, side, now)
+            from padel_app.services.lesson_service import enrol
+
+            enrol(player_id, inst, "fill", new_engine=True)                 # as if the join had placed them
+            db.session.commit()
+            return ok
+
+        monkeypatch.setattr(engine_entry, "request_moves_to_waiting_list", join_that_places)
+        since = _last_message_id()
+        _direct_join(instance, coach, a, "right")
+        assert _going(instance, b)
+        assert _req(b_rid).status == "accepted"
+        assert _told_moved(b, since) == [] and _told_full(b, since) == []
+
+
+# --- agent 2's review of 9 Dec 2026: the lock, the night push, and the gaps ---------------------------------
+
+def _full_with_pending(tag):
+    """A full class (lefts=5 and one more right student placed) and B's pending `both` request."""
+    coach, level, instance = _class(tag, lefts=5)
+    _config(coach, auto_accept_join_requests=True)
+    b_rid, b = _request(coach, level, instance, f"p{tag}-b", "both")
+    return coach, level, instance, b_rid, b
+
+
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-58")
+def test_two_closers_never_close_one_request_twice(app):
+    from sqlalchemy import text
+
+    from padel_app.services.class_join_request_service import supersede_pending_requests
+
+    with app.app_context():
+        coach, level, instance, b_rid, b = _full_with_pending("nj5k")
+        a = _student(coach, level, "pnj5k-a", "right")
+        _direct_join(instance, coach, a, "right")                            # full; NJ5 closed B's request
+        since = _last_message_id()
+        assert supersede_pending_requests(instance) == []                    # a second closer finds nothing
+        assert _told_full(b, since) == []
+
+        if db.engine.dialect.name == "postgresql":                           # the lock itself (CI's Postgres lane)
+            c_rid, c = _request(coach, level, instance, "pnj5k-c", "both")
+            with db.engine.connect() as other:
+                tx = other.begin()
+                other.execute(text("SELECT id FROM class_join_requests WHERE id = :i FOR UPDATE"), {"i": c_rid})
+                assert supersede_pending_requests(instance) == []            # locked by the other closer: skipped
+                tx.rollback()
+            assert [r.id for r in supersede_pending_requests(instance)] == [c_rid]
+            assert len(_told_full(c, since)) == 1
+
+
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-59")
+@pytest.mark.parametrize("who", ["the run", "a request"])
+def test_the_runs_coach_push_waits_for_the_end_of_the_quiet_hours(app, monkeypatch, who):
+    from datetime import datetime, time
+
+    from padel_app.services import engine_runner
+    from padel_app.utils.dates import utcnow_naive
+
+    pushes = []
+    monkeypatch.setattr("padel_app.utils.push_notifications.send_push_notification",
+                        lambda **kw: pushes.append(kw.get("title")))
+    with app.app_context():
+        coach, level, instance, b_rid, b = _full_with_pending(f"nj5l{who[0]}")
+        _config(coach, quiet_hours_enabled=True, quiet_hours_start="00:00", quiet_hours_end="07:00")
+        a = _student(coach, level, f"pnj5l{who[0]}-a", "right")
+        night = datetime.combine(utcnow_naive().date(), time(3, 0))          # inside the default 00:00-07:00
+        since = _last_message_id()
+        if who == "the run":
+            _auto_entry(coach)
+            _waiting(instance, coach, a, "right")
+            engine_runner.run_tick(night)
+        else:
+            from padel_app.models.players import Player
+            from padel_app.services.class_join_request_service import _join_new_engine
+
+            _join_new_engine(db.session.get(Player, a), instance, coach.id, "right", None, night)
+        assert _going(instance, a) and _req(b_rid).status == "superseded"
+        assert len(_coach_alerted(b_rid, b, since)) == 1                     # the alert message is written
+        full_pushes = [t for t in pushes if t in ("Aula cheia", "Class full")]
+        assert full_pushes == ([] if who == "the run" else [full_pushes[0]] if full_pushes else ["missing"])
+
+
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-52")
+def test_the_placed_student_and_those_in_the_class_are_told_nothing(app):
+    from padel_app.models import Presence
+
+    with app.app_context():
+        coach, level, instance = _class("nj5m", lefts=5)
+        _config(coach, auto_accept_join_requests=False)
+        _request(coach, level, instance, "pnj5m-b", "both")
+        a = _student(coach, level, "pnj5m-a", "right")
+        inside = [p.player_id for p in Presence.query.filter_by(lesson_instance_id=instance.id).all()]
+        since = _last_message_id()
+        _invite_and_answer(instance, a, "yes")
+        for pid in [a] + inside:
+            assert _told_full(pid, since) == [] and _told_moved(pid, since) == [], pid
+
+
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-54")
+def test_a_non_regulars_return_is_a_fill(app):
+    from padel_app.models import Presence
+    from padel_app.services import engine_entry
+
+    with app.app_context():
+        coach, level, instance = _class("nj5n", lefts=5)                    # one right place
+        _config(coach, auto_accept_join_requests=False)
+        a = _student(coach, level, "pnj5n-a", "right")
+        _invite_and_answer(instance, a, "yes")                               # full, A not a regular
+        presence = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=a).one()
+        engine_entry.answer_attendance_request(instance, presence, "no")     # A's own No: a place again
+        b_rid, b = _request(coach, level, instance, "pnj5n-b", "both")
+        since = _last_message_id()
+        db.session.expire_all()
+        engine_entry.answer_attendance_request(instance, db.session.get(Presence, presence.id), "yes")
+        assert _going(instance, a)                                           # "returns": the last place
+        assert _req(b_rid).status == "superseded" and len(_told_full(b, since)) == 1
+
+
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-54")
+def test_two_placements_in_one_session_in_one_run_close_once(app):
+    from padel_app.services import engine_runner
+    from padel_app.utils.dates import utcnow_naive
+
+    with app.app_context():
+        coach, level, instance = _class("nj5o", lefts=4)                    # one left, one right place
+        _config(coach, auto_accept_join_requests=False)
+        _auto_entry(coach)
+        b_rid, b = _request(coach, level, instance, "pnj5o-b", "both")
+        r = _student(coach, level, "pnj5o-r", "right")
+        lft = _student(coach, level, "pnj5o-l", "left")
+        _waiting(instance, coach, r, "right")
+        _waiting(instance, coach, lft, "left")
+        since = _last_message_id()
+        engine_runner.run_tick(utcnow_naive())
+        assert _going(instance, r) and _going(instance, lft)
+        assert _req(b_rid).status == "superseded" and len(_told_full(b, since)) == 1
+
+
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-54")
+def test_one_sessions_failure_in_the_run_leaves_the_others(app, monkeypatch, caplog):
+    from padel_app.services import class_join_request_service, engine_runner
+    from padel_app.utils.dates import utcnow_naive
+
+    with app.app_context():
+        first = _setup_for("auto entry in the run", "nj5p1")
+        second = _setup_for("auto entry in the run", "nj5p2")
+        real = class_join_request_service.supersede_pending_requests
+
+        def failing_for_the_first(instance, **kwargs):
+            if instance.id == first[2].id:
+                raise RuntimeError("superseding failed")
+            return real(instance, **kwargs)
+
+        monkeypatch.setattr(class_join_request_service, "supersede_pending_requests", failing_for_the_first)
+        caplog.set_level(logging.ERROR)
+        engine_runner.run_tick(utcnow_naive())
+        assert _req(first[3]).status == "pending" and _going(first[2], first[5])
+        assert _req(second[3]).status == "superseded"
+        assert any("NJ5" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-54")
+def test_semi_automatic_mode_answers_send_at_once_and_their_placements_fill(app):
+    """`engine_approval.respond` (the coach's approve or dismiss): its outbox now goes in the request, as every
+    other way into the engine sends it, and an automatic entry its re-plan makes is a fill (NJ5)."""
+    from datetime import timedelta as td
+
+    from padel_app.models import EngineEffect, EngineSession
+    from padel_app.services import engine_approval, engine_runner
+    from padel_app.utils.dates import utc_to_wall_naive, utcnow_naive
+
+    with app.app_context():
+        coach, level, instance = _class("nj5q", lefts=5)                    # one right place
+        _config(coach, auto_accept_join_requests=False, invitation_mode="semi_automatic")
+        cfg = _config(coach)
+        cfg.invitation_start_timing = {"type": "hours_before", "value": 48}
+        cfg.reminder_type, cfg.reminder_value = "hours_before", 24
+        db.session.commit()
+        start = utc_to_wall_naive(utcnow_naive()).replace(second=0, microsecond=0) + td(hours=30)
+        instance.start_datetime, instance.end_datetime = start, start + td(hours=1)  # in the window
+        db.session.commit()
+        for k in range(3):
+            _student(coach, level, f"pnj5q-p{k}", "right")                   # candidates for a group
+        engine_runner.run_tick(utcnow_naive())                               # asks the coach (semi-automatic)
+        db.session.expire_all()
+        pending = db.session.get(EngineSession, instance.id).pending
+        assert pending, "no approval request to answer"
+        request_id = pending[0]["request"]
+        _auto_entry(coach)
+        b_rid, b = _request(coach, level, instance, "pnj5q-b", "both")
+        w = _student(coach, level, "pnj5q-w", "right")
+        _waiting(instance, coach, w, "right")
+        since = _last_message_id()
+        engine_approval.respond(request_id, "dismiss", coach.id)
+        db.session.expire_all()
+        assert _going(instance, w)                                           # automatic entry at the re-plan
+        assert _req(b_rid).status == "superseded" and len(_told_full(b, since)) == 1
+        assert EngineEffect.query.filter(EngineEffect.lesson_instance_id == instance.id,
+                                         EngineEffect.dispatched_at.is_(None)).count() == 0   # sent at once

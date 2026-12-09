@@ -207,6 +207,8 @@ def _entry_admits(entry: WaitingListEntry, student: Student, values: frozenset[s
     decides whether the clients offer the choice."""
     if entry.list == "coach":
         return entry.side is None or entry.side in values
+    if entry.side is not None:            # join-requests rule 20 (NJ5): a moved request waits for its own side
+        return entry.side in values
     if entry.sides in (None, "both"):
         return True
     if entry.sides == "own":
@@ -460,6 +462,8 @@ def _offer_sides(tier: Tier, student: Student, values: frozenset[str], snapshot:
             return frozenset({entry.side}) & values
     if tier.source == "students_list":
         entry = _entry(snapshot, student.id, "students")
+        if entry is not None and entry.side is not None:       # a moved request's side (join-requests NJ5)
+            return frozenset({entry.side}) & values
         if entry is not None and entry.sides == "other":
             return values - student.sides
     if tier.source == "pool" and tier.side == "other":
@@ -797,6 +801,8 @@ def auto_entries(snapshot: SessionSnapshot, settings: EngineSettings, now: datet
                 continue                                      # every gate its tier holds (tiers rules 3, 10)
             if which == "coach":
                 sides = frozenset({w.side}) if w.side else frozenset(SIDES)
+            elif w.side:                                    # a moved request's side (join-requests NJ5)
+                sides = frozenset({w.side})
             elif w.sides == "other":
                 sides = frozenset(SIDES) - student.sides
             elif w.sides == "both":                         # the student accepts either side

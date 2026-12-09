@@ -177,12 +177,20 @@ def handle(instance, request, now: datetime | None = None) -> list:
     return effects
 
 
+def _quiet_for_coach(session: str, now: datetime | None) -> bool:
+    """Whether ``now`` falls in the quiet hours of the session's coach (the engine's own setting)."""
+    from padel_app.invitation_engine import timeline
+    from padel_app.services.engine_store import settings_for
+
+    return timeline.is_quiet(settings_for(session), now or utcnow_naive())
+
+
 #: classes.join-requests NJ5 (specflow const FILL_PASSES_MAX): the most nested passes of the fill rules.
 FILL_PASSES_MAX = 5
 _FILL_PASSES: "contextvars.ContextVar[int]" = contextvars.ContextVar("join_requests_nj5_passes", default=0)
 
 
-def after_placements(effects, now: datetime | None = None) -> None:
+def after_placements(effects, now: datetime | None = None, *, from_run: bool = False) -> None:
     """classes.join-requests NJ5 (PAD-937 Q4): every ``Placed`` the engine applied is a fill for rules 10, 11
     and 20, as a coach's add is (NJ4): for each session placed in, rule 20's move (through the engine's
     students' list), then rule 11's superseding once the class is full. Called after the unit's commit and its
@@ -209,7 +217,11 @@ def after_placements(effects, now: datetime | None = None) -> None:
                 continue
             filled_by = int(students[0]) if len(students) == 1 else None
             requests_service.move_side_requests_to_waiting_list(instance, filled_by_player_id=filled_by, now=now)
-            requests_service.supersede_pending_requests(instance, filled_by_player_id=filled_by, now=now)
+            # The run's own placements (nobody acted) never push the coach inside their quiet hours; the alert
+            # message is still written. A request (a person acted) pushes as today.
+            push = not (from_run and _quiet_for_coach(session, now))
+            requests_service.supersede_pending_requests(instance, filled_by_player_id=filled_by, now=now,
+                                                        push_coach=push)
         except Exception:  # noqa: BLE001 — NJ5: the placement stands
             db.session.rollback()
             log.exception("NJ5: the fill rules for session %s failed; the placement stands", session)
@@ -479,9 +491,12 @@ def _join_students_list(instance, player_id: int, side: str | None, now: datetim
 
 def request_moves_to_waiting_list(instance, player_id: int, side: str, now: datetime | None = None) -> bool:
     """join-requests NJ4 (rule 20): a pending request whose side lost its last spot joins the students'
-    list through the engine, its side kept as own/other. False when the engine refuses (the request
-    then stays pending)."""
-    return _join_students_list(instance, player_id, side, now) is None
+    list through the engine, for the side it asked and that side only (NJ5: never the student's own sides,
+    so a both-sides student is never placed on the other side by the join's own re-plan). False when the
+    engine refuses (the request then stays pending)."""
+    student = str(player_id)
+    effects = handle(instance, rq.JoinWaitingList(student, "students", side=TO_ENGINE_SIDE.get(side)), now)
+    return refusal(effects, student) is None
 
 
 def coach_adds_to_waiting_list(instance, player_id: int, side: str | None, now: datetime | None = None) -> dict:

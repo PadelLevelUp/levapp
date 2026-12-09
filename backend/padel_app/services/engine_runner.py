@@ -126,7 +126,7 @@ def run_tick(now: datetime | None = None) -> int:
     # requester hears it when the placed student does.
     from padel_app.services.engine_entry import after_placements
 
-    after_placements(effects, now)
+    after_placements(effects, now, from_run=True)
     t4 = clock()
     ms = lambda a, b: int((b - a) * 1000)  # noqa: E731
     log.info("engine_tick: ms=%d adopt_ms=%d cutover_ms=%d sessions_ms=%d outbox_ms=%d "
