@@ -121,8 +121,19 @@ agent 2 in the installed package source):
   launching the corresponding app"; the push's `aps.category` names a category the app registered "at
   launch time"; on a background action "the system launches your app in the background" and the app must
   call the completion handler; "Users can respond to actions while the device is locked"
-  (developer.apple.com, "Declaring your actionable notification types"). Not read: how long the app has in
-  the background.
+  (developer.apple.com, "Declaring your actionable notification types"). **Apple documents no time limit
+  for that background launch**: the delegate page says only "You must execute this block at some point
+  after processing the user's response", and `beginBackgroundTask` says "Apps running background tasks
+  have a finite amount of time in which to run them", with no number (developer.apple.com, the
+  `userNotificationCenter(_:didReceive:withCompletionHandler:)` and `beginBackgroundTask(expirationHandler:)`
+  pages, read 2026-12-09, subagent); the often-quoted 30 seconds is on none of the pages read.
+  **A category the build did not register:** "If the `category` key identifies a previously registered
+  `UNNotificationCategory` object, the system adds action buttons to the alert" and "The system displays
+  actions only for notifications whose payload contains a valid category identifier string"
+  (developer.apple.com, "Generating a remote notification" and "Declaring your actionable notification
+  types", read 2026-12-09, subagent). Apple does not say it in so many words, but an unregistered category
+  gives an alert with no buttons, the same as Android's code does (below); rule 4's gate stays, as the
+  kill switch and so a payload is never sent to a build that would ignore it.
 - **Expo on iOS** (installed 0.32.17, `Notifications.types.ts:715-721`, re-read): `opensAppToForeground` —
   "If `false` and your app is killed (not just backgrounded), `NotificationResponseReceived` listeners will
   not be triggered when a user selects this action." So with Expo a background answer works only while the
@@ -136,11 +147,23 @@ agent 2 in the installed package source):
   killed depends on Expo's headless task (changelog 0.29.6 "run notification tasks from killed state",
   0.30.6 "support action buttons when not in foreground"); not tried on a device. SDK 58's changelog
   (58.0.10) fixes "notification action buttons going missing after an app update".
-- **Web push.** `showNotification` `actions`, read back in `notificationclick` as `event.action` (MDN). MDN's
-  compatibility data: Chrome and Edge show actions (desktop and Android); **Safari, on the Mac and on
-  iPhone, does not** (`version_added: false`); Firefox not settled. Not read: `Notification.maxActions`'
-  value, and whether a service worker may `fetch` from `notificationclick` without opening a window
-  (inferred from `waitUntil`, not stated).
+- **Web push.** `showNotification` `actions`, read back in `notificationclick` as `event.action` (MDN).
+  Which browsers show the buttons (MDN browser-compat-data `api/Notification.json` `actions`, re-read by
+  agent 2 on 2026-12-09): Chrome 53+, Edge 18+, **Firefox 152+** (release notes: "Web Notifications can now
+  have action buttons via the `actions` option", firefox.com 152.0 release notes, dated June 16, 2026;
+  the current release is 162, whattrainisitnow.com, subagent), and **not Safari, on the Mac or on iPhone**
+  (`version_added: false`). **At most two buttons in Chrome and Edge**: `kNotificationMaxActions = 2`
+  (Chromium `third_party/blink/public/common/notifications/notification_constants.h`, re-read by agent 2);
+  MDN gives no per-browser number and none was found for Firefox. Two is enough for Yes/No; a coach kind
+  with three answers (the approval) would lose one on the web.
+  **Work in `notificationclick` without opening a window:** no page states it outright. The event is an
+  `ExtendableEvent` and MDN's own example archives an e-mail on `event.action === "archive"` without
+  `openWindow` (MDN, `notificationclick` event); `waitUntil()` "tells the browser that work is ongoing until
+  the promise settles, and it shouldn't terminate the service worker" (MDN, `ExtendableEvent.waitUntil`);
+  the WHATWG Notifications spec fires the event with no `openWindow` requirement (read 2026-12-09,
+  subagent). So a service-worker `fetch` on a button is supported in practice but inferred, not stated.
+  Separately, every push must show a notification: "Chrome supports the Push API only for subscriptions
+  that result in user-visible messages" (web.dev, "Subscribing a user"), which today's worker already does.
 
 ### Acceptance Criteria
 Only what holds whichever answer the owner gives to the open questions.
@@ -193,8 +216,8 @@ Not filed: nothing is posted to Linear by a session. In order; each is buildable
    reach installed apps of the same version by an update. Recommended to ship in the expo-58 store build
    (Android's lost-buttons fix is in SDK 58).
 4. **Web push (rule 4's web half, criterion 5).** `actions` and the message id in the web payload, the
-   service worker's `notificationclick` handling `event.action`. Chrome and Edge only; Safari keeps today's
-   notification.
+   service worker's `notificationclick` handling `event.action`. Chrome, Edge and Firefox 152+; Safari keeps
+   today's notification.
 5. **Coach kinds (if open question 2 says so).** Approval "Sim, agora mesmo" / "Ignorar", class request
    accept/decline. Each after its own read of what a one-tap answer must skip.
 6. **Background answers (if open question 1 chooses them).** The signed answer token (open question 3) on
@@ -237,8 +260,8 @@ Each with the recommended answer; the owner decides.
    app.
 5. **Does answering from the notification mark the message read?** **Recommended: yes**, as opening the
    conversation does; under question 1 (b) it happens by itself.
-6. **Web push in the first cut?** Chrome and Edge show buttons; Safari (Mac and iPhone) does not.
-   **Recommended: in, as ticket 4, after the phones.** It is small, and Safari users keep today's
-   notification.
+6. **Web push in the first cut?** Chrome, Edge and Firefox (152+) show buttons, two at most in Chrome and
+   Edge; Safari (Mac and iPhone) does not. **Recommended: in, as ticket 4, after the phones.** It is small,
+   Yes/No fits two buttons, and Safari users keep today's notification.
 7. **Another stream (ios-build-40) lists PAD-936 in its lane.** Recommended: this spec is the reference;
    that stream ships ticket 3 in its store build if it is ready, and does not start its own design.
