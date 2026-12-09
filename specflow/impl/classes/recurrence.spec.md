@@ -17,7 +17,7 @@ Support recurring class schedules with configurable frequency and end dates.
 2. `recurrence_end` is an optional Date that stops the series
 3. Changing the day of a class updates `recurrence_rule.daysOfWeek` via `update_recurrence_weekday()`
 4. Scheduler schedules reminder jobs for the next 60-day horizon
-5. A daily job (`extend_schedule_window`, 02:47 UTC since B-667; daily since PAD-121) extends the horizon and re-derives missing lesson reminder jobs; every boot's startup reschedule does the same pass (delivery.worker-role rule 4)
+5. Every boot's startup reschedule extends the horizon and re-derives missing lesson reminder jobs (delivery.worker-role rule 4). The daily job that did the same pass (`extend_schedule_window`, 02:47 UTC since B-667; daily since PAD-121) is retired by PAD-944 wave 2a (`notifications.config` rule 18): with every coach on the new engine it armed nothing, since the engine sends a new-engine session's attendance requests
 6. **Series identity (PAD-275, audit M7; number self-assigned, unconfirmed; delivered by migration `f50214af74f1` (batch 7); existing lessons get `series_id = id`, historical forks are NOT reconnected).** Every lesson carries `series_id`, its own id at creation. A "this and future" edit forks the lesson through `split_lesson`; the fork copies **every** column of the template except id, timestamps and the recurrence bounds it changes (today `duplicate_lesson_helper` drops `description` and `notifications_enabled`), sets `series_id` to the root's, and the reminder jobs of the occurrences it takes over are **moved** to the new lesson id, not re-created (`move_lesson_reminder_jobs`, with `prune_lesson_reminder_jobs` dropping jobs for dates the series no longer produces — the pair ships together because the prune reads the excluded dates). A rename or roster change on one lesson of a series does not propagate to the others (that stays a future-scoped edit); `series_id` is what lets lists, stats and exports treat the forks as one class
 7. **A single-occurrence delete is an exclusion, not a fork (PAD-275, M7; delivered by migration `f50214af74f1` (batch 7)).** `lessons.excluded_dates` is a JSON list of ISO dates. Deleting one occurrence of a recurring class appends its date and leaves the lesson row alone; `expand_occurrences` skips excluded dates; a materialised instance on that date is deleted as today (PAD-65's guarantee — it must not come back — holds through the exclusion instead of through the split). Until the column exists, the PAD-65 split stays
 8. **An edit is committed before its jobs are scheduled (PAD-10).** A scheduler failure after a
@@ -51,11 +51,10 @@ test: `backend/padel_app/tests/test_pad275_migration.py` › `test_backfill_seri
 - **Then** the occurrences between the edited one and the new date stay the parent's, with their reminder jobs
 test: `backend/padel_app/tests/test_reminder_jobs_on_future_edit.py` › `test_moved_date_edit_keeps_the_parents_jobs_before_the_new_boundary` (+1 more)
 
-#### CLASSES-RECURRENCE-5: The daily sweep re-derives missing reminder jobs, for future occurrences only (rules 4, 5)
+#### CLASSES-RECURRENCE-5: The daily sweep re-derives missing reminder jobs, for future occurrences only (rules 4, 5) — retired by PAD-944 wave 2a (the daily sweep is gone; `notifications.config` rule 18)
 - **Given** a weekly class with no reminder jobs, one starting tomorrow and one that started eight days ago
 - **When** `extend_schedule_window` runs
 - **Then** each has reminder jobs again, and none of them is for a date already past
-test: `backend/padel_app/tests/test_reminder_jobs_on_future_edit.py` › `test_extend_schedule_window_re_derives_missing_reminder_jobs` (+1 more)
 
 #### CLASSES-RECURRENCE-6: A scheduler failure does not fail an edit (rule 8)
 - **Given** a weekly class, and the scheduler raising when jobs are scheduled

@@ -431,13 +431,21 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
       the last one's start.
     - **The old engine never acts on a new-engine session** (one with an engine session row): its tick
       (`process_invitation_batches` and its helpers) and its jobs skip it at every entry.
+    - **The old engine's two global jobs are retired (PAD-944 wave 2a).** With every coach drained, no
+      process registers `process_batches` (the 2-minute `process_invitation_batches` tick) or the daily
+      `extend_schedule_window`. A process that becomes the one running the jobs (the lock holder, a
+      scheduler released after an E2E hold, or a process with no leadership) removes their stored ids,
+      and `extend_schedule_window_catchup`, before it resumes its scheduler, so no stored job is left
+      naming code that is gone; a missing id is not an error. The functions they called stay until
+      PAD-944 wave 3b, called by nothing on a schedule. Precondition for a deploy: no coach on `old`
+      (all six drained on prod, read 9 Dec 2026).
     - **A switched coach's calendar reads engines in one batch:** the store answers "which of these
       occurrences are new-engine" for many ids in one query, not one lookup per class.
     - **No old jobs for a new-engine session.** No old-engine job is armed for a new-engine session,
       before or after the coach is drained: `invite_start_*`, `decline_next_*`, `approval_now_*` and the
       old reminder jobs (`reminder_*`, `reminder_lesson_*`, `ask_*`, `past_due_*`), since the engine sends
       the attendance requests for its sessions (`notifications.engine-timeline` rule 2). The startup
-      reschedule and `extend_schedule_window` skip them. At drain the coach's remaining old jobs are
+      reschedule skips them. At drain the coach's remaining old jobs are
       removed.
     - **Materialisation moves to the engine's tick.** A switched coach's recurring occurrences are
       materialised by `engine_tick`'s adoption pass (`adopt_due`), each by the earlier of its
@@ -1060,8 +1068,7 @@ that occurrence starts and the vacancy closes, then none left (drained); nothing
 test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_a_coach_is_drained_when_no_future_occurrence_is_old_engine`
 
 #### NOTIFICATIONS-CONFIG-78: No old-engine job is armed for a new-engine session (rule 18)
-Given a switched coach with a new-engine occurrence, when the scheduler starts and `extend_schedule_window`
-runs, then no `invite_start_*`, `decline_next_*`, `approval_now_*`, `reminder_*`, `reminder_lesson_*`,
+Given a switched coach with a new-engine occurrence, when the scheduler starts, then no `invite_start_*`, `decline_next_*`, `approval_now_*`, `reminder_*`, `reminder_lesson_*`,
 `ask_*` or `past_due_*` job exists for it, while an old-engine occurrence of the same coach keeps its jobs.
 test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_no_old_engine_job_is_armed_for_a_new_engine_session`
 
@@ -1135,6 +1142,14 @@ Given a listed session and old-engine jobs still armed, when the cutover pass's 
 owners raises, then the failure is logged, the session's tick and the outbox still run, and the database
 session is usable afterwards.
 test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_failure_of_the_cutover_passs_shared_reads_does_not_stop_the_run`
+
+#### NOTIFICATIONS-CONFIG-89: The old engine's global jobs are neither registered nor left in the job store (rule 18)
+Given a job store holding `process_batches`, `extend_schedule_window` and `extend_schedule_window_catchup`,
+stored by an earlier version whose functions no longer exist, when a process boots and becomes the one
+running the jobs, then none of the three ids is in the store, the job store logs no error about a job it
+could not restore, and the recurring jobs registered are the others only (`engine_tick`,
+`read_push_receipts` and the daily `prune_delivery_incidents`, `retention_sweep`, `finance_gcp_import`).
+test: `backend/padel_app/tests/test_pad944_old_global_jobs_retired.py` › `test_a_boot_that_runs_the_jobs_removes_the_old_global_jobs`
 
 ### Decided
 - **A students'-list member skipped by the same-day restriction (rule 6e; PAD-958): rule 6e stands (the owner,

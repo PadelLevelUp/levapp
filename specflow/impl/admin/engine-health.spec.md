@@ -70,8 +70,7 @@ Readings:
    - `invitations`: count of NotificationEvents with `status` `sent` or `queued` (live), by
      `roundNumber`.
    - `scheduler`: count of jobs in the job store by id family (`reminder_lesson_*`,
-     `invite_start_*`, `pastdue_*`, the fixed singletons `process_batches`,
-     `extend_schedule_window`, `prune_delivery_incidents`, `retention_sweep` since PAD-638, `finance_gcp_import` since PAD-742, `read_push_receipts` since PAD-745), the count whose `next_run_time` is
+     `invite_start_*`, `pastdue_*`, the fixed singletons `engine_tick`, `prune_delivery_incidents`, `retention_sweep` since PAD-638, `finance_gcp_import` since PAD-742, `read_push_receipts` since PAD-745), the count whose `next_run_time` is
      more than 5 minutes in the past (overdue), and whether each fixed singleton exists.
    - `incidents`: counts of `delivery_incidents` by `kind` for the last 24 hours and the last
      7 days, with the 20 most recent rows.
@@ -276,9 +275,9 @@ Readings:
 - **Then** `vacancies` reports 2 at `(1,1)` and 1 at `(2,1)` and no filled one, and `invitations` reports 3 live
 
 #### ADMIN-ENGINE-HEALTH-2: Overdue jobs and missing singletons are visible (rule 2)
-- **Given** a job store with `process_batches` present, `extend_schedule_window` absent, and one `reminder_lesson_*` job whose `next_run_time` is 10 minutes in the past (pinned clock)
+- **Given** a job store with `engine_tick` present, `prune_delivery_incidents` absent, and one `reminder_lesson_*` job whose `next_run_time` is 10 minutes in the past (pinned clock)
 - **When** the summary is read
-- **Then** `scheduler` reports one overdue job and `extend_schedule_window` as missing
+- **Then** `scheduler` reports one overdue job and `prune_delivery_incidents` as missing, and no `process_batches` or `extend_schedule_window` singleton (retired, `notifications.config` rule 18)
 
 #### ADMIN-ENGINE-HEALTH-3: A failed email is recorded without failing the caller (rule 3)
 - **Given** a mail transport that raises
