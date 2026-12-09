@@ -71,7 +71,7 @@
       "recursUntilSeasonEndHint": "Termina na data de fim da tua época.",
       "noSeasonCoversDate": "A tua época não abrange esta data. Define a época em Definições → Calendário, ou escolhe outra forma de terminar (data ou número de aulas).",
       "autoNotifications": "Notificações automáticas",
-      "autoNotificationsDescription": "Lembretes e convites automáticos para esta aula",
+      "autoNotificationsDescription": "Lembretes \"Vais à aula?\" para esta aula. Desligado, a aula também não recebe convites automáticos.",
       "color": "Cor",
       "participants": "Participantes",
       "creating": "A criar…",
@@ -159,7 +159,7 @@
       "level": "Nível",
       "selectPlaceholder": "Selecionar",
       "autoNotifications": "Notificações automáticas",
-      "autoNotificationsDescription": "Lembretes e convites automáticos para esta aula",
+      "autoNotificationsDescription": "Lembretes \"Vais à aula?\" para esta aula. Desligado, a aula também não recebe convites automáticos. Para parar só os convites, usa \"Convites automáticos\" abaixo.",
       "color": "Cor",
       "recurring": "Recorrente",
       "recurringClass": "Aula recorrente",
@@ -537,7 +537,7 @@
     },
     "autoInvites": {
       "title": "Convites automáticos",
-      "hint": "Se o motor convida alunos para as vagas desta aula por si. Os lembretes são sempre enviados.",
+      "hint": "Se a app convida alunos para as vagas desta aula por si. Não altera os lembretes.",
       "source": {
         "type": "Padrão do tipo de aula",
         "lesson": "Definido para esta série",
