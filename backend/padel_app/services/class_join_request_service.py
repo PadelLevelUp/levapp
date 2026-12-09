@@ -54,14 +54,15 @@ def _suggested_profile_side(row: ClassJoinRequest):
     return row.side if cp is not None and not cp.side else None
 
 
-def pending_requests_for_instance(instance_id: int) -> list:
-    """Rule 15: the coach's ``joinRequests`` — pending only, oldest first."""
-    return (
+def pending_requests_for_instance(instance_id: int, *, lock: bool = False) -> list:
+    """Rule 15: the coach's ``joinRequests`` — pending only, oldest first. ``lock`` (NJ5): ``FOR UPDATE SKIP
+    LOCKED``, so two closers of the same class (a request and the run) never take the same row."""
+    query = (
         ClassJoinRequest.query
         .filter_by(lesson_instance_id=instance_id, status="pending")
         .order_by(ClassJoinRequest.created_at.asc(), ClassJoinRequest.id.asc())
-        .all()
     )
+    return (query.with_for_update(skip_locked=True) if lock else query).all()
 
 
 def serialize_join_request_list_row(row: ClassJoinRequest) -> dict:
@@ -686,7 +687,7 @@ def move_side_requests_to_waiting_list(instance: LessonInstance, *, filled_by_pl
     now = now or utcnow_naive()
     inside = instance.enrolled_player_ids             # rule 23: a student in the class is never moved
     pending = [
-        r for r in pending_requests_for_instance(instance.id)
+        r for r in pending_requests_for_instance(instance.id, lock=True)
         if r.player_id != filled_by_player_id and r.side in ("left", "right") and r.player_id not in inside
     ]
     if not pending:
@@ -697,6 +698,14 @@ def move_side_requests_to_waiting_list(instance: LessonInstance, *, filled_by_pl
     moving = [r for r in pending if full or not side_has_spot(r.side, sides)]
     if new_engine:
         moving = [r for r in moving if request_moves_to_waiting_list(instance, r.player_id, r.side, now)]
+        # NJ5's guard (rule 23): a student the join itself left going is in the class. Their request is
+        # accepted, silently; they are not moved, superseded or told they wait.
+        db.session.expire(instance, ["presences"])
+        going = {p.player_id for p in instance.presences if p.status != "absent"}
+        for row in [r for r in moving if r.player_id in going]:
+            settle_pending_request(instance.id, row.player_id, "accepted", now=now)
+            moving.remove(row)
+        db.session.commit()
     if not moving:
         return []
     coach = Coach.query.get(moving[0].coach_id)
@@ -738,7 +747,8 @@ def move_side_requests_to_waiting_list(instance: LessonInstance, *, filled_by_pl
     return moving
 
 
-def supersede_pending_requests(instance: LessonInstance, *, filled_by_player_id=None, now=None) -> list:
+def supersede_pending_requests(instance: LessonInstance, *, filled_by_player_id=None, now=None,
+                               push_coach: bool = True) -> list:
     """When ``instance`` is full, close every other pending request as
     ``superseded``; reply to each requester if the coach auto-notifies; alert
     the coach either way. Returns the rows closed."""
@@ -764,11 +774,17 @@ def supersede_pending_requests(instance: LessonInstance, *, filled_by_player_id=
     now = now or utcnow_naive()
     inside = instance.enrolled_player_ids             # rule 23: a student in the class is never superseded
     pending = [
-        r for r in pending_requests_for_instance(instance.id)
+        r for r in pending_requests_for_instance(instance.id, lock=True)
         if r.player_id != filled_by_player_id and r.player_id not in inside
     ]
     if not pending:
         return []
+    # NJ5: claim every row before any message (the locked read lasts only until the first commit), so a
+    # second closer of this class, reading after, finds none of them pending.
+    for row in pending:
+        row.status = "superseded"
+        row.decided_at = now
+    db.session.commit()
 
     coach_id = pending[0].coach_id
     coach = Coach.query.get(coach_id)
@@ -785,9 +801,6 @@ def supersede_pending_requests(instance: LessonInstance, *, filled_by_player_id=
 
     names = []
     for row in pending:
-        row.status = "superseded"
-        row.decided_at = now
-        db.session.add(row)
         player_user_id = _user_id_for_player(row.player_id)
         player_name = row.player.user.name if row.player and row.player.user else ""
         # PAD-683 (rule 9c): the push below goes to the coach alone — its names are the coach's
@@ -842,8 +855,9 @@ def supersede_pending_requests(instance: LessonInstance, *, filled_by_player_id=
         # An f-string, as the web-push guard (test_pad595) requires of a push url.
         start = instance.start_datetime
         date = start.date().isoformat() if start else ""
-        send_push_notification(user_id=coach_user_id, title=title, body=body[:100],
-                               url=f"/calendar?classId=lessoninstance-{instance.id}&date={date}")
+        if push_coach:                    # NJ5: the run holds it inside the coach's quiet hours
+            send_push_notification(user_id=coach_user_id, title=title, body=body[:100],
+                                   url=f"/calendar?classId=lessoninstance-{instance.id}&date={date}")
         publish(
             {
                 "type": "join_requests_superseded",
