@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from padel_app.invitation_engine import Engine
 from padel_app.sql_db import db
@@ -61,23 +62,111 @@ def tick_sessions(now: datetime, store=None, stats: dict | None = None) -> list:
         # Engine-store rule 18: the listed sessions that only ask (their attendance requests, no plan).
         stats["asks_only"] = len([s for s in sessions if s not in getattr(store, "last_fills", sessions)])
     with run_cache():                                 # engine-store rule 25: this pass only
-        effects += _tick_each(store, sessions, now)
+        effects += _tick_each(store, sessions, now, stats)
     return effects
 
 
-def _tick_each(store, sessions, now: datetime) -> list:
+# --- engine-store rule 26 (PAD-945 part 2): skip a session only when it is provably quiet ------------------
+
+#: The setting (``app_settings``): ``off`` (also when absent), ``shadow`` or ``on``, read once per run.
+SKIP_SETTING_KEY = "engine_skip_quiet"
+#: specflow const ENGINE_FULL_RUN_EVERY: the longest a skipped session goes without a full run (staggered).
+ENGINE_FULL_RUN_EVERY = timedelta(minutes=15)
+
+
+@dataclass(frozen=True)
+class _Quiet:
+    kept: tuple                 # what the judging run read of the session's own rows (TableStore.kept)
+    settings: object            # the coach's mapped settings then
+    fills: bool                 # rule 18's fills then
+    wake: datetime              # quiet.quiet_until: the earlier of first_invite_at and attendance_request_at
+    full_by: datetime           # the next periodic full run (staggered by session id)
+    last_full: datetime         # the judging run's time
+
+
+#: Kept in the run's process only: a restart, a deploy or a new leader starts with nothing (a full run).
+_QUIET: dict[str, _Quiet] = {}
+
+
+def forget_quiet_sessions() -> None:
+    _QUIET.clear()
+
+
+def quiet_sessions() -> frozenset[str]:
+    return frozenset(_QUIET)
+
+
+def last_full_run(session: str) -> datetime | None:
+    q = _QUIET.get(session)
+    return q.last_full if q is not None else None
+
+
+def skip_mode() -> str:
+    from padel_app.models.app_setting import AppSetting
+
+    row = db.session.get(AppSetting, SKIP_SETTING_KEY)
+    value = row.value if row is not None else None
+    return value if value in ("shadow", "on") else "off"
+
+
+def _would_skip(session: str, kept: dict, settings, fills: bool, now: datetime) -> bool:
+    q = _QUIET.get(session)
+    return (q is not None and now < q.wake and now < q.full_by and kept.get(session) == q.kept
+            and settings == q.settings and fills == q.fills)
+
+
+def _judge(session: str, last_run, kept: dict, now: datetime) -> None:
+    """After a full run: keep the session if it applied nothing and is quiet, else forget it."""
+    from padel_app.invitation_engine.quiet import quiet_until
+
+    previous = _QUIET.pop(session, None)
+    if last_run is None or last_run[0] != session or last_run[4] or session not in kept:
+        return
+    _, snapshot, settings, fills, _ = last_run
+    wake = quiet_until(snapshot, settings, now)
+    if wake is None:
+        return
+    # Staggered by session id: sessions judged quiet in the same run come due on different minutes.
+    period = int(ENGINE_FULL_RUN_EVERY.total_seconds() // 60)
+    offset = timedelta(minutes=int(session) % period) if previous is None else timedelta(0)
+    _QUIET[session] = _Quiet(kept[session], settings, fills, wake, now + ENGINE_FULL_RUN_EVERY - offset, now)
+
+
+def _tick_each(store, sessions, now: datetime, stats: dict | None = None) -> list:
     from padel_app.services import delivery_incidents
     from padel_app.services.engine_store import settings_for
 
-    effects = []
+    mode = skip_mode()
+    # Rule 26: read once, before any session's unit, so before every snapshot it judges (a write landing
+    # between this read and a snapshot only wakes the session at the next run).
+    kept = store.kept(sessions) if mode != "off" and hasattr(store, "kept") else {}
+    if mode == "off":
+        _QUIET.clear()
+    fills_of = getattr(store, "last_fills", frozenset(sessions))
+    effects, would = [], 0
     for session in sessions:
+        skip = mode != "off" and _would_skip(session, kept, settings_for(session), session in fills_of, now)
+        would += skip
+        if skip and mode == "on":
+            continue
         try:
-            effects += Engine(_OneSession(store, session), settings_for).tick(now)
+            engine = Engine(_OneSession(store, session), settings_for)
+            done = engine.tick(now)
+            effects += done
+            if skip and done:                         # shadow: a skip would have hidden a write
+                log.error("engine_tick: rule 26 would have skipped session %s, which wrote %s", session,
+                          ", ".join(sorted({type(e).__name__ for e in done})))
+            if mode != "off":
+                _judge(session, getattr(engine, "last_run", None), kept, now)
         except Exception as exc:  # noqa: BLE001 — STORE-6: one session never stops the others
             db.session.rollback()
+            _QUIET.pop(session, None)
             log.exception("engine_tick: session %s failed; skipped", session)
             delivery_incidents.record(SESSION_FAILED, "scheduler", subject_type="lesson_instance",
                                       subject_id=int(session), error=exc, detail=str(exc))
+    if stats is not None:
+        stats["skipped"] = would if mode == "on" else 0
+        stats["would_skip"] = would
     return effects
 
 
@@ -125,8 +214,9 @@ def run_tick(now: datetime | None = None) -> int:
     t4 = clock()
     ms = lambda a, b: int((b - a) * 1000)  # noqa: E731
     log.info("engine_tick: ms=%d adopt_ms=%d cutover_ms=%d sessions_ms=%d outbox_ms=%d "
-             "materialised=%d adopted=%d listed=%d asks_only=%d effects=%d sent=%d",
+             "materialised=%d adopted=%d listed=%d asks_only=%d skipped=%d would_skip=%d effects=%d sent=%d",
              ms(t0, t4), ms(t0, t1), ms(t1, t2), ms(t2, t3), ms(t3, t4),
              stats.get("materialised", 0), len(adopted), stats.get("listed", 0), stats.get("asks_only", 0),
+             stats.get("skipped", 0), stats.get("would_skip", 0),
              len(effects), sent)
     return sent

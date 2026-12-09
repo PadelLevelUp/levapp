@@ -79,6 +79,8 @@ class Engine:
                     done += applied
                     if fills:
                         done += self._commit(planner.decide(snapshot, settings, now).effects)
+                    # Engine-store rule 26: what this full run saw, for the run to judge the session quiet.
+                    self.last_run = (session, snapshot, settings, fills, tuple(done))
             except UnitConflict:            # rolled back: nothing of this session happened; next run
                 continue
             out += done
