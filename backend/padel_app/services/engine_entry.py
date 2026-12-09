@@ -628,7 +628,8 @@ def same_hour_refusal_code() -> str:
 def sorry_joins_waiting_list(instance, player, config, now: datetime | None = None) -> dict:
     """A yes to the sorry's waiting-list offer (invitations NB2, INVITATIONS-121): the session's
     students' list, the side choice "own" when the coach offers the choice and none when not. A
-    student already on either list stays where they are: ``alreadyWaiting``."""
+    student already on either list stays where they are: ``alreadyWaiting``. Any other refusal joins
+    nothing and answers ``{"action": "refused", "code": <its reason>}`` (NB7)."""
     from padel_app.models.waiting_list_entry import WaitingListEntry
 
     if WaitingListEntry.query.filter_by(lesson_instance_id=instance.id, player_id=player.id,
@@ -640,7 +641,7 @@ def sorry_joins_waiting_list(instance, player, config, now: datetime | None = No
     if refused is not None and refused.reason == "already_on_list":
         return {"action": "added_to_waiting_list", "alreadyWaiting": True}
     if refused is not None:
-        return {"action": "unknown"}
+        return {"action": "refused", "code": refused.reason}      # NB7: already_enrolled, ineligible
     return {"action": "added_to_waiting_list"}
 
 

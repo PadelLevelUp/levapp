@@ -117,10 +117,13 @@ def test_the_coachs_session_side_and_an_old_yes_reach_the_engine(app, monkeypatc
         before = Message.query.count()
         set_presence_side(coach, instance, flexible, "right")
         assert _placement(instance, flexible) == (("right", "right"), ("R", True))
-        # Nothing to the student: the only new message is the coach's alert from the re-plan (the left
-        # spot the move opened has nobody left to ask, engine-planning rule 11).
+        # No message at all: the re-plan moves the class's alert from the right spot to the left one the move
+        # opened (engine-planning rule 11), same total, so the coach's alert message of this episode is edited
+        # in place, not sent again (dashboard.blocks NA3, DASHBOARD-BLOCKS-73).
         new = [m.message_type for m in Message.query.order_by(Message.id).all()[before:]]
-        assert (recounts, new) == ([], ["engine_alert"])
+        assert (recounts, new) == ([], [])
+        alert = Message.query.filter_by(message_type="engine_alert").one()
+        assert [s["side"] for s in alert.msg_metadata["spots"]] == ["left"]
 
     with app.app_context():
         # NM3: a {left, right} student says Yes to an old-engine invitation for a right vacancy of a session
