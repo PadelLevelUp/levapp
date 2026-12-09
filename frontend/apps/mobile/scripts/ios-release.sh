@@ -47,7 +47,7 @@ API_URL="$(node -e 'const t = require("./release-targets.json"); const u = t[pro
 }
 export EXPO_PUBLIC_API_URL="$API_URL"
 
-# Rule 3a: an iOS 27 SDK build needs UIScene adoption. Before anything is touched.
+# Rule 3a: a readable Xcode version, before anything is touched (UIScene is checked after the prebuild).
 bash "$MOBILE/scripts/check-xcode.sh"
 echo "== $(date -u +%H:%MZ) target $TARGET -> $EXPO_PUBLIC_API_URL, version $VERSION build $BUILD"
 
@@ -101,7 +101,7 @@ fs.writeFileSync("app.json", JSON.stringify(d, null, 2) + "\n");
 echo "== $(date -u +%H:%MZ) prebuild"
 npm run prebuild:ios
 npm run verify:splash
-# Rule 3a again, on what the prebuild wrote.
+# Rule 3a: under Xcode 27 or later, the prebuilt Info.plist must declare a UIScene delegate.
 bash "$MOBILE/scripts/check-xcode.sh" --plist ios/LevApp/Info.plist
 
 echo "== $(date -u +%H:%MZ) pod install from cached prebuilt tarballs"

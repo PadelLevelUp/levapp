@@ -15,9 +15,10 @@ need:
 An archive built with the iOS 27 SDK traps at launch on iOS 27 unless the app adopts UIScene (see
 `now/ios-27-sdk-required-from-april-2027.md`). Up to Expo SDK 54 the app did not, and `check-xcode.sh` refused Xcode 27.
 Since Expo SDK 58 (PAD-512) the app adopts it (SceneDelegate, `UIApplicationSceneManifest`), and the guard checks that
-instead: Xcode 26.x always passes; Xcode 27 or later passes only if the app's resolved config (`expo config --type
-introspect`) declares a scene delegate, and `ios-release.sh` checks the prebuilt `ios/LevApp/Info.plist` again before
-`pod install`. Which Xcode builds a store release is the owner's choice. To use Xcode 26 on a Mac whose default is 27,
+instead: Xcode 26.x always passes; under Xcode 27 or later `ios-release.sh` checks the prebuilt `ios/LevApp/Info.plist`
+for a scene delegate before `pod install`. The manifest comes from Expo's prebuild template, not a config plugin, so it
+cannot be checked before the prebuild: `expo config --type introspect` only echoes an `ios/` already on disk (null on a
+clean checkout; CI caught this on PAD-512). Which Xcode builds a store release is the owner's choice. To use Xcode 26 on a Mac whose default is 27,
 point the release run at it with the variable, never with `xcode-select`:
 
 ```
