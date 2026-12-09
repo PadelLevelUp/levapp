@@ -166,6 +166,26 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
   `e2e/notification-engine/invite-lost-spot-waiting-list.spec.ts`,
   `MessageBubble.inviteRecordedByCoach.test.tsx`, Maestro `209-coach-answer-reaches-chat.yaml`.
 
+- **NB7. A refused yes to the sorry's waiting-list offer confirms nothing (2026-12-08; PAD-968).**
+  NB2's yes is the engine's `JoinWaitingList` (`engine_entry.sorry_joins_waiting_list`), which the engine
+  can refuse (`notifications.engine-answers` rule 12): `already_on_list` (NB2's `alreadyWaiting`, unchanged),
+  `already_enrolled` (the student is going by then), `ineligible` (not linked to the coach, not visible to
+  the session, or below its bar) and `class_closed` (the class has started; the route answers `expired`
+  before the engine is asked, rule 1a of `notifications.waiting-list`). For every refusal but
+  `already_on_list`, the route:
+  - answers `{"action": "refused", "code": <the reason>}`;
+  - sends no `waiting_list_confirm`, adds no waiting-list row, and leaves the offer unanswered (no
+    `responded`, no `response`), so its Yes and No stay and nothing reads "on the list";
+  - both shells show the reason's line from `packages/config` `join-refusal-copy.ts`
+    (`calendar.joinRequest.refusal.<code>`, the same lines a waiting-list join from the class shows), on
+    the bubble and on the Home card. An older build reads the unknown action as "something went wrong"
+    and records nothing (NOTIFICATIONS-WAITING-LIST-38), which is not a lie.
+  - Today (`notification_service.respond_to_waiting_list`): the offer is stored `yes` before the engine is
+    asked, the engine's refusal comes back as `{"action": "unknown"}`, and `waiting_list_confirm` goes out
+    unless `alreadyWaiting`, so the student is told they are on a list they are not on. Prod since the
+    swap: one such answer (2 Dec 2026, `ineligible`). The old engine has no such hole: its yes always
+    upserts the row.
+
 ### Entities
 - **Vacancy** (`vacancies`): lesson_instance_id, coach_id, original_player_id, side, level_id, status (open|filled|expired), approval_status (not_required|pending|approved|dismissed), current_round_number, current_batch_number, filled_by_player_id, last_activity_at, filled_at (rule 13: closed by `enrol()` and by the tick whenever capacity no longer supports it) — indexed on (lesson_instance_id, status), plus a partial index on status WHERE status = 'open' for the engine's open-vacancy sweep
 - **NotificationEvent** (`notification_events`): coach_id, lesson_instance_id, player_id, message_id, vacancy_id, type (manual|auto), round_number, status (sent|confirmed|expired|queued), answer (yes|no|null — the student's answer, rule 18), retired_reason (null|"side_balanced" — rule 2d, PAD-581) — indexed on (vacancy_id, status), (lesson_instance_id, status), (coach_id, created_at) and (player_id, coach_id)
@@ -1824,6 +1844,27 @@ test: `frontend/apps/web/src/components/messages/MessageBubble.newEngine.test.ts
 - **Then** the same line, no buttons and test id show
 test: `frontend/apps/mobile/src/features/messages/components/message-bubble-new-engine.test.tsx` › `reads class cancelled and a refused answer`
 
+#### NOTIFICATIONS-INVITATIONS-134: A refused yes to the sorry's waiting-list offer confirms nothing and says why (new-engine section NB7)
+- **Given** a new-engine session, a `waiting_list_offer` to the class's regular (going), and one to a student
+  the engine refuses as `ineligible` (no longer linked to the coach)
+- **When** each answers yes on `POST /api/app/notify/respond_waiting_list`
+- **Then** the route answers `{"action": "refused", "code": "already_enrolled"}` and
+  `{"action": "refused", "code": "ineligible"}`; neither student is sent a message from the coach, neither
+  has a waiting-list row, and each offer is still unanswered (no `responded`, no `response`)
+test: `backend/padel_app/tests/test_waitlist_refused_yes.py` › `test_a_refused_yes_to_the_offer_confirms_nothing_and_says_why`
+
+#### NOTIFICATIONS-INVITATIONS-135: The web bubble and Home card show the refusal's line (new-engine section NB7)
+- **Given** a waiting-list offer on web, answered `{"action": "refused", "code": c}` for each code of
+  `JOIN_REFUSAL_CODES`, and for a code it does not know
+- **Then** the toast is `joinRefusalKey(c)`'s line, the offer keeps its Yes and No, and no "on the list" mark
+  shows
+test: `frontend/apps/web/src/components/messages/MessageBubble.waitlistRefused.test.tsx` › `a refused yes shows the reason and keeps the offer open`
+
+#### NOTIFICATIONS-INVITATIONS-136: The iOS bubble and Home card show the refusal's line the same way (new-engine section NB7)
+- **Given** the same on iOS
+- **Then** the same line, the offer unanswered, and `waitingListResponseOutcome` records nothing
+test: `frontend/apps/mobile/src/features/messages/waiting-list-state.test.ts` › `a refused yes shows the reason and records nothing`
+
 ### Open questions
 - Vacancy rows after the swap (swap decision 1) — options: drop them and change their readers; keep a
   read-only projection. Decision (coordinator, owner away, PAD-912, 2026-11-11; the owner can reverse it): dropped, and their readers change; a read-only projection serves only
@@ -1846,3 +1887,12 @@ test: `frontend/apps/mobile/src/features/messages/components/message-bubble-new-
 - The new-engine bubble's labels (NB2, NB3) — proposed by S (PAD-913, 2026-11-12), **for the owner's
   approval**; the states and their derivation are not open. The student is never told "no longer
   counts", because a Yes is still answered (decision S, owner away; the owner can reverse it).
+- **NB7 (a refused waiting-list yes), proposed 8 Dec 2026, open for the lead and the owner:**
+  - the offer after a refusal: (a) left unanswered, the student may try again (pick: nothing was recorded,
+    and old builds already treat an unknown answer that way); (b) settled with the code as its `response`
+    and a label per code (old iOS builds read an unknown recorded answer as declined);
+  - `ineligible` for a student the coach invited by hand (the prod case was a reopened invitation): (a)
+    refused as any `ineligible` (pick until the owner says otherwise); (b) put on the coach's list, since
+    the coach chose them; (c) the engine never sends the sorry's offer to a student it would refuse;
+  - the line for `ineligible` reads "Não cumpres os critérios de elegibilidade desta aula", which is
+    hard on a student the coach invited; a softer line is the owner's call.
