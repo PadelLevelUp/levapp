@@ -550,3 +550,36 @@ def test_semi_automatic_mode_answers_send_at_once_and_their_placements_fill(app)
         assert _req(b_rid).status == "superseded" and len(_told_full(b, since)) == 1
         assert EngineEffect.query.filter(EngineEffect.lesson_instance_id == instance.id,
                                          EngineEffect.dispatched_at.is_(None)).count() == 0   # sent at once
+
+
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-58")
+def test_a_failure_while_messaging_leaves_requesters_closed_untold_and_never_twice(app, monkeypatch):
+    """Rule 11 claims every row before any message (NJ5, for every caller): a failure while messaging the
+    second requester leaves both closed, the second untold, and a retry messages nobody again."""
+    from padel_app.services import system_messages
+    from padel_app.services.class_join_request_service import supersede_pending_requests
+
+    with app.app_context():
+        coach, level, instance, b_rid, b = _full_with_pending("nj5r")
+        c_rid, c = _request(coach, level, instance, "pnj5r-c", "both")
+        a = _student(coach, level, "pnj5r-a", "right")
+        monkeypatch.setattr("padel_app.services.engine_entry.after_placements", lambda *a, **k: None)
+        _direct_join(instance, coach, a, "right")                            # full; nothing closed yet
+        assert _req(b_rid).status == _req(c_rid).status == "pending"
+        real, c_user = system_messages._send_system_message, _user(c)
+
+        def failing_for_c(coach_user_id, player_user_id, *args, **kwargs):
+            if player_user_id == c_user:
+                raise RuntimeError("delivery failed")
+            return real(coach_user_id, player_user_id, *args, **kwargs)
+
+        monkeypatch.setattr(system_messages, "_send_system_message", failing_for_c)
+        since = _last_message_id()
+        with pytest.raises(RuntimeError):
+            supersede_pending_requests(instance)
+        db.session.rollback()
+        assert _req(b_rid).status == _req(c_rid).status == "superseded"     # both claimed
+        assert len(_told_full(b, since)) == 1 and _told_full(c, since) == [] # C closed and untold
+        monkeypatch.setattr(system_messages, "_send_system_message", real)
+        assert supersede_pending_requests(instance) == []                    # a retry: nothing pending
+        assert len(_told_full(b, since)) == 1 and _told_full(c, since) == [] # nobody messaged twice
