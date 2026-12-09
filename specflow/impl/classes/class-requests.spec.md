@@ -778,7 +778,7 @@ test: `frontend/packages/config/src/private-request-summary.test.ts` › `the su
 - **Then** the class created has `notifications_enabled` false, and its occurrence, made later, is off too
 - **And** the requester of the second, accepted six hours before the class, is counted as coming
 - **And** the invited student is told and no question is sent to them while the class is off
-test: `backend/padel_app/tests/test_pad951_accept_starts_off.py` › `test_a_class_made_by_accepting_a_request_starts_off` (+2 more)
+test: `backend/padel_app/tests/test_pad951_accept_starts_off.py` › `test_a_class_made_by_accepting_a_request_starts_off` (+1 more: `test_the_others_are_not_asked_while_the_class_is_off`)
 
 ### Waves (rule 21)
 1. **Recording, before any step code.** Files: `frontend/packages/config/src/private-request-bodies.fixture.ts` (the two bodies as literals), web `.../wizard/PrivateClassStep.bodies.test.tsx`, iOS `.../wizard/private-bodies.test.tsx`. Check: both tests pass on the OLD single-form step (criterion 59's baseline); no other file changes.
