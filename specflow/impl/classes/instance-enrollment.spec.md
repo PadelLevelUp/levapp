@@ -522,7 +522,7 @@ test: `backend/padel_app/tests/test_pad928_removed_from_class.py` › `test_a_fa
 - **And** a player whose side for this class was set to `right` by the coach (rule 13) with `assignedSide` `right` reads "Dir" as before
 test: `frontend/packages/config/src/participant-groups.test.ts` › `[CLASSES-INSTANCE-ENROLLMENT-42] a one-sided player on the other side reads side → other side` (+2 more)
 
-#### CLASSES-INSTANCE-ENROLLMENT-43: The add check names the students whose side is full, and the chosen side reaches the engine firm (rule 16)
+#### CLASSES-INSTANCE-ENROLLMENT-44: The add check names the students whose side is full, and the chosen side reaches the engine firm (rule 16)
 - **Given** a new-engine session of 10 with 4 left and 5 right going (one open place, on the left), a right-side student R, a left-side student L and a student B who plays both sides
 - **When** the coach's client asks `eligibility_check` for R, L and B
 - **Then** `sideAsk` is exactly `[{playerId: R, playerSides: ["right"], openSides: ["left"]}]`
@@ -531,19 +531,19 @@ test: `frontend/packages/config/src/participant-groups.test.ts` › `[CLASSES-IN
 - **And** for an occurrence that is not yet a session, or an old-engine class, `sideAsk` is `[]`; an add with no `addPlayerSides` places R as before
 test: `backend/padel_app/tests/test_direct_add_asks_side.py` › `test_the_add_check_asks_the_side_and_the_chosen_side_is_firm` (+1 more)
 
-#### CLASSES-INSTANCE-ENROLLMENT-44: Web: the add dialog asks the side, preselected on the open one (rule 16)
+#### CLASSES-INSTANCE-ENROLLMENT-45: Web: the add dialog asks the side, preselected on the open one (rule 16)
 - **Given** an add whose check answers `sideAsk` for one student and no ineligible student
 - **When** the coach saves the class edit, or "add to classes" from the player's profile
 - **Then** the confirm dialog opens with that student's side choice preselected on the open side, and Confirm sends `addPlayerSides` with it
 - **And** choosing the other side shows the "over on that side" line, and Confirm sends that side
-test: `frontend/apps/web/src/components/calendar/EligibilityConfirmDialog.test.tsx` › `[CLASSES-INSTANCE-ENROLLMENT-44] asks the side, preselected on the open one`
+test: `frontend/apps/web/src/components/calendar/EligibilityConfirmDialog.test.tsx` › `[CLASSES-INSTANCE-ENROLLMENT-45] asks the side, preselected on the open one`
 
-#### CLASSES-INSTANCE-ENROLLMENT-45: iOS: the add dialog asks the side, preselected on the open one (rule 16)
+#### CLASSES-INSTANCE-ENROLLMENT-46: iOS: the add dialog asks the side, preselected on the open one (rule 16)
 - **Given** an add whose check answers `sideAsk` for one student and no ineligible student
 - **When** the coach saves the class edit, or "add to classes" from the player's profile
 - **Then** the confirm sheet opens with that student's side choice preselected on the open side, and Confirm sends `addPlayerSides` with it
 - **And** choosing the other side shows the "over on that side" line
-test: `frontend/apps/mobile/src/features/calendar/eligibility-confirm-dialog.test.tsx` › `[CLASSES-INSTANCE-ENROLLMENT-45] asks the side, preselected on the open one`
+test: `frontend/apps/mobile/src/features/calendar/eligibility-confirm-dialog.test.tsx` › `[CLASSES-INSTANCE-ENROLLMENT-46] asks the side, preselected on the open one`
 
 ### Today (PAD-928)
 - Coach removal from one date: `backend/padel_app/services/lesson_service.py` `_edit_class_service` (`payload["remove_player_ids"]`
