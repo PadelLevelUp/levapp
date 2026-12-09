@@ -39,6 +39,10 @@ class DeviceToken(db.Model, model.Model):
     #: Since PAD-743 it gates `sound` only for a non-iOS token: every iOS token sounds while the
     #: recipient's switch is on.
     sound_capable = Column(Boolean, nullable=False, default=False, server_default=false())
+    #: notifications.push-actions rule 4 (PAD-936): the registering build declared `push-actions`
+    #: (it registers the Yes/No category), so its pushes may carry `categoryId`. Refreshed on every
+    #: registration; off for every token registered before it.
+    push_actions_capable = Column(Boolean, nullable=False, default=False, server_default=false())
 
     user = relationship("User")
 
