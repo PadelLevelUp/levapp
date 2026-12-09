@@ -105,6 +105,24 @@ appId: com.padellevelup.app
 # ── Sign out via Settings (header avatar) ──
 - tapOn:
     id: "connect-go-dashboard"
+# PAD-839 (19 Nov): a new student's first dashboard opens the setup guide's sheet over it, which
+# hides screen-dashboard (red on Android every night since). "Later" closes it, as flow 337 does.
+- extendedWaitUntil:
+    visible:
+      id: "setup-guide-sheet"
+    timeout: 15000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "setup-guide-later"
+    commands:
+      - tapOn:
+          id: "setup-guide-later"
+      - extendedWaitUntil:
+          notVisible:
+            id: "setup-guide-sheet"
+          timeout: 10000
 - extendedWaitUntil:
     visible:
       id: "screen-dashboard"
