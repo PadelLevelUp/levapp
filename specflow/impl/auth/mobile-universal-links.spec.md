@@ -71,9 +71,7 @@ Exactly four on iOS: three account-creation entry points and the join link (PAD-
    that reopened the equivalent web URL instead.)
 7. **Android App Links (PAD-216).** `android.intentFilters` in `apps/mobile/app.json` claims the
    same four path prefixes as iOS, `/join/coach/` included, so a coach join link opens the app on
-   Android as on iPhone (owner decision 2026-11-10). Code to follow: the Android app is not built
-   yet and `app.json` claims only the three account-creation prefixes; the join prefix is added
-   when the Android app is. It claims them on the same three hosts (`levapp.app`, `padellevelup.com`,
+   Android as on iPhone (owner decision 2026-11-10). It claims them on the same three hosts (`levapp.app`, `padellevelup.com`,
    `www.padellevelup.com`) in one `VIEW` filter with `autoVerify: true` and the `BROWSABLE` and
    `DEFAULT` categories; the same pure mapping of rule 3 routes them. Android only verifies the
    claim against `/.well-known/assetlinks.json` on each host, carrying the SHA-256 of the release
@@ -100,7 +98,6 @@ Exactly four on iOS: three account-creation entry points and the join link (PAD-
 - **Given** `apps/mobile/app.json`
 - **When** `expo prebuild --platform android` generates the manifest
 - **Then** the main activity has one `VIEW` intent filter with `android:autoVerify="true"`, the `BROWSABLE` and `DEFAULT` categories, scheme `https`, hosts `levapp.app`, `padellevelup.com`, `www.padellevelup.com`, and path prefixes `/invite/player/`, `/invite/coach/`, `/register/`, `/join/coach/` — and no broader path
-- Code to follow: `app.json` still claims only the first three prefixes, and the test's `ENTRY_PATHS` checks only those three; `/join/coach/` is added to both when the Android app is built (owner decision 2026-11-10)
 
 #### AUTH-MOBILE-UNIVERSAL-LINKS-3: A player invite link opens the app at the right route
 - **Given** an iPhone with the app installed and the association file served from `levapp.app`
