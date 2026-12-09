@@ -60,7 +60,7 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
 
 7. **The tick.** One scheduler job, `engine_tick`, runs every const:ENGINE_RUN_EVERY: it lists the
    new-engine sessions (`notifications.config` rules 18, 19: every session that **asks**, rule 18) and
-   runs each in its own unit and its own transaction: the attendance requests due for every listed
+   runs each in its own unit and its own transaction, except a session rule 26 skips: the attendance requests due for every listed
    session, the final sides and the planning (`notifications.engine-planning` rule 1) only for a
    session that **fills** (rule 18). A session that raises is rolled back and
    skipped, and the tick goes on with the rest (`notifications.invitations` rule 21's new reading); the
@@ -429,6 +429,66 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
     a context variable set only around the pass, and prod's API serves requests on sync threads
     (`scripts/serve.sh`, `ROLE=api`: `--workers 1 --threads 64`), each of which starts with no cache.
 
+26. **A quiet session is skipped, and only when nothing can be due (PAD-945 part 2; the lead's conditional go
+    of 9 Dec 2026).** A run skips a listed session (no unit, no snapshot, no step) only when its last full run
+    proves no step can write for it before a known instant, and nothing that run read has changed since. A
+    wrong skip must be impossible for every write through the app, not merely unlikely.
+    - **Quiet.** A full run of the session (its unit ran every step and applied nothing) leaves it *quiet* when,
+      at that run's `now`, all of these hold:
+      - `first_invite_at` is set and `now` is before it, and before `attendance_request_at` when that is set
+        (before the invitation window and before the first attendance send);
+      - no approval state: no pending request, no approved group, no dismissed group (`engine_sessions`);
+      - no live coach alert (`engine_sessions.alerted` empty);
+      - no open invitation (none unanswered and not closed);
+      - its waiting list is empty, or it is full (as many going as its capacity, or more).
+      Any other state is never skipped.
+    - **Why no other input matters while quiet.** Every step returns before reading anything but the session's
+      own rows, its settings, its switches and the clock:
+      - `messages.due` returns at `_current_slot is None` (before the first send), before it reads a student
+        (`blocks_all`, users, presences' history);
+      - `timeline.due` returns at `now < last_invite_at`, before the final sides read the students' sides;
+      - `planner.decide`: `GroupReopened` needs a dismissed group (none); `auto_entries` reads nothing with an empty
+        waiting list, and in a full class passes over every entry at `total >= capacity` before any gate; `plan` returns at `may_plan` false (before
+        `first_invite_at`), before the pool, the gates, `busy`, `elsewhere`, levels and alerts are computed;
+        `ApprovalWithdrawn` and `GroupsCleared` need approval state (none). `with_postponed` reads other
+        sessions' invitations (`elsewhere`) into `postponed`, which only candidate choice reads: planning
+        (closed) and `auto_entries`' gates (passed over, as above).
+      So these snapshot inputs, read by every full run, cannot change a quiet session's writes before its wake
+      instant: the coach's student links (`coach_in_player`) and their users and players (status, blocks,
+      preferences), calendar blocks, the coach's ladder and levels, the attendance, make-up and absence
+      counts, other sessions' rows (`others`, `busy`, `elsewhere`), the daily cap and the same-day
+      restriction. The first run that could read them is the one at the wake instant, which runs in full.
+    - **Its wake instant** is the earlier of `first_invite_at` and `attendance_request_at`. Before it no step
+      reads a clock other than these two (`may_plan`, `_current_slot`, `auto_entries`' boundary,
+      `last_invite_at` and the start all lie at or after it).
+    - **What it keeps**, taken **before** the snapshot of the full run that judges it quiet (so a write landing
+      between the two only causes a needless full run next time): the set of `(id, updated_at)`, and on
+      Postgres `(id, updated_at, xmin)`, of the session's own rows in `engine_sessions`, `lesson_instances`
+      (the occurrence), `lessons` (its class), `coach_in_lesson_instance` and `coach_in_lesson` (both
+      occurrence and class), `player_in_lesson` (the roster), `presences`, `invitations`,
+      `waiting_list_entries`, `reminder_attempts` and `engine_exclusions`; the coach's mapped settings; the
+      session's asks and fills (rule 18). Every one of these tables has `updated_at` with an `onupdate`
+      (`model.Model`), which bulk `Query.update()` also sets; a delete or an insert changes the set of ids.
+      `xmin` changes on every write, the app's or not, whatever the clock.
+    - **The skip.** A later run skips the session while: `now` is before its wake instant; each kept set,
+      read again set-based for every candidate session in one statement per table, equals the kept one
+      exactly; the settings and the switches are equal; and the session is not due its periodic full run
+      (const:ENGINE_FULL_RUN_EVERY, staggered by session id so no run takes them all at once; a bound only
+      for out-of-app writes that leave both `updated_at` and, on SQLite, the set unchanged). Otherwise the
+      session runs in full, as today, and its quiet state is judged again.
+    - **Nothing per run writes a kept row**: rule 23's `mark_asking` writes only the sessions whose switch
+      changed; adoption and materialisation create new occurrences and their rows; `_coach_sides` writes a
+      presence only to heal a mismatch, which wakes the session once (the safe direction).
+    - **Kept in the run's process only.** Nothing is stored in the database; a restart, a deploy or a new
+      scheduler leader starts with nothing kept, and its first run is a full run. A write from another process
+      needs no signal: the run re-reads the rows itself.
+    - **One setting, `app_settings` key `engine_skip_quiet`: `off` (also when the row is absent), `shadow` or
+      `on`, read once per run.** In `shadow` the run judges and logs what it would skip but runs every session,
+      and logs an error naming the session and the effect if a session it would skip writes anything.
+      Changing it on prod is a prod setting change: the owner's word.
+    - **Requests are unchanged:** the engine's `handle` plans in the request's own unit as today; the skip is
+      the run's only. The run's log line counts the sessions it skipped (`skipped=`).
+
 ### Not this spec
 - Which sessions the store lists and how it builds the settings (`notifications.config` rules 18, 19).
 - The locks a unit takes (`notifications.engine-answers` rule 10).
@@ -578,7 +638,7 @@ test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_each_run_logs
 #### NOTIFICATIONS-ENGINE-STORE-21: A session with nothing due reads a bounded amount, whatever the history (rule 7)
 Given switched coaches with listed sessions and nothing due, when the sessions' tick runs with 4 weeks of
 past classes (with presences), and again after 26 more weeks of them and another coach's classes with 30
-weeks of history, then each session is snapshotted once, takes at most 40
+weeks of history (rule 26's skip off), then each session is snapshotted once, takes at most 40
 statements, and both runs issue the same statements, load the same ORM rows and bind the same largest
 parameter list.
 test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_session_with_nothing_due_reads_a_bounded_amount_whatever_the_history`
@@ -1046,7 +1106,7 @@ test: `backend/padel_app/tests/test_pad943_vou_refusals.py` › `test_a_yes_afte
 - **Given** a switched coach with listed sessions and nothing due, and past classes with history
 - **When** the sessions' pass runs without the cache (`engine_store.RUN_CACHE_ENABLED` false, a test-only switch),
   then with it
-- **Then** both apply no effect and take one snapshot per session, and the pass with the cache takes at least
+- **Then** both apply no effect and take one snapshot per session (rule 26's skip off), and the pass with the cache takes at least
   `STATEMENTS_SAVED_PER_SESSION` fewer statements for each listed session after the coach's first
 test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_quiet_run_reads_each_coachs_facts_once`
 
@@ -1063,6 +1123,52 @@ test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_the_run_cache
 - **When** the pass runs with the cache, every cached value checked against a fresh read at the moment it is used
 - **Then** every one is equal, so the pass decides what an uncached pass decides; the pass invites and asks
 test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_busy_pass_reads_from_the_cache_exactly_what_it_would_read_fresh`
+
+#### NOTIFICATIONS-ENGINE-STORE-79: Every write through the app changes what the skip keeps (rule 26's premise)
+- **Given** a row of each table rule 26 keeps
+- **When** it is changed by an ORM save, by a bulk `Query.update()` as the app's services issue it, and deleted
+  by a bulk delete; and another row is inserted; with the clock moving between the writes as it does in
+  production (the test never pins two writes to the same instant, and fails if it would)
+- **Then** each write changes the kept set read again for that session
+test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_every_app_write_changes_what_the_skip_keeps`
+
+#### NOTIFICATIONS-ENGINE-STORE-80: A quiet session writes nothing at any minute before its wake instant (rule 26)
+- **Given** quiet sessions (full; with free seats and an empty waiting list) whose history carries its own
+  timestamps without being open: an exclusion, a closed and an answered invitation, a returned student, a
+  sorry'd invitation, rule 23's `asks_since` and `asks_off_at`, a row the coach marked present, an asks-only
+  (private) class; and sessions in each state that is not quiet (an open invitation; a waiting list with a
+  free seat; a pending approval; a live alert; inside the window; past the first send)
+- **When** the full run is evaluated at every minute from the quiet run to the wake instant, across a
+  club-local midnight, a summer-time change and both edges of the quiet hours
+- **Then** each quiet session writes nothing before its wake instant; no session that is not quiet is judged
+  quiet
+test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_a_quiet_session_writes_nothing_before_its_wake_instant`
+
+#### NOTIFICATIONS-ENGINE-STORE-81: Whenever the run would skip, the full run writes nothing (rule 26)
+- **Given** every scenario of the invitation scenario harness, run through the table store
+- **When** each run judges its skips but still runs every session in full (`shadow`)
+- **Then** no session it would skip writes anything in that run; the test fails naming every such session and
+  effect; and the scenarios' effects are the same with `on` as with `off`
+test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_the_skip_never_hides_a_write_in_the_scenarios`
+
+#### NOTIFICATIONS-ENGINE-STORE-82: Any change to what a quiet session read wakes it at the next run (rule 26)
+- **Given** a quiet session an hour before its wake instant
+- **When**, through a second store and connection (another process), one of its kept rows is inserted,
+  updated, hard-deleted or bulk-updated, for each kept table; or the coach saves the config; or rule 23's
+  transition switches it; or the class's capacity is edited; or a write lands between the judging run's
+  kept read and its snapshot
+- **Then** the next run runs it in full, and what is due then goes out in that run
+test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_any_change_to_what_it_read_wakes_the_session`
+
+#### NOTIFICATIONS-ENGINE-STORE-83: A run of quiet sessions costs one statement per kept table, and none is left unrun for long (rule 26)
+- **Given** a coach's quiet sessions and one session with a send due, the setting `on`
+- **When** runs go by for const:ENGINE_FULL_RUN_EVERY and more
+- **Then** after the first run only the session with the send and those due their staggered full run are
+  snapshotted (never all at once), the rest are skipped (`skipped=` in the log line) at no more than
+  `SKIP_CHECK_STATEMENTS` statements whatever their number, every session runs in full at least once per
+  const:ENGINE_FULL_RUN_EVERY, and a new process's first run runs them all; with the setting absent or `off`
+  every session runs as today
+test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_quiet_sessions_cost_one_statement_per_table`
 
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,
@@ -1145,6 +1251,11 @@ test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_busy_pass_r
 20. (PAD-945, the pass's cache, 2026-12-08) STORE-76 to STORE-78 — `services/engine_store.py` (`run_cache`,
    `_cached`: `settings_for`, `coach_of` and `_students`' ladder, make-ups owed and unjustified absences),
    `services/engine_runner.py` (`tick_sessions` runs the pass inside `run_cache`).
+
+21. (PAD-945 part 2, skip quiet sessions, proposed) STORE-79 to STORE-83 — `invitation_engine/` (a pure `quiet`
+   predicate and `wake_at` from the snapshot and settings, beside `timeline`/`messages`/`planner`),
+   `services/engine_store.py` (the set-based re-read of the kept rows), `services/engine_runner.py` /
+   `invitation_engine/engine.py` (`tick` skips, the log line). STORE-79 first: it is the premise.
 
 ### Open questions
 - A stale `presences.side` after a cancel (rule 9) — left as is (lead, 2026-11-14): a student who joined
@@ -1349,3 +1460,18 @@ test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_busy_pass_r
     with the scheduler in it (`WORKER_SPLIT=off`), staging already splits it, and a deploy briefly runs
     two API containers. So (a) would reduce to its cap there. (b) works in every topology but needs a
     migration.
+- **PAD-945 part 2, rule 26 (9 Dec 2026).**
+  - **How many it would skip: a state query on prod (read-only, 9 Dec 10:40 UTC), not an observed run.** Of
+    coach 2's 86 upcoming listed sessions, 67 more than 3 days ahead have no open invitation, waiting list or
+    approval state, so they sit before the window (2 days before at 19:00) in a quiet state; the full ones
+    more than 3 days ahead add up to 9 more. Sessions inside the window or past the first send always run in
+    full.
+  - **Decided by the lead (9 Dec):** the periodic full run (const:ENGINE_FULL_RUN_EVERY, staggered) as a bound
+    for out-of-app writes only; one three-state setting (`off`/`shadow`/`on`, absent = `off`), a prod change
+    being the owner's word; `shadow` first on staging. Whether prod also starts in `shadow` is with the
+    orchestrator.
+  - **Not covered, on purpose:** a session inside its window or past its first send reads the pool, the
+    students and other sessions; making those skippable needs their writers tracked too. Measure the gain on
+    staging first.
+  - The draft of 8 Dec (`feature/pad-945-skip-draft`, a kept instant with a 10-minute cap) is replaced: it
+    could miss a write and be late by up to the cap.
