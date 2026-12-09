@@ -126,6 +126,8 @@ export interface DashboardNeedsYouEngineAlert {
   count: number;
   /** Left, right, then either; absent from a server before PAD-960. */
   spots?: EngineAlertSpot[];
+  /** dashboard.blocks NA6: coach-list students kept out only by the side they were given; absent or 0: none. */
+  heldBySide?: number;
   href: string;
 }
 

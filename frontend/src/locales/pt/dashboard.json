@@ -118,7 +118,10 @@
         "partEither": "{{nEither}} sem lado",
         "sideLeft": "lado esquerdo",
         "sideRight": "lado direito",
-        "hint": "Convida alguém à mão ou alarga os grupos de convite."
+        "hint": "Convida alguém à mão ou alarga os grupos de convite.",
+        "heldBySide_one": "{{count}} aluno da tua lista de espera está noutro lado.",
+        "heldBySide_other": "{{count}} alunos da tua lista de espera estão noutro lado.",
+        "heldBySide_zero": "{{count}} alunos da tua lista de espera estão noutro lado."
       },
       "engineAnswer": {
         "confirmed": "Estás inscrito.",

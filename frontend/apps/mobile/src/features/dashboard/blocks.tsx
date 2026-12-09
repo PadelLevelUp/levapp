@@ -913,6 +913,11 @@ function EngineAlertCard({ item: it }: { item: DashboardNeedsYouEngineAlert }) {
         <Text className="text-[13px] text-muted-foreground">
           {resolveText((key, params) => String(t(key, params)), copy.line)}
         </Text>
+        {copy.heldBySide ? (
+          <Text className="text-[13px] text-muted-foreground" testID={copy.heldBySideTestId}>
+            {resolveText((key, params) => String(t(key, params)), copy.heldBySide)}
+          </Text>
+        ) : null}
         <Text className="mt-1 text-[13px] text-muted-foreground">{t(copy.hintKey)}</Text>
       </View>
       <View className="mt-3.5 flex-row justify-end">

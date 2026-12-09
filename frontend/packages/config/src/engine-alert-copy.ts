@@ -12,6 +12,9 @@ export interface EngineAlertCopy {
   line: I18nText;
   hintKey: string;
   testId: string;
+  /** NA6: the held-by-side line, or null when the coach's list holds nobody kept out by side. */
+  heldBySide: I18nText | null;
+  heldBySideTestId: string;
 }
 
 const BASE = "dashboard.needsYou.engineAlert";
@@ -59,5 +62,7 @@ export function engineAlertCopy(item: DashboardNeedsYouEngineAlert, language: st
     line,
     hintKey: `${BASE}.hint`,
     testId: `needs-you-engine-alert-${item.lessonInstanceId}`,
+    heldBySide: item.heldBySide && item.heldBySide > 0 ? { key: `${BASE}.heldBySide`, params: { count: item.heldBySide } } : null,
+    heldBySideTestId: `needs-you-held-by-side-${item.lessonInstanceId}`,
   };
 }

@@ -91,4 +91,10 @@ describe("PAD-920 the coach alert card on web", () => {
     fireEvent.click(within(card).getByTestId("needs-you-later"));
     expect(snooze).toHaveBeenCalledWith("lessoninstance-12");
   });
+
+  it("[DASHBOARD-BLOCKS-78] shows the held-by-side line only when the list holds someone kept out by side", () => {
+    render(<NeedsYouQueue block={block([{ ...alert, heldBySide: 2 }, { ...alert, id: "lessoninstance-13", lessonInstanceId: 13 }])} />);
+    expect(screen.getByTestId("needs-you-held-by-side-12")).toHaveTextContent("dashboard.needsYou.engineAlert.heldBySide");
+    expect(screen.queryByTestId("needs-you-held-by-side-13")).toBeNull();
+  });
 });

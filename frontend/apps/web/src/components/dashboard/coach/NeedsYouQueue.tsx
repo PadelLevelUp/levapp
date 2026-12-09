@@ -161,6 +161,11 @@ function EngineAlertCard({
       <div className="flex flex-col gap-0.5">
         <span className="text-[15px] font-bold">{t(copy.titleKey)}</span>
         <span className="text-[13px] text-muted-foreground tabular-nums">{resolveText(t, copy.line)}</span>
+        {copy.heldBySide ? (
+          <span className="text-[13px] text-muted-foreground" data-testid={copy.heldBySideTestId}>
+            {resolveText(t, copy.heldBySide)}
+          </span>
+        ) : null}
         <span className="text-[13px] text-muted-foreground">{t(copy.hintKey)}</span>
       </div>
       <div className="flex flex-wrap gap-2">

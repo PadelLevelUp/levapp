@@ -52,3 +52,19 @@ describe("PAD-920 / PAD-960 the coach alert card's words (dashboard.blocks NA2)"
     expect(resolveText(localeT("pt"), engineAlertCopy(old, "pt").line)).toBe("1 vaga (lado direito) · Iniciação, Qui 19/11 · 19:00");
   });
 });
+
+describe("dashboard.blocks NA6: coach-list students held back by side", () => {
+  it("[DASHBOARD-BLOCKS-78] the held-by-side line reads per count and locale", () => {
+    const two = engineAlertCopy({ ...item, heldBySide: 2 }, "pt");
+    expect(two.heldBySideTestId).toBe("needs-you-held-by-side-12");
+    expect(resolveText(localeT("pt"), two.heldBySide!)).toBe("2 alunos da tua lista de espera estão noutro lado.");
+    expect(resolveText(localeT("en"), engineAlertCopy({ ...item, heldBySide: 2 }, "en").heldBySide!))
+      .toBe("2 students on your waiting list are set to the other side.");
+    expect(resolveText(localeT("pt"), engineAlertCopy({ ...item, heldBySide: 1 }, "pt").heldBySide!))
+      .toBe("1 aluno da tua lista de espera está noutro lado.");
+    expect(resolveText(localeT("en"), engineAlertCopy({ ...item, heldBySide: 1 }, "en").heldBySide!))
+      .toBe("1 student on your waiting list is set to the other side.");
+    expect(engineAlertCopy(item, "pt").heldBySide).toBeNull();
+    expect(engineAlertCopy({ ...item, heldBySide: 0 }, "pt").heldBySide).toBeNull();
+  });
+});

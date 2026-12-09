@@ -109,4 +109,14 @@ describe("PAD-920 the coach alert card on iOS (dashboard.blocks NA2)", () => {
     expect(text(n.byTestId("needs-you-engine-alert-12"))).toContain("2 vagas (1 esquerda, 1 direita) · Iniciação, Qui 03/12 · 09:00");
     expect(text(n.byTestId("needs-you-engine-alert-13"))).toContain("2 vagas · Iniciação, Qui 19/11 · 19:00");
   });
+
+  it("[DASHBOARD-BLOCKS-78] shows the held-by-side line only when the list holds someone kept out by side", async () => {
+    const held: DashboardNeedsYouEngineAlert = { ...alert, heldBySide: 2 };
+    const other: DashboardNeedsYouEngineAlert = { ...alert, id: "lessoninstance-13", lessonInstanceId: 13 };
+    const n = await renderNative(createElement(NeedsYouQueue, {
+      block: { ...block, data: { count: 2, items: [held, other] } } as DashboardNeedsYouBlock,
+    }));
+    expect(text(n.byTestId("needs-you-held-by-side-12"))).toBe("2 alunos da tua lista de espera estão noutro lado.");
+    expect(n.queryByTestId("needs-you-held-by-side-13")).toBeNull();
+  });
 });
