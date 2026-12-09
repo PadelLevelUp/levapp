@@ -45,12 +45,13 @@ hand, so staging's engine could not be tested.
 
 ## Rejected
 
-- **Keep staging on production's VM and stop its worker by hand after each deploy** (the state until the
-  move): staging's engine could never be tested, and every forgotten stop slowed production.
+- **Keep staging on production's VM, its worker stopped by hand after each deploy** (the state until the move):
+  rejected by the owner's order of 2026-12-09 (PAD-974).
+
+Weighed by the stream, not put to the owner:
+
 - **Resize production's VM instead** (e2-medium, one core): both environments would still compete on one
   machine, and a staging deploy or refresh would still take production's CPU.
-- **e2-micro for staging** (about $11.50): one engine pass needs about 16 CPU-seconds a minute and an e2-micro
-  sustains 15 (inferred, see Why). Kept as the owner's option through the `machine_type` variable.
 
 ## What it does not change
 
