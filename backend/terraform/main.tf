@@ -119,10 +119,10 @@ resource "google_storage_bucket" "general" {
   uniform_bucket_level_access = true
 }
 
-# Staging's uploads bucket. Separate from production's on purpose: staging runs
-# on the same VM under the same service account, so the bucket name is the only
-# thing keeping a staging upload out of prod's bucket. Public access prevention
-# is enforced — nothing here is ever served by ACL, only by signed URL.
+# Staging's uploads bucket. Separate from production's on purpose. Since PAD-974 staging runs on
+# its own machine under its own service account (infra/terraform/staging grants it there), and
+# production's account holds nothing on this bucket (delivery.staging-host rule 10). Public access
+# prevention is enforced — nothing here is ever served by ACL, only by signed URL.
 resource "google_storage_bucket" "staging" {
   name          = "padel-levelup-2026-storage-staging"
   location      = "europe-west1"
@@ -133,12 +133,6 @@ resource "google_storage_bucket" "staging" {
   force_destroy               = false
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
-}
-
-resource "google_storage_bucket_iam_member" "staging_instance_rw" {
-  bucket = google_storage_bucket.staging.name
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${google_service_account.vm_sa.email}"
 }
 
 # PAD-296 (B-080, compass R-028): the nightly `backup.sh` streams pg_dump output

@@ -288,7 +288,7 @@ jobs:
           # secrets this process uses: the database, the Flask and JWT keys (it validates stream tokens).
           # --memory 300m: the staging API idles at ~142 MiB (PAD-692 window, 2026-10-22) and a gevent
           # stream costs far less than a thread; the staging done-when (300 streams) measures it before
-          # the cap (1000 by default for this role) is trusted. The coordinator owns the VM fit check.
+          # the cap (1000 by default for this role) is trusted. Staging's machine is its own (PAD-974).
           if grep -qiE '^EVENTS_ROLE=(on|1|true|yes)[[:space:]]*$' /home/${{ secrets.STAGING_GCE_USER }}/.env.staging; then
             NGINX_UPSTREAM_CONF=/etc/nginx/conf.d/levapp-events-upstream.conf \
             bash "$RO" --name padelapp_staging_events --ports 5104,5106 --upstream levapp_events_staging $ROLLOUT_MODE -- \
@@ -315,14 +315,14 @@ jobs:
               docker rm padelapp_staging_events >/dev/null 2>&1 || true
             fi
           fi
-          # Reclaim disk: the previous image is dangling after the pull; the
-          # 9.7G VM disk has filled up twice.
+          # Reclaim disk: the previous image is dangling after the pull (the old shared VM's 9.7G
+          # disk filled up twice; staging's own has 20 GB).
           docker image prune -f || true
 
   # PAD-200 / PAD-589: refresh staging's database. On a push the script restores the
   # newest NIGHTLY DUMP from GCS, and only when that dump has not been restored yet
-  # (otherwise it exits before stopping staging), so prod's Postgres is no longer
-  # dumped on every push; `reload` and `live` are workflow_dispatch only. Best-effort by contract:
+  # (otherwise it exits before stopping staging), so prod's Postgres is never
+  # dumped on a push (since PAD-974 it is not on this machine at all); `reload` and `live` are workflow_dispatch only. Best-effort by contract:
   # `continue-on-error` keeps a failed copy from failing the deploy, the script
   # itself exits 0 on every guard, and it always restarts the staging app.
   # Runs after `backend` (which may be skipped on a frontend-only push — the

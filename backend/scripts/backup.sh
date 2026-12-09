@@ -15,7 +15,7 @@
 # Configuration — ~/.backup.env (written by deploy-prod.yaml) or the environment:
 #   BACKUP_BUCKET          gs://bucket[/prefix]   REQUIRED
 #   BACKUP_RETENTION_DAYS  default 14
-#   BACKUP_DATABASES       default "padel_app padel_app_staging"
+#   BACKUP_DATABASES       default "padel_app" (staging lives on its own machine since PAD-974)
 #   PG_CONTAINER           default postgres
 #   PG_USER                default padel_app_user
 #   DISCORD_WEBHOOK_URL    optional
@@ -38,7 +38,7 @@ fi
 
 PG_CONTAINER="${PG_CONTAINER:-postgres}"
 PG_USER="${PG_USER:-padel_app_user}"
-BACKUP_DATABASES="${BACKUP_DATABASES:-padel_app padel_app_staging}"
+BACKUP_DATABASES="${BACKUP_DATABASES:-padel_app}"
 BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
 STATUS_FILE="${BACKUP_STATUS_FILE:-$HOME/backup.status}"
 
