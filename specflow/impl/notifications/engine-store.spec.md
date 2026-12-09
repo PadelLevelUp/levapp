@@ -489,6 +489,13 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
       `on`, read once per run.** In `shadow` the run judges and logs what it would skip but runs every session,
       and logs an error naming the session and the effect if a session it would skip writes anything.
       Changing it on prod is a prod setting change: the owner's word.
+    - **Inside each session's guard (STORE-6).** The skip decision (the coach's settings, the comparison) is
+      taken inside the session's own `try`, so a coach whose stored settings fail to map fails that session
+      alone, recorded as today, in every mode. A kept read that fails skips nothing that run: every session
+      runs in full, and the failure is logged.
+    - **What `shadow` proves, and not.** In `shadow` every session runs in full and is judged again each
+      minute, so it proves that a skip never hides a write, but it never holds a kept value for minutes nor
+      reaches the staggered full run; those are STORE-80's sweep and STORE-83's.
     - **Requests are unchanged:** the engine's `handle` plans in the request's own unit as today; the skip is
       the run's only. The run's log line counts the sessions it skipped (`skipped=`) and, in `shadow`, those
       it would have skipped (`would_skip=`). A session no longer listed is forgotten.
@@ -1134,7 +1141,9 @@ test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_busy_pass_r
   table whose rows can go while the session stays (all but the session, occurrence and class rows) has its
   rows bulk-deleted; and a presence is inserted; with the clock moving between the writes as it does in
   production (the test never pins two writes to the same instant, and fails if it would)
-- **Then** each write changes the kept set read again for that session
+- **Then** each write changes the kept set read again for that session; on Postgres every kept row carries its
+  `xmin` (CI's Postgres lane runs this test: `backend-tests.yaml` runs all of `padel_app/tests` on both
+  backends)
 test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_every_app_write_changes_what_the_skip_keeps`
 
 #### NOTIFICATIONS-ENGINE-STORE-80: A quiet session writes nothing at any minute before its wake instant (rule 26)
@@ -1166,7 +1175,9 @@ test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_the_skip_nev
   updated, hard-deleted or bulk-updated; or the coach saves the config; or the class is switched off and on
   through rule 23's transition step; or the class's capacity is edited; or a write lands between the
   judging run's kept read and its snapshot; or a seat opens just before the kept read of a full class with
-  a waiting list and automatic entry
+  a waiting list and automatic entry; or the session's coach changes; or the class is cancelled (it leaves
+  the listing and is forgotten); or one of its exclusion rows is deleted; or its occurrence moves to another
+  class (`lesson_id`)
 - **Then** the next run runs it in full, and what is due then goes out in that run
 test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_any_change_to_what_it_read_wakes_the_session`
 
@@ -1175,10 +1186,32 @@ test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_any_change_t
 - **When** runs go by for const:ENGINE_FULL_RUN_EVERY and more
 - **Then** after the first run only the session with the send and those due their staggered full run are
   snapshotted (never all at once), the rest are skipped (`skipped=` in the log line) at no more than
-  `SKIP_CHECK_STATEMENTS` statements whatever their number, every session runs in full at least once per
+  `SKIP_CHECK_STATEMENTS` statements whatever their number (for one coach: the coach's settings are one read
+  per coach per run), every session runs in full at least once per
   const:ENGINE_FULL_RUN_EVERY, and a new process's first run runs them all; with the setting absent or `off`
   every session runs as today
 test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_quiet_sessions_cost_one_statement_per_table`
+
+#### NOTIFICATIONS-ENGINE-STORE-84: One coach's broken settings or a failed kept read never stop the run (rule 26, STORE-6)
+- **Given** two coaches' sessions, the first coach's settings raising when mapped; and, apart, a kept read that
+  raises
+- **When** the run goes, with the setting `off`, `shadow` and `on`
+- **Then** the second coach's session runs in each mode, the first is recorded as a failed session as today;
+  and with the failed kept read no session is skipped that run, and the failure is logged
+test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_one_coachs_broken_settings_never_stop_the_others` (+ `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_a_failed_kept_read_skips_nothing_that_run`)
+
+#### NOTIFICATIONS-ENGINE-STORE-85: Every field the quiet check reads comes from a kept table (rule 26's invariant)
+- **Given** a session with a waiting list, and the tables `snapshot()` reads: the kept ones, and those it
+  reads for other fields (the coach's student links, users, players, calendar blocks, levels, the coach's
+  config, notification events)
+- **When** its snapshot is taken, then each of those other tables is changed as hard as it can be for these
+  students and this coach, and another session the same day takes the same students; then a kept row is
+  deleted
+- **Then** `snapshot()` reads no table on neither list; the quiet check's fields (approval, alerts,
+  invitations, waiting list, going, capacity, start) are unchanged by every outside change; and the kept
+  change does change them (the test fails if a future change makes one of those fields read an outside
+  table: checked by making `going` read the student links)
+test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_the_quiet_check_reads_only_kept_tables`
 
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,
@@ -1262,7 +1295,7 @@ test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_quiet_sessio
    `_cached`: `settings_for`, `coach_of` and `_students`' ladder, make-ups owed and unjustified absences),
    `services/engine_runner.py` (`tick_sessions` runs the pass inside `run_cache`).
 
-21. (PAD-945 part 2, skip quiet sessions, proposed) STORE-79 to STORE-83 — `invitation_engine/` (a pure `quiet`
+21. (PAD-945 part 2, skip quiet sessions, proposed) STORE-79 to STORE-85 — `invitation_engine/` (a pure `quiet`
    predicate and `wake_at` from the snapshot and settings, beside `timeline`/`messages`/`planner`),
    `services/engine_store.py` (the set-based re-read of the kept rows), `services/engine_runner.py` /
    `invitation_engine/engine.py` (`tick` skips, the log line). STORE-79 first: it is the premise.
