@@ -68,8 +68,9 @@ approval.**
 - **NJ4. A request whose side lost its last spot moves through the engine (rule 20, CLASSES-JOIN-REQUESTS-35;
   PAD-808).** Rule 20's move holds on a new-engine session. Its "spot of that side" is NJ3's open spot
   types. The move is the student's own join of the students' list (`notifications.engine-settings`
-  rule 4), never a row written beside the engine: the request's side is kept as the student's own or
-  other side, so the engine invites them only for a spot of that side, and the engine's gates apply.
+  rule 4), never a row written beside the engine: the request's side is fixed on the entry (rule 4's
+  fixed side, NJ5), so the engine invites and places them only for a spot of that side, and the engine's
+  gates apply.
   The full-class move (rule 20, `full`) goes the same way. When the engine refuses the join (e.g.
   `ineligible`), the request stays `pending` and nothing is sent: the coach still sees it, and NJ3's
   warning covers an accept (lead, 2026-11-14). Once the class is full, rule 11 still closes what is
@@ -727,7 +728,7 @@ test: `backend/padel_app/tests/test_pad808_accept_warns_when_the_side_is_gone.py
 #### CLASSES-JOIN-REQUESTS-40: On a new-engine class a request whose side or class fills moves to the engine's students' list for its side only (new-engine section NJ4)
 - **Given** a new-engine class of 10 with 4 left and 4 right going, and a pending left request from a left-only student
 - **When** the coach accepts another student's left request, which fills the left side
-- **Then** the pending request closes as `superseded`, the student is on the students' list with their own side, and the engine admits that entry for a left spot and not for a right one
+- **Then** the pending request closes as `superseded`, the student is on the students' list with the left side fixed (NJ5), and the engine admits that entry for a left spot and not for a right one
 - **And** with 5 left and 4 right going, accepting a right request fills the class and the left request moves the same way
 - **And** with 4 left and 4 right going, accepting a right request leaves the left request `pending` with no list entry
 - **And** when the engine refuses the student's join (the coach excluded them from the session), the request stays `pending`, no list entry is written and nothing is sent
