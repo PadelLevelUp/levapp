@@ -1693,21 +1693,16 @@ export function ClassDetailSheet({
                   <div className="space-y-1.5">
                     <span className="text-xs font-medium text-muted-foreground">{t("calendar.detail.daysOfWeek")}</span>
                     <div className="flex gap-1">
-                      {[
-                        { value: 1, label: "M" },
-                        { value: 2, label: "T" },
-                        { value: 3, label: "W" },
-                        { value: 4, label: "T" },
-                        { value: 5, label: "F" },
-                        { value: 6, label: "S" },
-                        { value: 0, label: "S" },
-                      ].map(({ value, label }) => {
+                      {/* Monday first; the letters are availability.dayInitials.<value> (PAD-970) */}
+                      {[1, 2, 3, 4, 5, 6, 0].map((value) => {
                         const days: number[] = (active as any).recurrenceRule?.daysOfWeek ?? [];
                         const isSelected = days.includes(value);
                         return (
                           <button
                             key={value}
                             type="button"
+                            aria-label={t(`availability.days.${value}`)}
+                            data-testid={`class-detail-day-${value}`}
                             onClick={() =>
                               setDraft((d) => {
                                 if (!d) return d;
@@ -1728,7 +1723,7 @@ export function ClassDetailSheet({
                                 : "bg-muted hover:bg-muted-foreground/10"
                             )}
                           >
-                            {label}
+                            {t(`availability.dayInitials.${value}`)}
                           </button>
                         );
                       })}
