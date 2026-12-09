@@ -62,18 +62,19 @@ jobs:
       - run: python -m pytest padel_app/tests ../frontend/apps/web/e2e/scripts ../infra/k8s/tests -q -p no:warnings
 
   postgres:
-    name: pytest (postgres, real migrations, group ${{ matrix.group }}/2)
+    name: pytest (postgres, real migrations, group ${{ matrix.group }}/3)
     runs-on: ubuntu-latest
     # Raised 45 -> 75 (2026-10-08): the lane took 44-45 min. PAD-654 (2026-10-13): it then ran 46-73
     # min against 75 (14 green runs, median 54), so it is two pytest-split shards, each with its own
     # database. The cap was 60; on 2026-12-08 group 2 ran 52-57 min and was cancelled at 60 three
     # times with no test failing, so it is 75 (owner, 2026-12-09). test_backend_ci_timeouts.py pins
-    # it; the `shards` job below checks that the two groups together run every test exactly once.
+    # it. Three groups since 2026-12-09: the slowest of two still ran about 52 min (orchestrator's
+    # request); the `shards` job below checks that the groups together run every test exactly once.
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        group: [ 1, 2 ]
+        group: [ 1, 2, 3 ]
     services:
       postgres:
         # PAD-653 (delivery.ci-images rule 4): our own GHCR copy of postgres:15, refreshed weekly by
@@ -119,11 +120,11 @@ jobs:
       # B-127: the second path is the E2E seed's own pytest file (PAD-223). It lives
       # beside the seed it tests, outside padel_app/tests, and until 2026-09-21 no lane
       # collected it. test_every_test_file_is_collected.py reads THIS line.
-      # PAD-654: pytest-split runs group $SHARD of 2, cut by the times in backend/.test_durations (its
+      # PAD-654: pytest-split runs group $SHARD of 3 (the matrix), cut by the times in backend/.test_durations (its
       # default path; rule 2 of delivery.backend-ci-lanes). --store-durations re-times this shard's
-      # tests into that file on the runner; the upload below keeps it, so a fresh file is two
+      # tests into that file on the runner; the upload below keeps it, so a fresh file is three
       # artifacts and scripts/merge_shard_durations.py away. test_backend_ci_shard_durations.py pins it.
-      - run: python -m pytest padel_app/tests ../frontend/apps/web/e2e/scripts ../infra/k8s/tests -q -p no:warnings --splits 2 --group "$SHARD" --store-durations
+      - run: python -m pytest padel_app/tests ../frontend/apps/web/e2e/scripts ../infra/k8s/tests -q -p no:warnings --splits 3 --group "$SHARD" --store-durations
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -153,7 +154,7 @@ jobs:
           python -m flask db upgrade
           python -m flask db check
 
-  # PAD-654: the two Postgres shards together run every test exactly once. Each shard wrote the ids
+  # PAD-654: the Postgres shards together run every test exactly once. Each shard wrote the ids
   # it selected; a full collection (no database needed) must equal their union, with no overlap.
   shards:
     name: postgres shards cover the suite
