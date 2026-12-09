@@ -91,6 +91,25 @@ approval.**
     the placement stands; the next placement or the coach's own answer settles what is left pending.
   - **Nothing changes on the old engine** (`notification_service` already runs rules 10-11 on its fill path)
     **nor for a coach's add** (NJ4 already runs them; a second run finds nothing left to move or supersede).
+  - **A chain ends, and is bounded.** Rule 20's move is the student's own students'-list join, another
+    `handle`, which may place someone by automatic entry; that placement is a fill too and runs NJ5 again.
+    Each pass leaves fewer pending requests, so the chain ends; it is also cut at const:FILL_PASSES_MAX passes
+    per request or per session of a run, with an error logged naming the session, and what is left stays
+    `pending` for the coach.
+  - **Messages go at the moment the engine tells the placed student.** Rule 11's reply, rule 20's message and
+    rule 12's coach alert are sent directly (as `coach_added` sends them), right after the placement's own
+    outbox. Nothing on the new engine holds a placement's message for the night: the outbox sends at once
+    (`engine_store.dispatch` has no quiet-hours hold, nor has `_send_system_message`), and automatic entry
+    places at any hour before the attendance request (`planner.auto_entries`, not gated by the quiet hours),
+    telling the placed student at once. So B is told exactly when A is; no message goes out at an hour the
+    engine would not have messaged A. (Whether automatic entry should itself wait for the quiet hours to end
+    is not this rule: Open questions.)
+  - **The run's quiet-session skip (`notifications.engine-store` rule 26, PAD-945 part 2, on another branch)**:
+    NJ5 writes (requests, waiting-list entries) land after the session's unit, so the session's kept rows
+    change and its next run runs in full; NJ5 never makes a skipped session miss a write. Tested once both
+    branches are on staging (not stacked).
+  - **Not a repair.** NJ5 acts on placements from its release on. Requests already left pending by an
+    earlier placement stay as they are (prod, 9 Dec: request 160, Open questions).
 
 
 ### Rules
@@ -812,6 +831,16 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` â
 - **Then** each request is superseded once and its requester messaged once, as before NJ5
 test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` â€º `test_a_coachs_add_and_the_old_engine_are_unchanged`
 
+#### CLASSES-JOIN-REQUESTS-56: A chain of fills ends, and is cut at the bound (NJ5)
+- **Given** a full class with automatic entry on, students on its right-side list, and pending right-side
+  requests of B and C, so that B's move to the list lets the engine place someone by automatic entry, which
+  fills again and moves C
+- **When** a right place opens and the engine fills it
+- **Then** the chain ends with every request either `superseded` (and its student on the list) or untouched
+  because the class kept a right place; and with const:FILL_PASSES_MAX lowered to 1, the second pass does not
+  run, an error names the session, and C's request stays `pending`
+test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` â€º `test_a_chain_of_fills_ends_and_is_cut_at_the_bound`
+
 ### Waves (PAD-929)
 1. Backend, no client change: constants, CLASSES-ACADEMY-CLASS-BOOKING-20, -21, CLASSES-JOIN-REQUESTS-42, ELIGIBILITY-OPEN-SPOT-VISIBILITY-18 â€” `academy_class_service.list_academy_classes(player, coach_id, lesson_type=â€¦)`, `helpers/calendar_helpers.load_open_spot_events_for_player` (the type filter), `academy_class_service.join_class_waiting_list_service`, `class_join_request_service.create_join_request_service`, `frontend_api.py` (the `type` arg, both POST bodies), `utils/client_capabilities.py` (`PRIVATE_CONFIRM`, registered `compat`), the admin switch copy; plus tracing the six direct waiting-list callers, written in Notes.
 2. The no-free-time list on both shells, actions hidden: CLASSES-CLASS-REQUESTS-45 â€” `packages/api` `listAcademyClasses(coachId, type?)` (no `type` sent for academy, so the old call is unchanged), query key `["academy-classes", coachId, type]`, web and mobile `PrivateClassStep.tsx`, the locales; the existing wizard tests that reach the empty state (`PrivateClassStep.endMode.test.tsx` and its iOS twin) mock the new read. E2E `class-request-wizard.spec.ts` and Maestro flows 62/86/121 pass through the empty state: noted, run at the stream's gate.
@@ -824,7 +853,7 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` â
    `services/engine_entry.py` (`respond_to_invitation`: a No withdraws), `services/notification_service.py`
    (the old engine's No, for an old session if any is left).
 
-- (PAD-937 Q4, proposed) CLASSES-JOIN-REQUESTS-52 to 55 â€” `services/engine_entry.py` (one `after_placements`
+- (PAD-937 Q4, the lead's go of 9 Dec) CLASSES-JOIN-REQUESTS-52 to 56 â€” `services/engine_entry.py` (one `after_placements`
   hook in `handle`, `respond_to_invitation`, `replan`), `services/engine_runner.py` (`_tick_each`, after each
   session), `services/class_join_request_service.py` (unchanged helpers).
 
@@ -907,8 +936,9 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` â
   `handle` (a students'-list join), which may itself place someone by automatic entry.
 - Prod since the switch (read-only, 9 Dec): 132 engine placements (78 invitation, 27 direct, 18 regular
   returns, 5 automatic entries, 4 returns); 3 of them (2 invitations' Yes, 1 direct join, 8-9 Dec) happened
-  while another student's left-side request for that class was pending, and every such request is still
-  `pending` today, its student not in the class. 2 requests are pending on upcoming new-engine classes now.
+  while one other student's left-side request for that class was pending (request 160, occurrence 1371), which
+  is still `pending` today, its student not in the class. Request 154 (occurrence 853) is pending on an
+  upcoming new-engine class with no engine placement yet.
 
 ### Decided
 - **(PAD-937) A pending request when the class fills under manual approval: the rules stand (the owner, 9 Dec
@@ -948,3 +978,12 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` â
     fewer pending requests. Option: run the helpers with the hook off for their own joins.
   - **Messages in the run.** In the run, rule 11's reply and rule 20's message are sent by the run itself
     (system messages, as `coach_added` sends them), not through the outbox. Option: through the outbox.
+  - **Decided by the lead (9 Dec 2026):** all five kinds count, `regular_returns` included; the chain's end is
+    a criterion (56) with a hard bound; messages sent directly, at the moment the engine tells the placed
+    student (checked: no night hold exists on the new engine's sends).
+  - **Requests already left pending (for the owner, through the lead; no prod write):** request 160
+    (occurrence 1371, left pending by three engine placements on 8-9 Dec) and request 154 (occurrence 853,
+    pending, no placement yet). NJ5 does not repair them; the coach answers them by hand.
+  - **Automatic entry at night.** `auto_entries` places, and tells the placed student, at any hour before the
+    attendance request, quiet hours included (as today). Not changed by NJ5; a question for the owner if a
+    03:00 "added" message is unwanted.
