@@ -689,6 +689,8 @@ def _create_class_and_accept(row: ClassRequest, *, by: str, now) -> None:
         "endTime": row.end_datetime.strftime("%H:%M"),
         "isRecurring": False,
         "playerIds": people_ids,
+        # PAD-951 (classes.class-requests rule 22; owner, 9 Dec, "for now"): the class starts off, like one added by hand.
+        "notificationsEnabled": False,
     }
     if row.recurrence:
         # PAD-357 rule 14: ONE weekly series to the given end date (classes.recurrence rule 6).
@@ -710,6 +712,7 @@ def _create_class_and_accept(row: ClassRequest, *, by: str, now) -> None:
             # time, the requester is counted as coming; the invitees did not ask and are told
             # and asked like anyone added to a class.
             counted_player_ids=[row.player_id],
+            count_though_off=True,   # PAD-951: the accepted class starts off; the requester is still counted
         )
     except BusySameHourError as e:
         # B-729 (rule 4a; instance-enrollment rule 15): someone is going to another class at that hour,

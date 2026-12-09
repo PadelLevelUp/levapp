@@ -127,3 +127,10 @@ test: `backend/padel_app/tests/test_pad372_hold_occurrence_change_is_refused.py`
 - **Then** they read S T Q Q S S D, Monday first, the same letters the create form shows, and in English M T W T F S S
 - **And** on iOS each chip's accessibility label names its day in the app's language
 test: `frontend/apps/mobile/src/features/calendar/event-detail-weekday-chips.test.tsx` › `[CALENDAR-BLOCKS-11]` (+ `frontend/apps/web/src/components/calendar/EventDetailSheet.weekdayChips.test.tsx`)
+
+#### CALENDAR-BLOCKS-12: The weekday chips of the web block create sheet read in the app's language (PAD-970)
+- **Given** the coach opening the create-block sheet on web in a Portuguese app and turning "Recorrente" on
+- **When** the coach looks at the weekday chips
+- **Then** they read S T Q Q S S D, Monday first, and in an English app M T W T F S S
+- **And** each chip's accessible name is the full name of its day in the app's language
+test: `frontend/apps/web/src/components/calendar/AddEventSheet.weekdayChips.test.tsx` › `[CALENDAR-BLOCKS-12]`
