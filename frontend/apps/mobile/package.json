@@ -25,7 +25,6 @@
     "@levelup/validation": "*",
     "@react-native-community/datetimepicker": "9.2.1",
     "@react-native-community/slider": "5.2.1",
-    "@react-navigation/elements": "^2.9.40",
     "@rn-primitives/alert-dialog": "^1.5.2",
     "@rn-primitives/avatar": "^1.5.2",
     "@rn-primitives/checkbox": "^1.5.2",
