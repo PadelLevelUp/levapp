@@ -42,7 +42,8 @@ Coaches manually trigger class reminders (outside the automatic schedule).
 7. **Web and iOS show every cause.** Both apps split `blocked` by cause through one shared function
    (`packages/config` `splitBlockedByCause`) and show, after the reminders answer, the students not asked
    under each cause, with the cause's own words (pt and en); "reminders sent to N" shows when `sent` > 0
-   or `blocked` is empty, as today. A row with no `cause` (an older backend) still reads as `unavailable`.
+   or `blocked` is empty, as today. A row with no `cause`, or one the client does not know, reads as the neutral
+   "could not be invited" (`notifications.manual` NM4, PAD-966), never as `unavailable`.
 
 ### Not this spec
 - The activity feed (`notifications.activity`; retired with the old engine); the engine's schedule
@@ -87,7 +88,7 @@ test: `backend/padel_app/tests/test_engine_coach_asks_attendance.py` › `test_s
 #### NOTIFICATIONS-CLASS-REMINDERS-MANUAL-5: One shared split gives every cause its own group (rule 7)
 - **Given** a `blocked` list with one row of each cause and one row with no cause
 - **When** `splitBlockedByCause` splits it
-- **Then** each cause's row lands in its own group, the row with no cause in `unavailable`, and no row in two groups
+- **Then** each cause's row lands in its own group, the row with no cause in the neutral `other` group, and no row in two groups
 test: `frontend/packages/config/src/notify-blocked.test.ts` › `[NOTIFICATIONS-CLASS-REMINDERS-MANUAL-5] gives every cause its own group`
 
 #### NOTIFICATIONS-CLASS-REMINDERS-MANUAL-6: Web names the students not asked under each cause (rule 7)

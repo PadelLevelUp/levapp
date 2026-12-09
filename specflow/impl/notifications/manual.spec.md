@@ -70,6 +70,36 @@ class; with NM1 they are back (NM2).
     Notificar (`class-notify-open`) and iOS (`class-notify`) hide only once the class has started.
 
 
+- **NM4. Each refusal reads as its own cause, never as "indisponível" unless it is one (PAD-966).** The
+  route's `blocked` rows carry a `cause`; web (`ManualNotificationModal`, and `ClassDetailSheet`'s
+  reminders) and iOS (`notify-modal`, `send-reminders-report`) split them through one shared function
+  (`packages/config` `splitBlockedByCause`) and tell the coach each cause in its own words, in every app
+  language (pt, en), naming the students:
+  - `unavailable` (an availability blocker over the class): today's "marcou-se como indisponível" line;
+  - `preference`, `already_invited`, `already_confirmed`, `not_coming`, `reminder_limit`: today's lines;
+  - `no_open_spot`: no open place on a side the student plays;
+  - `already_in_class`: already in the class;
+  - `same_hour`: already in another class at that hour;
+  - any other cause, or none: a neutral "could not be invited" line. An unknown cause never reads as
+    "indisponível".
+  - Today (8 Dec 2026, prod, PAD-966): the engine refused a manual invitation with `no_open_spot` (no left
+    place open, the student plays left), and both apps told the coach the student "marked himself
+    unavailable": `splitBlockedByCause` put every cause it did not know into `unavailable`
+    (`frontend/packages/config/src/notify-blocked.ts`, `OWN_GROUP` and its fallback). The student had no
+    blocker at all.
+  - **Every cause the backend can put in `blocked` is in the client's map.** The causes are those of the
+    route and its services (`"cause": …` in `modules/notification_engine_api.py`,
+    `services/student_availability_service.py`, `services/student_notification_preferences.py`,
+    `services/notification_service.py`), the engine's refusals of a coach's invitation
+    (`invitation_engine/planner.py` `coach_invites`) and the engine's reasons for not asking
+    (`invitation_engine/messages.py` `coach_ask`). A cause added there without a client text fails a test.
+  - **Decided: a real block's day and hours stay private (the orchestrator, 9 Dec 2026, for the owner; the
+    owner may ask for more later).** The ticket asked the refusal to show the blocker's day and hours.
+    `calendar.student-blockers` rule 8 stands: blocker titles, descriptions and times are the student's
+    private calendar, never exposed to the coach (CALENDAR-STUDENT-BLOCKERS-4), as the promise
+    `calendar.student-controls-invitation-availability` says. A `cause: "unavailable"` row keeps today's
+    line, which says only that the student marked themselves unavailable at that time.
+
 ### Intent
 Coaches manually select players to notify about a class, bypassing the automatic matching engine.
 
@@ -217,6 +247,27 @@ test: `backend/padel_app/tests/test_pad932_manual_engine_invitation.py` › `tes
 - **And** Rui's row comes before the group rows, and one tap on it selects him
 test: `frontend/apps/mobile/src/features/calendar/notify-modal.keyboard-layout.test.tsx` › `[NOTIFICATIONS-MANUAL-16] the search sits above the list and its matches come before the groups`
 
+#### NOTIFICATIONS-MANUAL-17: Each refusal of a manual invitation reads as its own cause (new-engine section NM4, PAD-966)
+- **Given** a manual invitation answered with `blocked` rows of causes `no_open_spot`, `already_in_class` and `same_hour`
+- **When** web and iOS tell the coach
+- **Then** each cause is said in its own words naming its students, in pt and en, and none of them reads "marcou-se como indisponível"
+- **And** a row of cause `unavailable` still reads as today's "marcou-se como indisponível" line
+test: `frontend/packages/config/src/notify-blocked.test.ts` › `[NOTIFICATIONS-MANUAL-17] each engine refusal has its own group and text`
+test: `frontend/apps/web/src/components/calendar/ManualNotificationModal.refusals.test.tsx` › `[NOTIFICATIONS-MANUAL-17] web says no open spot, not unavailable`
+test: `frontend/apps/mobile/src/features/calendar/notify-modal.refusals.test.tsx` › `[NOTIFICATIONS-MANUAL-17] iOS says no open spot, not unavailable`
+
+#### NOTIFICATIONS-MANUAL-18: A cause the client does not know is neutral, never "indisponível" (new-engine section NM4, PAD-966)
+- **Given** a `blocked` row whose cause the client does not know, or with no cause
+- **When** it is split and shown
+- **Then** it lands in the neutral group and reads "could not be invited", naming the student; never in `unavailable`
+test: `frontend/packages/config/src/notify-blocked.test.ts` › `[NOTIFICATIONS-MANUAL-18] an unknown or missing cause is neutral`
+
+#### NOTIFICATIONS-MANUAL-19: Every cause the backend can return has its own client text (new-engine section NM4, PAD-966)
+- **Given** every cause the backend can put in `blocked` (the route's and its services' `"cause"` values, `planner.coach_invites`' refusals, `messages.coach_ask`'s reasons)
+- **When** the client's cause map (`notify-blocked.ts`) and the pt and en locales are read
+- **Then** each cause has its own group in the map, and each group's text exists in both languages
+test: `backend/padel_app/tests/test_pad966_blocked_causes_covered.py` › `test_every_blocked_cause_the_backend_returns_has_a_client_text`
+
 ### Not this spec
 - Web's picker order (PAD-838, lead's decision 2026-11-13). `ManualNotificationModal.tsx` keeps the search after the
   groups: on a desktop browser no keyboard covers the list, and mobile Safari is unverified. Whether web takes iOS's order
@@ -225,8 +276,13 @@ test: `frontend/apps/mobile/src/features/calendar/notify-modal.keyboard-layout.t
 ### Waves
 1. (PAD-933, the stopgap, retired by wave 2) MANUAL-9 to 11 hid the controls on a new-engine class until NM1.
 2. (PAD-932) NM1, NM2 as amended, NM3: rule 9 on both engines, MANUAL-9 to 15, with `notifications.engine-answers` ANSWERS-30, 31, `notifications.engine-tiers` TIERS-23 and `dashboard.blocks` DASHBOARD-BLOCKS-59 to 61 — `services/engine_entry.py` (`coach_invites`), `invitation_engine/`, `services/engine_store.py`, the route, web `ClassDetailSheet` and the dashboard, iOS class screen and dashboard.
+3. (PAD-966) NM4, MANUAL-17 to 19 — `packages/config` `notify-blocked.ts`, pt and en `calendar.json`, web `ManualNotificationModal` and `ClassDetailSheet`, iOS `notify-modal` and `send-reminders-report`; the backend coverage test.
 
 ### Open questions
+- **(PAD-966) "Invite anyway" over a real block?** The ticket asks the coach to be able to invite a student
+  over their own block. `notifications.engine-tiers` rule 4 ("the coach decides who is asked, never over the
+  student's own choices") and `calendar.student-blockers` rule 4 forbid it; adding the student to the class
+  stays possible (rule 4's enrolment). Not built; the owner's call (the lead's instruction, 9 Dec 2026).
 - A manual invitation reopens an invitation answered No (NM1; S's reading, PAD-932, 2026-11-13; the owner can
   reverse it). The coordinator's ruling (c) re-counts a row that stopped counting. A No is not counting, and
   today the coach may pick a student who declined (rule 18 of `notifications.invitations`, MANUAL-8), so a
