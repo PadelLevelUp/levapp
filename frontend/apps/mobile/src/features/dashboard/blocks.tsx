@@ -45,6 +45,7 @@ import type {
 } from "@levelup/types";
 import { router } from "expo-router";
 import { pushRoute } from "@/features/messages/open-conversation";
+import { waitingListResponseOutcome } from "@/features/messages/waiting-list-state";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -665,6 +666,8 @@ function WaitingListOfferCard({ item }: { item: DashboardNeedsYouWaitingListOffe
           if (result.action === "added_to_waiting_list") toast.success(t("dashboard.answer.joinedWaitingList"));
           else if (result.action === "declined") toast.success(t("dashboard.answer.offerDeclined"));
           else if (result.action === "expired") toast.error(t("dashboard.answer.expired"));
+          // invitations NB7: the engine refused the join; the card stays and the student reads why.
+          else if (result.action === "refused") toast.error(t(waitingListResponseOutcome(result.action, result.code).toastKey!));
           else toast.error(t("dashboard.answer.failed"));
         },
         onError: () => toast.error(t("dashboard.answer.failed")),

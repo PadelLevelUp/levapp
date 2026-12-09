@@ -8,7 +8,7 @@
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { engineAnswerToast } from "@levelup/config";
+import { engineAnswerToast, joinRefusalKey } from "@levelup/config";
 import { respondToEngineInvitation, respondToNotification, respondToWaitingList } from "@/api/notificationEngine";
 import type { ReminderAnswer } from "./useAnswerReminder";
 
@@ -102,6 +102,10 @@ export function useAnswerWaitingListOffer(onAnswered?: () => void | Promise<void
             break;
           case "expired":
             toast.error(t("dashboard.answer.expired"));
+            break;
+          case "refused":
+            // invitations NB7: the engine refused the join; the card stays, the offer unanswered.
+            toast.error(t("calendar.waitingList.failed"), { description: t(joinRefusalKey(result.code)) });
             break;
           default:
             // "unknown": nothing recorded, so the card stays until the refetch says otherwise.

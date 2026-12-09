@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { JOIN_REFUSAL_CODES } from "@levelup/config";
 
 import {
   waitingListOfferState,
@@ -122,5 +123,20 @@ describe("waitingListResponseOutcome", () => {
     });
     expect(waitingListResponseOutcome(undefined).write).toBeNull();
     expect(waitingListResponseOutcome(null).write).toBeNull();
+  });
+
+  it("[NOTIFICATIONS-INVITATIONS-136] a refused yes shows the reason and records nothing", () => {
+    // invitations NB7: the new engine refused the join; the offer stays answerable.
+    for (const code of JOIN_REFUSAL_CODES) {
+      expect(waitingListResponseOutcome("refused", code)).toEqual({
+        write: null,
+        toastKey: `calendar.joinRequest.refusal.${code}`,
+      });
+    }
+    expect(waitingListResponseOutcome("refused", "some_new_code")).toEqual({
+      write: null,
+      toastKey: "calendar.waitingList.failed",
+    });
+    expect(waitingListResponseOutcome("refused").toastKey).toBe("calendar.waitingList.failed");
   });
 });
