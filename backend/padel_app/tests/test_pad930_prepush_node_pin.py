@@ -213,7 +213,7 @@ def _stub_kubectl(tmp_path):
 @pytest.mark.criterion("DELIVERY-PREPUSH-5")
 @pytest.mark.parametrize("path", [
     "backend/padel_app/services/engine.py", "backend/.env.staging", "infra/k8s/unset-keys.txt",
-    ".github/workflows/deploy-prod.yaml",
+    ".github/workflows/deploy-prod.yaml", ".github/workflows/_deploy-gke.yaml", ".github/workflows/k8s-lint.yaml",
 ])
 def test_a_backend_or_manifest_change_runs_the_manifest_tests(tmp_path, path):
     r = _backend_repo(tmp_path, path)

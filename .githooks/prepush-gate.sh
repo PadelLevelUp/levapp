@@ -17,7 +17,7 @@
 #                       module, and every source-scanning guard (ratchets, heads, registries…);
 #                       a changed route module (padel_app/modules/) adds test_frontend_api_authz.py;
 #                       --full, or a change to models/migrations, runs the whole suite
-#   backend/, infra/k8s/ or a deploy workflow changed  pytest infra/k8s/tests (rule 6): the manifests' tests read the
+#   backend/, infra/k8s/ or .github/workflows/ changed  pytest infra/k8s/tests (rule 6): the manifests' tests read the
 #                       backend's environment keys; needs kubectl, and fails by name without it
 #   cortex/             `cortex store validate` reports no error
 #   specflow/           `cortex validate` names none of the changed files (INDEX.md excluded: generated)
@@ -228,8 +228,8 @@ fi
 # 4b. The GKE manifests' tests (delivery.pre-push-gate rule 6). CI runs ../infra/k8s/tests in every
 #     backend lane (backend-tests.yaml) and in k8s-lint.yaml. They read the backend: an environment
 #     key the code reads with no manifest source fails test_pad702_config, which passed this gate
-#     and went red on CI (#1100). They skip themselves without kubectl, so the gate refuses instead.
-K8S_TOUCH='^backend/|^infra/k8s/|^\.github/workflows/deploy-(staging|prod)\.yaml$'
+#     and went red on CI (#1100). They read the deploy and lint workflows too. They skip themselves without kubectl, so the gate refuses instead.
+K8S_TOUCH='^backend/|^infra/k8s/|^\.github/workflows/'
 KUBECTL="${PREPUSH_KUBECTL:-kubectl}"
 if [ -n "$TREE_ONLY" ]; then
   :
