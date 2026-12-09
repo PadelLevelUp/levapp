@@ -24,6 +24,10 @@ what a user sees while that happens. One contract for both apps.
   prefetched on idle, a missing chunk reloads once, English loaded on demand, a 320 kB gzip
   budget on the first download checked in CI)
 
+- `client.usage-events` — draft (PAD-957, web and iOS: one shared catalogue of usage events,
+  screens named by route template, nothing personal or free-text recorded; the tool and the
+  privacy line wait on the owner)
+
 ## Why it's grouped this way
 
 Every feature leaf describes what a screen shows. How the data behind it is cached and refreshed
