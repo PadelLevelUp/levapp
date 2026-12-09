@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { loginAsCoach } from "../helpers/auth";
 import { openCalendar } from "../helpers/navigation";
 import { findClassOnCalendar } from "../helpers/calendar-navigation";
+import { ui } from "../helpers/i18n";
 
 // PAD-971 (classes.delete rule 12, CLASSES-DELETE-24): at a phone's width the web cancel dialogs keep
 // everything inside them. The recurring one (ClassScopeDialog) had scope buttons that never wrapped
@@ -48,7 +49,7 @@ async function fitsAndReaches(page: Page, dialog: Locator, buttons: string[]) {
     expect(b.x).toBeGreaterThanOrEqual(0);
     expect(b.x + b.width).toBeLessThanOrEqual(PHONE.width);
   }
-  const cancel = dialog.getByRole("button", { name: /^(Cancel|Cancelar)$/ });
+  const cancel = dialog.getByRole("button", { name: ui("common.cancel", { exact: true }) });
   await cancel.scrollIntoViewIfNeeded();
   await expect(cancel).toBeInViewport();
 }
