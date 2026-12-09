@@ -458,9 +458,11 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
       preferences), calendar blocks, the coach's ladder and levels, the attendance, make-up and absence
       counts, other sessions' rows (`others`, `busy`, `elsewhere`), the daily cap and the same-day
       restriction. The first run that could read them is the one at the wake instant, which runs in full.
-    - **Its wake instant** is the earlier of `first_invite_at` and `attendance_request_at`. Before it no step
-      reads a clock other than these two (`may_plan`, `_current_slot`, `auto_entries`' boundary,
-      `last_invite_at` and the start all lie at or after it).
+    - **Its wake instant** is the earliest of `first_invite_at`, `attendance_request_at`, `last_invite_at` and
+      the class's start, whatever order the coach's timings put them in (a first invitation an hour before
+      with the last two hours before puts the final sides first). Before it no step reads a clock that could
+      make it write (`may_plan`, `_current_slot`, `auto_entries`' boundary and the final sides all start at
+      one of these).
     - **What it keeps**, taken **before** the snapshot of the full run that judges it quiet (so a write landing
       between the two only causes a needless full run next time): the set of `(id, updated_at)`, and on
       Postgres `(id, updated_at, xmin)`, of the session's own rows in `engine_sessions`, `lesson_instances`
@@ -469,7 +471,8 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
       `waiting_list_entries`, `reminder_attempts` and `engine_exclusions`; the coach's mapped settings; the
       session's asks and fills (rule 18). Every one of these tables has `updated_at` with an `onupdate`
       (`model.Model`), which bulk `Query.update()` also sets; a delete or an insert changes the set of ids.
-      `xmin` changes on every write, the app's or not, whatever the clock.
+      `xmin` changes on every write, the app's or not, whatever the clock. After the kept read the run forgets
+      every object the listing loaded (`expire_all`), so each snapshot reads at or after it.
     - **The skip.** A later run skips the session while: `now` is before its wake instant; each kept set,
       read again set-based for every candidate session in one statement per table, equals the kept one
       exactly; the settings and the switches are equal; and the session is not due its periodic full run
@@ -487,7 +490,8 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
       and logs an error naming the session and the effect if a session it would skip writes anything.
       Changing it on prod is a prod setting change: the owner's word.
     - **Requests are unchanged:** the engine's `handle` plans in the request's own unit as today; the skip is
-      the run's only. The run's log line counts the sessions it skipped (`skipped=`).
+      the run's only. The run's log line counts the sessions it skipped (`skipped=`) and, in `shadow`, those
+      it would have skipped (`would_skip=`). A session no longer listed is forgotten.
 
 ### Not this spec
 - Which sessions the store lists and how it builds the settings (`notifications.config` rules 18, 19).
@@ -1126,8 +1130,9 @@ test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_busy_pass_r
 
 #### NOTIFICATIONS-ENGINE-STORE-79: Every write through the app changes what the skip keeps (rule 26's premise)
 - **Given** a row of each table rule 26 keeps
-- **When** it is changed by an ORM save, by a bulk `Query.update()` as the app's services issue it, and deleted
-  by a bulk delete; and another row is inserted; with the clock moving between the writes as it does in
+- **When** it is changed by an ORM save and by a bulk `Query.update()` as the app's services issue it; each
+  table whose rows can go while the session stays (all but the session, occurrence and class rows) has its
+  rows bulk-deleted; and a presence is inserted; with the clock moving between the writes as it does in
   production (the test never pins two writes to the same instant, and fails if it would)
 - **Then** each write changes the kept set read again for that session
 test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_every_app_write_changes_what_the_skip_keeps`
@@ -1139,7 +1144,9 @@ test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_every_app_wr
   (private) class; and sessions in each state that is not quiet (an open invitation; a waiting list with a
   free seat; a pending approval; a live alert; inside the window; past the first send)
 - **When** the full run is evaluated at every minute from the quiet run to the wake instant, across a
-  club-local midnight, a summer-time change and both edges of the quiet hours
+  club-local midnight, a summer-time change and both edges of the quiet hours, with each of: the default
+  settings, automatic entry on, semi-automatic mode, `fill_never_held` off, hours-before timings, and a last
+  invitation earlier than the window with no attendance request
 - **Then** each quiet session writes nothing before its wake instant; no session that is not quiet is judged
   quiet
 test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_a_quiet_session_writes_nothing_before_its_wake_instant`
@@ -1149,15 +1156,17 @@ test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_a_quiet_sess
   opt-in with the rest of the scenario suite, `INVITATION_SCENARIOS=1`: about 16 minutes)
 - **When** each run judges its skips but still runs every session in full (`shadow`), and again with `on`
 - **Then** no session it would skip writes anything in that run; the test fails naming every such session and
-  effect; and the scenarios' effects are the same with `on` as with `off`
+  effect; and each scenario's result and log are the same with `on` as in `shadow` (which runs every session,
+  as `off` does)
 test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_the_skip_never_hides_a_write_in_the_scenarios`
 
 #### NOTIFICATIONS-ENGINE-STORE-82: Any change to what a quiet session read wakes it at the next run (rule 26)
 - **Given** a quiet session an hour before its wake instant
 - **When**, through a second store and connection (another process), one of its kept rows is inserted,
-  updated, hard-deleted or bulk-updated, for each kept table; or the coach saves the config; or rule 23's
-  transition switches it; or the class's capacity is edited; or a write lands between the judging run's
-  kept read and its snapshot
+  updated, hard-deleted or bulk-updated; or the coach saves the config; or the class is switched off and on
+  through rule 23's transition step; or the class's capacity is edited; or a write lands between the
+  judging run's kept read and its snapshot; or a seat opens just before the kept read of a full class with
+  a waiting list and automatic entry
 - **Then** the next run runs it in full, and what is due then goes out in that run
 test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_any_change_to_what_it_read_wakes_the_session`
 
