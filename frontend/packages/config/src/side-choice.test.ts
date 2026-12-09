@@ -3,6 +3,7 @@ import {
   SIDE_CHOICE_ORDER,
   joinRequestAcceptedAtOnce,
   canSendSide,
+  coachListPreselectedSide,
   firstAndLastName,
   openSideWordKeys,
   preselectedSide,
@@ -87,5 +88,18 @@ describe("joinRequestAcceptedAtOnce (PAD-672 slice 2, join-requests rule 21)", (
     expect(joinRequestAcceptedAtOnce({ id: 1, status: "pending" })).toBe(false);
     expect(joinRequestAcceptedAtOnce(null)).toBe(false);
     expect(joinRequestAcceptedAtOnce(undefined)).toBe(false);
+  });
+});
+
+describe("coachListPreselectedSide (waiting-list rule 18a, held for the owner)", () => {
+  it("[NOTIFICATIONS-WAITING-LIST-34] the coach's add dialog starts on Ambos whatever the profile side", () => {
+    for (const profile of ["left", "right", "both", null, undefined, "", "sideways"]) {
+      expect(coachListPreselectedSide(profile)).toBe("both");
+    }
+    expect(canSendSide(coachListPreselectedSide(null))).toBe(true);
+  });
+  it("[NOTIFICATIONS-WAITING-LIST-34] leaves the student's own pre-selection on the profile side", () => {
+    expect(preselectedSide("left")).toBe("left");
+    expect(preselectedSide(null)).toBeNull();
   });
 });

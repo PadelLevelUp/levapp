@@ -1,8 +1,9 @@
 /**
  * PAD-803 (notifications.waiting-list rule 18a) on web: adding a student to a class's waiting list
- * asks the side — Direita, Esquerda, Ambos — the profile side pre-selected and tagged "Habitual";
- * with no profile side nothing is pre-selected and Add stays disabled until one is chosen; the add
- * posts the side; each row shows its side. Asserted by test id; the request by its payload.
+ * asks the side — Direita, Esquerda, Ambos — with Ambos pre-selected for every student and the
+ * profile side tagged "Habitual"; a student with no profile side also starts on Ambos, so Add never
+ * waits for a side; the add posts the side; each row shows its side. Asserted by test id; the
+ * request by its payload.
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -57,33 +58,50 @@ const lastAdd = () => (api.addToClassWaitingList.mock.calls.at(-1) as unknown[])
 beforeEach(() => { api.addToClassWaitingList.mockClear(); });
 
 describe("PAD-803 the coach names the side when adding to a class's waiting list (rule 18a)", () => {
-  it("pre-selects the profile side, tags it Habitual, and posts the side chosen", async () => {
+  it("[NOTIFICATIONS-WAITING-LIST-34] pre-selects Ambos, tags the profile side Habitual, and posts the side chosen", async () => {
     renderSection();
     openAdd();
     expect(screen.queryByTestId("class-waiting-list-side")).toBeNull(); // no student chosen yet
     fireEvent.click(screen.getByTestId("class-waiting-list-candidate-1"));
-    expect(screen.getByTestId("class-waiting-list-side-left").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByTestId("class-waiting-list-side-both").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByTestId("class-waiting-list-side-left").getAttribute("aria-checked")).toBe("false");
     expect(screen.getByTestId("class-waiting-list-side-usual-left")).toBeInTheDocument();
-    expect(screen.queryByTestId("class-waiting-list-side-usual-right")).toBeNull();
-    fireEvent.click(screen.getByTestId("class-waiting-list-side-both"));
+    expect(screen.queryByTestId("class-waiting-list-side-usual-both")).toBeNull();
+    fireEvent.click(screen.getByTestId("class-waiting-list-side-left"));
     fireEvent.click(screen.getByTestId("class-waiting-list-confirm"));
     await waitFor(() => expect(api.addToClassWaitingList).toHaveBeenCalledTimes(1));
-    expect(lastAdd()).toMatchObject({ playerId: 1, side: "both", scope: "occurrence" });
+    expect(lastAdd()).toMatchObject({ playerId: 1, side: "left", scope: "occurrence" });
   });
 
-  it("with no profile side nothing is pre-selected and Add waits for a side", async () => {
+  it("[NOTIFICATIONS-WAITING-LIST-34] posts Ambos when the coach keeps the pre-selection", async () => {
+    renderSection();
+    openAdd();
+    fireEvent.click(screen.getByTestId("class-waiting-list-candidate-1"));
+    fireEvent.click(screen.getByTestId("class-waiting-list-confirm"));
+    await waitFor(() => expect(lastAdd()).toMatchObject({ playerId: 1, side: "both" }));
+  });
+
+  it("[NOTIFICATIONS-WAITING-LIST-34] with no profile side it also starts on Ambos and Add does not wait", async () => {
     renderSection();
     openAdd();
     fireEvent.click(screen.getByTestId("class-waiting-list-candidate-2"));
+    expect(screen.getByTestId("class-waiting-list-side-both").getAttribute("aria-checked")).toBe("true");
     for (const s of ["right", "left", "both"]) {
-      expect(screen.getByTestId(`class-waiting-list-side-${s}`).getAttribute("aria-checked")).toBe("false");
       expect(screen.queryByTestId(`class-waiting-list-side-usual-${s}`)).toBeNull();
     }
-    expect(screen.getByTestId("class-waiting-list-confirm")).toBeDisabled();
-    fireEvent.click(screen.getByTestId("class-waiting-list-side-right"));
     expect(screen.getByTestId("class-waiting-list-confirm")).not.toBeDisabled();
+    fireEvent.click(screen.getByTestId("class-waiting-list-side-right"));
     fireEvent.click(screen.getByTestId("class-waiting-list-confirm"));
     await waitFor(() => expect(lastAdd()).toMatchObject({ playerId: 2, side: "right" }));
+  });
+
+  it("[NOTIFICATIONS-WAITING-LIST-34] a side picked for one student does not carry to the next", () => {
+    renderSection();
+    openAdd();
+    fireEvent.click(screen.getByTestId("class-waiting-list-candidate-1"));
+    fireEvent.click(screen.getByTestId("class-waiting-list-side-right"));
+    fireEvent.click(screen.getByTestId("class-waiting-list-candidate-2"));
+    expect(screen.getByTestId("class-waiting-list-side-both").getAttribute("aria-checked")).toBe("true");
   });
 
   it("each row shows its side; a row stored before it shows none", () => {

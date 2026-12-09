@@ -318,8 +318,10 @@ Kept unchanged for the new engine, the plan silent: rule 15b (the last standing 
     a change of scope (rule 22) carries the row's side to the new entry. Rule 4e then asks the entry
     only for a spot that side can take.
     - **The clients** ask it in the add dialog, below the student: Direita, Esquerda, Ambos, in
-      `SIDE_CHOICE_ORDER`, the student's profile side pre-selected and tagged "Habitual". With no
-      profile side nothing is pre-selected and the add stays disabled until one is chosen. Web and
+      `SIDE_CHOICE_ORDER`, with Ambos pre-selected for every student (`coachListPreselectedSide`),
+      whatever the profile side; the profile side's card keeps its "Habitual" tag and the coach may
+      pick any card. A student with no profile side also starts on Ambos, so the add never waits
+      for a side. The student's own forms keep `preselectedSide` (`classes.join-requests` rule 20). Web and
       iOS declare the `waiting-list-side` capability (`client-capabilities` convention) with this
       dialog.
     - **A client that declares `waiting-list-side` and sends no side:** the profile side; with no
@@ -620,7 +622,7 @@ Kept unchanged for the new engine, the plan silent: rule 15b (the last standing 
 - **Then** Carla's row has side right and is asked only for a spot a right player can take
 - **And** adding her to the whole series with `side: "both"` gives the standing entry and every row
   it fans out side both
-- **And** the add dialog pre-selects Carla's profile side tagged "Habitual" and posts the side chosen; with no profile side nothing is pre-selected and the add waits for a side
+- **And** the add dialog pre-selects Ambos, tags Carla's profile side (left) "Habitual", and posts the side chosen; a student with no profile side also starts on Ambos and the add does not wait for a side
 - **And** the class's list answers each row's `side`, both clients show it, and a row stored before sides shows none
 
 #### NOTIFICATIONS-WAITING-LIST-35: A student with no profile side needs a side (rule 18a)
@@ -729,6 +731,7 @@ test: `backend/padel_app/tests/test_pad844_standing_list_bar.py` › `test_a_coa
   is not unit-testable there.
 
 ### Open questions
+- Held for the owner (PAD-965 chain, 9 Dec 2026): the coach's add dialog starts on Ambos; the lead's recommendation; not merged until the owner chooses.
 - Rules 4a and 4c on a new-engine session (PAD-913) — PR #939 left them unmarked. On reading, the new
   engine gates the students' list like any automatic candidate but lets the coach's list skip the
   pool gates (`notifications.engine-tiers` rule 4, ruling (3)), while today every waiting-list

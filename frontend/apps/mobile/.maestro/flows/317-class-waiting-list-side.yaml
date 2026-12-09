@@ -1,6 +1,6 @@
 # PAD-803 — notifications.waiting-list rule 18a on iOS: the coach's add to a class's waiting list
-# asks the side. "E2E Student Two" (seeded profile side left with e2e-coach) comes up with left
-# pre-selected and tagged "Habitual"; the coach picks right instead, confirms, and the new row
+# asks the side. "E2E Student Two" (seeded profile side left with e2e-coach) comes up with Ambos
+# pre-selected and left tagged "Habitual"; the coach picks right instead, confirms, and the new row
 # carries a side chip. Seeded through the API (R-040) like flow 170: a class three days out with
 # "E2E Student" enrolled, opened by its instance id. Driven and asserted by ids, never by rendered
 # copy (PAD-320). The stored value (right) is pinned by the backend test
@@ -48,7 +48,7 @@ onFlowComplete:
 - tapOn:
     id: "class-waiting-list-candidate-${output.two.playerId}"
 
-# ── rule 18a: the profile side is pre-selected and tagged ──
+# ── rule 18a: Ambos is pre-selected (unit tests pin it); the profile side is tagged ──
 - extendedWaitUntil:
     visible:
       id: "class-waiting-list-side"
