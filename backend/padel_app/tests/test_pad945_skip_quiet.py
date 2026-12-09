@@ -251,7 +251,7 @@ def test_every_app_write_changes_what_the_skip_keeps():
         db.session.commit()
         assert _kept(session) != before, f"{model.__name__}: a bulk delete left the kept set as it was"
     before = _kept(session)
-    db.session.add(Presence(lesson_instance_id=iid, player_id=coach[3][4], status="planned"))       # an insert
+    db.session.add(Presence(lesson_instance_id=iid, player_id=coach[3][4]))       # an insert
     db.session.commit()
     assert _kept(session) != before
 
@@ -344,7 +344,7 @@ def test_any_change_to_what_it_read_wakes_the_session(change, fresh_process):
         elif change == "presence hard delete":
             other.execute(Presence.__table__.delete().where(Presence.lesson_instance_id == iid))
         elif change == "presence insert":
-            db.session.add(Presence(lesson_instance_id=iid, player_id=pids[5], status="planned"))
+            db.session.add(Presence(lesson_instance_id=iid, player_id=pids[5]))
             db.session.commit()
         elif change == "waiting list insert":
             db.session.add(WaitingListEntry(lesson_instance_id=iid, player_id=pids[6], coach_id=coach[0], is_active=True, added_by="student"))
