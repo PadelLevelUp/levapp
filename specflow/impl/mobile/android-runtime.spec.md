@@ -34,7 +34,7 @@ has no Android SDK or emulator (PAD-298, wave B of the 2026-09-11 Android scopin
 #### Keyboard
 2. **One keyboard-avoidance policy.** Every `KeyboardAvoidingView` takes its `behavior` from
    `keyboardAvoidingBehavior()` in `src/lib/keyboard-avoiding.ts` — `"padding"` on both
-   platforms. Under `edgeToEdgeEnabled` the Android window does not resize for the keyboard
+   platforms. Edge to edge (mandatory since Expo SDK 58 / Android 16; before, `edgeToEdgeEnabled`) the Android window does not resize for the keyboard
    (verified on the PAD-297 emulator, run 34637032903: with `behavior` unset the keyboard
    covered the login screen's Sign In button), so Android pads exactly like iOS. If a screen
    ever needs a different value, that one function changes, not ten screens.
