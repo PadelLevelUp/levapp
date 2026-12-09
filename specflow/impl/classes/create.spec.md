@@ -37,6 +37,7 @@ Coaches create classes (lessons) that can be one-off or recurring. Classes are t
    esta aula", en "Automatic reminders and invitations for this class" (the create form and the
    class detail, both shells). It used to say invitations only ("Os alunos serão convidados
    automaticamente"), so a coach who did not want invitations for a class turned its reminders off too.
+   A class made by accepting a class request starts off too (`classes.class-requests` rule 22, PAD-951).
 7. **Court (PAD-194).** The payload may carry `courtId`; it must be one of the class's club's courts
    (`clubs.courts` rule 6), else 400 `court_not_in_club`. The court is optional and defaults to none.
 
