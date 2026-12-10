@@ -47,3 +47,183 @@ def test_waiting_list_offers_carry_the_class_start(app, monkeypatch):
         instance = db.session.merge(ids["instance"])
         assert offer.msg_metadata == {"lessonInstanceId": instance.id, "responded": False,
                                       "startsAt": instance.start_datetime.isoformat()}
+
+
+# ── Rule 9 / criteria 11, 12, 19: the record that a coach opened WhatsApp from a message ────────────────────
+
+from datetime import datetime  # noqa: E402
+
+import sqlalchemy as sa  # noqa: E402
+from flask_jwt_extended import create_access_token  # noqa: E402
+
+OPENED_1 = datetime(2027, 1, 20, 12, 0)
+OPENED_2 = datetime(2027, 1, 20, 15, 30)
+
+
+@pytest.fixture
+def _jwt(app):
+    app.config["JWT_SECRET_KEY"] = "test-jwt-secret"
+
+
+@pytest.fixture
+def _quiet(monkeypatch):
+    from padel_app.services import messaging_service
+
+    monkeypatch.setattr(messaging_service, "publish", lambda *a, **k: None)
+    monkeypatch.setattr(messaging_service, "send_push_notification", lambda *a, **k: None)
+    monkeypatch.setattr(messaging_service, "send_expo_push_to_user", lambda *a, **k: None)
+
+
+def _opening_world(app):
+    """A coach and their student in a one-to-one conversation (the coach's text, an attendance request with
+    metadata, the student's reply), a second coach of the same student, and a coach who is not theirs."""
+    from padel_app.models import Coach, Message, Player, User
+    from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
+    from padel_app.models.conversation_participants import ConversationParticipant
+    from padel_app.models.conversations import Conversation
+
+    with app.app_context():
+        users = {k: User(name=k, username=f"pad972w3_{k}", password="x", status="active")
+                 for k in ("coach", "student", "cocoach", "stranger")}
+        db.session.add_all(users.values())
+        db.session.flush()
+        coaches = {k: Coach(user_id=users[k].id) for k in ("coach", "cocoach", "stranger")}
+        player = Player(user_id=users["student"].id)
+        db.session.add_all([*coaches.values(), player])
+        db.session.flush()
+        db.session.add_all([Association_CoachPlayer(coach_id=coaches[k].id, player_id=player.id)
+                            for k in ("coach", "cocoach")])
+        conv = Conversation(is_group=False, participant_key=Conversation.build_participant_key(
+            [users["coach"].id, users["student"].id]))
+        db.session.add(conv)
+        db.session.flush()
+        for k in ("coach", "student"):
+            db.session.add(ConversationParticipant(conversation_id=conv.id, user_id=users[k].id))
+        text = Message(text="Vens amanhã?", sender_id=users["coach"].id, conversation_id=conv.id)
+        ask = Message(text="Confirmas a aula?", sender_id=users["coach"].id, conversation_id=conv.id,
+                      message_type="notification_reminder", msg_metadata={"lessonInstanceId": 7, "responded": False})
+        reply = Message(text="Sim", sender_id=users["student"].id, conversation_id=conv.id)
+        db.session.add_all([text, ask, reply])
+        db.session.commit()
+        ids = {k: u.id for k, u in users.items()}
+        ids.update(conv=conv.id, text=text.id, ask=ask.id, reply=reply.id)
+        ids["tokens"] = {k: create_access_token(identity=str(u.id)) for k, u in users.items()}
+        return ids
+
+
+def _open(client, ids, who, message):
+    return client.post(f"/api/app/messages/{ids[message]}/whatsapp-opened",
+                       headers={"Authorization": f"Bearer {ids['tokens'][who]}"})
+
+
+def _thread(client, ids, who):
+    resp = client.get(f"/api/app/conversation/{ids['conv']}?limit=20",
+                      headers={"Authorization": f"Bearer {ids['tokens'][who]}"})
+    assert resp.status_code == 200
+    return {m["id"]: m for m in resp.get_json()["messages"]}
+
+
+def _everything_but_the_record(app):
+    """Every row of every table except the record's own: what recording must leave as it was."""
+    with app.app_context():
+        out = {}
+        for table in db.metadata.sorted_tables:
+            if table.name == "message_whatsapp_opens":
+                continue
+            out[table.name] = sorted(map(repr, db.session.execute(sa.select(table)).all()))
+        return out
+
+
+def _at(monkeypatch, when):
+    from padel_app.services import whatsapp_handoff
+
+    monkeypatch.setattr(whatsapp_handoff, "utcnow_naive", lambda: when)
+
+
+@pytest.mark.criterion("MESSAGING-WHATSAPP-HANDOFF-11")
+def test_opening_is_recorded_and_changes_no_state(app, _jwt, _quiet, monkeypatch):
+    from padel_app.models.message_whatsapp_open import MessageWhatsappOpen
+
+    ids = _opening_world(app)
+    client = app.test_client()
+    before = _everything_but_the_record(app)
+    _at(monkeypatch, OPENED_1)
+    for message in ("text", "ask"):
+        resp = _open(client, ids, "coach", message)
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        assert resp.get_json() == {"messageId": ids[message], "whatsappOpenedAt": "2027-01-20T12:00:00+00:00"}
+    # Nothing but the record moved: no answer, no invitation, request, offer or engine state, the message as it was.
+    assert _everything_but_the_record(app) == before
+    with app.app_context():
+        rows = {r.message_id: (r.opened_by_id, r.opened_at) for r in MessageWhatsappOpen.query.all()}
+    assert rows == {ids["text"]: (ids["coach"], OPENED_1), ids["ask"]: (ids["coach"], OPENED_1)}
+    # The coach reads it after a reload; a message never opened reads null.
+    coach_view = _thread(client, ids, "coach")
+    assert coach_view[ids["text"]]["whatsappOpenedAt"] == "2027-01-20T12:00:00+00:00"
+    assert coach_view[ids["ask"]]["whatsappOpenedAt"] == "2027-01-20T12:00:00+00:00"
+    assert coach_view[ids["ask"]]["metadata"]["responded"] is False
+    assert coach_view[ids["reply"]]["whatsappOpenedAt"] is None
+    # The student's view carries nothing of it.
+    student_view = _thread(client, ids, "student")
+    assert all("whatsappOpenedAt" not in m for m in student_view.values())
+    # A live event names no viewer: no key either.
+    from padel_app.models import Message
+    from padel_app.serializers.message import serialize_message
+
+    with app.app_context():
+        assert "whatsappOpenedAt" not in serialize_message(db.session.get(Message, ids["text"]), None)
+
+
+@pytest.mark.criterion("MESSAGING-WHATSAPP-HANDOFF-11")
+def test_only_the_students_coach_records(app, _jwt, _quiet):
+    from padel_app.models.message_whatsapp_open import MessageWhatsappOpen
+
+    ids = _opening_world(app)
+    client = app.test_client()
+    assert _open(client, ids, "student", "text").status_code == 403
+    assert _open(client, ids, "stranger", "text").status_code == 403
+    # The student's own message is not one addressed to them (rule 2).
+    assert _open(client, ids, "coach", "reply").status_code == 403
+    assert client.post("/api/app/messages/999999/whatsapp-opened",
+                       headers={"Authorization": f"Bearer {ids['tokens']['coach']}"}).status_code == 404
+    assert client.post(f"/api/app/messages/{ids['text']}/whatsapp-opened").status_code == 401
+    with app.app_context():
+        assert MessageWhatsappOpen.query.count() == 0
+    assert _open(client, ids, "coach", "text").status_code == 200
+
+
+@pytest.mark.criterion("MESSAGING-WHATSAPP-HANDOFF-12")
+def test_recorded_text_stays_a_persons_message(app, _jwt, _quiet):
+    from padel_app.models import Message
+
+    ids = _opening_world(app)
+    client = app.test_client()
+    assert _open(client, ids, "coach", "text").status_code == 200
+    with app.app_context():
+        text = db.session.get(Message, ids["text"])
+        assert (text.message_type, text.msg_metadata) == ("text", None)
+    served = _thread(client, ids, "coach")[ids["text"]]
+    assert (served["isAutomatic"], served["messageType"], served["metadata"]) == (False, "text", None)
+    assert served["whatsappOpenedAt"]
+
+
+@pytest.mark.criterion("MESSAGING-WHATSAPP-HANDOFF-19")
+def test_a_second_opening_replaces_the_first(app, _jwt, _quiet, monkeypatch):
+    from padel_app.models.message_whatsapp_open import MessageWhatsappOpen
+
+    ids = _opening_world(app)
+    client = app.test_client()
+    _at(monkeypatch, OPENED_1)
+    assert _open(client, ids, "coach", "text").status_code == 200
+    # The same coach again, later: still one record, the later time.
+    _at(monkeypatch, OPENED_2)
+    assert _open(client, ids, "coach", "text").status_code == 200
+    with app.app_context():
+        assert [(r.opened_by_id, r.opened_at) for r in MessageWhatsappOpen.query.all()] == [(ids["coach"], OPENED_2)]
+    # Another coach of the student, later still: one record, that coach and time; the bubble shows it.
+    later = datetime(2027, 1, 21, 9, 0)
+    _at(monkeypatch, later)
+    assert _open(client, ids, "cocoach", "text").status_code == 200
+    with app.app_context():
+        assert [(r.opened_by_id, r.opened_at) for r in MessageWhatsappOpen.query.all()] == [(ids["cocoach"], later)]
+    assert _thread(client, ids, "coach")[ids["text"]]["whatsappOpenedAt"] == "2027-01-21T09:00:00+00:00"
