@@ -41,10 +41,13 @@ function typeSlug(type: Pick<EngineSpotType, "side" | "levelId">): string {
 export function NewEngineResults({
   simulation,
   displayName,
+  lookup,
 }: {
   simulation: InviteSimulation;
   /** PAD-683: the coach's name for a student, the payload's name as the fallback. */
   displayName: (id: string | number, fallback: string) => string;
+  /** NT5 (SETTINGS-TUTORIALS-21): the "why isn't … invited?" lookup, after the results, where the web puts it. */
+  lookup?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   const spotTypes = simulation.spotTypes ?? [];
@@ -91,6 +94,8 @@ export function NewEngineResults({
       ))}
 
       <LeftOut verdicts={leftOut} displayName={displayName} />
+
+      {lookup}
     </View>
   );
 }
