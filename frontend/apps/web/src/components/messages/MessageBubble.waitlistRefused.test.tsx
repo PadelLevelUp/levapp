@@ -57,6 +57,17 @@ describe("invitations NB7: a refused waiting-list yes", () => {
     }
   });
 
+  it("[CLASSES-JOIN-REQUESTS-64] web shows the same-day line on a refused offer Yes", async () => {
+    // classes.join-requests NJ6 (the owner, 10 Dec 2026): the real reason, never the eligibility line.
+    api.respondToWaitingList.mockResolvedValue({ action: "refused", code: "same_day_class" });
+    renderOffer();
+    fireEvent.click(screen.getByRole("button", { name: "messages.yes" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(toast.error).toHaveBeenCalledWith("calendar.waitingList.failed",
+      { description: "calendar.joinRequest.refusal.same_day_class" });
+    expect(screen.getByRole("button", { name: "messages.yes" })).toBeTruthy();
+  });
+
   it("[NOTIFICATIONS-INVITATIONS-135] the Home card's answer shows the same line", async () => {
     api.respondToWaitingList.mockResolvedValue({ action: "refused", code: "already_enrolled" });
     const { result } = renderHook(() => useAnswerWaitingListOffer());
