@@ -11,10 +11,12 @@ name: Deploy staging
 # Path filtering happens INSIDE the jobs (dorny/paths-filter), never at the
 # workflow level: a workflow-level `paths:` filter that skips a required check
 # blocks the PR forever, because "skipped" is not "success".
-# Staging shares the production VM: its own containers, ports and database
-# (padel_app_staging), memory-capped so it can never starve production. No
-# VAPID and OpenRouter credentials are passed on purpose, so staging cannot push
-# or spend credit.
+# PAD-974 (delivery.staging-host): staging runs on a machine of its own, reached
+# only through the STAGING_GCE_* secrets (host, deploy user, key) and with its own
+# database password (STAGING_POSTGRES_PW); production's workflows never hold them.
+# Its containers keep their names, loopback ports and memory caps. No VAPID and
+# OpenRouter credentials are passed on purpose, so staging cannot push or spend
+# credit.
 #
 # Two deliberate exceptions, each isolated by something other than absence:
 #
@@ -51,7 +53,9 @@ on:
         options: [ rolling, stop-first ]
       # PAD-589 (delivery.staging-data-sync): how the sync-db job refreshes staging's
       # database. auto = the newest nightly dump, only if not restored yet (every push);
-      # reload = that dump again (e.g. after a rebased migration); live = pg_dump of prod.
+      # reload = that dump again (e.g. after a rebased migration); live = pg_dump of prod,
+      # which only works where prod's database is in the same Postgres: on staging's own
+      # machine (PAD-974) the script refuses it with a SKIPPED line and stays green.
       sync_db:
         description: "Staging database refresh"
         type: choice
@@ -176,30 +180,30 @@ jobs:
     - name: Copy .env.staging to VM
       uses: appleboy/scp-action@v0.1.4
       with:
-        host: ${{ secrets.GCE_HOST }}
-        username: ${{ secrets.GCE_USER }}
-        key: ${{ secrets.GCE_SSH_PRIVATE_KEY }}
+        host: ${{ secrets.STAGING_GCE_HOST }}
+        username: ${{ secrets.STAGING_GCE_USER }}
+        key: ${{ secrets.STAGING_GCE_SSH_PRIVATE_KEY }}
         source: "backend/.env.staging"
-        target: "/home/${{ secrets.GCE_USER }}/"
+        target: "/home/${{ secrets.STAGING_GCE_USER }}/"
         strip_components: 1
         overwrite: true
     # PAD-588: start-before-stop lives in a script so it has tests (test_pad588_rollout.py).
     - name: Copy rollout script to VM
       uses: appleboy/scp-action@v0.1.4
       with:
-        host: ${{ secrets.GCE_HOST }}
-        username: ${{ secrets.GCE_USER }}
-        key: ${{ secrets.GCE_SSH_PRIVATE_KEY }}
+        host: ${{ secrets.STAGING_GCE_HOST }}
+        username: ${{ secrets.STAGING_GCE_USER }}
+        key: ${{ secrets.STAGING_GCE_SSH_PRIVATE_KEY }}
         source: "backend/scripts/rollout.sh"
-        target: "/home/${{ secrets.GCE_USER }}/"
+        target: "/home/${{ secrets.STAGING_GCE_USER }}/"
         strip_components: 2
         overwrite: true
     - name: Deploy on GCE
       uses: appleboy/ssh-action@v1.2.5
       with:
-        host: ${{ secrets.GCE_HOST }}
-        username: ${{ secrets.GCE_USER }}
-        key: ${{ secrets.GCE_SSH_PRIVATE_KEY }}
+        host: ${{ secrets.STAGING_GCE_HOST }}
+        username: ${{ secrets.STAGING_GCE_USER }}
+        key: ${{ secrets.STAGING_GCE_SSH_PRIVATE_KEY }}
         # PAD-691 (delivery.zero-downtime-deploy rule 7): the migrate step runs inside this ssh
         # session while the old API serves; the action's 10-min default would fail a long migration.
         command_timeout: 30m
@@ -221,16 +225,16 @@ jobs:
           # PAD-695 (delivery.worker-role): with WORKER_SPLIT on in the env file the jobs run in a
           # <name>_worker container that rollout.sh swaps after the API; off, it removes any leftover one.
           WORKER_OPT=""
-          if grep -qiE '^WORKER_SPLIT=(on|1|true|yes)[[:space:]]*$' /home/${{ secrets.GCE_USER }}/.env.staging; then WORKER_OPT="--worker"; fi
+          if grep -qiE '^WORKER_SPLIT=(on|1|true|yes)[[:space:]]*$' /home/${{ secrets.STAGING_GCE_USER }}/.env.staging; then WORKER_OPT="--worker"; fi
           # B-666: a rollback (deploy-prod's rollback_to) checks out an older rollout.sh, which exits 2
           # on an option it does not know (--probe-host came with #769, --migrate with #753). Pass an
           # option only when the checked-out script accepts it, and say so when one is dropped.
-          RO=/home/${{ secrets.GCE_USER }}/rollout.sh
+          RO=/home/${{ secrets.STAGING_GCE_USER }}/rollout.sh
           # PAD-704 (rule 14): API_COPIES=2 in the env file runs a second API copy, padelapp_staging_b, on the
           # port the swap freed. An older checked-out rollout.sh (a rollback) has no --copies and cannot
           # free that port itself, so a leftover second copy goes here first.
           API_COPIES=1
-          if grep -qE '^API_COPIES=2[[:space:]]*$' /home/${{ secrets.GCE_USER }}/.env.staging; then API_COPIES=2; fi
+          if grep -qE '^API_COPIES=2[[:space:]]*$' /home/${{ secrets.STAGING_GCE_USER }}/.env.staging; then API_COPIES=2; fi
           if ! grep -qF -- "    --copies)" "$RO" && docker inspect padelapp_staging_b >/dev/null 2>&1; then
             echo "[deploy] this rollout.sh predates --copies: removing padelapp_staging_b before it runs"
             docker stop -t 10 padelapp_staging_b >/dev/null 2>&1 || true
@@ -245,8 +249,8 @@ jobs:
             --restart unless-stopped \
             --network levelup_net \
             --memory 400m \
-            --env-file /home/${{ secrets.GCE_USER }}/.env.staging \
-            -e POSTGRES_PW="${{ secrets.POSTGRES_PW }}" \
+            --env-file /home/${{ secrets.STAGING_GCE_USER }}/.env.staging \
+            -e POSTGRES_PW="${{ secrets.STAGING_POSTGRES_PW }}" \
             -e FLASK_SECRET_KEY="${{ secrets.STAGING_FLASK_SECRET_KEY }}" \
             -e JWT_SECRET_KEY="${{ secrets.STAGING_JWT_SECRET_KEY }}" \
             -e STAGING_TEST_PASSWORD="${{ secrets.STAGING_TEST_PASSWORD }}" \
@@ -268,7 +272,7 @@ jobs:
           # PAD-695: no worker outlives a deploy that did not pass --worker: WORKER_SPLIT is off, or a
           # rollback checked out a rollout.sh from before the worker role (it can neither swap nor remove
           # one). The API then competes for the scheduler lock again; jobs never run twice either way.
-          if [ -z "$WORKER_OPT" ] || ! grep -qF -- "    --worker)" /home/${{ secrets.GCE_USER }}/rollout.sh; then
+          if [ -z "$WORKER_OPT" ] || ! grep -qF -- "    --worker)" /home/${{ secrets.STAGING_GCE_USER }}/rollout.sh; then
             if docker inspect padelapp_staging_worker >/dev/null 2>&1; then
               echo "[deploy] removing padelapp_staging_worker (no worker in this deploy)"
               docker stop -t 60 padelapp_staging_worker >/dev/null 2>&1 || true
@@ -285,16 +289,16 @@ jobs:
           # --memory 300m: the staging API idles at ~142 MiB (PAD-692 window, 2026-10-22) and a gevent
           # stream costs far less than a thread; the staging done-when (300 streams) measures it before
           # the cap (1000 by default for this role) is trusted. The coordinator owns the VM fit check.
-          if grep -qiE '^EVENTS_ROLE=(on|1|true|yes)[[:space:]]*$' /home/${{ secrets.GCE_USER }}/.env.staging; then
+          if grep -qiE '^EVENTS_ROLE=(on|1|true|yes)[[:space:]]*$' /home/${{ secrets.STAGING_GCE_USER }}/.env.staging; then
             NGINX_UPSTREAM_CONF=/etc/nginx/conf.d/levapp-events-upstream.conf \
             bash "$RO" --name padelapp_staging_events --ports 5104,5106 --upstream levapp_events_staging $ROLLOUT_MODE -- \
               --log-opt max-size=10m --log-opt max-file=3 \
               --restart unless-stopped \
               --network levelup_net \
               --memory 300m \
-              --env-file /home/${{ secrets.GCE_USER }}/.env.staging \
+              --env-file /home/${{ secrets.STAGING_GCE_USER }}/.env.staging \
               -e ROLE=events \
-              -e POSTGRES_PW="${{ secrets.POSTGRES_PW }}" \
+              -e POSTGRES_PW="${{ secrets.STAGING_POSTGRES_PW }}" \
               -e FLASK_SECRET_KEY="${{ secrets.STAGING_FLASK_SECRET_KEY }}" \
               -e JWT_SECRET_KEY="${{ secrets.STAGING_JWT_SECRET_KEY }}" \
               ${{ secrets.DOCKERHUB_USERNAME }}/levelup_backend:staging
@@ -336,11 +340,11 @@ jobs:
     - name: Copy sync script to VM
       uses: appleboy/scp-action@v0.1.4
       with:
-        host: ${{ secrets.GCE_HOST }}
-        username: ${{ secrets.GCE_USER }}
-        key: ${{ secrets.GCE_SSH_PRIVATE_KEY }}
+        host: ${{ secrets.STAGING_GCE_HOST }}
+        username: ${{ secrets.STAGING_GCE_USER }}
+        key: ${{ secrets.STAGING_GCE_SSH_PRIVATE_KEY }}
         source: "backend/scripts/sync-staging-db.sh,backend/scripts/staging-scrub.sql"
-        target: "/home/${{ secrets.GCE_USER }}/"
+        target: "/home/${{ secrets.STAGING_GCE_USER }}/"
         strip_components: 2
         overwrite: true
     # PAD-606 rule 9: the script exits 0 when it skipped or copied and scrubbed, 3 when a restore's
@@ -348,16 +352,23 @@ jobs:
     # remote command always ends 0 and prints SYNC_EXIT=<code>, so the log is captured either way;
     # the next step puts the scrub's lines in the summary and fails this job on a non-zero code.
     # The job stays continue-on-error, so the deploy itself never fails (rule 6).
+    # PAD-974 (delivery.staging-host rule 7): the backups bucket comes from the workflow the way
+    # deploy-prod's backup step gets it (vars.BACKUP_BUCKET, the same default in the remote shell),
+    # because staging's machine has no ~/.backup.env.
     - name: Sync staging DB from prod
       id: sync
       uses: appleboy/ssh-action@v1.2.5
+      env:
+        BACKUP_BUCKET: ${{ vars.BACKUP_BUCKET }}
       with:
-        host: ${{ secrets.GCE_HOST }}
-        username: ${{ secrets.GCE_USER }}
-        key: ${{ secrets.GCE_SSH_PRIVATE_KEY }}
+        host: ${{ secrets.STAGING_GCE_HOST }}
+        username: ${{ secrets.STAGING_GCE_USER }}
+        key: ${{ secrets.STAGING_GCE_SSH_PRIVATE_KEY }}
+        envs: BACKUP_BUCKET
         capture_stdout: true
         script: |
-          bash /home/${{ secrets.GCE_USER }}/sync-staging-db.sh /home/${{ secrets.GCE_USER }}/.env.staging "${{ inputs.sync_db || 'auto' }}"
+          export BACKUP_BUCKET="${BACKUP_BUCKET:-gs://padel-levelup-2026-backups}"
+          bash /home/${{ secrets.STAGING_GCE_USER }}/sync-staging-db.sh /home/${{ secrets.STAGING_GCE_USER }}/.env.staging "${{ inputs.sync_db || 'auto' }}"
           echo "SYNC_EXIT=$?"
     - name: Scrub verdict
       if: always()
@@ -418,9 +429,9 @@ jobs:
       - name: Deploy on GCE
         uses: appleboy/ssh-action@v1.2.5
         with:
-          host: ${{ secrets.GCE_HOST }}
-          username: ${{ secrets.GCE_USER }}
-          key: ${{ secrets.GCE_SSH_PRIVATE_KEY }}
+          host: ${{ secrets.STAGING_GCE_HOST }}
+          username: ${{ secrets.STAGING_GCE_USER }}
+          key: ${{ secrets.STAGING_GCE_SSH_PRIVATE_KEY }}
           script: |
             docker network create levelup_net || true
             docker network connect levelup_net padelapp_staging || true
@@ -473,9 +484,9 @@ jobs:
       - name: Deploy on GCE
         uses: appleboy/ssh-action@v1.2.5
         with:
-          host: ${{ secrets.GCE_HOST }}
-          username: ${{ secrets.GCE_USER }}
-          key: ${{ secrets.GCE_SSH_PRIVATE_KEY }}
+          host: ${{ secrets.STAGING_GCE_HOST }}
+          username: ${{ secrets.STAGING_GCE_USER }}
+          key: ${{ secrets.STAGING_GCE_SSH_PRIVATE_KEY }}
           script: |
             set -euo pipefail
             TAG="staging"

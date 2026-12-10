@@ -372,7 +372,11 @@ def test_a_deploy_without_a_worker_removes_a_leftover_one(tmp_path, workflow, na
     docker = bin_dir / "docker"
     docker.write_text('#!/usr/bin/env bash\necho "docker $*" >> "$STUB/calls.log"\nexit 0\n')
     docker.chmod(0o755)
-    block = leftover_block(workflow).replace("/home/${{ secrets.GCE_USER }}", str(home))
+    # PAD-974: staging's deploy user is its own secret (delivery.staging-host rule 6).
+    user = "STAGING_GCE_USER" if workflow == "deploy-staging.yaml" else "GCE_USER"
+    raw = leftover_block(workflow)
+    assert "/home/${{ secrets.%s }}" % user in raw, "the block must read the environment's own deploy user's home"
+    block = raw.replace("/home/${{ secrets.%s }}" % user, str(home))
     r = subprocess.run(["bash", "-c", f'WORKER_OPT="{worker_opt}"\n{block}'], capture_output=True, text=True, timeout=30,
                        env={"PATH": f"{bin_dir}:{os.environ['PATH']}", "STUB": str(tmp_path)})
     assert r.returncode == 0, r.stderr

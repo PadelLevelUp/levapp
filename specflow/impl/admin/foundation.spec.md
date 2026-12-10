@@ -117,7 +117,7 @@ Today the only staff power is the `users.is_superadmin` flag, exercised from ins
     blueprint serves (`admin.levapp.app` in prod, `admin.staging.levapp.app` in staging, the
     local dev host in development). A `/admin/api/*` request whose `Host` is not listed answers
     404, so the product hostnames never expose it even if a proxy rule is wrong.
-12. **Deploy topology: same VM, same pipeline.** `deploy-prod.yaml` and `deploy-staging.yaml`
+12. **Deploy topology: same pipeline, each environment on its own machine.** `deploy-prod.yaml` and `deploy-staging.yaml`
     each build one more image from `frontend/apps/admin` (static build served by nginx, like the
     web image), tagged with the commit SHA like the others, and run it as one more container
     published on the loopback interface only. The host nginx gains one server block per
@@ -125,7 +125,9 @@ Today the only staff power is the `users.is_superadmin` flag, exercised from ins
     existing backend container of the same environment. One DNS record per environment is added
     at the DNS provider, proxied like the product's. Staging's console signs in against
     staging's database and staging's `admin_roles`; the two environments share no role or audit
-    data. No new VM, database or deploy workflow. Operational identifiers (machine names,
+    data. The console adds no machine, database or deploy workflow of its own: each environment's
+    console runs on that environment's machine (staging's since PAD-974, `delivery.staging-host`).
+    Operational identifiers (machine names,
     addresses, ports, accounts) are kept out of this spec and out of tracked files (R-036).
 12a. **Hardening (coordinator review, 2026-10-07).** `POST auth/google` is rate-limited per IP
     (`AUTH_RATE_LIMIT_ADMIN_SIGN_IN`, default 10 per 60 s; 429 `RATE_LIMITED`). Google's signing
