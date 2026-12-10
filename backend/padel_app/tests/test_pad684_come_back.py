@@ -313,16 +313,20 @@ def test_two_students_one_spot_exactly_one_is_seated(app, monkeypatch):
 
     def tap(name):
         try:
-            with app.app_context(), patch(PUBLISH), patch(PUSH), patch(EXPO):
+            with app.app_context():
                 answers[name] = _yes(ids, name)["action"]
         except BaseException as exc:  # noqa: BLE001 - surfaced below
             errors.append(exc)
 
-    threads = [threading.Thread(target=tap, args=(n,)) for n in ("ana", "bruno")]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(timeout=60)
+    # The sends are patched once, here, around both threads: a patch entered in each thread saves the other's
+    # mock as the "original" and, when the threads exit in the other order, leaves a mock in place for the rest
+    # of the session (PAD-944: the push outbox tests after this one in a postgres shard then sent nothing).
+    with patch(PUBLISH), patch(PUSH), patch(EXPO):
+        threads = [threading.Thread(target=tap, args=(n,)) for n in ("ana", "bruno")]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=60)
     assert not any(t.is_alive() for t in threads)
     assert not errors, errors
 

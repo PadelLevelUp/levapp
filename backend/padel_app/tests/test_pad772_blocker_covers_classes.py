@@ -537,8 +537,10 @@ def test_two_saves_at_once_mark_a_class_once(world, app, io):
     assert sorted(code for code, _ in answers) == [201, 201]
     assert sorted(len(ids) for _, ids in answers) == [0, 1]  # one marked it, the other found it declined
     wednesday = instance_of(app, weekly, "2026-12-02")
-    assert len([m for m in messages(app, sender_id=world.users["ana"]) if m[2].get("cancellation")]) == 1  # one coach notice
-    assert len(vacancies(app, wednesday)) == 1  # one vacancy
+    # PAD-944 3b: on the engine a block's decline sends no coach notice and opens no old vacancy (as the sqlite
+    # tests above); the class is declined once, by the save that marked it.
+    p = presence_of(app, world.players["ana"], wednesday)
+    assert p["status"] == "absent" and p["source"] == "availability_block"
 
 
 # ── -29 ─────────────────────────────────────────────────────────────────────────────────────────────
