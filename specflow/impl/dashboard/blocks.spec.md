@@ -21,11 +21,11 @@ drained, the old engine is deleted and the replaced items go with it.
 
 | Item | For a new-engine session | Source |
 |---|---|---|
-| Rule 3, the `waiting_list_offer` ask | no such message: the waiting-list offer rides on the sorry, which the ask lists instead | `notifications.engine-answers` rules 4, 11 |
-| Rule 3, a Yes answered `spot_filled` | sorry with the waiting-list offer, never "just filled" and never another offer (the owner, 2026-11-12) | `notifications.engine-answers` rules 3, 4 |
-| Criterion 12 | replaced with rule 3 | — |
-| Rule 3, the coach's item order (`empty_seats` → `reply` → `validation`) | `engine_alert` → `empty_seats` → `reply` → `validation`; "Mais tarde" snoozes an `engine_alert` as it snoozes `empty_seats` (B-030) | NA1 |
-| Rule 3's "Convidar / Mais tarde" pair, rule 10's two Convidar links, criteria 5 and 6 | the card and the schedule row on a new-engine class follow NA5 | NA5 |
+| Rule 3, the `waiting_list_offer` ask | no such message: the waiting-list offer rides on the sorry, which the ask lists instead | `notifications.engine-answers` rules 4, 11; folded (PAD-944 spec wave) |
+| Rule 3, a Yes answered `spot_filled` | sorry with the waiting-list offer, never "just filled" and never another offer (the owner, 2026-11-12) | `notifications.engine-answers` rules 3, 4; folded (PAD-944 spec wave) |
+| Criterion 12 | replaced with rule 3 | folded (PAD-944 spec wave) |
+| Rule 3, the coach's item order (`empty_seats` → `reply` → `validation`) | `engine_alert` → `empty_seats` → `reply` → `validation`; "Mais tarde" snoozes an `engine_alert` as it snoozes `empty_seats` (B-030) | NA1; folded (PAD-944 spec wave) |
+| Rule 3's "Convidar / Mais tarde" pair, rule 10's two Convidar links, criteria 5 and 6 | the card and the schedule row on a new-engine class follow NA5 | NA5; folded (PAD-944 spec wave) |
 
 Readings:
 - `vacancy_invite` is an open invitation of the student's (counting or not; it stays answerable, D4):
@@ -248,6 +248,8 @@ The coach alert card (swap step 8, PAD-920). **Copy marked "proposed" awaits the
    **(PAD-486, PAD-490)** Two more top-level types, defined in `dashboard.profile-completeness`:
    `incomplete_players` (coach, after `needs_you`) and `profile_incomplete` (student, before the
    hero). Each is omitted entirely when empty and is unknown to builds before them, which skip it.
+   **Since PAD-944 (spec wave), reading of rule 3:** the old engine's `waiting_list_offer` ask, its `spot_filled` answer and its item order hold for no session. The engine's answers are `notifications.engine-answers` rules 3, 4 and 11; the coach's item order is NA1; the "Convidar / Mais tarde" pair follows NA5. A card carrying `notificationEventId` is an old id and answers `{"action": "expired"}` (`notifications.invitations` NB8).
+
 3a. **(PAD-202) Design language.** Coach and student homes are built from the SAME components on
    each shell (web `components/dashboard/coach/*`, iOS `features/dashboard/blocks.tsx`); they
    differ only in which blocks the server sends and how the desktop columns are arranged. The
@@ -389,6 +391,8 @@ The coach alert card (swap step 8, PAD-920). **Copy marked "proposed" awaits the
      **(PAD-426)** The class-detail button that opens this picker is labelled **Convidar**
      (en "Invite"), no longer "Notificar": it is how a coach invites players.
    - the student's asks and KPIs keep `dashboard.navigation` rules 6–8 / 11.
+
+    **Since PAD-944 (spec wave), reading of rule 10:** its two Convidar links on an old-engine class hold for no session; both follow NA5.
 
 11. **(PAD-443) The validation card is tiered.** The coach's `validation` item renders with
     `attendance.validation` rule 23's tier (`validationTier(count)`: yellow for 1–5, red above 5)

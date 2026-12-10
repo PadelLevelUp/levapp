@@ -20,11 +20,28 @@ below holds as written.** For a session on the new engine the engine sends the a
 `attendance_request` (`notifications.config` rule 19), and the requests render through today's reminder
 templates and `ReminderAttempt` records. Rule 22 (owner, 2026-10-02) holds: a student the system recorded
 as coming (`Presence.response` `confirmed`, any `recorded_by`) counts as confirmed in the engine's
-snapshot and is not asked (`notifications.engine-store` rule 6). Which of the rules below the engine
-replaces one by one is written at this spec's swap step; until then every rule here describes the old
-engine only. **PAD-944 wave 2b retired the old engine's per-class jobs (`notifications.config` rule 18):**
+snapshot and is not asked (`notifications.engine-store` rule 6). **Since PAD-944 (spec wave):** the old
+engine is gone and every coach is on the new engine, so the rules below are read as this table says.
+**PAD-944 wave 2b retired the old engine's per-class jobs (`notifications.config` rule 18):**
 rules 1, 2, 15a, 18 and 20, and rule 21's lesson-date chains, hold for no session any more; they stay as
 the record of what the old engine did.
+
+| Rule | What holds now |
+|---|---|
+| 1, 2, 15a, 18, 20 | retired for every session (`notifications.config` rule 18) |
+| 3 | replaced by the engine: it sends the attendance requests (`notifications.engine-timeline` rule 2) |
+| 4, 5 | replaced by the engine's answer: a Yes reaches the presence (`notifications.engine-store` rule 13) |
+| 6 | the decline opens no old vacancy; the engine frees the seat (`notifications.engine-store` rule 14, `notifications.engine-answers`) |
+| 7, 8 | still live: the request renders through today's templates, with the push |
+| 9, 10, 11 | still live (`ReminderAttempt` rows, expiry on the club's clock, `not_enrolled`); the old invitation engine's own expiry in rule 10 is gone |
+| 12 | still live, read as the reading under rule 12 says |
+| 13, 14, 16, 17 | still live |
+| 15 | replaced by the engine's `attendance_request` timing (`notifications.config` rule 19); the club-clock reading of "started" still holds |
+| 19 | still live for the `ReminderAttempt` count and voided rounds; the engine's own count is `notifications.engine-timeline` rule 2 |
+| 21 | holds for no session: the old pass and its lock are gone; the engine sends each request once (`notifications.engine-timeline` rule 2) |
+| 22 | still live (owner); the engine's snapshot counts the student as confirmed (`notifications.engine-store` rule 6) |
+| 23 | replaced by the engine: the request goes only to going students not absent (`notifications.engine-timeline` rule 2); an answer survives a cleared mark through the engine's snapshot |
+| 24 | replaced by the engine: it asks the placements (`notifications.engine-timeline` rule 2) |
 The app's reminder flow skips a new-engine session at every entry: `send_class_reminders`,
 `arm_ask_for_student` (removed by PAD-944 wave 2b) and the past-due pass send and arm nothing for it, so a switched coach's students
 never get both the app's reminder and the engine's attendance request (the coordinator's ruling for
@@ -38,6 +55,7 @@ batch 2; `notifications.config` rule 18's cutover).
 4. Players respond: confirm (yes) or decline (no) via `respond_to_reminder()`
 5. Confirmation updates Presence.confirmed
 6. Decline may trigger a vacancy for the invitation engine; in semi-automatic mode, the vacancy awaits coach approval before any invitations are sent (see notifications.semi-auto-approval)
+   - **Since PAD-944 (spec wave), reading:** a decline opens no old vacancy and has no `approval_status`; the engine records the No and frees the seat (`notifications.engine-store` rule 14, `notifications.engine-answers`).
 7. Reminders sent via in-app messaging (system message in conversation)
 8. Push notification also sent
 9. Only the latest reminder for a given (player, instance) is actionable (PAD-49). When a newer reminder is sent for the same (player, instance), every prior reminder message for that pair that the player has NOT yet actioned is marked **superseded** (`msg_metadata.superseded = true`). A superseded reminder renders its action area as a disabled "expired" indicator instead of live Yes/No buttons; responding to it is a no-op. Reminders the player already actioned (confirmed/declined) keep their existing status badge and are never marked superseded. Superseding is idempotent and is delivered to live clients via a `message_edited` event so the buttons update without a reload.
@@ -49,6 +67,10 @@ batch 2; `notifications.config` rule 18's cutover).
 11. A player's answer is always durably recorded (PAD-69). When the player has no Presence on that date (the coach took them off after the reminder went out), the answer is recorded on the reminder attempt as `not_enrolled` and nothing else is written: no Presence, no spot, no follow-up (`classes.instance-enrollment` rule 7).
 12. Responding is **idempotent** (PAD-94). Re-submitting the answer already on record for a (player, instance) is a no-op that returns the recorded action plus `"duplicate": True`. It sends no second `reminder_confirmed`/`reminder_declined` system message, creates no extra Vacancy, and does not re-drive the invitation engine — so N rapid taps on **No** produce exactly ONE decline message and ONE round of replacement invitations, not N.
     - "Already on record" means the Presence row still reflects that same answer **and** no un-actioned reminder message is pending for that (player, instance). A newer reminder (rule 9) is a fresh question and is always answerable, even with the same answer.
+    - **Since PAD-944 (spec wave), reading:** on the engine a repeat Yes answers `duplicate`
+      (`notifications.engine-store` rule 13), and a repeat No answers `{"action": "declined", "duplicate": true}`
+      (NOTIFICATIONS-REMINDERS-21, PR #1164). The "fresh reminder is always answerable" sentence above is the
+      old engine's: on the engine a newer attendance request does not make the same answer a new one.
     - Changing yes to no always goes through. Changing no to yes goes through while the class has a spot (`attendance.confirm` rules 27 and 28); otherwise it answers `spot_filled` and records nothing.
     - The invitation engine enforces the same guarantee independently: the decline path does not re-trigger invitations when the player's spot already has an open Vacancy with live (`sent`/`queued`/`confirmed`) invitations out for it.
 13. **Answering is reading (PAD-202).** A reminder can be answered from outside the chat — the
@@ -329,11 +351,10 @@ batch 2; `notifications.config` rule 18's cutover).
 - **Then** their Presence.confirmed = True
 
 #### NOTIFICATIONS-REMINDERS-17: Player declines reminder
-- **Given** player received a reminder for instance 10
+- **Given** player received an attendance request for instance 10 (a new-engine session)
 - **When** they respond with action `no`
-- **Then** their presence is updated
-- **And** a Vacancy is created (if auto_notify_enabled)
-- **And** if `invitation_mode` is `semi_automatic`, the vacancy is created with approval_status "pending" and no invitations are sent until the coach approves
+- **Then** the answer is `declined` and their presence is `absent`, with no justification written (owner ruling D4; the coach judges the absence)
+- **And** no old Vacancy and no approval status is created; the engine records the No and frees the seat (`notifications.engine-store` rule 14)
 
 #### NOTIFICATIONS-REMINDERS-18: Late response to a reminder for a class that already happened (PAD-68)
 - **Given** a player who received a reminder for instance 10 and never answered it
@@ -471,6 +492,11 @@ test: `backend/padel_app/tests/test_pad918_reminders_skip_new_engine.py` › `te
 test: `backend/padel_app/tests/test_pad820_invitation_joiners_are_reminded.py` › `test_an_invitation_joiner_placed_before_the_first_reminder_is_asked` (+3 more)
 
 ### Open questions
+- **A repeated answer to a reminder (PAD-944 spec wave; for the owner).** Rule 12 says a fresh reminder is
+  always answerable, even with the same answer; `notifications.engine-store` rule 13 says a repeat yes the
+  engine already counts answers `duplicate`, and since #1164 a repeat No answers `declined` with `duplicate`
+  (REMINDERS-21). The engine follows engine-store, and every class is the engine's. Options: (a) rule 12 reads
+  as the engine does (a repeat answer is a duplicate); (b) the engine changes to rule 12. The lead's pick: (a).
 - **A student added to, or put back on, a class after its attendance requests went out (PAD-944 wave 2b, 10 Dec
   2026).** Rule 22 (owner, 2026-10-02) keeps rule 18 for them: they are asked. That ask was the old engine's
   `ask_*` job, which ran only for an old-engine session (`lesson_service.enrol` skipped it on the new engine since
