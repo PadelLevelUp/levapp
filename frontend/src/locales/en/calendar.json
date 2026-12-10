@@ -71,7 +71,7 @@
       "recursUntilSeasonEndHint": "Ends at your season's end date.",
       "noSeasonCoversDate": "Your season does not cover this date. Define your season in Settings → Calendar, or choose another way to end the series (a date or a number of classes).",
       "autoNotifications": "Auto notifications",
-      "autoNotificationsDescription": "Automatic reminders and invitations for this class",
+      "autoNotificationsDescription": "\"Are you coming?\" reminders for this class. Off, the class gets no automatic invitations either.",
       "color": "Color",
       "participants": "Participants",
       "creating": "Creating…",
@@ -160,7 +160,7 @@
       "level": "Level",
       "selectPlaceholder": "Select",
       "autoNotifications": "Auto notifications",
-      "autoNotificationsDescription": "Automatic reminders and invitations for this class",
+      "autoNotificationsDescription": "\"Are you coming?\" reminders for this class. Off, the class gets no automatic invitations either. To stop only the invitations, use \"Automatic invitations\" below.",
       "color": "Color",
       "recurring": "Recurring",
       "recurringClass": "Recurring class",
@@ -546,7 +546,7 @@
     },
     "autoInvites": {
       "title": "Automatic invitations",
-      "hint": "Whether the engine invites students to fill this class's open spots on its own. Reminders are always sent.",
+      "hint": "Whether the app invites students to this class's open spots on its own. It does not change the reminders.",
       "source": {
         "type": "Default for this class type",
         "lesson": "Set for this series",

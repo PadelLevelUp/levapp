@@ -35,10 +35,14 @@ Coaches create classes (lessons) that can be one-off or recurring. Classes are t
    made their new occurrences honour that `false` and their reminders stopped.
    A class the spreadsheet import creates starts off too (`import.confirm` rule 12, PAD-951), and so does one
    made by accepting a class request (`classes.class-requests` rule 22, PAD-951).
-   The switch's description names both things it gates: pt "Lembretes e convites automáticos para
-   esta aula", en "Automatic reminders and invitations for this class" (the create form and the
-   class detail, both shells). It used to say invitations only ("Os alunos serão convidados
-   automaticamente"), so a coach who did not want invitations for a class turned its reminders off too.
+   The switch is the class's reminders, and off it also means no automatic invitations (PAD-973).
+   Its description says so: pt "Lembretes "Vais à aula?" para esta aula. Desligado, a aula também não
+   recebe convites automáticos.", en ""Are you coming?" reminders for this class. Off, the class gets no
+   automatic invitations either." (the create form). The class detail adds a last sentence that points
+   at the separate "Convites automáticos" control below it (`notifications.toggle-class` rule 5): pt
+   "Para parar só os convites, usa "Convites automáticos" abaixo.", en "To stop only the invitations,
+   use "Automatic invitations" below." (both shells). It used to say "Lembretes e convites automáticos
+   para esta aula", which did not say that invitations have a control of their own.
 7. **Court (PAD-194).** The payload may carry `courtId`; it must be one of the class's club's courts
    (`clubs.courts` rule 6), else 400 `court_not_in_club`. The court is optional and defaults to none.
 
@@ -406,3 +410,9 @@ test: `backend/padel_app/tests/test_class_end_after_start.py` › `[CLASSES-CREA
 - **And** a missing name still shows `calendar.addClass.missingFieldsTitle`
 - **And** when the server answers 400 `end_before_start` to an add or an edit, the same title and line show, not the generic failure
 test: `frontend/apps/web/src/components/calendar/endBeforeStart.test.tsx` › `[CLASSES-CREATE-27]`
+
+#### CLASSES-CREATE-28: The class switch's description says it is the reminders and that off also stops automatic invitations (rule 6b, PAD-973)
+- **Given** a coach on the new-class form or the class detail, on web or iOS, in Portuguese or English
+- **Then** the switch's description says the switch is the "Vais à aula?" ("Are you coming?") reminders, and that off the class gets no automatic invitations either
+- **And** only on the class detail it adds that "Convites automáticos" ("Automatic invitations") below stops only the invitations
+test: `frontend/apps/web/src/components/calendar/pad973-switch-copy.test.ts` › `[CLASSES-CREATE-28] the class switch says reminders, and off also means no invitations`
