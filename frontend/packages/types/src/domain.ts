@@ -1693,7 +1693,9 @@ export type InviteSimulationGateCode =
   | "max_total_reached"
   // PAD-920 (invite-simulation N4): the new engine's dry run.
   | "last_invite_before"
-  | "class_auto_invites_off";
+  | "class_auto_invites_off"
+  // PAD-944 (invite-simulation N7): a class with no engine session.
+  | "not_planned";
 
 export interface InviteSimulationGate {
   code: InviteSimulationGateCode;

@@ -245,8 +245,12 @@ def invite_simulation():
     """
     coach = _current_coach()
     _data, instance, departing_player_id = _simulation_inputs(coach)
-    from padel_app.services.invite_simulation_service import simulate_vacancy
-    return jsonify(simulate_vacancy(instance, coach.id, departing_player_id))
+    # invite-simulation N7 (PAD-944 wave 3a): the new engine answers; a class with no session, not planned.
+    from padel_app.services import engine_simulation
+
+    if engine_simulation.is_new_engine_session(instance):
+        return jsonify(engine_simulation.simulate(instance, coach.id, departing_player_id))
+    return jsonify(engine_simulation.not_planned(instance, coach.id, departing_player_id))
 
 
 @bp.post("/invite_simulation/explain")
@@ -260,8 +264,12 @@ def invite_simulation_explain():
         player_id = int(data.get("playerId"))
     except (TypeError, ValueError):
         abort(400, "playerId is required")
-    from padel_app.services.invite_simulation_service import explain_player
-    verdict = explain_player(instance, coach.id, departing_player_id, player_id)
+    from padel_app.services import engine_simulation
+
+    if engine_simulation.is_new_engine_session(instance):
+        verdict = engine_simulation.explain(instance, coach.id, departing_player_id, player_id)
+    else:                                              # invite-simulation N7 (PAD-944 wave 3a)
+        verdict = engine_simulation.explain_not_planned(instance, coach.id, player_id)
     if verdict is None:
         abort(404)
     return jsonify(verdict)

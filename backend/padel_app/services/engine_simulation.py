@@ -148,3 +148,34 @@ def explain(instance, coach_id: int, departing_player_id, player_id, *, now: dat
     if not person:
         person = people(coach_id, [sid]).get(sid, {})
     return {"engine": "new", "playerId": sid, **person, "spotTypes": entries}
+
+
+def not_planned(instance, coach_id: int, departing_player_id, *, now: datetime | None = None) -> dict:
+    """invite-simulation N7 (PAD-944): a class with no engine session (a past class, a future one not adopted
+    yet): the N2 shape with no spot types and the ``not_planned`` gate; nothing is planned for it."""
+    from padel_app.services.engine_store import settings_for
+
+    _now = now or utcnow_naive()
+    try:
+        semi = settings_for(str(instance.id)).invitation_mode == "semi_automatic"
+    except Exception:  # noqa: BLE001 - a class the store has no settings for
+        semi = False
+    return {
+        "engine": "new",
+        "evaluatedAt": _now.isoformat(),
+        "approvalRequired": semi,
+        "gates": [{"code": "not_planned", "blocked": True}],
+        "departingPlayerId": str(departing_player_id) if departing_player_id is not None else None,
+        "spotTypes": [],
+    }
+
+
+def explain_not_planned(instance, coach_id: int, player_id) -> dict | None:
+    """invite-simulation N7: the explain for a class with no engine session: no spot type to judge. ``None``
+    when the student is not on this coach's roster (the route's 404, as N5)."""
+    from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
+
+    if Association_CoachPlayer.query.filter_by(coach_id=coach_id, player_id=int(player_id)).first() is None:
+        return None
+    sid = str(player_id)
+    return {"engine": "new", "playerId": sid, **people(coach_id, [sid]).get(sid, {}), "spotTypes": []}

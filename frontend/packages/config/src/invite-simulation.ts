@@ -146,7 +146,7 @@ export function describeEligibilityFailure(f: EligibilityFailure): I18nText {
 const KNOWN_GATES: ReadonlySet<string> = new Set<InviteSimulationGate["code"]>([
   "auto_notify_disabled", "class_notifications_disabled", "class_over", "invitation_window",
   "quiet_hours", "min_time_before_class", "max_total_reached", "last_invite_before",
-  "class_auto_invites_off",
+  "class_auto_invites_off", "not_planned",
 ]);
 
 /** Every send status this build has words for (same fallback as the gates). */
