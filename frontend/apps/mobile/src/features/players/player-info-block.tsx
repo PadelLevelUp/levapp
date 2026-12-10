@@ -13,8 +13,11 @@ import {
   infoDraftOf,
   infoEmailEditable,
   infoRequired,
+  joinPhoneField,
+  splitStoredPhone,
   type InfoDraft,
   type InfoEditSession,
+  type PhoneFieldValue,
 } from "@levelup/config";
 import type { CoachLevel, CoachPlayer, PlayerSide } from "@levelup/types";
 import { SIDE_LABEL_KEYS } from "@levelup/types";
@@ -28,6 +31,7 @@ import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
 import { LevelLabel, levelOptionLabel } from "./LevelLabel";
 import { PlayerContactRows } from "./player-contact-rows";
+import { PhoneWithCountryField } from "./phone-with-country-field";
 
 const SIDES: PlayerSide[] = ["left", "right", "both"];
 
@@ -55,6 +59,9 @@ export function PlayerInfoBlock({
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = React.useState<InfoDraft>(() => infoDraftOf(player));
+  // messaging.whatsapp-handoff rule 5 (PAD-972): the phone has the country list; the draft's phone changes
+  // only when the coach edits it, so a stored number is not rewritten by saving another field.
+  const [phoneField, setPhoneField] = React.useState<PhoneFieldValue>(() => splitStoredPhone(player.phone));
   const [saving, setSaving] = React.useState(false);
   const editing = session !== null;
   const hasLevels = levels.length > 0;
@@ -62,7 +69,10 @@ export function PlayerInfoBlock({
   const emailEditable = infoEmailEditable(player);
 
   React.useEffect(() => {
-    if (editing) setDraft(infoDraftOf(player));
+    if (editing) {
+      setDraft(infoDraftOf(player));
+      setPhoneField(splitStoredPhone(player.phone));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
@@ -138,12 +148,15 @@ export function PlayerInfoBlock({
             ) : null}
             <View className="gap-1">
               <Label>{t("players.phoneOptional")}</Label>
-              <Input
-                testID="player-info-phone-input"
-                accessibilityLabel={t("players.playerPhoneAria")}
-                keyboardType="phone-pad"
-                value={draft.phone}
-                onChangeText={(v) => set("phone", v)}
+              <PhoneWithCountryField
+                value={phoneField}
+                onChange={(next) => {
+                  setPhoneField(next);
+                  set("phone", joinPhoneField(next));
+                }}
+                testID="player-info-phone"
+                numberTestID="player-info-phone-input"
+                numberAccessibilityLabel={t("players.playerPhoneAria")}
               />
             </View>
             <View className="gap-1">

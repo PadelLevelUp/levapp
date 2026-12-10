@@ -58,6 +58,7 @@ import { Text } from "@/components/ui/text";
 import { toast } from "@/components/ui/toast";
 import { busySameHourToast, showBusySameHourToast } from "@/features/calendar/busy-same-hour-toast";
 import { MessageBubble } from "@/features/messages/components/message-bubble";
+import { WhatsappHandoffProvider } from "@/features/messages/whatsapp-handoff";
 import { ChatMoreOptionsMenu } from "@/features/messages/components/chat-more-options-menu";
 import {
   MessageContextMenu,
@@ -232,6 +233,7 @@ export default function ConversationScreen() {
   const targetMessageParam = params.message;
   const { user } = useAuth();
   const myId = Number(user?.id);
+  const isCoach = user?.roles?.includes("coach") ?? false;
   const queryClient = useQueryClient();
 
   // The open's four decisions (thread query override, fetch phase, target step, scroll retry)
@@ -1572,6 +1574,13 @@ export default function ConversationScreen() {
   );
 
   return (
+    // messaging.whatsapp-handoff (PAD-972): the coach's roster row for the student decides the WhatsApp action.
+    <WhatsappHandoffProvider
+      isCoach={isCoach}
+      participantId={participantId}
+      participantName={participantName}
+      messages={conversation?.messages}
+    >
     <View className="flex-1 bg-background">
       {/* mobile.status-bar rule 4 (PAD-419): this route paints its own navy top, so it sets light content while shown. */}
       <StatusBar style="light" />
@@ -2045,6 +2054,7 @@ export default function ConversationScreen() {
               : undefined
           }
           onReaction={handleMenuReaction}
+          message={contextMenu.message}
         />
       ) : null}
 
@@ -2091,5 +2101,6 @@ export default function ConversationScreen() {
         }}
       />
     </View>
+    </WhatsappHandoffProvider>
   );
 }

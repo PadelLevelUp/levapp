@@ -8,9 +8,13 @@ import {
   infoEmailEditable,
   infoRequired,
   missingSetup,
+  joinPhoneField,
+  splitStoredPhone,
   type InfoDraft,
   type InfoEditSession,
+  type PhoneFieldValue,
 } from "@levelup/config";
+import { PhoneWithCountryField } from "@/components/players/PhoneWithCountryField";
 import type { CoachLevel, CoachPlayer, PlayerSide } from "@/types";
 import { SIDE_LABEL_KEYS } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,6 +53,9 @@ export function PlayerInfoBlock({
 }: PlayerInfoBlockProps) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<InfoDraft>(() => infoDraftOf(player));
+  // messaging.whatsapp-handoff rule 5 (PAD-972): the phone has the country list; the draft's phone changes
+  // only when the coach edits it, so a stored number is not rewritten by saving another field.
+  const [phoneField, setPhoneField] = useState<PhoneFieldValue>(() => splitStoredPhone(player.phone));
   const [saving, setSaving] = useState(false);
   const levelTriggerRef = useRef<HTMLButtonElement>(null);
   const sideTriggerRef = useRef<HTMLButtonElement>(null);
@@ -63,6 +70,7 @@ export function PlayerInfoBlock({
   useEffect(() => {
     if (!editing) return;
     setDraft(infoDraftOf(player));
+    setPhoneField(splitStoredPhone(player.phone));
     if (session === "complete") {
       const target = missing[0] === "level" && hasLevels ? levelTriggerRef.current : sideTriggerRef.current;
       target?.focus();
@@ -137,12 +145,17 @@ export function PlayerInfoBlock({
           <div className="flex items-center gap-2 min-w-0">
             <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
             {editing ? (
-              <Input
-                value={draft.phone}
-                data-testid="player-info-phone-input"
-                onChange={(e) => set("phone", e.target.value)}
+              <PhoneWithCountryField
+                value={phoneField}
+                onChange={(next) => {
+                  setPhoneField(next);
+                  set("phone", joinPhoneField(next));
+                }}
+                testId="player-info-phone"
+                numberTestId="player-info-phone-input"
                 placeholder={t("players.phoneFieldPlaceholder")}
-                className="h-8 text-sm"
+                className="flex-1"
+                inputClassName="h-8 text-sm"
               />
             ) : (
               <span className="truncate" data-testid="player-info-phone">{player.phone || t("players.noPhone")}</span>

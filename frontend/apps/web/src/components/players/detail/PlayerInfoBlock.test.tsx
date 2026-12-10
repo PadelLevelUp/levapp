@@ -195,8 +195,9 @@ describe("PlayerInfoBlock (PAD-834)", () => {
     await waitFor(() => expect(editPlayer).toHaveBeenCalledTimes(1));
     const { userId, ...changed } = sentUpdates();
     expect(userId).toBe("10");
-    expect(changed).toEqual({ phone: "913000000" });
-    expect(await screen.findByTestId("player-info-phone")).toHaveTextContent("913000000");
+    // messaging.whatsapp-handoff rule 5: saved with the chosen code (the default, Portugal) in front.
+    expect(changed).toEqual({ phone: "+351 913000000" });
+    expect(await screen.findByTestId("player-info-phone")).toHaveTextContent("+351 913000000");
   });
 
   it("[PLAYERS-PROFILE-22] no levels: not required; untouched empty: not blocking; completing: blocking", async () => {

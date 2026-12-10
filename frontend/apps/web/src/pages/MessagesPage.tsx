@@ -6,6 +6,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { ConversationList, type ConversationFilter } from "@/components/messages/ConversationList";
 import { withPinnedRow } from "@/lib/unreadFilterPin";
 import { ChatThread } from "@/components/messages/ChatThread";
+import { WhatsappHandoffProvider } from "@/components/messages/WhatsappHandoff";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
   getConversations,
@@ -693,6 +694,8 @@ export default function MessagesPage() {
                   </div>
                 </div>
               ) : (
+                // messaging.whatsapp-handoff (PAD-972): the coach's roster row for the student decides the action.
+                <WhatsappHandoffProvider conversation={selectedConversation} roster={roster} isCoach={isCoach}>
                 <ChatThread
                   conversation={selectedConversation}
                   user_id={user.id}
@@ -709,6 +712,7 @@ export default function MessagesPage() {
                   onTargetConsumed={handleTargetConsumed}
                   firstUnreadMessageId={firstUnreadMessageId}
                 />
+                </WhatsappHandoffProvider>
               )}
             </div>
           </div>

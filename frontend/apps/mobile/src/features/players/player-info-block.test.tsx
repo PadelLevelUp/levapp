@@ -69,7 +69,8 @@ describe("PlayerInfoBlock on iOS (PAD-834)", () => {
     const b = await mount(rui, "edit");
     await b.n.changeText("player-info-phone-input", "913000000");
     await b.n.press("player-info-save");
-    expect(b.onSave).toHaveBeenCalledWith({ phone: "913000000" });
+    // messaging.whatsapp-handoff rule 5: saved with the chosen code (the default, Portugal) in front.
+    expect(b.onSave).toHaveBeenCalledWith({ phone: "+351 913000000" });
 
     // The screen disables the header edit while Block 1 edits, and Block 1's Editar while the header form is open.
     const here = path.dirname(fileURLToPath(import.meta.url));
