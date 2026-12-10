@@ -276,26 +276,6 @@ def create_approval_prompts(
     return _post_bundle(bundle_id, instance, coach_user_id, window_open_dt, vacancies_payload, prompts)
 
 
-def create_vacancy_approval_prompt(vacancy_id: int, coach_id: int) -> dict | None:
-    """PAD-733 / PAD-764 (invitations rule 1b): the ``approval_now_<instance>_<vacancy>`` job. Asks
-    about its own vacancy, if it is still open and pending approval; ``create_approval_prompts``
-    skips a vacancy that already has a prompt, so a second run asks nothing. One vacancy per job, so
-    two jobs running side by side never ask about the same spot."""
-    from padel_app.models import Vacancy
-    from padel_app.services.notification_service import get_or_create_config
-
-    vacancy = db.session.get(Vacancy, vacancy_id)
-    if vacancy is None or vacancy.status != "open" or vacancy.approval_status != "pending":
-        return None
-    from padel_app.services.engine_switch import engine_for
-
-    if vacancy.lesson_instance is not None and engine_for(vacancy.lesson_instance) == "new":
-        return None                                      # rule 18 (CONFIG-81): the engine asks for its own
-    return create_approval_prompts(
-        [vacancy], vacancy.lesson_instance, coach_id, get_or_create_config(coach_id)
-    )
-
-
 def _post_bundle(bundle_id, instance, coach_user_id, window_open_dt, vacancies_payload, prompts) -> dict:
     """Persist ``vacancies_payload`` as ONE approval message in the coach's Assistant conversation
     (rule 6), point ``prompts`` at it, and commit: the prompts' writes and the message land in the

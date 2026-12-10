@@ -187,3 +187,53 @@ def test_enrolment_and_the_sheet_write_only_the_presence(app, client, monkeypatc
     assert Presence.query.filter_by(lesson_instance_id=inst.id, player_id=int(regular)).one().status == "present"
     assert db.session.get(Vacancy, vacancy_id).status == "open"          # neither closed nor reconciled
     assert _written(session)[2] is False
+
+
+@pytest.mark.criterion("NOTIFICATIONS-CONFIG-99")
+def test_the_students_answers_and_the_waiting_list_give_the_neutral_answer(app, client):
+    from padel_app.models import ReminderAttempt
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.models.presences import Presence
+    from padel_app.models.waiting_list_entry import WaitingListEntry
+    from padel_app.services.notification_service import (
+        _send_system_message,
+        student_come_back,
+        student_may_confirm,
+    )
+    from padel_app.tests.test_pad916_engine_store import NOW
+    from padel_app.tests.test_pad918_engine_respond import _token, _user
+
+    store, session, regular, other, coach_user = _no_session(app)
+    inst = db.session.get(LessonInstance, int(session))
+    db.session.add(ReminderAttempt(lesson_instance_id=inst.id, player_id=int(regular), number=1,
+                                   sent_at=NOW - __import__("datetime").timedelta(hours=1)))
+    db.session.commit()
+    _send_system_message(coach_user, _user(other), "Sorry", message_type="waiting_list_offer",
+                         msg_metadata={"lessonInstanceId": inst.id}, push=False)
+    before = _written(session)
+    presence = Presence.query.filter_by(lesson_instance_id=inst.id, player_id=int(regular)).one()
+    assert student_may_confirm(presence, inst, now=NOW) is False
+
+    student = _token(app, _user(regular))
+    res = client.post("/api/app/notify/respond_reminder", json={"lessonInstanceId": inst.id, "action": "yes"},
+                      headers=student)
+    assert (res.status_code, res.get_json()) == (200, {"action": "expired"})
+    res = client.post("/api/app/notify/cancel_attendance", json={"lessonInstanceId": inst.id}, headers=student)
+    assert res.status_code == 409
+    res = client.post("/api/app/notify/respond_waiting_list", json={"lessonInstanceId": inst.id, "action": "yes"},
+                      headers=_token(app, _user(other)))
+    assert (res.status_code, res.get_json()) == (200, {"action": "expired"})
+    res = client.post("/api/app/notify/class_waiting_list",
+                      json={"model": "LessonInstance", "originalId": inst.id, "playerId": int(other),
+                            "scope": "occurrence"},
+                      headers={"Authorization": f"Bearer {create_access_token(identity=str(coach_user))}"})
+    assert (res.status_code, res.get_json()["code"]) == (409, "class_closed")
+
+    db.session.expire_all()
+    presence = Presence.query.filter_by(lesson_instance_id=inst.id, player_id=int(regular)).one()
+    presence.status = "absent"                         # even a not_coming row is offered nothing
+    db.session.commit()
+    assert student_come_back(presence, db.session.get(LessonInstance, inst.id), player_id=int(regular), now=NOW) \
+        is None
+    assert WaitingListEntry.query.filter_by(lesson_instance_id=inst.id).count() == 0
+    assert _written(session) == before
