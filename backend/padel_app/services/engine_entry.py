@@ -409,8 +409,14 @@ def answer_attendance_request(instance, presence, action: str, now: datetime | N
     from padel_app.invitation_engine.store import UnitConflict
 
     if action == "no":
+        # reminders rule 12 (NOTIFICATIONS-REMINDERS-21): a No the engine already recorded is a repeat tap. It is
+        # still passed on (idempotent: one decline, one notice; it settles the reminder) and answers duplicate.
+        from padel_app.services.engine_store import LEFT
+
+        repeat = (not presence.validated and presence.attendance_state == "not_coming"
+                  and presence.left_reason in LEFT)
         student_not_going(instance, presence, now, read=True)
-        return {"action": "declined"}
+        return {"action": "declined", "duplicate": True} if repeat else {"action": "declined"}
     student = str(presence.player_id)
     now = now or utcnow_naive()
     if presence.status == "absent":
