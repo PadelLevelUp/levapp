@@ -1,9 +1,6 @@
 """notifications.config rule 10f as PAD-944 wave 3a leaves it (NOTIFICATIONS-CONFIG-92): nothing is past due on the
 new engine; the timing save answers an empty ``pastDue`` and ``/past_due/send`` answers nothing sent, in the shapes
-App Store builds 35-39 read, keeping the send's 400 checks and its limit, which the form's batch size mirrors."""
-import re
-from pathlib import Path
-
+App Store builds 35-39 read, keeping the send's 400 checks and its limit (wave 5 removed the clients' dialog)."""
 import pytest
 from flask_jwt_extended import create_access_token
 
@@ -42,12 +39,3 @@ def test_the_past_due_routes_answer_nothing_in_todays_shapes(app, client, coach_
     too_many = {"reminders": [str(i) for i in range(MAX_KEYS + 1)]}
     assert client.post("/api/app/notify/past_due/send", json=too_many, headers=coach_headers).status_code == 400
 
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-92")
-def test_the_forms_batch_size_is_still_the_servers_limit():
-    from padel_app.services.past_due_service import MAX_KEYS
-
-    source = Path(__file__).resolve().parents[3] / "frontend/packages/api/src/resources/notificationEngine.ts"
-    declared = re.search(r"export const PAST_DUE_SEND_MAX = (\d+);", source.read_text())
-    assert declared, "PAST_DUE_SEND_MAX is no longer declared in notificationEngine.ts"
-    assert int(declared.group(1)) == MAX_KEYS
