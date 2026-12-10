@@ -94,4 +94,13 @@ describe("NotifyModal: a refused manual invitation says why (PAD-966)", () => {
     expect(toast.warning).toHaveBeenCalledWith("calendar.notify.refusedOther");
     expect(toast.error).not.toHaveBeenCalledWith("calendar.unavailable.blocked");
   });
+
+  it("[NOTIFICATIONS-MANUAL-20] iOS says the class has no open spot on a 409 NO_OPEN_SPOT", async () => {
+    mutateAsync.mockRejectedValue(refusal(409, "NO_OPEN_SPOT"));
+    const onClose = vi.fn();
+    await send(onClose);
+    expect(toast.error).toHaveBeenCalledWith("calendar.notify.noOpenSpot");
+    expect(toast.error).not.toHaveBeenCalledWith("calendar.notify.failedSendInvitations");
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

@@ -241,10 +241,14 @@ export function NotifyModal({
         toast.success(t("calendar.notify.invitationSent", { count: sent }));
       }
     } catch (err) {
+      const code = (err as { response?: { data?: { code?: string } } }).response?.data?.code;
       // PAD-798 (notifications.manual rule 10): the class started while the picker was open.
-      if ((err as { response?: { data?: { code?: string } } }).response?.data?.code === "CLASS_STARTED") {
+      if (code === "CLASS_STARTED") {
         toast.error(t("calendar.notify.classStarted"));
         resetAndClose();
+      } else if (code === "NO_OPEN_SPOT") {
+        // MANUAL-20: a full new-engine class refuses the whole send; the picker stays open.
+        toast.error(t("calendar.notify.noOpenSpot"));
       } else {
         toast.error(t("calendar.notify.failedSendInvitations"));
       }
