@@ -422,6 +422,16 @@ approval.**
     builds for the same class (a test holds the two together), for a one-off and for a series
     occurrence alike.
 
+
+30. **"No participants" only when the count agrees.** The participants block's empty line ("Sem
+    participantes" / "No participants") shows only when the list is empty **and** the header's
+    count (rule 5) is 0. A student's list holds at most their own row (`classes.detail-visibility`
+    rule 3) while their header reads the class's `participantCount`, so a student who is not in the
+    class used to read "Participantes (16/16)" above "Sem participantes". For that student the block
+    shows the header alone. The coach's list is complete, so for the coach the two cannot disagree
+    and nothing changes. Web and iOS read one shared helper (`showsNoParticipantsLine`,
+    `@levelup/config`). Found on the PAD-673 pairs, 10 Dec 2026; numbering self-assigned.
+
 ### Acceptance Criteria
 
 #### CALENDAR-EVENT-DETAIL-1: Sixteen players fit on a laptop, grouped and ordered (rule 22, PAD-659)
@@ -784,6 +794,13 @@ test: `backend/padel_app/tests/test_student_class_count.py`, `frontend/apps/web/
 - **Then** the push's url is exactly `/calendar?classId=lessoninstance-<id>&date=<YYYY-MM-DD>` of that class, for a one-off and for a series occurrence alike
 - **And** the web calendar, given exactly that url, selects that week and opens that class's detail sheet (rules 10, 11)
 test: `backend/padel_app/tests/test_pad_superseded_push_link.py` › `[CALENDAR-EVENT-DETAIL-48]` (+ `frontend/apps/web/src/pages/CalendarPage.supersededLink.test.tsx`)
+
+#### CALENDAR-EVENT-DETAIL-51: A student who is not in a class is not told it has no participants (rule 30)
+- **Given** a class of 16 with 16 students going, and a student who is not in it opening its sheet (their payload lists no participant and carries `participantCount` 16)
+- **When** the sheet shows the participants block, on web and on iOS
+- **Then** the header reads 16/16 and the line "Sem participantes" is not shown
+- **And** a class with nobody in it (count 0, empty list) still shows "Sem participantes", for the student and the coach alike
+test: `frontend/packages/config/src/capacity.test.ts` › `[CALENDAR-EVENT-DETAIL-51]`, `frontend/apps/web/src/components/calendar/ClassDetailSheet.studentCount.test.tsx` › `[CALENDAR-EVENT-DETAIL-51]`, `frontend/apps/mobile/src/features/calendar/class-screen-student-count.test.ts` › `[CALENDAR-EVENT-DETAIL-51]`
 
 ### Waves
 1. 45 — the shared helper (`@levelup/config`).

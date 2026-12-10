@@ -54,7 +54,7 @@ import { useCancelReason, useClassEvaluations, useCoachDisplayName } from "@leve
 import type { CancelReason } from "@levelup/api/src/resources/classes";
 import { ClassEvaluationsAction } from "@/components/evaluations/ClassEvaluationsAction";
 import { ClassEvaluationsPanel } from "@/components/evaluations/ClassEvaluationsPanel";
-import { CLASS_COLOR_SWATCHES, attendanceStateOf, classHasEnded, liveInstanceIdOf, presenceChangedFor, canConfirmAttendance, clearsFor, comeBackAction, comeBackFromAnswer, effectiveFilledSpotsOf, findOverlappingEvent, viewFilledSpots, participantsHeader, hasRecordedAttendance, lisbonNowMs, parseISODate, reminderAnswerOutcome, reminderArrivedFor, wallClockISOMs, wallClockMs } from "@levelup/config";
+import { CLASS_COLOR_SWATCHES, attendanceStateOf, classHasEnded, liveInstanceIdOf, presenceChangedFor, canConfirmAttendance, clearsFor, comeBackAction, comeBackFromAnswer, effectiveFilledSpotsOf, findOverlappingEvent, viewFilledSpots, participantsHeader, showsNoParticipantsLine, hasRecordedAttendance, lisbonNowMs, parseISODate, reminderAnswerOutcome, reminderArrivedFor, wallClockISOMs, wallClockMs } from "@levelup/config";
 import { getClassInstance } from "@/api/classes";
 import {
   acceptClassJoinRequest,
@@ -785,6 +785,13 @@ export function ClassDetailSheet({
   if (!active) return null;
   // PAD-771 (calendar.event-detail rule 5): the coach's participants header.
   const header = participantsHeader(effectiveFilledSpotsOf(active.participants, active.presences), active.maxPlayers);
+  // calendar.event-detail rules 5 and 30: the participants list's count (a student's is the payload's
+  // `participantCount`), read by its heading and by its "no participants" line alike.
+  const listCount = viewFilledSpots(
+    active.participantCount,
+    canManage,
+    effectiveFilledSpotsOf(active.participants, active.presences)
+  );
 
   const canApplyScope = event?.isRecurring === true
 
@@ -1772,11 +1779,7 @@ export function ClassDetailSheet({
                   // student made the two contradict each other — "0/4, 4 open"
                   // above "Participants (1/4)". A not-coming student is listed,
                   // visibly not coming, and not counted as filling a spot.
-                  current: viewFilledSpots(
-                    active.participantCount,
-                    canManage,
-                    effectiveFilledSpotsOf(active.participants, active.presences)
-                  ),
+                  current: listCount,
                   max: active.maxPlayers,
                 })}
               </h4>
@@ -1842,8 +1845,10 @@ export function ClassDetailSheet({
                   );
                 })}
 
-                {active.participants.length === 0 && (
-                  <p className="text-sm text-muted-foreground">
+                {/* calendar.event-detail rule 30: a student outside the class has an empty list
+                    but the class's count in the header; "no participants" only when both agree. */}
+                {showsNoParticipantsLine(active.participants.length, listCount) && (
+                  <p className="text-sm text-muted-foreground" data-testid="participants-empty">
                     {t("calendar.detail.noParticipants")}
                   </p>
                 )}
