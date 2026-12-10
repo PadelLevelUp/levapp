@@ -239,6 +239,17 @@ describe("Engine health page, the new engine's block (PAD-920)", () => {
     expect(screen.queryByTestId("admin-eh-engine")).toBeNull();
   });
 
+  it("[ADMIN-PHONE-CONSOLE-1] the new engine's block keeps its tables inside a phone's width", async () => {
+    storeSession("tok", { email: "sup@levapp.app", role: "support", roleId: 3, expiresAt: new Date(Date.now() + 3600_000).toISOString() });
+    window.history.pushState({}, "", "/engine-health");
+    mockFetch({ ...HEALTH, engine: ENGINE });
+    render(<App />);
+    // An implicit grid column is auto-sized and grows to the tiers table's 40 rem; grid-cols-1 is minmax(0, 1fr).
+    const grid = await screen.findByTestId("admin-eh-engine-grid");
+    expect(grid.className.split(/\s+/)).toContain("grid-cols-1");
+    expect(grid.querySelector('[data-testid="admin-eh-engine-tiers-table-scroll"]')).not.toBeNull();
+  });
+
   it("[ADMIN-ENGINE-HEALTH-41] shows the classes the adoption keeps failing on as a red item", async () => {
     storeSession("tok", { email: "sup@levapp.app", role: "support", roleId: 3, expiresAt: new Date(Date.now() + 3600_000).toISOString() });
     window.history.pushState({}, "", "/engine-health");

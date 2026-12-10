@@ -66,7 +66,9 @@ function EngineBlock({ engine }: { engine: EngineHealthEngine }) {
         <Stat label={t(`${k}.sessionsUpcoming`)} value={engine.sessions.upcoming} testId="admin-eh-engine-sessions-upcoming" />
         <Stat label={t(`${k}.sessions7d`)} value={engine.sessions.next7Days} testId="admin-eh-engine-sessions-7d" />
       </div>
-      <div className="mt-4 grid gap-6 sm:grid-cols-2">
+      {/* ADMIN-PHONE-CONSOLE-1: grid-cols-1 is minmax(0, 1fr), so the tiers table scrolls in its own box on a phone
+          instead of widening the page (an implicit auto column grew to its 40 rem). */}
+      <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2" data-testid="admin-eh-engine-grid">
         <section data-testid="admin-eh-engine-open-spots">
           <h3 className="mb-2 text-xs font-medium text-muted-foreground">{t(`${k}.spots.title`)}</h3>
           <Stat label={t(`${k}.spots.uncovered`)} value={engine.openSpots.uncovered} testId="admin-eh-engine-spots-uncovered" />
