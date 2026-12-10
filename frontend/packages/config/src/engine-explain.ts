@@ -2,7 +2,8 @@
  * settings.tutorials NT5 (invite-simulation N5): the tutorial lookup's words for a new-engine answer, one
  * entry per open spot type: the side word (NT1's), the level when the type has one, the entry's lines
  * (N6's: the stage, or each `not_in_pool` reason) and, when ranked, "#rank" with the tier's name.
- * Shared by the shells; the web lookup renders it (iOS has no new-engine lookup yet, NT5).
+ * Shared by the shells: the web lookup renders it, and so does the iOS lookup on a new-engine class
+ * (`EngineLookupVerdict`, mounted under the new-engine results: SETTINGS-TUTORIALS-21).
  */
 import type { EngineExplain } from "@levelup/types";
 import { engineSideKey, engineTierLabel } from "./engine-approval-display";

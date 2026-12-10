@@ -31,7 +31,18 @@ env:
 - tapOn:
     id: "login-password"
 - inputText: ${MAESTRO_COACH_NOCLUB_PASSWORD}
-- hideKeyboard
+# iOS: hideKeyboard leaves the keyboard up here and the next control sits under it (SDK 54 and
+# 58 alike, 10 Dec 2026); the keyboard's Return key closes it, as a coach would (checked by recording).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
 - tapOn:
     id: "login-submit"
 - runFlow: ../subflows/dismiss-save-password.yaml   # iOS's "Save Password?" sheet (B-728)
@@ -52,7 +63,18 @@ env:
 - tapOn:
     id: "club-search-input"
 - inputText: "e2e"
-- hideKeyboard
+# iOS: hideKeyboard leaves the keyboard up here and the next control sits under it (SDK 54 and
+# 58 alike, 10 Dec 2026); the keyboard's Return key closes it, as a coach would (checked by recording).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
 - extendedWaitUntil:
     visible:
       id: "club-search-results"
@@ -66,7 +88,18 @@ env:
 - tapOn:
     id: "club-create-name"
 - inputText: "Maestro Club ${output.stamp}"
-- hideKeyboard
+# iOS: hideKeyboard leaves the keyboard up here and the next control sits under it (SDK 54 and
+# 58 alike, 10 Dec 2026); the keyboard's Return key closes it, as a coach would (checked by recording).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
 - tapOn:
     id: "club-create-submit"
 - extendedWaitUntil:

@@ -302,7 +302,7 @@ export function PlayerInviteScreen({ token }: { token: string | null }) {
       id: "birthDate",
       label: t("auth.playerInvite.birthDate"),
       keyboardType: "number-pad",
-      placeholder: "DD/MM/AAAA",
+      placeholder: t("auth.signup.birthDatePlaceholder"),
     },
     // PAD-604: right after the birth date; required, default PT.
     { id: "country", label: t("auth.playerInvite.country"), kind: "country" },

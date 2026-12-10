@@ -141,6 +141,14 @@ test: `backend/padel_app/tests/test_club_join_requests.py` › `test_me_reports_
 - **Then** after the create, `/api/auth/me` lists the new club alone and still carries the pending request; after the approval it lists both clubs and `pendingClubJoinRequest` is null
 test: `backend/padel_app/tests/test_club_join_requests.py` › `test_creating_own_club_while_pending_keeps_request_and_later_approval_adds_second_club`
 
+#### CLUBS-JOIN-REQUEST-15: An approval or decline while the list cannot be read again still reads as done (web, build-41 pass)
+- **Given** a club member on the web Club settings with a pending join request, and the list read that follows a decision fails
+- **When** the approval or the decline itself worked
+- **Then** the member reads ONE toast: the decision's own title (`settings.club.joinRequests.approved` / `.declined`, naming the coach) with "A lista não foi atualizada: recarrega a página." (`common.listNotRefreshed`) under it; not `settings.club.joinRequests.loadFailed`, which before replaced the decision's toast (`useToast` keeps one) and read as if the decision had failed
+- **And** when the read works, the decision's toast shows alone, as before; a failed first load still says it could not load
+test: `frontend/apps/web/src/components/settings/ClubSection.reloadFails.test.tsx` › `[CLUBS-JOIN-REQUEST-15] an approval, then a failed reload: the approval's toast with the not-refreshed line`
+test: `frontend/apps/web/src/components/settings/ClubSection.reloadFails.test.tsx` › `[CLUBS-JOIN-REQUEST-15] a decline, then a failed reload: the decline's toast with the not-refreshed line`
+
 ### Notes
 - Decision: `.cortex/atlas/decisions/2026-09-06-open-registration-and-connections.md`, item 2.
 - Push + email for a new request and for the decision: `notifications.request-alerts` (PAD-232).

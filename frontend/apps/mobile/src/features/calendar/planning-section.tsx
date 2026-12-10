@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
+import { exerciseDifficultyLabel, exerciseTypeLabel } from "@/features/training/exercise-labels";
 
 interface PlanningSectionProps {
   exerciseIds: string[];
@@ -43,9 +44,8 @@ export function PlanningSection({
 }: PlanningSectionProps) {
   const { t } = useTranslation();
   // TRAINING-LESSON-PLANNING-13: the web's keys (ClassPlanningSection.tsx), not the options' English labels.
-  const typeLabel = (type: string) => t(`training.exerciseType.${type}`, { defaultValue: type });
-  const difficultyLabel = (difficulty: number) =>
-    t(`training.difficulty.${difficulty}`, { defaultValue: String(difficulty) });
+  const typeLabel = (type: string) => exerciseTypeLabel(t, type);
+  const difficultyLabel = (difficulty: number) => exerciseDifficultyLabel(t, difficulty);
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [pickerTab, setPickerTab] = React.useState<"exercises" | "groups">(

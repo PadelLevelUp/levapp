@@ -1,3 +1,4 @@
+# iOS LIMIT (10 Dec 2026): red on the iOS simulator by a Maestro limit, not an app defect. The court sits below the toolbar and the court scrolls here run on Android only; with them on iOS too (checked by recording on SDK 54) every step passes up to AUTO playback, whose moving ball Maestro never lists on iOS (B-114). A user scrolls to the court and uses it.
 # Mirrors: apps/web/e2e/exercise-management/tactical-board.spec.ts
 # training.tactical-board — wave 1 (PAD-242), iOS parity criterion:
 # - a new exercise opens the Quadro Tático in Situações de jogo with the 2v2

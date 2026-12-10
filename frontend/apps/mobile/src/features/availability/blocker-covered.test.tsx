@@ -10,6 +10,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderNative } from "@/test/render-native";
 
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+// The screen's pull (client.pull-to-refresh rule 1); not under test here.
+vi.mock("react-native", async (orig) => ({ ...(await orig<object>()), RefreshControl: () => null }));
 vi.mock("expo-router", () => ({ useLocalSearchParams: () => ({}), router: { push: vi.fn() } }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({

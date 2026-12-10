@@ -21,7 +21,7 @@ import {
   participantsHeader,
   inviteeActionsFor,
   outcomeAfterCoachAction,
-  outcomeAfterResponse,
+  liveInstanceIdOf,
   statusForOutcome,
   errorStatusOf,
   lisbonNowMs,
@@ -155,6 +155,7 @@ import {
 import { ReplacementApprovalCard } from "@/features/notifications/replacement-approval-card";
 import { type ClassRouteParams } from "@/features/calendar/params";
 import { invalidateClassInstance, useClassRouteEvent } from "@/features/calendar/useClassRouteEvent";
+import { applyLiveInvitationEvent } from "@/features/calendar/class-live-invitations";
 import { ParticipantGroups, type ParticipantGroupRow } from "@/features/calendar/ParticipantGroups";
 import { ParticipantSheet } from "@/features/calendar/ParticipantSheet";
 import type { SideInOccurrence } from "@/features/calendar/SideInOccurrenceControl";
@@ -320,6 +321,9 @@ export default function ClassDetailScreen() {
     if (event?.model === "LessonInstance") return Number(event.originalId);
     return null;
   }, [instance, event]);
+  // calendar.event-detail ND6: the open class's id for live events, as web reads it (liveInstanceIdOf): a class with
+  // no presence opened through a "lessoninstance-<n>" event still has one.
+  const liveInstanceId = suggestionsInstanceId ?? liveInstanceIdOf(instance, event);
   React.useEffect(() => {
     setSuggestionsIgnored(false);
     if (!isCoach || suggestionsInstanceId == null) return;
@@ -374,6 +378,8 @@ export default function ClassDetailScreen() {
   // ── Edit mode (coach only) ──
   const [isEditing, setIsEditing] = React.useState(false);
   const [draft, setDraft] = React.useState<ClassInstance | null>(null);
+  // classes.edit rule 7c: the end field's refusal line, as on the new-class screen.
+  const [endTimeError, setEndTimeError] = React.useState<string | undefined>(undefined);
   // classes.edit rule 9 (PAD-474): the picker's students, fetched only while a coach edits.
   const { data: coachPlayers, isLoading: coachPlayersLoading } = useCoachPlayers({ enabled: isCoach });
   // PAD-660: the coach reads join requests and invitees under the nickname they gave the student.
@@ -460,9 +466,8 @@ export default function ClassDetailScreen() {
   }, [instance?.id, instance?.plannedExerciseIds]);
 
   // Real-time invitation updates (mirrors web's ClassDetailSheet SSE handling).
-  // Unlike web, notify_sent only refetches the CURRENTLY open instance's own
-  // query key — web re-points its fetch at the event's raw lessonInstanceId,
-  // which can diverge from what's on screen; this avoids that mismatch.
+  // notify_sent and an answer act only for the open class (invitationLiveAction); a refetch reads the
+  // CURRENTLY open instance's own query key, never the event's raw lessonInstanceId.
   useAppEvents(
     React.useCallback(
       (evt) => {
@@ -497,35 +502,17 @@ export default function ClassDetailScreen() {
           void invalidateClassInstance(queryClient, event);
           return;
         }
-        if (evt.type === "notification_responded") {
-          const payload = evt.payload as {
-            notificationEventId: number;
-            response: string;
-          };
-          queryClient.setQueryData<ClassInstance>(
-            queryKeys.classInstance(event),
-            (old) =>
-              old
-                ? {
-                    ...old,
-                    // PAD-548 (calendar.event-detail rule 16): the row renders `outcome`;
-                    // `status` is kept in step. An unknown response leaves the row alone.
-                    invitations: (old.invitations ?? []).map((inv) => {
-                      if (inv.id !== payload.notificationEventId) return inv;
-                      const outcome = outcomeAfterResponse(payload.response);
-                      return outcome ? { ...inv, outcome, status: statusForOutcome(outcome) } : inv;
-                    }),
-                  }
-                : old
-          );
-          return;
-        }
-        if (evt.type === "notify_sent") {
-          void invalidateClassInstance(queryClient, event);
-          setInvitationsOpen(true);
-        }
+        // calendar.event-detail ND6 (CALENDAR-EVENT-DETAIL-55): a send or an answer acts only for THIS class, as on
+        // web (PAD-773); an answer whose row is not on screen yet re-reads the class.
+        applyLiveInvitationEvent(evt, {
+          queryClient,
+          key: queryKeys.classInstance(event),
+          openInstanceId: liveInstanceId,
+          invalidate: () => void invalidateClassInstance(queryClient, event),
+          openInvitations: () => setInvitationsOpen(true),
+        });
       },
-      [isCoach, event, queryClient, suggestionsInstanceId]
+      [isCoach, event, queryClient, suggestionsInstanceId, liveInstanceId]
     )
   );
 
@@ -800,6 +787,7 @@ export default function ClassDetailScreen() {
   const cancelEdit = () => {
     setIsEditing(false);
     setDraft(null);
+    setEndTimeError(undefined);
   };
 
   const saveEdit = () => {
@@ -1395,13 +1383,18 @@ export default function ClassDetailScreen() {
                     <TimePickerInput
                       testID="class-edit-start-time"
                       value={draft.startTime}
-                      onChange={(value) =>
-                        setDraft((d) => (d ? { ...d, startTime: value } : d))
-                      }
+                      onChange={(value) => {
+                        setEndTimeError(undefined);
+                        setDraft((d) => (d ? { ...d, startTime: value } : d));
+                      }}
                     />
+                    {/* classes.edit rule 7c: the new-class screen's guard (rule 8c) and its line. */}
                     <TimePickerInput
                       testID="class-edit-end-time"
                       value={draft.endTime}
+                      from={draft.startTime}
+                      onRefused={() => setEndTimeError(t("classDetail.new.mustBeAfterStart"))}
+                      error={endTimeError}
                       onChange={(value) =>
                         setDraft((d) => (d ? { ...d, endTime: value } : d))
                       }
