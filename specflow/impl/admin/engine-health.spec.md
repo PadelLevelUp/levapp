@@ -236,13 +236,20 @@ Readings:
       older than 5 minutes (stuck).
     - `tick`: whether the `engine_tick` job exists, whether it is overdue (rule 2's 5 minutes), and the
       session failures of the last 24 hours (rule 12).
+    - `unadopted` (PAD-944 review): the classes the adoption run keeps failing on, a red item when any: the
+      not-started, non-cancelled occurrences of a coach who has a configuration row, with no engine session,
+      created more than two ticks ago (2 minutes; a row with no creation time counts), whose primary coach is
+      that coach (the adoption run's own selection, `notifications.config` rule 18). Such a class gets the
+      neutral answers at every entry point until it is adopted (rule 18), so the count is the one sign of it.
+      Its total, and the first 20 as `{lessonInstanceId, coachId, start}` (ids and the class's wall-clock
+      start, no student), soonest first.
     Counts only: no student is named. The block is absent while no coach is on `new`. Its labels
     (`admin.engineHealth.engine.*`, the admin app's own locale files) are staff console words, not owner
     copy, like the rest of this page. On the wire (R,
     PAD-918): `coaches {old, new}`, `sessions {upcoming, next7Days}`, `openSpots {byType: [{side, levelId,
     levelLabel, open}], uncovered}`, `invitations {counting, openNotCounting, byTier: [{tier, counting,
     openNotCounting}], sentLast24h}`, `approvals {pending, dismissed}`, `alerts {byReason: [{reason,
-    count}]}` (each alert item, where listed, `{side, levelId, levelLabel, open}` as `byType`'s), `outbox {pending, stuckOver5Min}`, `tick {present, overdue, sessionFailures24h}`. A spot type's `side` is
+    count}]}` (each alert item, where listed, `{side, levelId, levelLabel, open}` as `byType`'s), `outbox {pending, stuckOver5Min}`, `tick {present, overdue, sessionFailures24h}`, `unadopted {count, classes: [{lessonInstanceId, coachId, start}]}`. A spot type's `side` is
     `"left"`, `"right"` or null (either); `levelId` is the `coach_levels` id and `levelLabel` its
     name, both null for a type of any level.
     **Since PAD-944 (spec wave):** every coach is on `new`, so the `coaches` count of `old` is 0 and the block is
@@ -542,6 +549,13 @@ test: `backend/padel_app/tests/test_pad918_engine_health_new_engine.py` › `tes
 - **When** the tick runs
 - **Then** the second is planned, one `engine_session_failed` row names the first's lesson instance with channel `scheduler`, and the summary's `engine.tick` counts 1 failure in 24 hours
 test: `backend/padel_app/tests/test_pad918_engine_health_new_engine.py` › `test_a_failing_session_is_recorded_and_the_rest_go_on`
+
+#### ADMIN-ENGINE-HEALTH-41: A class the adoption run keeps failing on shows red in the engine block (rule 10, PAD-944 review)
+- **Given** a coach with a configuration row and, of theirs, a not-started class with no engine session created 10 minutes ago, one created 1 minute ago, a cancelled one, a started one and an adopted one
+- **When** support reads the summary and opens `/engine-health`
+- **Then** `engine.unadopted` counts only the first, with its id, coach and start, and the page shows the count as a red item with the class ids
+- **And** with none, the count is 0 and the item shows as fine
+test: `backend/padel_app/tests/test_pad944_unadopted_health.py` › `test_the_engine_block_counts_the_classes_the_adoption_keeps_failing_on`; `frontend/apps/admin/src/pages/EngineHealthPage.test.tsx` › `shows the classes the adoption keeps failing on as a red item`
 
 #### ADMIN-ENGINE-HEALTH-29: The page shows the engine block when the summary has one (rule 10)
 - **Given** support on `/engine-health` and a summary with an `engine` block

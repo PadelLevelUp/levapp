@@ -451,7 +451,9 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
       - `POST /notify/send_reminders`: `{"sent": 0, "blocked": []}`; nothing is sent.
       - The coach's attendance sheet (`POST /class_instance/presences/confirm`): an absence it saves invites
         nobody outside the engine; `notifiedPlayers` is `[]`, `invitationsQueued` false, and `approvalBundle`
-        only what the cleared-absence re-derivation gives (semi-auto-approval rule 12).
+        only what the cleared-absence re-derivation gives (semi-auto-approval rule 12). With no engine session
+        there is no re-derivation: a semi-automatic coach's save that clears an absence answers 200 with
+        `approvalBundle` null, never the recompute's 409 after the presences were written (PAD-944 review).
       - The semi-automatic suggestions of a class (`GET /notify/approval/instance/<id>`): `{"state": "none"}`
         with its `semiAutomatic`; their recompute (`.../recompute`): 409 "The class is over".
       - An approval message's answer (`POST /notify/approval/respond`) whose id is not the engine's request
@@ -459,7 +461,9 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
         written or sent (on prod every old prompt was decided before 26 Oct 2026, so they read `stale`
         today too).
       - A student's join request (`POST /class-join-requests`) and the coach accepting one: `class_closed`, as
-        for a class that has started (classes.join-requests rule 14); a rejection is unchanged. A pending
+        for a class that has started (classes.join-requests rule 14); a rejection is unchanged. The refused
+        accept leaves the request pending, not superseded: the class has not started and may still be adopted
+        (`admin.engine-health` rule 10's `unadopted`), and then the coach can accept it (PAD-944 review). A pending
         request's side warning on such a class is none.
       - The coach setting a student's side for the class (`classes.instance-enrollment` rule 13): on a class
         that has ended, `OCCURRENCE_ENDED` as today; otherwise the side is written and nothing is re-counted
@@ -496,10 +500,12 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
       moves or cancels one. The lesson-date jobs (`reminder_lesson_*`, `invite_start_lesson_*`, with their
       follow-ups) and the late ask (`ask_*`) are gone with their code: a process that becomes the one
       running the jobs removes every stored id with one of those prefixes before it resumes, by id, without
-      reading the rows. What old code still arms stays until its caller goes: a class's own `reminder_<id>`
-      and `invite_start_<id>` (only the debug reminder route arms them), `pastdue_*` (wave 3a), and
-      `invite_now_*`, `decline_next_*`, `approval_now_*` (wave 3b), each already refusing a new-engine
-      session. The cutover pass is gone with them (CONFIG-79, 85 and 88 are retired). Reading: a coach still
+      reading the rows. The one-shot families whose runners and arms waves 3a and 3b deleted, `pastdue_*`,
+      `invite_now_*`, `decline_next_*` and `approval_now_*`, are removed the same way (PAD-944 review). A
+      class's own `reminder_<id>` and `invite_start_<id>` are armed only by the E2E debug reminder route
+      (`schedule_instance_jobs`); a stored one would run the old reminder pass or invitations for a class with
+      no engine session, against the neutral answer above, so they are removed too unless
+      `E2E_DEBUG_ENDPOINTS` is on, which keeps the E2E specs that still arm them working (PAD-944 review). The cutover pass is gone with them (CONFIG-79, 85 and 88 are retired). Reading: a coach still
       on `old`, or an occurrence no engine runs (Open questions), now gets no reminder either. Not live on
       prod (all six coaches switched and drained, read 9 Dec 2026).
     - **A row written without an engine is on `new` (PAD-944).** `notification_configs.engine_version`
@@ -1221,12 +1227,20 @@ test: `backend/padel_app/tests/test_pad944_past_due_answers_nothing.py` › `tes
 
 #### NOTIFICATIONS-CONFIG-93: A boot that runs the jobs removes the retired per-class job families (rule 18, PAD-944 wave 2b)
 Given a job store holding ids that start with `reminder_lesson_`, `invite_start_lesson_` (a follow-up's
-`_retry_<ts>` among them) and `ask_`, each naming a function this version no longer has, beside a class's
-own `reminder_<id>` and `pastdue_<id>`; when a process becomes the one running the jobs, then every id with
-one of those prefixes is gone from the store before the scheduler resumes, the others stay, and no ERROR is
+`_retry_<ts>` among them), `ask_`, `decline_next_`, `approval_now_`, `invite_now_` and `pastdue_`, each naming a
+function this version no longer has, beside a class's own `reminder_<id>` and `invite_start_<id>` and the live
+jobs; when a process becomes the one running the jobs, then every id with one of those prefixes, and with the
+E2E switch off a class's own two as well, is gone from the store before the scheduler resumes, the live jobs
+stay, and no ERROR is
 logged for a job it could not restore; a job-store client (the API under the worker split) removes nothing;
 the in-memory store is swept by id the same way.
 test: `backend/padel_app/tests/test_pad944_old_class_jobs_retired.py` › `test_a_boot_that_runs_the_jobs_removes_the_retired_class_jobs` (+2 more)
+
+#### NOTIFICATIONS-CONFIG-100: A class's own reminder and invitation-start jobs stay only for E2E (rule 18, PAD-944 review)
+Given a job store holding a class's own `reminder_<id>` (with a follow-up) and `invite_start_<id>` beside the
+live jobs, when a process becomes the one running the jobs with `E2E_DEBUG_ENDPOINTS` on, then those stay and
+the retired families still go; with it off (CONFIG-93) they go too.
+test: `backend/padel_app/tests/test_pad944_old_class_jobs_retired.py` › `test_with_the_e2e_switch_on_a_class_s_own_jobs_stay`
 
 #### NOTIFICATIONS-CONFIG-94: After the adoption run every not-started class of a coach with a row has an engine session (rule 18)
 Given a coach whose row is on `old` with not-started occurrences (one starting within its open window, one
@@ -1256,16 +1270,18 @@ test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_s
 #### NOTIFICATIONS-CONFIG-97: Join requests and the coach's side give the neutral answer for a class with no engine session (rule 18)
 Given a class that has not started and has no engine session row, when a student asks to join it, the coach
 accepts that student's pending request, and the coach sets another student's side for it, then the request
-and the accept are refused `class_closed` (the pending request stays as it was, or is superseded as for a
-closed class), and the side is written with no vacancy, invitation or engine row created.
+and the accept are refused `class_closed`, the pending request stays pending (not superseded), and the side is
+written with no vacancy, invitation or engine row created.
 test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_join_requests_and_the_coachs_side_give_the_neutral_answer`
 
 #### NOTIFICATIONS-CONFIG-98: Enrolment and the attendance sheet write only the presence for a class with no engine session (rule 18)
 Given a class that has not started and has no engine session row, with an open old vacancy left for an absent
 student, when the coach adds another student to that occurrence and the sheet marks the absent student present
 again, then both presences are written, the added student gets the "added to a class" message, and the old
-vacancy is neither closed nor reconciled; no engine session row is created.
-test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_enrolment_and_the_sheet_write_only_the_presence`
+vacancy is neither closed nor reconciled; no engine session row is created. A semi-automatic coach's sheet
+save that clears that absence answers 200 with `approvalBundle` null and the presence written, never a 409
+after the write (PAD-944 review).
+test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_enrolment_and_the_sheet_write_only_the_presence` (+1 more)
 
 #### NOTIFICATIONS-CONFIG-99: The student's answers and the waiting list give the neutral answer for a class with no engine session (rule 18)
 Given a class that has not started and has no engine session row, with its regular reminded and another
