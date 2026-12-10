@@ -189,33 +189,3 @@ def test_the_owners_twelve_place_class_opens_four_left_and_one_right(app):
 
 
 # ── the simulation shows the engine's numbers (invite-simulation rule 9) ────────────────────────
-
-def test_the_simulation_shows_the_counts_behind_the_side(app):
-    """Rule 9 (PAD-565): `spot.sideCounts` is the count rule 2c used — the players going minus the
-    departing player, the never-filled spots left out — so a tutorial never recounts it."""
-    from padel_app.services.invite_simulation_service import simulate_vacancy
-    from padel_app.services.notification_service import _create_structural_vacancies
-
-    from padel_app.services.notification_service import _create_vacancy_for_absent_player
-
-    with app.app_context():
-        coach, instance, pids = _ticket_class("b565-sim")
-        _create_structural_vacancies(instance, coach.id)
-        spot = simulate_vacancy(instance, coach.id, pids[0])["spot"]
-        assert spot["side"] == "right"
-        # PAD-825: with its two parts; the never-filled spots are not among the open ones.
-        assert spot["sideCounts"] == {"left": 5, "right": 2, "leaverSide": "left", "chosen": "right",
-                                      "going": {"left": 5, "right": 2}, "open": {"left": 0, "right": 0}}
-        # The simulation and the engine agree (R-029): the live spot takes the simulated side.
-        _absent(instance, pids[0])
-        assert _create_vacancy_for_absent_player(instance, coach.id, pids[0]).side == spot["sideCounts"]["chosen"]
-
-
-def test_the_simulation_counts_are_null_when_the_roster_plays_no_side(app):
-    from padel_app.services.invite_simulation_service import simulate_vacancy
-
-    with app.app_context():
-        coach, instance, pids = _class("b565-sim-none", ["both", None, "both"])
-        spot = simulate_vacancy(instance, coach.id, pids[0])["spot"]
-        assert spot["side"] == "both"
-        assert spot["sideCounts"] is None

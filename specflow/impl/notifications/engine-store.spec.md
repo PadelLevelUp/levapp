@@ -1212,6 +1212,16 @@ test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_one_coachs_b
   table: checked by making `going` read the student links)
 test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_the_quiet_check_reads_only_kept_tables`
 
+#### NOTIFICATIONS-ENGINE-STORE-87: A session's snapshot and plan cost the same for a pool of 60 as for 6 (rule 7; PAD-276 on the new engine)
+- **Given** a class with one place open and a pool of 6 students, and the same with 60, each student with a record on
+  three of the coach's past classes and every fifth with a weekly availability block over the class
+- **When** the session is snapshotted and planned
+- **Then** both take the same bounded number of SQL statements (at most 30; 26 measured on 10 Dec 2026 for both),
+  the blocked students are in the snapshot's `blocked` and not invited, and others are invited
+- Carries PAD-276's bound (`notifications.invitations` INVITATIONS-54, the old engine's `evaluate_candidates`)
+  onto the new engine.
+test: `backend/padel_app/tests/test_pad944_engine_pool_cost.py` › `test_a_sessions_snapshot_and_plan_cost_the_same_for_a_big_pool`
+
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,
    `dispatch`); `ApprovalRequest` joins the outbox with `notifications.engine-planning` wave 6.

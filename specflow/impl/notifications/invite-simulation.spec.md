@@ -231,7 +231,7 @@ Old-engine sessions keep today's code and payloads; `CANDIDATE_STAGES` stays for
 
 ### Acceptance Criteria
 
-#### NOTIFICATIONS-INVITE-SIMULATION-1: The simulation invites exactly who the engine invites — unset bar
+#### NOTIFICATIONS-INVITE-SIMULATION-1: The simulation invites exactly who the engine invites — unset bar — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** a coach with `eligibility_rules` `NULL`, the default invitation groups, and a roster of
   six students at mixed levels and sides
 - **And** a class instance with three enrolled players, one of them Alice (level `5`, side `left`)
@@ -241,18 +241,18 @@ Old-engine sessions keep today's code and payloads; `CANDIDATE_STAGES` stays for
 - **Then** the ordered list of `playerId`s across the simulation's `rounds` equals the engine's
   queue, player for player and round for round
 
-#### NOTIFICATIONS-INVITE-SIMULATION-2: The simulation invites exactly who the engine invites — level bar
+#### NOTIFICATIONS-INVITE-SIMULATION-2: The simulation invites exactly who the engine invites — level bar — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** the same roster with `eligibility_rules` `[{level, within_n_of_class, value: 1}]`
 - **When** the engine queue and the simulation are computed for the same departing player
 - **Then** the two ordered lists are identical
 - **And** a student two ladder steps away is in neither
 
-#### NOTIFICATIONS-INVITE-SIMULATION-3: The simulation invites exactly who the engine invites — empty groups (PAD-279)
+#### NOTIFICATIONS-INVITE-SIMULATION-3: The simulation invites exactly who the engine invites — empty groups (PAD-279) — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** a coach whose `invitation_groups` is `[]`
 - **When** the simulation runs
 - **Then** its rounds are the three built-in groups, every round has `kind: "group"`, and the queue and first batch match the engine's
 
-#### NOTIFICATIONS-INVITE-SIMULATION-4: The simulation writes nothing
+#### NOTIFICATIONS-INVITE-SIMULATION-4: The simulation writes nothing — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** a coach in semi-automatic mode with an active standing waiting-list entry whose
   `expires_at` is in the past, and a class with enrolled players
 - **When** the simulation is run
@@ -262,21 +262,21 @@ Old-engine sessions keep today's code and payloads; `CANDIDATE_STAGES` stays for
 - **And** the expired standing entry is still `is_active = true` (the lazy deactivation did not run)
 - **And** no `credits_used` value changed
 
-#### NOTIFICATIONS-INVITE-SIMULATION-5: The missing player and the players still in the class are never candidates
+#### NOTIFICATIONS-INVITE-SIMULATION-5: The missing player and the players still in the class are never candidates — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** a class with enrolled players Alice, Bob and Carol
 - **When** the simulation is run with `departingPlayerId` = Alice
 - **Then** neither Alice, Bob nor Carol appears in any round
 - **And** the explain verdict for Alice is `stage: "departing_player"`
 - **And** the explain verdict for Bob is `stage: "already_enrolled"`
 
-#### NOTIFICATIONS-INVITE-SIMULATION-6: Quiet hours are reported on the club wall clock (PAD-136 style)
+#### NOTIFICATIONS-INVITE-SIMULATION-6: Quiet hours are reported on the club wall clock (PAD-136 style) — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** a coach with `quietHours.enabled = true`
 - **When** the simulation is run at **22:30 club-local in summer** (21:30 UTC)
 - **Then** the `quiet_hours` gate is `blocked: true` with `until` at the end of the coach's window (07:00 by default)
 - **And** the `rounds` are still returned with their candidates
 - **And** at **07:30 club-local** the same gate is `blocked: false`
 
-#### NOTIFICATIONS-INVITE-SIMULATION-7: The invitation window is reported, not applied
+#### NOTIFICATIONS-INVITE-SIMULATION-7: The invitation window is reported, not applied — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** a coach whose `invitation_start_timing` opens invitations 2 hours before class
 - **And** a class starting in 6 hours
 - **When** the simulation is run
@@ -284,14 +284,14 @@ Old-engine sessions keep today's code and payloads; `CANDIDATE_STAGES` stays for
   `evaluatedAt`
 - **And** the `rounds` are still returned
 
-#### NOTIFICATIONS-INVITE-SIMULATION-8: Semi-automatic mode reports the approval step with the prompt's list
+#### NOTIFICATIONS-INVITE-SIMULATION-8: Semi-automatic mode reports the approval step with the prompt's list — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** a coach with `invitation_mode = "semi_automatic"`
 - **When** the simulation is run
 - **Then** `approvalRequired` is `true`
 - **And** the ordered candidates equal what `compute_full_invite_queue` returns for a real vacancy
   of the same class and departing player
 
-#### NOTIFICATIONS-INVITE-SIMULATION-9: A waiting-list member who passes the bar is asked first (PAD-446)
+#### NOTIFICATIONS-INVITE-SIMULATION-9: A waiting-list member who passes the bar is asked first (PAD-446) — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** a coach with `eligibility_rules` `[{level, same_as_class}]`
 - **And** a class at level `5` with an active waiting-list entry for Dora (level `5`) linked to a
   standing entry, and one for Eva (level `5`, her own entry) who joined earlier
@@ -299,7 +299,7 @@ Old-engine sessions keep today's code and payloads; `CANDIDATE_STAGES` stays for
 - **Then** `waitingList` is `[Eva, Dora]` with `standing` false and true
 - **And** neither appears in any round, and `waitingListPlacement` is `null`
 
-#### NOTIFICATIONS-INVITE-SIMULATION-10: Explain names the eligibility rule, in PAD-133's records
+#### NOTIFICATIONS-INVITE-SIMULATION-10: Explain names the eligibility rule, in PAD-133's records — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** a coach with `eligibility_rules` `[{level, within_n_of_class, value: 1}]` and a
   ladder `4`, `5`, `5-`
 - **And** a class at level `4` and a student Eve at level `5-`
@@ -308,19 +308,19 @@ Old-engine sessions keep today's code and payloads; `CANDIDATE_STAGES` stays for
 - **And** `details` contains one record with `attribute: "level"`,
   `operation: "within_n_of_class"`, `threshold: 1` and `ladder_distance: 2`
 
-#### NOTIFICATIONS-INVITE-SIMULATION-11: Explain reports an availability blocker
+#### NOTIFICATIONS-INVITE-SIMULATION-11: Explain reports an availability blocker — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** a student Frank with an `unavailable` blocker overlapping the class window and no
   eligibility problem
 - **When** the explain endpoint is called for Frank
 - **Then** `stage` is `"unavailable"` and `details` is empty
 
-#### NOTIFICATIONS-INVITE-SIMULATION-12: Explain reports a switched-off student
+#### NOTIFICATIONS-INVITE-SIMULATION-12: Explain reports a switched-off student — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** a student Gina who has blocked automatic class invitations
   (`notifications.student-block-preferences`) and no eligibility problem
 - **When** the explain endpoint is called for Gina
 - **Then** `stage` is `"auto_invites_off"`
 
-#### NOTIFICATIONS-INVITE-SIMULATION-13: Explain reports the position of an invited student
+#### NOTIFICATIONS-INVITE-SIMULATION-13: Explain reports the position of an invited student — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** a coach with `maxSimultaneous` enabled at 2 and a class whose simulation lists four
   candidates in round 1
 - **When** the explain endpoint is called for the third candidate
@@ -328,7 +328,7 @@ Old-engine sessions keep today's code and payloads; `CANDIDATE_STAGES` stays for
   `details.sendStatus = "queued"`
 - **And** for the first candidate `details.sendStatus` is `"first_batch"`
 
-#### NOTIFICATIONS-INVITE-SIMULATION-14: Explain reports the daily quota
+#### NOTIFICATIONS-INVITE-SIMULATION-14: Explain reports the daily quota — retired by PAD-944 wave 3b (the old simulation, `invite_simulation_service`, is deleted; both routes answer from the engine, N7)
 - **Given** a coach with `maxInvitesPerStudentPerDay` enabled at 1 and a student Hugo who was
   already sent one invitation today (club-local day)
 - **And** Hugo is otherwise the first candidate of round 1

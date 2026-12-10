@@ -264,27 +264,6 @@ def test_edit_single_sets_auto_invites_and_null_returns_it_to_the_type_default(a
     assert _payload(app, ids)["autoInvitesSource"] == "type"
 
 
-def test_the_explanation_names_automatic_invitations_off(app):
-    """The invite explanation stays honest: a new gate for a declaring client, folded into the
-    class-notifications gate for a build that predates the code."""
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.services.invite_simulation_service import simulate_vacancy
-
-    ids = _class_with_a_candidate(app, lesson_type="private", name="explain")
-
-    def gates(caps):
-        with app.test_request_context(headers={"X-LevApp-Capabilities": caps}):
-            inst = LessonInstance.query.get(ids["instance_id"])
-            return {g["code"]: g["blocked"] for g in simulate_vacancy(inst, ids["coach_id"], None)["gates"]}
-
-    new = gates("open-spots, evaluations, class-type-defaults")
-    assert new["class_auto_invites_off"] is True
-    assert new["class_notifications_disabled"] is False
-    old = gates("open-spots, evaluations")
-    assert "class_auto_invites_off" not in old
-    assert old["class_notifications_disabled"] is True
-
-
 def test_creating_a_private_class_stores_nothing_unless_the_coach_chose(app):
     """Rule 7: create takes `autoInvites`; absent leaves the tier NULL (the type default)."""
     from padel_app.models.clubs import Club

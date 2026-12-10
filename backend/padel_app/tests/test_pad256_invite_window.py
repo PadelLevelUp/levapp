@@ -123,15 +123,3 @@ def test_yes_at_window_stores_the_utc_instant(app, wall_start, not_before_utc):
         assert result["vacancies"][0]["result"] == "approved_at_window"
         assert Vacancy.query.get(vacancy.id).invite_not_before == not_before_utc
 
-
-@pytest.mark.parametrize("wall_start, opens_at", [
-    (at(SUMMER, 14), "2027-07-12T13:00:00"),
-    (at(WINTER, 14), "2027-01-11T14:00:00"),
-])
-def test_simulation_reports_the_window_as_a_utc_instant(app, wall_start, opens_at):
-    from padel_app.services.invite_simulation_service import _gates
-
-    with app.app_context():
-        world = _world_at(f"sim{wall_start:%Y%m}", wall_start, {"type": "hours_before", "value": 24})
-        gates = {g["code"]: g for g in _gates(world["instance"], world["config"], BEFORE)}
-        assert gates["invitation_window"]["opensAt"] == opens_at
