@@ -1,79 +1,266 @@
+/**
+ * messaging.whatsapp-handoff wave 1 (PAD-972): the shared decision, number and link functions. Times are
+ * pinned in January, when Lisbon's wall clock is UTC, so an old-engine naive `startsAt` and an instant read
+ * the same.
+ */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { COUNTRIES, countryName } from "./countries";
 import {
+  PHONE_COUNTRY_CODES,
+  PHONE_COUNTRY_ISO,
+  WHATSAPP_APP_URL,
   WHATSAPP_DEFAULT_COUNTRY_CODE,
+  WHATSAPP_UNANSWERED_ASK_HOURS,
+  WHATSAPP_UNANSWERED_TEXT_HOURS,
   buildWhatsappLink,
   toWhatsappNumber,
+  whatsappHandoffLink,
+  whatsappHandoffOffered,
+  whatsappHandoffText,
+  type HandoffConversation,
+  type HandoffMessage,
 } from "./whatsapp-handoff";
 
-describe("whatsapp-handoff", () => {
-  it("[MESSAGING-WHATSAPP-HANDOFF-6] the default country code matches messaging/constants.md", () => {
-    expect(WHATSAPP_DEFAULT_COUNTRY_CODE).toBe("351");
+const COACH = 10;
+const STUDENT = 20;
+const NOW = new Date("2027-01-20T12:00:00Z");
+const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+
+let nextId = 1;
+function msg(over: Partial<HandoffMessage> = {}): HandoffMessage {
+  return { id: nextId++, senderId: COACH, messageType: "text", timestamp: hoursAgo(1), metadata: null, ...over };
+}
+/** An attendance request (old writes: naive wall-clock start), sent `h` hours ago. */
+const reminder = (h: number, meta: Record<string, unknown> = {}) =>
+  msg({ messageType: "notification_reminder", timestamp: hoursAgo(h), isAutomatic: true,
+    metadata: { lessonInstanceId: 7, responded: false, startsAt: "2027-01-20T18:00:00", ...meta } });
+/** A new-engine invitation (UTC start), sent `h` hours ago. */
+const engineInvite = (h: number, meta: Record<string, unknown> = {}) =>
+  msg({ messageType: "notification_invite", timestamp: hoursAgo(h), isAutomatic: true,
+    metadata: { engine: "new", invitationId: 3, lessonInstanceId: 7, state: "open", startsAt: "2027-01-20T18:00:00Z", ...meta } });
+/** A waiting-list offer, sent `h` hours ago; `meta` may add the start of criterion 18. */
+const offer = (h: number, meta: Record<string, unknown> = {}) =>
+  msg({ messageType: "waiting_list_offer", timestamp: hoursAgo(h), isAutomatic: true,
+    metadata: { engine: "new", invitationId: 3, lessonInstanceId: 7, ...meta } });
+
+function convo(messages: HandoffMessage[], over: Partial<HandoffConversation> = {}): HandoffConversation {
+  return { viewerIsCoach: true, participantId: STUDENT, student: { userId: String(STUDENT) }, messages, now: NOW, ...over };
+}
+const offered = (m: HandoffMessage, c: Partial<HandoffConversation> = {}, all: HandoffMessage[] = [m]) =>
+  whatsappHandoffOffered(m, convo(all, c));
+const unclaimed = { student: { userId: STUDENT, pendingRegistration: true } };
+
+describe("messaging.whatsapp-handoff: who and which messages", () => {
+  it("[MESSAGING-WHATSAPP-HANDOFF-1] offered only to the coach of that student", () => {
+    const m = reminder(5);
+    expect(offered(m)).toBe(true);
+    // a student viewing, a group, someone not on the roster, a roster row for another user
+    expect(offered(m, { viewerIsCoach: false })).toBe(false);
+    expect(offered(m, { isGroup: true })).toBe(false);
+    expect(offered(m, { student: null })).toBe(false);
+    expect(offered(m, { student: { userId: 99 } })).toBe(false);
+    expect(offered(m, { participantId: null })).toBe(false);
+    // the same for every kind, an unclaimed student's included
+    const text = msg({ timestamp: hoursAgo(30) });
+    expect(offered(text, { ...unclaimed, viewerIsCoach: false })).toBe(false);
+    expect(offered(text, { ...unclaimed, isGroup: true })).toBe(false);
   });
 
-  it("[MESSAGING-WHATSAPP-HANDOFF-6] one normaliser, default country for a 9-digit mobile, unusable otherwise", () => {
-    // a number with + or 00 keeps its own country code; digits only come back
+  it("[MESSAGING-WHATSAPP-HANDOFF-2] a question is offered after the wait and only while answerable", () => {
+    const wait = WHATSAPP_UNANSWERED_ASK_HOURS;
+    // after the wait, each kind that asks; not before it
+    expect(offered(reminder(wait))).toBe(true);
+    expect(offered(reminder(wait - 0.1))).toBe(false);
+    expect(offered(engineInvite(wait))).toBe(true);
+    expect(offered(engineInvite(wait - 0.1))).toBe(false);
+    expect(offered(offer(wait, { startsAt: "2027-01-20T18:00:00Z" }))).toBe(true);
+    // answered, retired or deleted
+    expect(offered(reminder(5, { responded: true, response: "yes" }))).toBe(false);
+    expect(offered(reminder(5, { superseded: true }))).toBe(false);
+    expect(offered({ ...reminder(5), classDeleted: true })).toBe(false);
+    expect(offered(offer(5, { startsAt: "2027-01-20T18:00:00Z", responded: true, response: "expired" }))).toBe(false);
+    // the class has started (wall clock for the old writes, instant for the engine)
+    expect(offered(reminder(5, { startsAt: "2027-01-20T12:00:00" }))).toBe(false);
+    expect(offered(reminder(5, { startsAt: "2027-01-20T11:00:00" }))).toBe(false);
+    expect(offered(engineInvite(5, { startsAt: "2027-01-20T12:00:00Z" }))).toBe(false);
+    expect(offered(offer(5, { startsAt: "2027-01-20T11:59:00Z" }))).toBe(false);
+    // an invitation no longer open: withdrawn, answered, reopened, closed, cancelled
+    for (const state of ["withdrawn", "answered", "sorry", "reopened", "closed_same_hour", "class_cancelled"]) {
+      expect(offered(engineInvite(5, { state }))).toBe(false);
+    }
+    // a message that does not say when its class starts: every offer written before criterion 18
+    expect(offered(offer(5))).toBe(false);
+    expect(offered(offer(5), unclaimed)).toBe(false);
+    expect(offered(reminder(5, { startsAt: undefined }))).toBe(false);
+    expect(offered(reminder(5, { startsAt: "not a date" }))).toBe(false);
+  });
+
+  it("[MESSAGING-WHATSAPP-HANDOFF-3] the coach's latest unanswered text is offered", () => {
+    const wait = WHATSAPP_UNANSWERED_TEXT_HOURS;
+    const older = msg({ timestamp: hoursAgo(wait + 5) });
+    const latest = msg({ timestamp: hoursAgo(wait) });
+    const all = [latest, older];
+    expect(offered(latest, {}, all)).toBe(true);
+    expect(offered(older, {}, all)).toBe(false); // only the latest
+    // before the wait
+    const fresh = msg({ timestamp: hoursAgo(wait - 0.1) });
+    expect(offered(fresh, {}, [older, fresh])).toBe(false);
+    expect(offered(older, {}, [older, fresh])).toBe(false);
+    // a word from the student after it removes it; one before it does not
+    const reply = msg({ senderId: STUDENT, timestamp: hoursAgo(wait - 1) });
+    expect(offered(latest, {}, [...all, reply])).toBe(false);
+    const earlier = msg({ senderId: STUDENT, timestamp: hoursAgo(wait + 1) });
+    expect(offered(latest, {}, [...all, earlier])).toBe(true);
+    // a deleted latest text hands the action back to the one before it
+    const deleted = msg({ timestamp: hoursAgo(wait), isDeleted: true });
+    expect(offered(older, {}, [older, deleted])).toBe(true);
+    // an automatic text (metadata, or flagged by the server) is not the coach's text
+    expect(offered(msg({ timestamp: hoursAgo(wait), metadata: { classRequest: { id: 1 } } }))).toBe(false);
+    expect(offered(msg({ timestamp: hoursAgo(wait), isAutomatic: true }))).toBe(false);
+  });
+
+  it("[MESSAGING-WHATSAPP-HANDOFF-4] an unclaimed student's messages are offered at once", () => {
+    const now0 = hoursAgo(0);
+    // every kind addressed to them, from the moment it is sent; every text, not only the latest
+    const texts = [msg({ timestamp: now0 }), msg({ timestamp: hoursAgo(0.5) })];
+    for (const t of texts) expect(offered(t, unclaimed, texts)).toBe(true);
+    expect(offered(reminder(0), unclaimed)).toBe(true);
+    expect(offered(engineInvite(0), unclaimed)).toBe(true);
+    expect(offered(offer(0, { startsAt: "2027-01-20T18:00:00Z" }), unclaimed)).toBe(true);
+    for (const messageType of ["added_to_class", "engine_side_moved", "profile_reminder"]) {
+      const info = msg({ messageType, timestamp: now0, isAutomatic: true, metadata: { lessonInstanceId: 7 } });
+      expect(offered(info, unclaimed)).toBe(true);
+      expect(offered(info)).toBe(false); // a claimed student: informational messages are left out
+    }
+    const share = msg({ messageType: "system", timestamp: now0, isAutomatic: true, metadata: { kind: "evaluation_share", recordId: 1 } });
+    expect(offered(share, unclaimed)).toBe(true);
+    expect(offered(share)).toBe(false);
+    // a question that can no longer be answered still is not
+    expect(offered(reminder(0, { responded: true }), unclaimed)).toBe(false);
+    expect(offered(engineInvite(0, { state: "withdrawn" }), unclaimed)).toBe(false);
+    expect(offered(reminder(0, { startsAt: "2027-01-20T11:00:00" }), unclaimed)).toBe(false);
+  });
+
+  it("[MESSAGING-WHATSAPP-HANDOFF-5] never on messages to the coach, deleted or the student's own", () => {
+    const old = hoursAgo(100);
+    const never = [
+      msg({ messageType: "engine_alert", timestamp: old, isAutomatic: true, metadata: { engine: "new", lessonInstanceId: 7 } }),
+      msg({ messageType: "replacement_approval", timestamp: old, isAutomatic: true, metadata: { engine: "new", requestId: 1, responded: false } }),
+      { ...reminder(100), isDeleted: true },
+      msg({ timestamp: old, isDeleted: true }),
+      msg({ senderId: STUDENT, timestamp: old }),
+      { ...reminder(100), senderId: STUDENT },
+      msg({ messageType: "system", timestamp: old, isAutomatic: true, metadata: { kind: "other" } }),
+    ];
+    for (const m of never) {
+      expect(offered(m, {}, never)).toBe(false);
+      expect(offered(m, unclaimed, never)).toBe(false);
+    }
+  });
+});
+
+describe("messaging.whatsapp-handoff: the number", () => {
+  it("[MESSAGING-WHATSAPP-HANDOFF-6] one normaliser, listed country codes, default for a 9-digit mobile, unusable otherwise", () => {
+    // a listed code after + or 00 is kept; digits only come back
     expect(toWhatsappNumber("+351 912 345 678")).toBe("351912345678");
     expect(toWhatsappNumber("00351912345678")).toBe("351912345678");
     expect(toWhatsappNumber("+44 7700 900123")).toBe("447700900123");
     expect(toWhatsappNumber("0044 7700 900123")).toBe("447700900123");
+    expect(toWhatsappNumber("+34 612 345 678")).toBe("34612345678");
+    expect(toWhatsappNumber("+1 (202) 555-0143")).toBe("12025550143");
+    expect(toWhatsappNumber("+244 923 456 789")).toBe("244923456789");
     // separators of every kind are dropped
     expect(toWhatsappNumber("+351-912.345.678")).toBe("351912345678");
     expect(toWhatsappNumber("(+351) 912 345 678")).toBe("351912345678");
     expect(toWhatsappNumber("  +351 912 345 678  ")).toBe("351912345678");
     // 9 digits starting with 9 get the default country code
-    expect(toWhatsappNumber("912345678")).toBe("351912345678");
+    expect(toWhatsappNumber("912345678")).toBe(`${WHATSAPP_DEFAULT_COUNTRY_CODE}912345678`);
     expect(toWhatsappNumber("912 345 678")).toBe("351912345678");
-    expect(toWhatsappNumber("912-345-678")).toBe("351912345678");
+    // a code that is not on the list is unusable
+    expect(toWhatsappNumber("+86 131 2345 6789")).toBeNull(); // China
+    expect(toWhatsappNumber("+7 912 345 6789")).toBeNull(); // Russia
+    expect(toWhatsappNumber("+350 2001 2345")).toBeNull(); // Gibraltar: 35 then 0, not 351/352/353
     // anything else is unusable
-    expect(toWhatsappNumber("212345678")).toBeNull(); // 9 digits, not a mobile
-    expect(toWhatsappNumber("91234567")).toBeNull(); // 8 digits
-    expect(toWhatsappNumber("9123456789")).toBeNull(); // 10 digits, no prefix
-    expect(toWhatsappNumber("351912345678")).toBeNull(); // code without + or 00
-    expect(toWhatsappNumber("")).toBeNull();
-    expect(toWhatsappNumber("   ")).toBeNull();
-    expect(toWhatsappNumber(null)).toBeNull();
-    expect(toWhatsappNumber(undefined)).toBeNull();
-    expect(toWhatsappNumber("abc")).toBeNull();
-    expect(toWhatsappNumber("+")).toBeNull();
-    expect(toWhatsappNumber("00")).toBeNull();
-    expect(toWhatsappNumber("+351 912 345 678 x")).toBeNull(); // letters mixed in
-    expect(toWhatsappNumber("91234a678")).toBeNull();
-    expect(toWhatsappNumber("351+912345678")).toBeNull(); // + in the middle
-    expect(toWhatsappNumber("++351912345678")).toBeNull();
-    expect(toWhatsappNumber("+351")).toBeNull(); // too short after +
-    expect(toWhatsappNumber("00351")).toBeNull(); // too short after 00
-    expect(toWhatsappNumber("+1234567")).toBeNull(); // 7 digits
-    expect(toWhatsappNumber("+0351912345678")).toBeNull(); // a country code never starts with 0
-    expect(toWhatsappNumber("+00351912345678")).toBeNull();
-    expect(toWhatsappNumber("+1234567890123456")).toBeNull(); // 16 digits, over the E.164 maximum
-  });
-
-  it("[MESSAGING-WHATSAPP-HANDOFF-6] the result is digits only, with no + and no leading 00", () => {
-    for (const raw of ["+351 912 345 678", "00351912345678", "912345678"]) {
+    for (const raw of [
+      "212345678", "91234567", "9123456789", "351912345678", "", "   ", null, undefined, "abc", "+", "00",
+      "+351 912 345 678 x", "91234a678", "351+912345678", "++351912345678", "+351", "00351", "+1234567",
+      "+0351912345678", "+00351912345678", "+3519123456789012",
+    ]) {
+      expect(toWhatsappNumber(raw)).toBeNull();
+    }
+    // every result is digits only, with no + and no leading 0
+    for (const raw of ["+351 912 345 678", "00351912345678", "912345678", "+1 202 555 0143"]) {
       expect(toWhatsappNumber(raw)).toMatch(/^[1-9]\d{7,14}$/);
     }
   });
 
-  it("[MESSAGING-WHATSAPP-HANDOFF-9] the link carries the message and the right link for the student's state", () => {
-    expect(buildWhatsappLink("351912345678", "Hello")).toBe(
-      "https://wa.me/351912345678?text=Hello",
-    );
-    // newlines, accents, emoji, & and # all survive as one text parameter
-    const text = "Olá, João!\n\nVem à aula & traz água #1 🎾\nhttps://example.test/a?b=c";
-    const link = buildWhatsappLink("351912345678", text);
-    expect(link).toBe(`https://wa.me/351912345678?text=${encodeURIComponent(text)}`);
-    expect(link).toContain("%0A%0A");
-    expect(link).toContain("%26");
-    expect(link).toContain("%23");
-    expect(link).toContain("%C3%A1");
-    expect(link).toContain("%F0%9F%8E%BE");
-    expect(link.split("?")).toHaveLength(2);
-    expect(link.split("&")).toHaveLength(1);
-    expect(link).not.toContain("#");
-    expect(new URL(link).searchParams.get("text")).toBe(text);
+  it("[MESSAGING-WHATSAPP-HANDOFF-6] the constants are messaging/constants.md's, and each listed code names its country", () => {
+    const file = readFileSync(fileURLToPath(new URL("../../../../specflow/impl/messaging/constants.md", import.meta.url)), "utf8");
+    const value = (key: string) => JSON.parse(new RegExp(`^\\s+${key}:\\s*(.+)$`, "m").exec(file)![1]);
+    expect(WHATSAPP_UNANSWERED_ASK_HOURS).toBe(value("WHATSAPP_UNANSWERED_ASK_HOURS"));
+    expect(WHATSAPP_UNANSWERED_TEXT_HOURS).toBe(value("WHATSAPP_UNANSWERED_TEXT_HOURS"));
+    expect(WHATSAPP_DEFAULT_COUNTRY_CODE).toBe(value("WHATSAPP_DEFAULT_COUNTRY_CODE"));
+    expect([...PHONE_COUNTRY_CODES]).toEqual(value("PHONE_COUNTRY_CODES"));
+    expect(PHONE_COUNTRY_CODES[0]).toBe(WHATSAPP_DEFAULT_COUNTRY_CODE);
+    // prefix-free, so a number's code is never ambiguous
+    for (const a of PHONE_COUNTRY_CODES) for (const b of PHONE_COUNTRY_CODES) if (a !== b) expect(b.startsWith(a)).toBe(false);
+    // each code's country is in COUNTRIES, so the list can show its name in both languages
+    expect(Object.keys(PHONE_COUNTRY_ISO).sort()).toEqual([...PHONE_COUNTRY_CODES].sort());
+    for (const code of PHONE_COUNTRY_CODES) {
+      const iso = PHONE_COUNTRY_ISO[code];
+      expect(COUNTRIES.some((c) => c.code === iso)).toBe(true);
+      expect(countryName(iso, "pt")).not.toBe(iso);
+    }
+    expect(countryName(PHONE_COUNTRY_ISO["351"], "pt")).toBe("Portugal");
+    expect(countryName(PHONE_COUNTRY_ISO["238"], "en")).toBe("Cape Verde");
   });
+});
 
-  it("[MESSAGING-WHATSAPP-HANDOFF-9] an empty text still gives a well-formed link", () => {
+describe("messaging.whatsapp-handoff: the link", () => {
+  const claimed = { userId: STUDENT, pendingRegistration: false, activationToken: null };
+  const pending = { userId: STUDENT, pendingRegistration: true, activationToken: "tok-abc" };
+  const classLink = (id: number) => `${WHATSAPP_APP_URL}/c/${id}`;
+
+  it("[MESSAGING-WHATSAPP-HANDOFF-9] the link carries the message and the right link for the student's state and the message's kind", () => {
+    const ask = reminder(5);
+    const text = msg();
+    // an unclaimed student: their activation link, whatever the message
+    for (const m of [ask, text]) {
+      expect(whatsappHandoffLink(m, pending, classLink)).toEqual({ kind: "activation", url: "https://levapp.app/register/20?t=tok-abc" });
+      expect(whatsappHandoffLink(m, pending)).toEqual({ kind: "activation", url: "https://levapp.app/register/20?t=tok-abc" });
+    }
+    // a claimed student, a message about a class: the class link when there is one (wave 4) ...
+    const cls = whatsappHandoffLink(ask, claimed, classLink);
+    expect(cls).toEqual({ kind: "class", url: "https://levapp.app/c/7" });
+    expect(cls.url).not.toMatch(/\?|t=|tok|20|answer|yes|no/);
+    expect(whatsappHandoffLink(engineInvite(5), claimed, classLink).kind).toBe("class");
+    // ... and the app's address until then
+    expect(whatsappHandoffLink(ask, claimed)).toEqual({ kind: "app", url: WHATSAPP_APP_URL });
+    // any other message: the app's address, with or without a class link
+    expect(whatsappHandoffLink(text, claimed, classLink)).toEqual({ kind: "app", url: WHATSAPP_APP_URL });
+    const info = msg({ messageType: "added_to_class", isAutomatic: true, metadata: { lessonInstanceId: 7 } });
+    expect(whatsappHandoffLink(info, claimed, classLink).kind).toBe("app");
+    // unclaimed but no token served: never a broken activation link
+    expect(whatsappHandoffLink(text, { ...pending, activationToken: null }).kind).toBe("app");
+
+    // the text: the bubble's text, a blank line, one introduced link line
+    const body = "Olá! Vens à aula de amanhã às 18:00?";
+    const link = whatsappHandoffLink(ask, pending);
+    const out = whatsappHandoffText(body, "Para responderes, cria a tua conta:", link.url);
+    expect(out).toBe(`${body}\n\nPara responderes, cria a tua conta: https://levapp.app/register/20?t=tok-abc`);
+    expect(out.match(/https?:\/\//g)).toHaveLength(1);
+    expect(whatsappHandoffText(`${body}\n`, "", WHATSAPP_APP_URL)).toBe(`${body}\n\n${WHATSAPP_APP_URL}`);
+
+    // wa.me: the number of criterion 6 and the text as one parameter
+    const wa = buildWhatsappLink(toWhatsappNumber("912 345 678")!, out);
+    expect(wa.startsWith("https://wa.me/351912345678?text=")).toBe(true);
+    expect(new URL(wa).searchParams.get("text")).toBe(out);
+    expect(wa.split("?")).toHaveLength(2);
+    const tricky = "Olá, João!\n\nVem à aula & traz água #1 🎾";
+    expect(new URL(buildWhatsappLink("351912345678", tricky)).searchParams.get("text")).toBe(tricky);
+    expect(buildWhatsappLink("351912345678", tricky)).not.toContain("#");
     expect(buildWhatsappLink("351912345678", "")).toBe("https://wa.me/351912345678?text=");
   });
 });

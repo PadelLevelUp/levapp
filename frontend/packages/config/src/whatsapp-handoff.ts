@@ -1,21 +1,51 @@
 /**
- * PAD-972 (messaging.whatsapp-handoff criteria 6 and 9): the two pure functions web and iOS
- * share to open WhatsApp addressed to a student. One copy, so the same student never gets two
- * different numbers.
+ * PAD-972, messaging.whatsapp-handoff wave 1 (criteria 1-6 and 9): the pure functions web and iOS share to
+ * decide whether a message offers "send by WhatsApp", to turn the stored phone into the number WhatsApp
+ * needs, and to build the wa.me link. One copy, so both apps decide alike and the same student never gets
+ * two different numbers. No screen uses them yet (wave 2).
  */
+import { lisbonNowMs, wallClockISOMs } from "./club-date";
+import { engineInviteStartMs } from "./engine-invite-state";
 
-/** Country code put in front of a number written without one (messaging constants.md). */
+// ── Constants (specflow/impl/messaging/constants.md; the test pins them to that file) ──────────────
+
+/** Hours a message that asks something stays unanswered before it is offered (rule 3). */
+export const WHATSAPP_UNANSWERED_ASK_HOURS = 3;
+/** Hours the coach's own text stays without a word from the student before it is offered (rule 3). */
+export const WHATSAPP_UNANSWERED_TEXT_HOURS = 24;
+/** Country code put in front of a number written without one (rule 5). */
 export const WHATSAPP_DEFAULT_COUNTRY_CODE = "351";
+/** The country codes a number may carry, in the order the list shows them (rule 5). */
+export const PHONE_COUNTRY_CODES = [
+  "351", "34", "33", "44", "353", "49", "39", "31", "32", "41", "352", "55", "244", "258", "238", "1",
+] as const;
+export type PhoneCountryCode = (typeof PHONE_COUNTRY_CODES)[number];
+
+/** Each listed code's country in `COUNTRIES`, so `countryName(PHONE_COUNTRY_ISO[code], lang)` names it. */
+export const PHONE_COUNTRY_ISO: Record<PhoneCountryCode, string> = {
+  "351": "PT", "34": "ES", "33": "FR", "44": "GB", "353": "IE", "49": "DE", "39": "IT", "31": "NL",
+  "32": "BE", "41": "CH", "352": "LU", "55": "BR", "244": "AO", "258": "MZ", "238": "CV", "1": "US",
+};
+
+/** The app's address: the link line of a message that is not about a class (rule 10). */
+export const WHATSAPP_APP_URL = "https://levapp.app";
+
+// ── The number (criterion 6) ──────────────────────────────────────────────────────────────────────
 
 // E.164: at most 15 digits in all; 8 is the shortest international number we accept.
 const MIN_INTERNATIONAL_DIGITS = 8;
 const MAX_INTERNATIONAL_DIGITS = 15;
 const SEPARATORS = /[\s\-.()]/g;
 
+/** The listed country code an international number starts with, or null. The list is prefix-free. */
+export function listedCountryCode(international: string): PhoneCountryCode | null {
+  return PHONE_COUNTRY_CODES.find((code) => international.startsWith(code)) ?? null;
+}
+
 /**
- * The international digits WhatsApp needs (no `+`, no leading `00`), or null when the stored
- * phone is unusable. A `+` or `00` prefix keeps the number's own country code; exactly 9 digits
- * starting with 9 get the default country code; anything else (including empty) is unusable.
+ * The international digits WhatsApp needs (no `+`, no leading `00`), or null when the stored phone is
+ * unusable. A `+` or `00` prefix keeps the number's own country code, which must be listed; exactly 9
+ * digits starting with 9 get the default code; anything else (including empty) is unusable.
  */
 export function toWhatsappNumber(phone: string | null | undefined): string | null {
   if (!phone) return null;
@@ -28,23 +58,169 @@ export function toWhatsappNumber(phone: string | null | undefined): string | nul
 
   if (international !== null) {
     if (!/^\d+$/.test(international)) return null;
-    // a country code never starts with 0 (this also refuses "+00…")
-    if (international.startsWith("0")) return null;
-    if (
-      international.length < MIN_INTERNATIONAL_DIGITS ||
-      international.length > MAX_INTERNATIONAL_DIGITS
-    ) {
+    if (international.length < MIN_INTERNATIONAL_DIGITS || international.length > MAX_INTERNATIONAL_DIGITS) {
       return null;
     }
-    return international;
+    return listedCountryCode(international) ? international : null;
   }
 
   if (/^9\d{8}$/.test(compact)) return `${WHATSAPP_DEFAULT_COUNTRY_CODE}${compact}`;
   return null;
 }
 
-/** `https://wa.me/<digits>?text=<text>`; the caller composes the text and passes the digits of
- * {@link toWhatsappNumber}. */
+// ── Whether a message offers the action (criteria 1-5) ───────────────────────────────────────────
+
+/** The part of a message the decision reads (`Message` in `@levelup/types` fits). */
+export interface HandoffMessage {
+  id: string | number;
+  senderId: string | number;
+  messageType?: string;
+  isDeleted?: boolean;
+  isAutomatic?: boolean;
+  classDeleted?: boolean;
+  /** When it was sent: an instant (the server sends it with `Z`). */
+  timestamp: string;
+  metadata?: Record<string, unknown> | null;
+}
+
+/** The coach's roster row for the other participant (`CoachPlayer` fits). */
+export interface HandoffStudent {
+  userId: string | number;
+  pendingRegistration?: boolean;
+}
+
+export interface HandoffConversation {
+  /** The viewer is a coach. */
+  viewerIsCoach: boolean;
+  /** A group conversation never offers the action. */
+  isGroup?: boolean;
+  /** The other participant's user id. */
+  participantId: string | number | null;
+  /** The viewer's roster row whose `userId` is the participant; null when they are not on the roster. */
+  student: HandoffStudent | null;
+  /** The conversation's messages, in any order. */
+  messages: readonly HandoffMessage[];
+  now: Date;
+}
+
+/** Messages that ask the student something (rule 2). */
+const ASKS = new Set(["notification_reminder", "notification_invite", "waiting_list_offer"]);
+/** Informational messages, offered only to an unclaimed student (rules 2 and 4). */
+const INFORMATIONAL = new Set(["added_to_class", "engine_side_moved", "profile_reminder"]);
+
+type Kind = "ask" | "text" | "info" | "never";
+
+function kindOf(m: HandoffMessage): Kind {
+  const type = m.messageType ?? "text";
+  if (ASKS.has(type)) return "ask";
+  if (INFORMATIONAL.has(type)) return "info";
+  if (type === "system" && m.metadata?.kind === "evaluation_share") return "info";
+  // A person's text: a `text` with no metadata (messaging.messages rule 6). Everything else, the messages
+  // addressed to the coach (`engine_alert`, `replacement_approval`) included, never offers it.
+  if (type === "text" && m.metadata == null && !m.isAutomatic) return "text";
+  return "never";
+}
+
+const HOUR_MS = 3_600_000;
+const sentMs = (m: HandoffMessage) => Date.parse(m.timestamp);
+const same = (a: string | number | null | undefined, b: string | number | null | undefined) =>
+  a != null && b != null && String(a) === String(b);
+
+/**
+ * Rule 3's "still answerable", from the message alone: not answered, not retired, its class not deleted
+ * and not started; a new-engine invitation must also still be open. A message whose metadata does not say
+ * when its class starts is never offered (the waiting-list offers written before criterion 18).
+ */
+export function handoffAskAnswerable(m: HandoffMessage, now: Date): boolean {
+  if (m.classDeleted) return false;
+  const meta = m.metadata ?? {};
+  if (meta.responded === true || meta.superseded === true) return false;
+  const startsAt = typeof meta.startsAt === "string" ? meta.startsAt : null;
+  if (!startsAt) return false;
+  if (meta.engine === "new") {
+    // The engine's start is a UTC instant (engine-invite-state NB1); an invitation must still be open.
+    if (m.messageType === "notification_invite" && meta.state !== "open") return false;
+    const start = engineInviteStartMs({ startsAt });
+    return start !== null && now.getTime() < start;
+  }
+  // The older writes keep the club's wall clock with no zone (notification_service PAD-577).
+  const start = wallClockISOMs(startsAt);
+  return !Number.isNaN(start) && lisbonNowMs(now) < start;
+}
+
+/** Whether `message` offers "send by WhatsApp" in `conversation` (rules 1-5). */
+export function whatsappHandoffOffered(message: HandoffMessage, conversation: HandoffConversation): boolean {
+  const { student, now } = conversation;
+  // Rule 1: a coach, one to one, with a student on their roster.
+  if (!conversation.viewerIsCoach || conversation.isGroup || !student) return false;
+  if (!same(student.userId, conversation.participantId)) return false;
+  // Rule 5: never a deleted message or one the student wrote.
+  if (message.isDeleted || same(message.senderId, student.userId)) return false;
+
+  const kind = kindOf(message);
+  if (kind === "never") return false;
+  const sent = sentMs(message);
+  if (Number.isNaN(sent)) return false;
+
+  // Rule 4: an unclaimed student sees nothing in the app, so everything to them is offered at once.
+  if (student.pendingRegistration) return kind !== "ask" || handoffAskAnswerable(message, now);
+
+  if (kind === "ask") {
+    return now.getTime() - sent >= WHATSAPP_UNANSWERED_ASK_HOURS * HOUR_MS && handoffAskAnswerable(message, now);
+  }
+  if (kind === "text") {
+    // Only the coach's latest text, while the student has written nothing since.
+    const latest = conversation.messages
+      .filter((m) => !m.isDeleted && !same(m.senderId, student.userId) && kindOf(m) === "text")
+      .reduce<HandoffMessage | null>((best, m) => (best === null || sentMs(m) > sentMs(best) ? m : best), null);
+    if (!latest || !same(latest.id, message.id)) return false;
+    const studentSince = conversation.messages.some((m) => same(m.senderId, student.userId) && sentMs(m) > sent);
+    return !studentSince && now.getTime() - sent >= WHATSAPP_UNANSWERED_TEXT_HOURS * HOUR_MS;
+  }
+  return false; // informational, to a claimed student
+}
+
+// ── The link and its text (criterion 9) ──────────────────────────────────────────────────────────
+
+/** The student the link is for: their roster row (`CoachPlayer` fits). */
+export interface HandoffLinkStudent {
+  userId: string | number;
+  pendingRegistration?: boolean;
+  /** auth.activate rule 3: present while the account is unclaimed. */
+  activationToken?: string | null;
+}
+
+export type HandoffLinkKind = "activation" | "class" | "app";
+
+/**
+ * The one link the text ends with (rule 10): an unclaimed student's activation link; otherwise the class
+ * link for a message that asks about a class, and the app's address for anything else. `classLink` turns
+ * an occurrence id into its link; until the class link exists (wave 4) callers pass none and a class
+ * message gets the app's address.
+ */
+export function whatsappHandoffLink(
+  message: HandoffMessage,
+  student: HandoffLinkStudent,
+  classLink?: (lessonInstanceId: number) => string,
+): { kind: HandoffLinkKind; url: string } {
+  if (student.pendingRegistration && student.activationToken) {
+    const id = encodeURIComponent(String(student.userId));
+    return { kind: "activation", url: `${WHATSAPP_APP_URL}/register/${id}?t=${encodeURIComponent(student.activationToken)}` };
+  }
+  const occurrence = message.metadata?.lessonInstanceId;
+  if (classLink && kindOf(message) === "ask" && typeof occurrence === "number") {
+    return { kind: "class", url: classLink(occurrence) };
+  }
+  return { kind: "app", url: WHATSAPP_APP_URL };
+}
+
+/** The text WhatsApp opens with: the bubble's text, a blank line, then the introduced link (rule 7). */
+export function whatsappHandoffText(bubbleText: string, intro: string, url: string): string {
+  const line = intro.trim() ? `${intro.trim()} ${url}` : url;
+  return `${bubbleText.trimEnd()}\n\n${line}`;
+}
+
+/** `https://wa.me/<digits>?text=<text>`; the digits come from {@link toWhatsappNumber}. */
 export function buildWhatsappLink(digits: string, text: string): string {
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
