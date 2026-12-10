@@ -189,4 +189,51 @@ describe("web push buttons, the page", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(api.respondToWaitingList).not.toHaveBeenCalled();
   });
+
+  it("[NOTIFICATIONS-PUSH-ACTIONS-19] the page's pending answer expires and a sign-out clears it", async () => {
+    api.respondToWaitingList.mockResolvedValue({ action: "added_to_waiting_list" });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const bridgeOnly = () => (
+      <MemoryRouter initialEntries={["/"]}>
+        <PushActionBridge />
+      </MemoryRouter>
+    );
+    const bubbleOnly = () => render(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <MessageBubble message={MESSAGES.waitingList} isMine={false} userId={5} participantName="Coach"
+                         onReply={noop} onEdit={noop} onDelete={noop} onReaction={noop} />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    const now = vi.spyOn(Date, "now");
+    try {
+      // Late: handed over, but its bubble mounts a minute later (the messages failed to load first).
+      now.mockReturnValue(5_000_000);
+      render(bridgeOnly());
+      hand("yes");
+      now.mockReturnValue(5_060_000);
+      bubbleOnly();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(api.respondToWaitingList).not.toHaveBeenCalled();
+      cleanup();
+
+      // Sign-out: handed over, the person signs out and back in, then the bubble mounts.
+      sessionStorage.clear();
+      resetPushActionsForTests();
+      installWorker();
+      now.mockReturnValue(7_000_000);
+      const page = render(bridgeOnly());
+      hand("yes");
+      auth.isAuthenticated = false;
+      page.rerender(bridgeOnly());
+      auth.isAuthenticated = true;
+      page.rerender(bridgeOnly());
+      bubbleOnly();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(api.respondToWaitingList).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
+  });
 });

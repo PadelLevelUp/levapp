@@ -14,7 +14,9 @@ export interface PushActionMessage {
 }
 
 const HANDLED_KEY = "levapp.pushActionsHandled";
-const pending = new Map<string, PushAnswer>();
+/** How long a handed-over answer waits for its bubble, as the worker's own hold (rule 12). */
+export const PENDING_ANSWER_MS = 60 * 1000;
+const pending = new Map<string, { action: PushAnswer; at: number }>();
 const listeners = new Set<() => void>();
 let askedThisLoad = false;
 
@@ -51,17 +53,18 @@ export function acceptPushAction(msg: PushActionMessage): boolean {
   const key = String(msg.messageId);
   if (pending.has(key) || handled().includes(key)) return false;
   markHandled(key);
-  pending.set(key, msg.action);
+  pending.set(key, { action: msg.action, at: Date.now() });
   listeners.forEach((fn) => fn());
   return true;
 }
 
-/** The pending answer for this message, once; null afterwards. */
+/** The pending answer for this message, once, within a minute of its hand-over; null otherwise. */
 export function claimPushAction(messageId: string | number): PushAnswer | null {
   const key = String(messageId);
-  const action = pending.get(key) ?? null;
+  const held = pending.get(key);
   pending.delete(key);
-  return action;
+  if (!held || Date.now() - held.at >= PENDING_ANSWER_MS) return null;
+  return held.action;
 }
 
 export function subscribePushActions(fn: () => void): () => void {
@@ -69,6 +72,11 @@ export function subscribePushActions(fn: () => void): () => void {
   return () => {
     listeners.delete(fn);
   };
+}
+
+/** A sign-out forgets every answer still waiting: none is posted after the next sign-in (rule 12). */
+export function clearPushActions(): void {
+  pending.clear();
 }
 
 /** True the first time in a page load: the page asks the worker for a pending action once. */

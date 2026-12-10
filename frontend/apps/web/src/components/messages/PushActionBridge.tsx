@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
-import { acceptPushAction, claimTheAsk, parsePushAction } from "@/lib/pushActions";
+import { acceptPushAction, claimTheAsk, clearPushActions, parsePushAction } from "@/lib/pushActions";
 
 /**
  * notifications.push-actions rule 12 (PAD-936): the page's end of a web push's Yes/No. The service
@@ -28,6 +28,11 @@ export function PushActionBridge() {
     sw.addEventListener("message", onMessage as EventListener);
     return () => sw.removeEventListener("message", onMessage as EventListener);
   }, [navigate]);
+
+  // A sign-out forgets any answer still waiting for its bubble.
+  useEffect(() => {
+    if (!loading && !isAuthenticated) clearPushActions();
+  }, [loading, isAuthenticated]);
 
   useEffect(() => {
     if (loading || !claimTheAsk() || !isAuthenticated) return;
