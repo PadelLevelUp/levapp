@@ -109,8 +109,7 @@ export RCT_USE_PREBUILT_RNCORE=1 RCT_USE_RN_DEP=1
 export RCT_TESTONLY_RNCORE_TARBALL_PATH="$RN_CORE_TARBALL"
 export RCT_USE_LOCAL_RN_DEP="$RN_DEPS_TARBALL"
 (cd ios && pod install)
-grep -q "React-Core-prebuilt" ios/Podfile.lock || { echo "GUARD FAILED: React-Core-prebuilt missing"; exit 1; }
-if grep -q "^  - fmt (" ios/Podfile.lock; then echo "GUARD FAILED: fmt pod present (building RN from source)"; exit 1; fi
+bash "$MOBILE/scripts/check-prebuilt-pods.sh" ios/Podfile.lock
 
 echo "== $(date -u +%H:%MZ) archive"
 rm -rf "$ARCHIVE"
