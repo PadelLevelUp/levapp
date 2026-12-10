@@ -90,7 +90,7 @@ export interface PastDueSendResult {
 }
 
 /** The most classes one send request may name; the server answers 400 above it
- *  (`MAX_KEYS` in past_due_service.py, tied by test_pad478_ask_before_sending.py). The form
+ *  (`MAX_KEYS` in past_due_service.py, tied by test_pad944_past_due_answers_nothing.py). The form
  *  sends a longer list in several requests. */
 export const PAST_DUE_SEND_MAX = 200;
 

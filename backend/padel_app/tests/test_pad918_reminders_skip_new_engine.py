@@ -17,7 +17,6 @@ def test_the_apps_reminders_skip_a_new_engine_session(app, monkeypatch):
     from padel_app.models.notification_config import NotificationConfig
     from padel_app.models import ReminderAttempt
     from padel_app.services.notification_service import send_class_reminders
-    from padel_app.services.past_due_service import past_due
     from padel_app.tests.helpers import pin_clock
 
     with app.app_context():
@@ -38,4 +37,3 @@ def test_the_apps_reminders_skip_a_new_engine_session(app, monkeypatch):
             assert scheduler.arm_ask_for_student(inst, int(regular), now=NOW) is False
             sched.add_job.assert_not_called()
 
-        assert past_due(coach_id, now=NOW)["reminders"] == []
