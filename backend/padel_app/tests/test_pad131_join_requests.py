@@ -117,6 +117,8 @@ def test_eligible_student_requests_and_the_coach_is_told(app):
 
 
 def test_server_refuses_what_the_calendar_would_not_show(app):
+    # PAD-944 (M-17441, finding F5): red on purpose. On the engine a join request from a student below the bar
+    # waits for the coach (join-requests NJ1) where rule 1 says 409 ineligible; the owner decides which holds.
     from padel_app.services.class_join_request_service import create_join_request_service
 
     ids = _seed(app, eligibility_rules=LEVEL_SAME)
@@ -242,6 +244,9 @@ def test_an_invitation_filling_the_spot_supersedes_pending_requests(app, auto_re
         # The invitation "yes" path enrols through this very function.
         _add_player_to_instance(invited, db.session.get(LessonInstance, ids["instance_id"]))
         db.session.commit()
+        from padel_app.services.engine_entry import coach_added
+
+        coach_added(db.session.get(LessonInstance, ids["instance_id"]), [invited], fill=True)   # the engine's fill
     assert (_status(app, ra), _status(app, rb)) == ("superseded", "superseded")
     for pid in (a, b):
         msgs = _messages_for(app, ids, pid)

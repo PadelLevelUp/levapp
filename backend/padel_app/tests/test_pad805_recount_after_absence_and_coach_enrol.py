@@ -147,8 +147,11 @@ def test_a_coach_enrolment_moves_a_request_for_the_filled_side_to_its_waiting_li
     _patch_io(monkeypatch)
     with app.app_context():
         coach, level, instance, _ = _class("req", [("ana", "left"), ("rui", "right")])
-        right_id = _spot(coach, instance, "right")
-        _spot(coach, instance, "left")
+        # PAD-944 wave 3b: the class is the engine's (its regulars placed); its open spots are the engine's.
+        from padel_app.services.engine_entry import coach_added
+        from padel_app.tests.seed_helpers import _on_engine
+
+        _on_engine(instance, coach.id)
         sofia = _roster(coach, level, "req", "sofia", "right")
         req = ClassJoinRequest(lesson_instance_id=instance.id, player_id=sofia, coach_id=coach.id,
                                status="pending", side="right")
@@ -158,8 +161,7 @@ def test_a_coach_enrolment_moves_a_request_for_the_filled_side_to_its_waiting_li
 
         enrol(bruno, instance, "coach")
         db.session.commit()
-
-        assert _vacancy(right_id).status == "filled"
+        coach_added(instance, [bruno])                    # the coach's add, through the engine
         db.session.expire_all()
         assert db.session.get(ClassJoinRequest, req.id).status == "superseded"
         entry = WaitingListEntry.query.filter_by(lesson_instance_id=instance.id, player_id=sofia).one_or_none()

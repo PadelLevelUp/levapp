@@ -116,11 +116,12 @@ def _patch_io(monkeypatch):
     monkeypatch.setattr(ns, "publish", lambda *a, **kw: None)
 
 
-def _new_engine_class(tag, lefts):
+def _new_engine_class(tag, lefts, *, adopt=True):
     """A class of ten on the new engine (PAD-944 wave 3b step 3): `lefts` left and 4 right going, the class
     adopted as the switch does it (its regulars placed on their side). Built without the old engine's
     structural vacancies, which the earlier fixture (`_class_of_ten` then the adoption) wrote and the
-    adoption closed: no vacancy row exists at all (D1)."""
+    adoption closed: no vacancy row exists at all (D1). ``adopt=False`` leaves the class with no session (a class
+    from before the switch, for a test of the adoption itself)."""
     from padel_app.models.notification_config import NotificationConfig
     from padel_app.models.vacancy import Vacancy
     from padel_app.services.engine_store import TableStore
@@ -143,6 +144,8 @@ def _new_engine_class(tag, lefts):
         _enrol(coach, level, instance, f"p715{tag}-l{i}", "left")
     db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True))
     db.session.commit()
+    if not adopt:
+        return coach, level, instance
     assert _adopt(TableStore(clock=utcnow_naive), instance, coach.id, utcnow_naive())
     db.session.commit()
     assert Vacancy.query.filter_by(lesson_instance_id=instance.id).count() == 0
