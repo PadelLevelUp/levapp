@@ -58,10 +58,8 @@ onFlowComplete:
     text: "E2E Tutorial Class"
 
 # ── Step 2: the enrolled student ──
-- extendedWaitUntil:
-    visible:
-      text: "E2E Student"
-    timeout: 15000
+# No in-place wait (iOS, PAD-512 suite, 10 Dec): Maestro lists only what is on screen, and the
+# class list (every upcoming class for weeks ahead) pushes the chips below the fold.
 # Centred first: the chip sits at the bottom edge after the class list, where the tap can miss it.
 - scrollUntilVisible:
     element:
