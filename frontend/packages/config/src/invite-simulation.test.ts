@@ -1,21 +1,6 @@
 import { describe, it, expect } from "vitest";
-import type {
-  EligibilityFailure,
-  InviteExplain,
-  InviteSimulationSpot,
-} from "@levelup/types";
-import {
-  describeEligibilityFailure,
-  describeGate,
-  describePriority,
-  describeRules,
-  describeSendStatus,
-  describeSideReasoning,
-  describeStage,
-  describeVerdict,
-  resolveText,
-  sortGates,
-} from "./invite-simulation";
+import type { EligibilityFailure } from "@levelup/types";
+import { describeEligibilityFailure, describeGate, sortGates } from "./invite-simulation";
 
 // PAD-196 (spec: settings.tutorials rules 4–6, notifications.invite-simulation
 // rule 12). The backend emits structured codes; this module is the ONE place
@@ -120,174 +105,20 @@ describe("gates", () => {
       { code: "auto_notify_disabled", blocked: false },
       { code: "quiet_hours", blocked: true },
       { code: "class_over", blocked: false },
-      { code: "max_total_reached", blocked: true },
+      { code: "invitation_window", blocked: true },
     ]);
     expect(sorted.map((g) => g.code)).toEqual([
       "quiet_hours",
-      "max_total_reached",
+      "invitation_window",
       "auto_notify_disabled",
       "class_over",
     ]);
   });
 });
 
-describe("PAD-566 why the spot asks for its side (settings.tutorials rule 4.4)", () => {
-  type Counts = NonNullable<InviteSimulationSpot["sideCounts"]>;
-  const spot = (left: number, right: number, leaverSide: Counts["leaverSide"], chosen: Counts["chosen"]): Pick<InviteSimulationSpot, "sideCounts"> =>
-    ({ sideCounts: { left, right, leaverSide, chosen } });
-
-  it("names the engine's chosen side as the one with fewer players going, with its numbers", () => {
-    expect(describeSideReasoning(spot(6, 2, "left", "right"))).toEqual({ key: "tutorials.sideReason.fewer.right", params: { left: 6, right: 2 } });
-    expect(describeSideReasoning(spot(1, 2, "left", "left"))).toEqual({ key: "tutorials.sideReason.fewer.left", params: { left: 1, right: 2 } });
-  });
-
-  it("on a tie, says the chosen side (the leaver's) is kept", () => {
-    expect(describeSideReasoning(spot(2, 2, "left", "left"))).toEqual({ key: "tutorials.sideReason.tie.left", params: { left: 2, right: 2 } });
-    expect(describeSideReasoning(spot(2, 2, "right", "right"))).toEqual({ key: "tutorials.sideReason.tie.right", params: { left: 2, right: 2 } });
-  });
-
-  it("when the engine chose no side (both / none), says the side did not decide — whatever the counts", () => {
-    expect(describeSideReasoning(spot(3, 3, "both", "both"))).toEqual({ key: "tutorials.sideReason.balancedAny", params: { left: 3, right: 3 } });
-    expect(describeSideReasoning(spot(3, 3, null, null))).toEqual({ key: "tutorials.sideReason.balancedAny", params: { left: 3, right: 3 } });
-    // Rule 9 never pairs differing counts with `both`; if it ever did, the words would still not invent a side.
-    expect(describeSideReasoning(spot(4, 1, "both", "both")).key).toBe("tutorials.sideReason.balancedAny");
-  });
-
-  it("never re-decides: the words follow `chosen`, not a recount", () => {
-    expect(describeSideReasoning(spot(1, 2, "right", "right")).key).toBe("tutorials.sideReason.fewer.right");
-  });
-
-  it("says so when the roster has no sided player (no counts)", () => {
-    expect(describeSideReasoning({ sideCounts: null })).toEqual({ key: "tutorials.sideReason.noSides" });
-  });
-});
-
-describe("rounds, badges and priorities", () => {
-  it("says 'everyone eligible' for an empty rule set", () => {
-    expect(describeRules([])).toEqual([{ key: "tutorials.rounds.everyone" }]);
-  });
-
-  it("keys each rule on attribute and operation, carrying the value", () => {
-    expect(
-      describeRules([
-        { attribute: "level", operation: "same_as_vacancy", value: null },
-        { attribute: "unjustified_absences", operation: "less_than_or_equal", value: 2 },
-      ]),
-    ).toEqual([
-      { key: "tutorials.rules.level.same_as_vacancy", params: { value: "" } },
-      { key: "tutorials.rules.unjustified_absences.less_than_or_equal", params: { value: 2 } },
-    ]);
-  });
-
-  it("maps send statuses to their badge keys", () => {
-    expect(describeSendStatus("first_batch").key).toBe("tutorials.sendStatus.first_batch");
-    expect(describeSendStatus("daily_quota").key).toBe("tutorials.sendStatus.daily_quota");
-  });
-
-  it("renders priority values as the engine sorted them", () => {
-    expect(describePriority({ id: "level", ladderDistance: 0, levelCode: "5" }).key).toBe(
-      "tutorials.priority.levelSame",
-    );
-    expect(describePriority({ id: "level", ladderDistance: 1, levelCode: "5-" })).toEqual({
-      key: "tutorials.priority.levelBelow",
-      params: { n: 1 },
-    });
-    expect(describePriority({ id: "attendance", rate: 0.923 })).toEqual({
-      key: "tutorials.priority.attendance",
-      params: { pct: 92 },
-    });
-    expect(describePriority({ id: "playing_side", match: "exact", side: "left" }).key).toBe(
-      "tutorials.priority.playingSide.exact",
-    );
-  });
-
-  it("PAD-505: shows the classes owed as a count, not a rate", () => {
-    expect(describePriority({ id: "justified_misses", owed: 2, rate: 0.2 })).toEqual({
-      key: "tutorials.priority.makeupsOwed",
-      params: { count: 2 },
-    });
-    expect(describePriority({ id: "justified_misses", owed: 0, rate: 0 })).toEqual({
-      key: "tutorials.priority.makeupsOwed",
-      params: { count: 0 },
-    });
-  });
-
-  it("PAD-505: a server from before PAD-505 sends only the rate, which keeps its old words", () => {
-    expect(describePriority({ id: "justified_misses", rate: 0.333 })).toEqual({
-      key: "tutorials.priority.justifiedMisses",
-      params: { pct: 33 },
-    });
-  });
-});
-
-describe("describeVerdict + resolveText", () => {
-  const t = (key: string, params?: Record<string, unknown>) =>
-    `${key}${params && Object.keys(params).length ? JSON.stringify(params) : ""}`;
-
-  it("reads 'invited in round 1, position 3 — waiting' for a queued student", () => {
-    const explain: InviteExplain = {
-      playerId: "7",
-      name: "Hugo",
-      stage: "invited",
-      details: { roundNumber: 1, rank: 3, sendStatus: "queued" },
-    };
-    const verdict = describeVerdict(explain);
-    expect(verdict.reasons).toEqual([]);
-    // The nested status key is translated with the plain params in scope (the
-    // fake `t` echoes them), then handed back under `status`.
-    expect(resolveText(t, verdict.headline)).toBe(
-      'tutorials.understandInvites.invitedPosition{"round":1,"rank":3,"status":"tutorials.sendStatus.queued{\\"round\\":1,\\"rank\\":3}"}',
-    );
-  });
-
-  it("lists one reason line per failed eligibility rule", () => {
-    const verdict = describeVerdict({
-      playerId: "9",
-      name: "Eve",
-      stage: "eligibility",
-      details: {
-        failures: [
-          failure({ ladder_distance: 2 }),
-          failure({ attribute: "unjustified_absences", actual: 4, threshold: 2 }),
-        ],
-      },
-    });
-    expect(verdict.headline.key).toBe("tutorials.stages.eligibility");
-    expect(verdict.reasons.map((r) => r.key)).toEqual([
-      "tutorials.eligibility.levelBelow",
-      "tutorials.eligibility.absencesOver",
-    ]);
-  });
-
-  it("prefixes per-round failures with the round and keeps the inner params", () => {
-    const verdict = describeVerdict({
-      playerId: "9",
-      name: "Eve",
-      stage: "no_round_matched",
-      details: { rounds: [{ number: 2, failures: [failure({ ladder_distance: 2 })] }] },
-    });
-    expect(resolveText(t, verdict.reasons[0])).toBe(
-      'tutorials.understandInvites.roundReason{"round":2,"n":2,"reason":"tutorials.eligibility.levelBelow{\\"round\\":2,\\"n\\":2}"}',
-    );
-  });
-});
-
-describe("describeStage fallback (PAD-497)", () => {
-  it("names a known stage and falls back to a generic line for one this build does not know", () => {
-    expect(describeStage("declined_this_class").key).toBe("tutorials.stages.declined_this_class");
-    expect(describeStage("has_class_same_day").key).toBe("tutorials.stages.has_class_same_day");
-    expect(describeStage("some_future_stage" as never).key).toBe("tutorials.stages.unknown");
-  });
-});
-
-describe("describeGate and describeSendStatus fallback (settings.tutorials rule 6)", () => {
+describe("describeGate fallback (settings.tutorials rule 6)", () => {
   it("names a known gate and falls back to a neutral line for a code this build does not know", () => {
     expect(describeGate({ code: "quiet_hours", blocked: true }).key).toBe("tutorials.gates.quiet_hours");
     expect(describeGate({ code: "some_future_gate" as never, blocked: true }).key).toBe("tutorials.gates.unknown");
-  });
-
-  it("names a known send status and falls back to a neutral line for one this build does not know", () => {
-    expect(describeSendStatus("queued").key).toBe("tutorials.sendStatus.queued");
-    expect(describeSendStatus("some_future_status" as never).key).toBe("tutorials.sendStatus.unknown");
   });
 });

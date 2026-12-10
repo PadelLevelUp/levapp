@@ -13,7 +13,6 @@ import type {
   EligibilityCheckEntry,
   EligibilityCheckResult,
   EligibilityImpact,
-  InviteExplain,
   InviteSimulation,
   InviteSimulationRequest,
   MessageTemplates,
@@ -364,8 +363,8 @@ export async function simulateInvites(req: InviteSimulationRequest): Promise<Inv
 /** Why one roster player is, or is not, invited for that hypothetical vacancy. */
 export async function explainInviteCandidate(
   req: InviteSimulationRequest & { playerId: string | number },
-  // settings.tutorials NT5: a new-engine class answers per spot type (invite-simulation N5).
-): Promise<InviteExplain | EngineExplain> {
+  // settings.tutorials NT5: the answer is per spot type (invite-simulation N5).
+): Promise<EngineExplain> {
   const res = await getApi().post("/app/notify/invite_simulation/explain", req);
   return res.data;
 }

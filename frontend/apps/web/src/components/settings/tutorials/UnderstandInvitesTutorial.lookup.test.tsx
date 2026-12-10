@@ -49,9 +49,6 @@ const answer = (gates: unknown[]) => ({
   evaluatedAt: "2026-11-12T10:00:00",
   approvalRequired: false,
   gates,
-  waitingListPlacement: null,
-  spot: { side: null, levelId: null, levelCode: null, levelSource: "none", sideCounts: null },
-  rounds: [],
   engine: "new",
   spotTypes: [
     {

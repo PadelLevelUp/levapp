@@ -1677,7 +1677,6 @@ export type InviteSimulationGateCode =
   | "invitation_window"
   | "quiet_hours"
   | "min_time_before_class"
-  | "max_total_reached"
   // PAD-920 (invite-simulation N4): the new engine's dry run.
   | "last_invite_before"
   | "class_auto_invites_off"
@@ -1696,86 +1695,6 @@ export interface InviteSimulationGate {
   untilAt?: string | null;
   /** min_time_before_class */
   minutes?: number | null;
-  /** max_total_reached */
-  sent?: number;
-  limit?: number | null;
-}
-
-export interface InviteSimulationSpot {
-  side: PlayerSide | null;
-  levelId: string | null;
-  levelCode: string | null;
-  levelSource: "player" | "class" | "none";
-  /** notifications.invite-simulation rule 9 (PAD-565): the numbers rule 2c used to pick `side`
-   *  (players going minus the departing player, plus the class's other open freed spots;
-   *  never-filled spots are not counted); `chosen` equals `side`. `null` when the coach's roster
-   *  has no left/right player. A tutorial shows these, never a recount. */
-  sideCounts: {
-    left: number;
-    right: number;
-    leaverSide: PlayerSide | null;
-    chosen: PlayerSide | null;
-    /** PAD-825: the two parts of left/right — who is going (without the leaver) and the open spots
-     * on their reserved side. Absent from a server before PAD-825. */
-    going?: { left: number; right: number };
-    open?: { left: number; right: number };
-  } | null;
-}
-
-export type InviteSendStatus = "first_batch" | "queued" | "daily_quota";
-
-export type InviteSimulationPriority =
-  | { id: "level"; ladderDistance: number | null; levelCode: string | null }
-  /** PAD-505: `owed` is the classes owed (justified absences minus make-ups taken), the value the
-   * engine sorts on. A server from before PAD-505 sends only `rate`. */
-  | { id: "justified_misses"; owed?: number; rate: number }
-  | { id: "attendance"; rate: number }
-  | { id: "playing_side"; match: "exact" | "both" | "other"; side: PlayerSide | null }
-  | { id: "subscription_status"; active: boolean };
-
-export interface InviteSimulationCandidate {
-  playerId: string;
-  name: string | null;
-  /** PAD-683 (players.nickname rule 9a): the asking coach's own nickname keys; `name` stays real. */
-  nickname?: string | null;
-  nicknameAsName?: boolean;
-  displayName?: string;
-  levelCode: string | null;
-  levelId: string | null;
-  side: PlayerSide | null;
-  /** 1-based, within the round */
-  rank: number;
-  /** The coach's ENABLED priority criteria, in configured order */
-  priority: InviteSimulationPriority[];
-  sendStatus: InviteSendStatus;
-}
-
-export interface InviteSimulationRule {
-  attribute: string;
-  operation: string;
-  value: string | number | null;
-}
-
-export interface InviteSimulationRound {
-  number: number;
-  /** PAD-279: only invitation groups exist; the legacy rounds are gone. */
-  kind: "group";
-  label: string;
-  /** Empty = everyone eligible */
-  rules: InviteSimulationRule[];
-  candidates: InviteSimulationCandidate[];
-}
-
-export interface InviteSimulationWaitingListEntry {
-  playerId: string;
-  name: string | null;
-  /** PAD-683 (players.nickname rule 9a): the asking coach's own nickname keys; `name` stays real. */
-  nickname?: string | null;
-  nicknameAsName?: boolean;
-  displayName?: string;
-  standing: boolean;
-  /** naive-UTC ISO instant the student joined the list (a standing entry's creation time) */
-  joinedAt: string | null;
 }
 
 export interface InviteSimulation {
@@ -1783,54 +1702,9 @@ export interface InviteSimulation {
   evaluatedAt: string;
   approvalRequired: boolean;
   gates: InviteSimulationGate[];
-  /** Always null since PAD-446 (nobody is placed); kept because older builds read it. */
-  waitingListPlacement: { playerId: string; name: string | null; standing: boolean } | null;
-  /**
-   * PAD-446 (notifications.invite-simulation rule 8): group 0, the class's waiting-list students
-   * the engine would ask first, in its order. Absent from servers older than PAD-446.
-   */
-  waitingList?: InviteSimulationWaitingListEntry[];
-  spot: InviteSimulationSpot;
-  rounds: InviteSimulationRound[];
   /** PAD-920 (invite-simulation N2): a new-engine session's answer, per open spot type. */
   engine?: "new";
   spotTypes?: import("./engine").EngineSpotType[];
-}
-
-export type InviteExplainStage =
-  | "departing_player"
-  | "already_enrolled"
-  | "declined_this_class"
-  | "already_invited"
-  | "offered_another_spot"
-  | "eligibility"
-  | "excluded_by_coach"
-  | "inactive_account"
-  | "has_class_same_day"
-  | "pending_invite_same_day"
-  | "unavailable"
-  | "auto_invites_off"
-  | "no_round_matched"
-  | "invited";
-
-export interface InviteExplain {
-  /** PAD-920 (invite-simulation N5): a new-engine session's explain, one entry per open spot type. */
-  engine?: "new";
-  entries?: Array<import("./engine").EngineSpotTypeKey & { stage: string; tier: number | null; reasons?: import("./engine").EngineNotInPoolReason[] }>;
-  playerId: string;
-  name: string | null;
-  /** PAD-683 (players.nickname rule 9a): the asking coach's own nickname keys; `name` stays real. */
-  nickname?: string | null;
-  nicknameAsName?: boolean;
-  displayName?: string;
-  stage: InviteExplainStage;
-  details: {
-    roundNumber?: number;
-    rank?: number;
-    sendStatus?: InviteSendStatus;
-    failures?: EligibilityFailure[];
-    rounds?: { number: number; failures: EligibilityFailure[] }[];
-  };
 }
 
 /** The class is addressed exactly as `eligibility_check` addresses it. */

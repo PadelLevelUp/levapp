@@ -20,30 +20,16 @@
       "blockedTitle": "Neste momento o motor não convidaria ninguém",
       "clearTitle": "Nada impede o envio neste momento",
       "approvalRequired": "Estás em modo semi-automático: antes de qualquer envio, ser-te-ia pedido para aprovares esta lista.",
-      "waitingList": "Perguntados primeiro, da lista de espera (pela ordem em que entraram):",
-      "waitingListStanding": "(inscrição permanente)",
-      "spot": "Vaga de lado {{side}}, nível {{level}} — {{source}}",
-      "spotNoLevel": "Vaga de lado {{side}}, sem nível — {{source}}",
-      "roundTitle": "Ronda {{number}}",
       "rank": "#{{rank}}",
       "lookupTitle": "Porque é que … não é convidado(a)?",
       "lookupPlaceholder": "Escreve o nome de um aluno",
       "notInvited": "{{name}}:",
-      "invitedPosition": "Convidado(a) na ronda {{round}}, posição {{rank}} — {{status}}",
-      "roundReason": "Ronda {{round}}: {{reason}}",
       "changeClass": "Mudar de aula",
       "changePlayer": "Mudar de aluno",
       "classWhen": "{{weekday}}, {{day}} às {{time}}"
     },
     "rounds": {
-      "everyone": "Todos os alunos elegíveis",
       "empty": "Nenhum aluno cumpre os critérios desta ronda."
-    },
-    "sendStatus": {
-      "first_batch": "primeiro envio",
-      "queued": "em espera",
-      "daily_quota": "acima do limite de hoje",
-      "unknown": "não enviado"
     },
     "gates": {
       "auto_notify_disabled": "O motor de convites automáticos está desligado.",
@@ -52,85 +38,15 @@
       "invitation_window": "Os convites só abrem a {{opensAt}}.",
       "quiet_hours": "Horas de silêncio — os convites retomam às {{until}}.",
       "min_time_before_class": "Faltam menos de {{minutes}} minutos para a aula.",
-      "max_total_reached": "Já foram enviados {{sent}} convites para esta aula (limite {{limit}}).",
       "last_invite_before": "Já passou a hora do último convite",
       "class_auto_invites_off": "Convites automáticos desligados nesta aula",
       "unknown": "Esta verificação não é reconhecida por esta versão da app.",
       "not_planned": "A aula ainda não está no motor de convites."
     },
-    "gatesOk": {
-      "auto_notify_disabled": "Motor de convites ligado",
-      "class_notifications_disabled": "Notificações ligadas para esta aula",
-      "class_over": "A aula ainda não começou",
-      "invitation_window": "Janela de convites aberta",
-      "quiet_hours": "Fora das horas de silêncio",
-      "min_time_before_class": "Ainda há tempo antes da aula",
-      "max_total_reached": "Limite de convites por aula não atingido ({{sent}}/{{limit}})"
-    },
-    "stages": {
-      "departing_player": "É o aluno que falta — a vaga é dele(a).",
-      "already_enrolled": "Já está inscrito(a) nesta aula.",
-      "declined_this_class": "Disse que não a um convite para esta aula, por isso não volta a ser convidado para ela.",
-      "already_invited": "Já tem um convite pendente para esta vaga.",
-      "offered_another_spot": "Já tem um convite pendente para outra vaga desta aula.",
-      "eligibility": "Está abaixo da barra de elegibilidade desta aula:",
-      "excluded_by_coach": "Excluíste este aluno dos convites automáticos (Definições › Notificações › Restrições).",
-      "inactive_account": "A conta não está ativa e as contas inativas estão excluídas.",
-      "has_class_same_day": "Já tem outra aula nesse dia e os alunos com aula nesse dia estão excluídos.",
-      "pending_invite_same_day": "Tem um convite por responder para outra aula nesse dia; volta a poder ser convidado quando responder ou o convite terminar.",
-      "unavailable": "Marcou-se como indisponível à hora desta aula.",
-      "auto_invites_off": "Desligou os convites automáticos.",
-      "no_round_matched": "Não cumpre os critérios de nenhuma ronda:",
-      "invited": "Seria convidado(a).",
-      "unknown": "Não é convidado desta vez."
-    },
     "rules": {
-      "level": {
-        "same_as_vacancy": "mesmo nível que a vaga",
-        "same_level": "mesmo nível que a vaga",
-        "one_above_vacancy": "um nível acima da vaga",
-        "one_below_vacancy": "um nível abaixo da vaga",
-        "all_above_vacancy": "qualquer nível acima da vaga",
-        "all_below_vacancy": "qualquer nível abaixo da vaga",
-        "same_as_class": "mesmo nível que a aula",
-        "equal_or_above_class": "nível igual ou superior ao da aula",
-        "equal_or_below_class": "nível igual ou inferior ao da aula",
-        "one_below_or_above_class": "até um nível de diferença",
-        "within_n_of_class": "até {{value}} níveis de diferença",
-        "within_n_above_class": "até {{value}} níveis acima (inclui o nível da aula)",
-        "within_n_below_class": "até {{value}} níveis abaixo (inclui o nível da aula)"
-      },
       "side": {
         "same_as_vacancy": "equilibrar lados da aula",
         "same_side": "equilibrar lados da aula"
-      },
-      "unjustified_absences": {
-        "max_unjustified_absences": "no máximo {{value}} faltas injustificadas",
-        "less_than": "menos de {{value}} faltas injustificadas",
-        "less_than_or_equal": "no máximo {{value}} faltas injustificadas",
-        "equals": "exatamente {{value}} faltas injustificadas",
-        "greater_than": "mais de {{value}} faltas injustificadas",
-        "greater_than_or_equal": "pelo menos {{value}} faltas injustificadas"
-      },
-      "justified_absences": {
-        "less_than": "menos de {{value}} faltas justificadas",
-        "less_than_or_equal": "no máximo {{value}} faltas justificadas",
-        "equals": "exatamente {{value}} faltas justificadas",
-        "greater_than": "mais de {{value}} faltas justificadas",
-        "greater_than_or_equal": "pelo menos {{value}} faltas justificadas"
-      },
-      "attendance_rate": {
-        "less_than": "assiduidade abaixo de {{value}}%",
-        "less_than_or_equal": "assiduidade até {{value}}%",
-        "equals": "assiduidade de {{value}}%",
-        "greater_than": "assiduidade acima de {{value}}%",
-        "greater_than_or_equal": "assiduidade de pelo menos {{value}}%"
-      },
-      "has_makeups": {
-        "is_true": "tem reposições por fazer"
-      },
-      "subscription_status": {
-        "equals": "conta {{value}}"
       }
     },
     "eligibility": {
@@ -151,51 +67,6 @@
       "noMakeups": "não tem reposições por fazer",
       "subscription": "estado da conta: {{actual}}",
       "generic": "regra \"{{attribute}}\" não cumprida"
-    },
-    "priority": {
-      "levelSame": "mesmo nível",
-      "levelBelow": "{{n}} abaixo",
-      "levelAbove": "{{n}} acima",
-      "levelUnknown": "nível desconhecido",
-      "justifiedMisses": "faltas justificadas {{pct}}%",
-      "makeupsOwed_zero": "nenhuma aula por repor",
-      "makeupsOwed_one": "{{count}} aula por repor",
-      "makeupsOwed_other": "{{count}} aulas por repor",
-      "attendance": "assiduidade {{pct}}%",
-      "playingSide": {
-        "exact": "lado certo",
-        "both": "joga dos dois lados",
-        "other": "outro lado"
-      },
-      "subscription": {
-        "active": "conta ativa",
-        "inactive": "conta inativa"
-      },
-      "unknown": "—"
-    },
-    "sides": {
-      "left": "esquerdo",
-      "right": "direito",
-      "both": "ambos",
-      "none": "indiferente"
-    },
-    "sideReason": {
-      "noSides": "Ninguém no teu plantel joga de um lado definido, por isso a vaga mantém o lado de quem faltou.",
-      "fewer": {
-        "left": "Contando quem vai e as vagas abertas (cada uma no lado a que está reservada), a aula fica com {{left}} de esquerda e {{right}} de direita. Convidamos esquerda até os lados ficarem equilibrados; se entretanto a aula mudar, os convites do lado que já não é preciso são retirados.",
-        "right": "Contando quem vai e as vagas abertas (cada uma no lado a que está reservada), a aula fica com {{left}} de esquerda e {{right}} de direita. Convidamos direita até os lados ficarem equilibrados; se entretanto a aula mudar, os convites do lado que já não é preciso são retirados."
-      },
-      "tie": {
-        "left": "Contando quem vai e as vagas abertas (cada uma no lado a que está reservada), a aula fica com {{left}} de esquerda e {{right}} de direita e faltou um jogador de esquerda, por isso damos prioridade a esquerda para manter a aula equilibrada.",
-        "right": "Contando quem vai e as vagas abertas (cada uma no lado a que está reservada), a aula fica com {{left}} de esquerda e {{right}} de direita e faltou um jogador de direita, por isso damos prioridade a direita para manter a aula equilibrada."
-      },
-      "balancedAny": "Contando quem vai e as vagas abertas (cada uma no lado a que está reservada), a aula fica equilibrada ({{left}} esquerda + {{right}} direita) e quem faltou não tinha lado definido, por isso o lado não influenciou esta escolha."
-    },
-    "sideRoster": "Agora vão {{goingLeft}} de esquerda e {{goingRight}} de direita (sem quem falta); vagas abertas: {{openLeft}} de esquerda e {{openRight}} de direita.",
-    "levelSource": {
-      "player": "nível do aluno que falta",
-      "class": "nível da aula (o aluno não tem nível)",
-      "none": "nem o aluno nem a aula têm nível"
     },
     "engine": {
       "stage": {
