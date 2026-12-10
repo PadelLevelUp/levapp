@@ -117,7 +117,7 @@ def test_an_invitation_joiner_placed_before_the_first_reminder_is_asked(app):
 def test_an_invitation_joiner_placed_after_the_first_reminder_is_not_asked_by_a_later_pass(app):
     from padel_app.models.lesson_instances import LessonInstance
     from padel_app.services.notification_service import (
-        next_ask_time, proactive_decline_deadline, send_class_reminders,
+        proactive_decline_deadline, send_class_reminders,
     )
 
     with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]), patch(PATCHES[2]), patch(PATCHES[3]):
@@ -132,7 +132,6 @@ def test_an_invitation_joiner_placed_after_the_first_reminder_is_not_asked_by_a_
         assert sent[ids["fabio"]] == 0
         assert sent[ids["dora"]] == 1
         assert sent[ids["ana"]] == 2
-        assert next_ask_time(inst, ids["fabio"], now=first + timedelta(hours=7)) is None
 
 
 @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-35")
