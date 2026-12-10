@@ -11,12 +11,13 @@ variable "zone" {
   default = "europe-west1-b"
 }
 
-# delivery.staging-host rule 5: the size is the owner's choice. e2-small sustains half a core; one
-# engine pass is about 16 CPU-seconds (measured 2026-12-09), which an e2-micro's quarter core cannot
-# sustain once a minute. Resizing is a stop, this change and a start (allow_stopping_for_update).
+# delivery.staging-host rule 5: the size is the owner's choice: e2-micro (2026-12-10, to save cost).
+# One engine pass is about 16 CPU-seconds (measured on production 2026-12-09), more than an e2-micro's
+# quarter core sustains once a minute, so staging's pass is expected to run at or over its minute.
+# Resizing (e2-small sustains half a core) is a stop, this change and a start (allow_stopping_for_update).
 variable "machine_type" {
   description = "Machine type of the staging VM"
-  default     = "e2-small"
+  default     = "e2-micro"
 }
 
 # The deploy user and its PUBLIC key: the only key material in this stack (rule 4). Passed at apply
