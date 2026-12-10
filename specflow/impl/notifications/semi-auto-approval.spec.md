@@ -95,6 +95,14 @@ The new-engine answer (swap step 7, PAD-919):
   ({{count}})". Also proposed: the singular "Sim (1 retirado)" / "Yes (1 removed)"; the remove and restore
   labels for assistive tech, "Retirar {{name}} da lista" / "Remove {{name}} from the list" and "Repor
   {{name}} na lista" / "Put {{name}} back on the list".
+- **N5a. The old engine's approval messages since PAD-944 wave 5 (the lead's decision, 10 Dec 2026; the
+  owner can reverse it).** The clients carry only N5's card. An old `replacement_approval` message (an old
+  bundle; prod 10 Dec 2026: 124 such messages, all decided, the last of 25 Oct, each with a non-empty text)
+  shows, on web and iOS, its stored text and nothing else; a blank text shows the neutral line "Pedido de
+  aprovação antigo" / "Old approval request". What the history message no longer shows: the card rules
+  4, 4b, 7a and 11 drew (each spot's outcome, approved now or at the window, ignored, filled or expired, the
+  queue list, the reasons of an empty queue) and its buttons, which answered `stale` since wave 3b anyway.
+  The class view shows only N1's state; the attendance sheet's answer carries no `approvalBundle` (rule 7).
 
 The card's new words (N5) are proposed, for the owner's approval.
 
@@ -257,7 +265,7 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **And** on web and iOS the block shows the empty state followed by "1 excluído pelo treinador" /
   "1 excluded by the coach"; a vacancy with a non-empty queue carries no `emptyQueueReasons`
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-8: Identical open-spot lists are one block, freed spots never are (rule 7a)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-8: Identical open-spot lists are one block, freed spots never are (rule 7a) — retired by PAD-944 wave 5 (the old card is gone from both clients, N5a)
 - **Given** a bundle with 8 open spots: 3 left-side spots with list A, 5 right-side spots with list B, and Bob's freed spot with list A
 - **When** the card renders, on web and iOS
 - **Then** it shows three blocks: "3 vagas · prioridade esquerda" over list A, "5 vagas · prioridade direita" over list B, and Bob's own block over list A
@@ -288,7 +296,7 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **Then** the vacancy becomes approval_status "approved"
 - **And** invitations are sent right away, bypassing the invitation window
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-13: Window already open: reduced button set
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-13: Window already open: reduced button set — retired by PAD-944 wave 5 (the old card is gone from both clients, N5a)
 - **Given** a pending prompt whose invitation window is already open
 - **Then** the prompt offers only **"Yes, right now"** (the scheduled option is not shown; the class's card also offers **"Ignorar"**)
 - **When** the coach responds **"Yes, right now"**
@@ -485,6 +493,13 @@ test: `frontend/apps/mobile/src/features/notifications/engine-approval-class-sta
 - **Then** the same cards show
 test: `frontend/apps/web/src/components/notifications/engineApprovalClassState.test.ts` › `the class card follows the session's approval state across re-reads`
 
+
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-46: An old approval message shows its text only (new-engine section N5a)
+- **Given** an old `replacement_approval` message in the coach's Assistant conversation, with a stored text, and another with a blank text
+- **When** the conversation is shown, on web and on iOS
+- **Then** the first shows its stored text, with no approval card and no approval buttons, and the second shows "Old approval request" / "Pedido de aprovação antigo"
+- **And** an engine request's message still shows N5's card
+test: `frontend/apps/web/src/components/messages/MessageBubble.newEngine.test.tsx` › `[NOTIFICATIONS-SEMI-AUTO-APPROVAL-46] shows its stored text only: no card and no approval buttons` (+3 more)
 ### Open questions
 - Does semi-automatic mode survive the engine swap (swap decision 2)? — decision (owner, 2026-11-11):
   kept, as the hold of `notifications.engine-planning` rule 14 (the shape is the coordinator's,
