@@ -565,15 +565,19 @@ export default function SettingsPage() {
 
   // settings.explicit-save rule 3: the tab's one Save runs every unsaved section's part, in turn. A
   // part that fails stays unsaved (its section keeps its draft) and is named; the rest are clean.
+  // A part may answer a notice about what its save did (notifications.config rule 3a); it is read in
+  // this one toast, never as a toast of its own that this one would replace (NOTIFICATIONS-CONFIG-102).
   const handleSave = async () => {
     setIsSaving(true);
     const failed: string[] = [];
+    const notices: string[] = [];
     try {
       for (const sectionId of [...unsavedSections]) {
         const saver = savers.current.get(sectionId);
         if (!saver) continue;
         try {
-          await saver.save();
+          const notice = await saver.save();
+          if (notice) notices.push(notice);
         } catch (error) {
           failed.push(failedPartText(saver.label, error));
         }
@@ -584,14 +588,14 @@ export default function SettingsPage() {
     if (failed.length > 0) {
       toast({
         title: t("settings.toast.couldNotSaveTitle"),
-        description: t("settings.toast.couldNotSaveParts", { parts: failed.join("; ") }),
+        description: [t("settings.toast.couldNotSaveParts", { parts: failed.join("; ") }), ...notices].join(" "),
         variant: "destructive",
       });
       return;
     }
     toast({
       title: t("settings.toast.settingsSavedTitle"),
-      description: t("settings.toast.settingsSavedDescription"),
+      description: notices.length > 0 ? notices.join(" ") : t("settings.toast.settingsSavedDescription"),
     });
   };
 

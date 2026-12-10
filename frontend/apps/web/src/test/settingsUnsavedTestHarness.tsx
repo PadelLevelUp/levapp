@@ -41,18 +41,23 @@ export function SettingsUnsavedTestHarness({ children }: { children: React.React
     else savers.current.delete(sectionId);
   }, []);
   const [failed, setFailed] = useState<string[]>([]);
+  // The notices the savers answered (NOTIFICATIONS-CONFIG-102), as `data-testid="save-notices"`.
+  const [notices, setNotices] = useState<string[]>([]);
   const save = async () => {
     const bad: string[] = [];
+    const said: string[] = [];
     for (const id of [...ids].sort()) {
       const saver = savers.current.get(id);
       if (!saver) continue;
       try {
-        await saver.save();
+        const notice = await saver.save();
+        if (notice) said.push(notice);
       } catch (error) {
         bad.push(failedPartText(id, error));
       }
     }
     setFailed(bad);
+    setNotices(said);
   };
 
   return (
@@ -64,6 +69,7 @@ export function SettingsUnsavedTestHarness({ children }: { children: React.React
           save
         </button>
         <div data-testid="save-failed">{failed.join(",")}</div>
+        <div data-testid="save-notices">{notices.join(",")}</div>
       </SettingsSaveContext.Provider>
     </SettingsUnsavedContext.Provider>
   );

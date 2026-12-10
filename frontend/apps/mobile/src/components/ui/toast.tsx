@@ -24,12 +24,21 @@ const MAX_VISIBLE_TOASTS = 3;
 const ENTER_DURATION_MS = 200;
 const EXIT_DURATION_MS = 150;
 
-/** Minimal sonner-style store: module-level state + subscriber list, read via useSyncExternalStore. */
+/**
+ * Minimal sonner-style store: module-level state + subscriber list, read via useSyncExternalStore.
+ * client.pull-to-refresh rule 7 (CLIENT-PULL-TO-REFRESH-11): every toast raised is kept, in order. The
+ * host shows the first `MAX_VISIBLE_TOASTS`; the rest wait and show as a slot frees. A toast's timer
+ * starts when its item mounts (it is shown), so a queued toast gets its full time. Before, a fourth
+ * toast pushed the oldest out unseen.
+ */
 let toasts: ToastRecord[] = [];
+/** What the host shows; rebuilt only on a change, so useSyncExternalStore sees a stable snapshot. */
+let visible: ToastRecord[] = [];
 const listeners = new Set<() => void>();
 let nextId = 0;
 
 function emit() {
+  visible = toasts.slice(0, MAX_VISIBLE_TOASTS);
   listeners.forEach((listener) => listener());
 }
 
@@ -39,14 +48,12 @@ function subscribe(listener: () => void) {
 }
 
 function getSnapshot() {
-  return toasts;
+  return visible;
 }
 
 function addToast(variant: ToastVariant, message: string, description?: string) {
   const id = ++nextId;
-  toasts = [...toasts, { id, variant, message, description }].slice(
-    -MAX_VISIBLE_TOASTS
-  );
+  toasts = [...toasts, { id, variant, message, description }];
   emit();
   return id;
 }

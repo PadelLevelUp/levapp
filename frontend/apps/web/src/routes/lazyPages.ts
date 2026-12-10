@@ -1,4 +1,5 @@
 import { lazyWithReload } from "@/lib/lazyWithReload";
+import { audienceFromParams, type Audience } from "@/site/audience";
 
 /**
  * client.route-loading rules 1 and 3 (PAD-585): the only place the app imports a page.
@@ -36,7 +37,8 @@ const loaders = {
   RegisterPage: () => import("@/pages/RegisterPage"),
   SettingsPage: () => import("@/pages/SettingsPage"),
   SignUpPage: () => import("@/pages/SignUpPage"),
-  SitePage: () => import("@/site/SitePage"),
+  // auth.landing-page rule 22 (PAD-955): also waits for the URL's audience page (loadSitePage).
+  SitePage: () => loadSitePage(),
   // PAD-656: each audience page of the site is its own chunk (SitePage renders the URL's one).
   SiteCoachesPage: () => import("@/site/pages/CoachesPage").then((m) => ({ default: m.CoachesPage })),
   SitePlayersPage: () => import("@/site/pages/PlayersPage").then((m) => ({ default: m.PlayersPage })),
@@ -53,6 +55,76 @@ const loaders = {
 } as const;
 
 export type PageName = keyof typeof loaders;
+
+type SiteAudiencePages = {
+  coaches: Awaited<ReturnType<typeof loaders.SiteCoachesPage>>["default"];
+  players: Awaited<ReturnType<typeof loaders.SitePlayersPage>>["default"];
+  others: Awaited<ReturnType<typeof loaders.SiteOthersPage>>["default"];
+};
+
+/** The audience page `loadSitePage` loaded before React got `SitePage` (at most one). */
+const loadedSiteAudiencePages: Partial<SiteAudiencePages> = {};
+
+/**
+ * auth.landing-page rule 22 (PAD-955): how long `SitePage` waits for the URL's audience page before
+ * it is handed to React anyway. With the chunk held back in the Linux probe the frame painted 0.48 to
+ * 0.63 s before the hero, so 2 s is about three times the longest hold seen; on a stalled network the
+ * frame and its consent banner wait at most 2 s more than before the rule.
+ */
+export const SITE_AUDIENCE_WAIT_MS = 2000;
+
+/**
+ * auth.landing-page rule 22 (PAD-955): `SitePage`'s chunk is handed to React only once the URL's
+ * audience page has loaded too, and `SitePage` renders that page directly (`loadedSiteAudiencePage`)
+ * instead of through its lazy wrapper, so the frame and the hero reach the screen in one commit.
+ * When the frame painted first, the hero's heading became a second, later largest paint.
+ *
+ * The wait is capped at `SITE_AUDIENCE_WAIT_MS`: past it, `SitePage` goes to React and the page
+ * follows through its lazy wrapper behind the placeholder, as before the rule. A page that lands
+ * after the hand-over is not recorded, so a mounted site never swaps the lazy wrapper for the loaded
+ * component (that would remount the page). A failed audience load is left to the lazy wrapper, which
+ * reloads once like every page (rule 4 of client.route-loading).
+ */
+async function loadSitePage() {
+  const audience = audienceFromParams(new URLSearchParams(window.location.search));
+  let handedOver = false;
+  const page = loadSiteAudiencePage(audience).then(
+    (keep) => {
+      if (!handedOver) keep();
+    },
+    () => undefined,
+  );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cap = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, SITE_AUDIENCE_WAIT_MS);
+  });
+  try {
+    const [site] = await Promise.all([import("@/site/SitePage"), Promise.race([page, cap])]);
+    return site;
+  } finally {
+    handedOver = true;
+    clearTimeout(timer);
+  }
+}
+
+/** Loads the audience page; the returned function records it for `SitePage`'s first render. */
+async function loadSiteAudiencePage(audience: Audience): Promise<() => void> {
+  if (audience === "coaches") {
+    const Page = (await loaders.SiteCoachesPage()).default;
+    return () => void (loadedSiteAudiencePages.coaches = Page);
+  }
+  if (audience === "players") {
+    const Page = (await loaders.SitePlayersPage()).default;
+    return () => void (loadedSiteAudiencePages.players = Page);
+  }
+  const Page = (await loaders.SiteOthersPage()).default;
+  return () => void (loadedSiteAudiencePages.others = Page);
+}
+
+/** The audience page already loaded with `SitePage`, to render without suspending; else undefined. */
+export function loadedSiteAudiencePage<A extends Audience>(audience: A): SiteAudiencePages[A] | undefined {
+  return loadedSiteAudiencePages[audience];
+}
 
 /** Pages reachable from `AppLayout`'s menu: prefetched once a signed-in screen is up (rule 3). */
 export const MENU_PAGES: readonly PageName[] = [
