@@ -111,12 +111,10 @@ def _seed(app, *, reminder_count, hours_between=2.0, n_players=3):
 def _materialise(app, ids):
     """The occurrence, materialised with no ask pass armed (setup, not under test)."""
     from padel_app.models.lessons import Lesson
-    from padel_app.scheduler import _asks_suppressed
     from padel_app.services.lesson_service import get_or_materialize_instance
 
     with app.app_context():
-        with _asks_suppressed():
-            instance = get_or_materialize_instance(db.session.get(Lesson, ids["lesson_id"]), ids["date"])
+        instance = get_or_materialize_instance(db.session.get(Lesson, ids["lesson_id"]), ids["date"])
         db.session.commit()
         return instance.id
 

@@ -38,7 +38,7 @@ def test_the_old_engine_never_acts_on_a_new_engine_session(app):
     close nothing for that occurrence; the coach's old-engine occurrence is processed as today."""
     from padel_app.models.vacancy import Vacancy
     from padel_app.services.engine_switch import engine_for, switch_coach
-    from padel_app.services.notification_service import process_invitation_batches, send_next_on_decline_for
+    from padel_app.services.notification_service import process_invitation_batches
     from padel_app.services.replacement_approval_service import create_vacancy_approval_prompt
 
     store, coach_id, opened, not_opened = _classes(app)
@@ -50,7 +50,6 @@ def test_the_old_engine_never_acts_on_a_new_engine_session(app):
 
     process_invitation_batches(now=NOW)
     process_invitation_batches(now=LATER - timedelta(hours=12))      # its window is open by now
-    send_next_on_decline_for(leftover.id)
     assert create_vacancy_approval_prompt(pending.id, coach_id) is None
 
     for vacancy in (leftover, pending):
@@ -143,7 +142,7 @@ def test_no_old_engine_job_is_armed_for_a_new_engine_session(app, live_scheduler
                                       trigger="date", run_date=LATER)
     live_scheduler._scheduler.add_job(func=print, id=live_scheduler.approval_now_job_id(int(not_opened), leftover.id),
                                       trigger="date", run_date=LATER)
-    live_scheduler._scheduler.add_job(func=print, id=live_scheduler.decline_next_job_id(leftover.id, 1),
+    live_scheduler._scheduler.add_job(func=print, id=f"decline_next_{leftover.id}_1",
                                       trigger="date", run_date=LATER)
     assert len(_jobs(live_scheduler, not_opened)) >= 4
 
@@ -153,8 +152,6 @@ def test_no_old_engine_job_is_armed_for_a_new_engine_session(app, live_scheduler
     assert f"reminder_{opened}" in _jobs(live_scheduler, opened)            # the draining one keeps its own
     assert live_scheduler.arm_invitations_now(int(not_opened), coach_id) is False
     assert live_scheduler.arm_approval_now(int(not_opened), coach_id, leftover.id) is False
-    assert live_scheduler.arm_next_on_decline(leftover.id, 2) is False
-    live_scheduler.arm_past_due_pass(int(not_opened), LATER)
     assert _jobs(live_scheduler, not_opened) == []
 
 

@@ -238,27 +238,6 @@ def test_a_co_coached_class_follows_its_primary_coach(app):
     assert store.sessions() == ()
 
 
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-50")
-def test_an_absence_on_a_new_engine_session_opens_no_old_vacancy(app):
-    """The old tick only old-engine sessions: a regular's No on an adopted session opens no vacancy,
-    so the old batch sweep has nothing to start."""
-    from padel_app.services.engine_switch import switch_coach
-    from padel_app.services.notification_service import (
-        _ensure_vacancy_for_player,
-        _trigger_vacancy_for_player,
-        process_invitation_batches,
-    )
-
-    store, coach_id, _, not_opened = _classes(app)
-    switch_coach(coach_id, now=NOW)
-    inst = _instance(not_opened)
-    regular = inst.presences[0].player_id
-    _trigger_vacancy_for_player(inst, coach_id, regular)
-    assert _ensure_vacancy_for_player(inst, coach_id, regular) is None
-    assert _old_vacancies(not_opened) == 0
-    assert process_invitation_batches(now=LATER - timedelta(hours=12)) == 0
-
-
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-67")
 def test_a_pending_approval_counts_as_started_and_adoption_closes_unstarted_vacancies(app):
     """Two sessions whose windows have not opened, each with an old vacancy from an early absence that

@@ -311,7 +311,7 @@ batch 2; `notifications.config` rule 18's cutover).
 - **And** the class sheet does not show "reminder sent" for them until the new one goes out
 - **Reading (PAD-944 wave 2b):** "one pass is armed" is the old engine's late ask, retired with rule 18; the cap and the retired bubble hold.
 
-#### NOTIFICATIONS-REMINDERS-14: Quiet hours defer the ask to the morning
+#### NOTIFICATIONS-REMINDERS-14: Quiet hours defer the ask to the morning — retired by PAD-944 wave 3b (`next_ask_time`, the late ask's instant, goes with the old engine; rule 18 is retired)
 - **Given** a coach with quiet hours enabled and a student added at 02:00 on the club's clock
 - **Then** the ask is scheduled for the end of quiet hours, never for a time already past
 - **And** nothing is armed at all when the earliest permitted moment is at or after the class start
