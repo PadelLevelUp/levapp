@@ -1,4 +1,4 @@
-"""attendance.confirm new-engine readings (ATTENDANCE-CONFIRM-54): on a new-engine session the class payload's
+"""attendance.confirm new-engine readings (ATTENDANCE-CONFIRM-55): on a new-engine session the class payload's
 ``canDeclineProactively`` is the engine's own test for the student viewing it: before the cancellation cutoff and
 no attendance request sent to them yet. Before, it was the reminder instant alone, which disagreed with what the
 engine records when the coach had asked by hand before that instant, or when no request was ever sent after it.
@@ -50,7 +50,7 @@ def _says_no(session, student):
     return Presence.query.filter_by(lesson_instance_id=int(session), player_id=int(student)).one().response
 
 
-@pytest.mark.criterion("ATTENDANCE-CONFIRM-54")
+@pytest.mark.criterion("ATTENDANCE-CONFIRM-55")
 def test_on_a_new_engine_session_the_flag_is_the_engines_own_test(app):
     from padel_app.models.lesson_instances import LessonInstance
     from padel_app.services.engine_entry import coach_asks_attendance
@@ -63,7 +63,7 @@ def test_on_a_new_engine_session_the_flag_is_the_engines_own_test(app):
     assert _says_no(s, student) == "declined"
 
 
-@pytest.mark.criterion("ATTENDANCE-CONFIRM-54")
+@pytest.mark.criterion("ATTENDANCE-CONFIRM-55")
 def test_no_request_ever_sent_is_proactive_until_the_cutoff(app):
     # The reminder instant (17:00) has passed but nothing was ever sent, and the cutoff (19:00) is ahead: proactive.
     store, s, student = _class(app, reminder_hours=3, cutoff_hours=1)
@@ -72,7 +72,7 @@ def test_no_request_ever_sent_is_proactive_until_the_cutoff(app):
 
 
 
-@pytest.mark.criterion("ATTENDANCE-CONFIRM-54")
+@pytest.mark.criterion("ATTENDANCE-CONFIRM-55")
 def test_after_the_cutoff_the_flag_is_false_whatever_was_sent(app):
     # The cutoff (17:00) has passed, the reminder instant (19:00) has not: the engine records the No late.
     store, s, student = _class(app, reminder_hours=1, cutoff_hours=3)

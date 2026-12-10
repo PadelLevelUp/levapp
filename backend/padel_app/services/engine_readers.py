@@ -198,7 +198,7 @@ def class_engine_fields(obj) -> dict:
 
 
 def engine_proactive_open(instance, player_id: int, config=None, now: datetime | None = None) -> bool:
-    """attendance.confirm new-engine readings (ATTENDANCE-CONFIRM-54): whether a No from ``player_id`` now would be
+    """attendance.confirm new-engine readings (ATTENDANCE-CONFIRM-55): whether a No from ``player_id`` now would be
     recorded ``proactive_decline``, by the store's own test (engine_store ``Absence``): before the cancellation
     cutoff (later is late, ``cancelled``) and no attendance request sent to them yet (a ``reminder_attempts`` row
     sent at or before now, a voided one included, makes it ``declined``)."""
