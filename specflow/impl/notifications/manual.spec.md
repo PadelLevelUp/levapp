@@ -276,6 +276,12 @@ test: `backend/padel_app/tests/test_pad966_blocked_causes_covered.py` › `test_
 test: `frontend/apps/web/src/components/calendar/ManualNotificationModal.refusals.test.tsx` › `[NOTIFICATIONS-MANUAL-20] web says the class has no open spot on a 409 NO_OPEN_SPOT`
 test: `frontend/apps/mobile/src/features/calendar/notify-modal.refusals.test.tsx` › `[NOTIFICATIONS-MANUAL-20] iOS says the class has no open spot on a 409 NO_OPEN_SPOT`
 
+#### NOTIFICATIONS-MANUAL-21: On iOS the send puts the keyboard away, so its answer is seen (build-41 pass)
+- **Given** the coach searched in the iOS picker, so the keyboard is up, and chose a student
+- **When** they tap send
+- **Then** the keyboard goes away before the send, so the toast that answers it (sent, a refusal's cause, MANUAL-20's line, a failure) is not drawn under the keyboard; before, every one of them sat behind it, unseen, while the picker stayed open (simulator, 10 Dec)
+test: `frontend/apps/mobile/src/features/calendar/notify-modal.refusals.test.tsx` › `[NOTIFICATIONS-MANUAL-21] the send puts the keyboard away first`
+
 ### Not this spec
 - Web's picker order (PAD-838, lead's decision 2026-11-13). `ManualNotificationModal.tsx` keeps the search after the
   groups: on a desktop browser no keyboard covers the list, and mobile Safari is unverified. Whether web takes iOS's order
@@ -285,7 +291,7 @@ test: `frontend/apps/mobile/src/features/calendar/notify-modal.refusals.test.tsx
 1. (PAD-933, the stopgap, retired by wave 2) MANUAL-9 to 11 hid the controls on a new-engine class until NM1.
 2. (PAD-932) NM1, NM2 as amended, NM3: rule 9 on both engines, MANUAL-9 to 15, with `notifications.engine-answers` ANSWERS-30, 31, `notifications.engine-tiers` TIERS-23 and `dashboard.blocks` DASHBOARD-BLOCKS-59 to 61 — `services/engine_entry.py` (`coach_invites`), `invitation_engine/`, `services/engine_store.py`, the route, web `ClassDetailSheet` and the dashboard, iOS class screen and dashboard.
 3. (PAD-966) NM4, MANUAL-17 to 19 — `packages/config` `notify-blocked.ts`, pt and en `calendar.json`, web `ManualNotificationModal` and `ClassDetailSheet`, iOS `notify-modal` and `send-reminders-report`; the backend coverage test.
-4. (build-41 simulator pass, 10 Dec) MANUAL-20 — pt and en `calendar.json`, web `ManualNotificationModal`, iOS `notify-modal`: before, both said only the generic failure on a full new-engine class.
+4. (build-41 simulator pass, 10 Dec) MANUAL-20, 21 — pt and en `calendar.json`, web `ManualNotificationModal`, iOS `notify-modal`: before, both said only the generic failure on a full new-engine class, and on iOS every answer's toast sat under the keyboard.
 
 ### Open questions
 - **(PAD-966) "Invite anyway" over a real block?** The ticket asks the coach to be able to invite a student
