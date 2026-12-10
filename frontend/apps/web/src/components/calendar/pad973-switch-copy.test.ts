@@ -28,7 +28,7 @@ describe("PAD-973 switch descriptions", () => {
     expect(hint).not.toMatch(/sempre enviados|always sent/i);
   });
 
-  it.each(LANGS)("[NOTIFICATIONS-CONFIG-89] the coach switch says reminders and invitations on all classes ($lng)", ({ lng, set }) => {
+  it.each(LANGS)("[NOTIFICATIONS-CONFIG-103] the coach switch says reminders and invitations on all classes ($lng)", ({ lng, set }) => {
     const text = set.engine.automaticNotificationsDescription;
     expect(text).toMatch(lng === "pt" ? /Lembretes e convites automáticos em todas as tuas aulas/ : /reminders and invitations for all your classes/);
     expect(text).toMatch(lng === "pt" ? /a app não envia nada por si/ : /sends nothing on its own/);

@@ -94,3 +94,21 @@ describe("notify_sent re-reads the open class only (PAD-773)", () => {
     expect(readIds()).not.toContain(8);
   });
 });
+
+describe("an engine answer touches the open class only (calendar.event-detail ND6)", () => {
+  it("[CALENDAR-EVENT-DETAIL-56] an answer for this class whose row is not shown re-reads this class", async () => {
+    await openSheet();
+    await act(async () => {
+      live.handler!({ type: "notification_responded", payload: { lessonInstanceId: 7, notificationEventId: -31, response: "yes" } });
+    });
+    await waitFor(() => expect(readIds()).toContain(7));
+  });
+
+  it("[CALENDAR-EVENT-DETAIL-56] an answer in another class reads nothing and leaves this list alone", async () => {
+    await openSheet();
+    await act(async () => {
+      live.handler!({ type: "notification_responded", payload: { lessonInstanceId: 8, notificationEventId: -40, response: "no" } });
+    });
+    expect(api.getClassInstance).not.toHaveBeenCalled();
+  });
+});

@@ -414,6 +414,7 @@
       "invitationSent_zero": "Invitation sent to {{count}} students",
       "failedSendInvitations": "Failed to send invitations",
       "classStarted": "This class has already started; invitations are closed.",
+      "noOpenSpot": "This class has no open spots.",
       "alreadyInvited": "Already holding an open invitation for this class: {{names}}",
       "refusedNoOpenSpot": "No open place on a side they play: {{names}}",
       "refusedAlreadyInClass": "Already in the class: {{names}}",
