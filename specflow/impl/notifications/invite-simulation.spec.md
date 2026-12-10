@@ -123,8 +123,8 @@ Old-engine sessions keep today's code and payloads; `CANDIDATE_STAGES` stays for
   priorities, side reasoning and roster, send status, the make-up count, the waiting-list-first list, the
   `max_total_reached` gate) never arrives, so web and iOS no longer carry its result body, its helpers in
   `@levelup/config` or its types; the tutorial shows N2–N6's body exactly as before. Nothing a coach sees
-  changes. (Web's engine body has the "why not this student" lookup; iOS's never had one. That gap predates
-  this wave.)
+  changes. Both clients keep the "why not this student" lookup under the engine's results (settings.tutorials
+  NT5, SETTINGS-TUTORIALS-21: on iOS since #1151's follow-up, 87714b18d), answered by the engine's explain.
 ### Rules
 1. `POST /api/app/notify/invite_simulation` with body `{model, originalId, date, departingPlayerId}`
    runs the simulation. `model`/`originalId`/`date` address the class exactly as
