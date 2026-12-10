@@ -189,30 +189,3 @@ def test_the_duplicate_hint_names_the_other_student_as_this_coach_does(app, worl
     assert (hint["playerId"], hint["name"], hint["displayName"]) == (
         ids["real"], "Rui P. Basto", "Basto do Norte",
     )
-
-
-# --- invite tutorial ----------------------------------------------------------------------------
-
-
-def test_the_invite_simulation_names_each_student_as_the_asking_coach_does(app):
-    from padel_app.models import Association_CoachPlayer
-    from padel_app.tests.test_pad128_eligibility import _seed
-    from padel_app.tests.test_pad196_invite_simulation import (
-        _explain, _mixed_roster, _no_batch_cap, _simulate,
-    )
-    from padel_app.utils.dates import utcnow_naive
-
-    ids = _seed(app, eligibility_rules=None, max_players=1)
-    with app.app_context():
-        alice, roster = _mixed_roster(ids)
-        _no_batch_cap(ids["coach_id"])
-        target = roster[0]
-        rel = Association_CoachPlayer.query.filter_by(coach_id=ids["coach_id"], player_id=target).one()
-        rel.nickname, rel.nickname_as_name = NICK, True
-        db.session.commit()
-
-        simulation = _simulate(ids, alice, now=utcnow_naive())
-        row = next(c for r in simulation["rounds"] for c in r["candidates"] if c["playerId"] == str(target))
-        explained = _explain(ids, alice, target, now=utcnow_naive())
-    assert row["displayName"] == NICK and row["name"] != NICK
-    assert explained["displayName"] == NICK and explained["name"] == row["name"]

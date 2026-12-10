@@ -71,6 +71,10 @@ def _add_class(app, ids, *, days, title, level="5", max_players=4, filled=0, vis
                 enrol(pid, instance, "coach")
             instance_id = instance.id
         db.session.commit()
+        if materialize:
+            from padel_app.tests.seed_helpers import _on_engine
+
+            _on_engine(instance, ids["coach_id"])     # PAD-944 wave 3b: the engine's class, as on prod
         return {"lesson_id": lesson.id, "instance_id": instance_id, "date": start.date().isoformat()}
 
 
