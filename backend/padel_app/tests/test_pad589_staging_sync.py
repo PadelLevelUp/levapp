@@ -56,7 +56,15 @@ case " $* " in
   *" psql "*)
     sql="${@: -1}"
     case "$sql" in
-      *"count(*) from users"*) printf '%s\n' "${STUB_USERS:-185}" ;;
+      *"count(*) from users"*)
+        # PAD-974: the live guard asks the SOURCE database (`-d padel_app`); STUB_SOURCE_USERS=missing
+        # makes that query fail as on staging's own machine, a number answers it (default: as below).
+        case " $* " in
+          *" -d padel_app "*)
+            [ "${STUB_SOURCE_USERS:-}" = missing ] && { echo 'FATAL:  database "padel_app" does not exist' >&2; exit 2; }
+            printf '%s\n' "${STUB_SOURCE_USERS:-${STUB_USERS:-185}}" ;;
+          *) printf '%s\n' "${STUB_USERS:-185}" ;;
+        esac ;;
       *"drop schema"*) [ -n "${STUB_WIPE_FAILS:-}" ] && exit 1; : ;;
       *"count(*)"*) printf '0\n' ;;
       *) : ;;
@@ -235,6 +243,35 @@ def test_live_copies_prod_and_records_no_state(sandbox):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "pg_dump -U 'padel_app_user' -Fc 'padel_app'" in calls
     assert state(sandbox) == f"gs://unit-test-bucket/padel_app/{NEW}"
+
+
+@pytest.mark.criterion("DELIVERY-STAGING-DATA-SYNC-17")
+@pytest.mark.parametrize("source", ["missing", "0"])
+def test_live_refuses_without_the_production_database_on_the_server(sandbox, source):
+    """PAD-974: on staging's own machine the Postgres container holds no padel_app (or an empty one):
+    `live` refuses before stopping anything, stays green, and leaves the state file alone."""
+    (sandbox["home"] / "staging-sync.state").write_text(f"gs://unit-test-bucket/padel_app/{NEW}\n")
+    result, calls = run(sandbox, "live", STUB_SOURCE_USERS=source)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "SKIPPED: live mode needs the production database on this server" in result.stdout
+    for forbidden in ("docker stop", "pg_dump", "pg_restore", "drop schema"):
+        assert forbidden not in calls, forbidden
+    assert state(sandbox) == f"gs://unit-test-bucket/padel_app/{NEW}"
+
+
+@pytest.mark.criterion("DELIVERY-STAGING-DATA-SYNC-18")
+def test_backup_bucket_from_the_environment_wins_over_the_file(sandbox):
+    """PAD-974: staging's machine has no ~/.backup.env; the deploy hands the bucket over. When both
+    exist, the environment's wins (this pins sync-staging-db.sh's behaviour before PAD-974 too)."""
+    other = sandbox["bucket"].parent / "other"
+    (other / "padel_app").mkdir(parents=True)
+    (other / "padel_app" / NEW).write_bytes(b"PGDMP-from-env")
+    sandbox["env"]["STUB_BUCKET_DIR"] = str(other)
+    result, calls = run(sandbox, "auto", BACKUP_BUCKET="gs://bucket-from-env")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "gsutil ls gs://bucket-from-env/padel_app/" in calls
+    assert "unit-test-bucket" not in calls
+    assert restored(sandbox) == b"PGDMP-from-env"
 
 
 def test_an_unknown_mode_is_refused_without_stopping_staging(sandbox):

@@ -18,9 +18,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 DURATIONS = ROOT / "backend" / ".test_durations"
 WORKFLOW = ROOT / ".github" / "workflows" / "backend-tests.yaml"
 SCRIPT = ROOT / "backend" / "scripts" / "merge_shard_durations.py"
-# The lane collects three paths from backend/. pytest spells the ids of the two outside its root
+# The lane collects four paths from backend/. pytest spells the ids of the three outside its root
 # directory by file name alone, so those are checked against the files that exist there.
-OUTSIDE = (ROOT / "frontend" / "apps" / "web" / "e2e" / "scripts", ROOT / "infra" / "k8s" / "tests")
+OUTSIDE = (ROOT / "frontend" / "apps" / "web" / "e2e" / "scripts", ROOT / "infra" / "k8s" / "tests",
+           ROOT / "infra" / "terraform" / "tests")
 
 
 JOB_NAME = "name: pytest (postgres, real migrations, group ${{ matrix.group }}/3)"

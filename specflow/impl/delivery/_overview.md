@@ -41,7 +41,7 @@ they have behaviour worth specifying.
 - `delivery.pre-push-gate` — implemented (PAD-930: `git push` runs the frontend checks only on the pinned Node, `.nvmrc` 24.15.0; Node 25+ or a missing pinned version is refused by name).
 - `delivery.android-nightly-lane` — implementing (PAD-710: the nightly Android Maestro suite as
   parallel shards cut by flow name, each under a watchdog that turns a slow flow into a named red)
-- `delivery.database-backup` — implemented (no ticket: the nightly `pg_dump` of both databases to
+- `delivery.database-backup` — implementing (no ticket: the nightly `pg_dump` of the production database to
   the bucket, the restore check and the cron install the deploy leaves in place)
 - `delivery.backend-config` — implemented (PAD-95, PAD-292: an unset host never points at
   production, a migration refuses a production target outside production, production refuses

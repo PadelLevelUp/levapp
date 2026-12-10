@@ -262,3 +262,20 @@ def test_ci_lanes_collect_the_stack_tests():
     assert commands, "backend-tests.yaml no longer names ../infra/k8s/tests"
     missing = [c.strip() for c in commands if "../infra/terraform/tests" not in c]
     assert not missing, f"pytest commands that skip the stack's tests: {missing}"
+
+
+@pytest.mark.criterion("DELIVERY-STAGING-HOST-11")
+def test_production_account_holds_nothing_on_the_staging_bucket(prod):
+    """PAD-974 clean-up (rule 10): once staging serves from its own machine, production's service
+    account keeps no grant on the staging uploads bucket."""
+    staging = _prod_bucket(prod, "staging")
+    sa = [labels[1] for labels, _ in _blocks(prod, "resource") if labels[0] == "google_service_account"]
+    assert sa, "production's stack declares no service account"
+    for labels, body in _iam_resources(prod):
+        bucket = re.search(r"bucket\s*=\s*(\S+)", body)
+        if not bucket:
+            continue
+        names_staging = bucket.group(1) in ("google_storage_bucket.staging.name", f'"{staging}"')
+        prod_member = any(f"google_service_account.{a}.email" in body for a in sa)
+        assert not (names_staging and prod_member), f"{labels} grants production's account on the staging bucket"
+

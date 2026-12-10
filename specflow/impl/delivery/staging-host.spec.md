@@ -114,6 +114,10 @@ hold.
    `.github/workflows/` changes (`delivery.pre-push-gate` rule 7). The gate's half lands with PR B,
    because its test lives in `backend/padel_app/tests/test_pad930_prepush_node_pin.py`, under the
    deploy's `backend/**` filter. Until then the stack's tests are run by hand before PR A's push.
+10. **(Clean-up, PR C) Production's stack keeps no hold on staging.** Once staging serves from its
+    own machine, `backend/terraform/main.tf` grants production's service account nothing on the
+    staging uploads bucket.
+
 ### Not this spec
 - Preparing the machine (Docker, Postgres, nginx, certificates, swap), the DNS records, the
   certificate copy, the issue bot's move, and stopping then removing the old staging containers on
@@ -261,6 +265,13 @@ test: `backend/padel_app/tests/test_pad974_staging_deploy_target.py` › `test_p
 - **Then** every `pytest` command that names `../infra/k8s/tests`, the `--collect-only` shard-coverage line included, also names `../infra/terraform/tests`
 
 test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_ci_lanes_collect_the_stack_tests`
+
+#### DELIVERY-STAGING-HOST-11: Production's account holds nothing on the staging bucket (rule 10)
+- **Given** `backend/terraform/main.tf`
+- **When** a text test reads its IAM resources
+- **Then** none names the bucket of `google_storage_bucket.staging` with production's service account as member
+
+test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_production_account_holds_nothing_on_the_staging_bucket`
 
 ### Waves
 1. **PR A (inert).** DELIVERY-STAGING-HOST-1 to -6, -10 and -12, on `infra/terraform/staging/**`,

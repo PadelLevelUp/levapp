@@ -238,3 +238,53 @@ def test_without_kubectl_the_gate_fails_by_name(tmp_path):
     assert code != 0, out
     assert "kubectl is not on PATH" in out and "brew install kubectl" in out, out
     assert not [ln for ln in out.splitlines() if K8S_STEP in ln and "pytest" in ln], out
+
+
+# Rule 7 (PAD-974): a change to the staging stack, production's stack or a workflow runs
+# infra/terraform/tests, which CI runs in every backend lane; it needs no kubectl.
+
+TF_STEP = "infra/terraform/tests"
+
+
+def _tf_step_lines(out):
+    return [ln for ln in out.splitlines() if TF_STEP in ln and "pytest" in ln]
+
+
+@pytest.mark.criterion("DELIVERY-PREPUSH-6")
+@pytest.mark.parametrize("path", [
+    "infra/terraform/staging/main.tf", "infra/terraform/tests/test_x.py", "backend/terraform/main.tf",
+    ".github/workflows/deploy-staging.yaml",
+])
+@pytest.mark.parametrize("kubectl", [True, False])
+def test_a_staging_stack_change_runs_the_stack_tests(tmp_path, path, kubectl):
+    r = _backend_repo(tmp_path, path)
+    extra = None if kubectl else {"PREPUSH_KUBECTL": "kubectl-that-is-not-installed"}
+    _, out = _gate(r, _stub_kubectl(tmp_path), tmp_path / "no-nvm", extra=extra)
+    assert _tf_step_lines(out), out
+
+
+@pytest.mark.criterion("DELIVERY-PREPUSH-6")
+def test_full_runs_the_stack_tests(tmp_path):
+    r = _backend_repo(tmp_path, "docs/x.txt")
+    base = {k: v for k, v in git_env().items() if not k.startswith("PREPUSH_")}
+    env = {**base, "PATH": f"{_stub_kubectl(tmp_path)}:{base['PATH']}", "NVM_DIR": str(tmp_path / "no-nvm"),
+           "PREPUSH_BASE": "HEAD~1", "PREPUSH_DRY": "1"}
+    p = subprocess.run(["bash", ".githooks/prepush-gate.sh", "--full"], cwd=r, env=env, capture_output=True, text=True)
+    assert _tf_step_lines(p.stdout + p.stderr), p.stdout + p.stderr
+
+
+@pytest.mark.criterion("DELIVERY-PREPUSH-6")
+@pytest.mark.parametrize("path", [SPEC, "infra/terraform/README.md", "docs/x.txt", "infra/k8s/unset-keys.txt"])
+def test_other_changes_run_no_stack_tests(tmp_path, path):
+    r = _backend_repo(tmp_path, path)
+    _, out = _gate(r, _stub_kubectl(tmp_path), tmp_path / "no-nvm")
+    assert not _tf_step_lines(out), out
+
+
+@pytest.mark.criterion("DELIVERY-PREPUSH-6")
+def test_without_the_venv_a_stack_change_fails_by_name(tmp_path):
+    r = _spec_repo(tmp_path, "infra/terraform/staging/main.tf")
+    code, out = _gate(r, _stub_kubectl(tmp_path), tmp_path / "no-nvm")
+    assert code != 0, out
+    assert "backend/.venv is missing" in out, out
+    assert not _tf_step_lines(out), out

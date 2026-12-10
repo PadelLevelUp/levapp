@@ -6,6 +6,7 @@ arguments it was called with to ``calls.log`` and behaves like the real tool for
 the calls the script makes.
 """
 import os
+import re
 import stat
 import subprocess
 from pathlib import Path
@@ -93,8 +94,9 @@ def sandbox(tmp_path):
         "STUB_BUCKET_DIR": str(bucket_dir),
         "BACKUP_BUCKET": "gs://unit-test-bucket",
         "BACKUP_RETENTION_DAYS": "14",
-        "BACKUP_DATABASES": "padel_app padel_app_staging",
     }
+    # PAD-974: the script's own default list is what runs (production's database only).
+    env.pop("BACKUP_DATABASES", None)
     env.pop("DISCORD_WEBHOOK_URL", None)
     return {"env": env, "home": home, "bucket": bucket_dir}
 
@@ -107,22 +109,38 @@ def run(sandbox, *args, **env_overrides):
     return subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60)
 
 
-def test_dumps_both_databases_inside_the_container_and_uploads_them(sandbox):
+@pytest.mark.criterion("DELIVERY-DATABASE-BACKUP-1")
+def test_dumps_the_production_database_inside_the_container_and_uploads_it(sandbox):
     result = run(sandbox)
     assert result.returncode == 0, result.stdout + result.stderr
 
     calls = (sandbox["home"] / "calls.log").read_text()
-    for db in ("padel_app", "padel_app_staging"):
-        assert f"docker exec postgres pg_dump -U padel_app_user -Fc {db}" in calls
-        objects = sorted((sandbox["bucket"] / db).glob(f"{db}-*.dump"))
-        assert len(objects) == 1, list(sandbox["bucket"].rglob("*"))
-        assert objects[0].read_bytes() == f"PGDMP-{db}-payload".encode()
+    db = "padel_app"
+    assert f"docker exec postgres pg_dump -U padel_app_user -Fc {db}" in calls
+    objects = sorted((sandbox["bucket"] / db).glob(f"{db}-*.dump"))
+    assert len(objects) == 1, list(sandbox["bucket"].rglob("*"))
+    assert objects[0].read_bytes() == f"PGDMP-{db}-payload".encode()
     assert "pg_dump -h" not in calls, "the dump must run inside the container, never on the host"
+    # PAD-974: staging lives on its own machine; its database is never dumped here.
+    assert "padel_app_staging" not in calls
+    assert not (sandbox["bucket"] / "padel_app_staging").exists()
 
     status = (sandbox["home"] / "backup.status").read_text()
     assert status.startswith("ok ")
     assert "BACKUP OK padel_app " in result.stdout
-    assert "BACKUP OK padel_app_staging " in result.stdout
+    assert "BACKUP OK padel_app_staging" not in result.stdout
+
+
+@pytest.mark.criterion("DELIVERY-DATABASE-BACKUP-1")
+def test_the_default_and_the_deployed_list_name_the_production_database_only():
+    """PAD-974: backup.sh's default and the list deploy-prod writes into ~/.backup.env agree."""
+    root = SCRIPT.resolve().parents[2]
+    script = SCRIPT.read_text()
+    default = re.search(r'^BACKUP_DATABASES="\$\{BACKUP_DATABASES:-([^}]*)\}"', script, re.M)
+    assert default and default.group(1).split() == ["padel_app"], default and default.group(1)
+    deploy = (root / ".github" / "workflows" / "deploy-prod.yaml").read_text()
+    written = re.findall(r'echo "BACKUP_DATABASES=([^"]*)"', deploy)
+    assert written == ["padel_app"], written
 
 
 def test_a_failing_dump_exits_non_zero_says_so_and_leaves_no_partial_object(sandbox):

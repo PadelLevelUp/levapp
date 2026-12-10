@@ -36,8 +36,9 @@ reload and a live copy stay available through `workflow_dispatch`.
 1. **Source is the nightly dump.** In `auto` and `reload` modes the source is the newest object
    under `$BACKUP_BUCKET/padel_app/` (`gsutil ls … | sort | tail -1`, the selection
    `backup.sh restore-check` uses; the stamp sorts lexicographically), never the
-   `padel_app_staging/` prefix. `BACKUP_BUCKET` is read from `~/.backup.env` (written by
-   deploy-prod for the same user). The dump is streamed `gsutil cp <object> - | docker exec -i
+   `padel_app_staging/` prefix. `BACKUP_BUCKET` comes from the environment the deploy hands the
+   script (`vars.BACKUP_BUCKET`, `delivery.staging-host` rule 7); only when that is empty is it read
+   from `~/.backup.env` (written by deploy-prod on production's server). The dump is streamed `gsutil cp <object> - | docker exec -i
    postgres pg_restore …`; nothing is written to the VM's disk. An empty object (`gsutil stat`
    Content-Length 0) is never restored.
 2. **The same dump is restored once.** The state file holds the full `gs://` address of the last
@@ -53,7 +54,15 @@ reload and a live copy stay available through `workflow_dispatch`.
    wipe that used to clear it is gone.
 5. **`live` is the PAD-200 path, by hand only.** `live` streams `pg_dump` of `padel_app` into the
    target as before; it runs only from `workflow_dispatch`, never on push. It records no state, so
-   the next `auto` run still restores the next nightly dump.
+   the next `auto` run still restores the next nightly dump. It needs the production database in
+   the same Postgres container. Before anything else in `live` mode the script asks the container
+   for the source: `select count(*) from users` on `$SOURCE_DB`. When that query fails (no such
+   database, as on staging's own machine, PAD-974) or counts no user (an empty `padel_app`, e.g. a
+   container created with production's `POSTGRES_DB` recipe), `live` refuses: it logs
+   `SKIPPED: live mode needs the production database on this server; use auto or reload` and exits
+   0 before the free-space guard and before stopping staging (rule 7's shape: the job stays green by
+   design, and its verdict summary shows the `SKIPPED` line). Where the source has users (the old
+   shared server), `live` runs exactly as before.
 6. **Unchanged from PAD-200:** the target-database and same-as-source guards; the free-space
    guard; the staging app stopped before and always restarted after (EXIT trap); the target
    schema wiped before the restore; the scrub, which since PAD-606 is rule 9's (push
@@ -166,8 +175,8 @@ reload and a live copy stay available through `workflow_dispatch`.
 #### DELIVERY-STAGING-DATA-SYNC-4: Reload and live are explicit (rules 4, 5)
 - **Given** the newest dump is already restored
 - **When** the script runs in `reload` mode **Then** it restores that dump again
-- **When** it runs in `live` mode **Then** it streams `pg_dump padel_app` and leaves the state file
-  unchanged
+- **When** it runs in `live` mode on a server whose Postgres holds `padel_app` **Then** it streams
+  `pg_dump padel_app` and leaves the state file unchanged
 
 #### DELIVERY-STAGING-DATA-SYNC-5: No source, no stop (rule 7)
 - **Given** no dump under the prefix, or no `BACKUP_BUCKET`
@@ -253,13 +262,27 @@ test: `backend/padel_app/tests/test_pad922_tester_logins.py`
 - **And** the other placeholders keep their `pending-…` usernames and no password
 test: `backend/padel_app/tests/test_pad922_tester_logins.py` › `test_on_postgres_a_roster_of_placeholders_still_yields_a_tester_student`
 
+#### DELIVERY-STAGING-DATA-SYNC-17: Live refuses where the production database is not on the server (rule 5)
+- **Given** a Postgres container in which the source query fails (no `padel_app` database), or one in which `padel_app` has no user
+- **When** the script runs in `live` mode
+- **Then** it logs `SKIPPED: live mode needs the production database on this server`, exits 0 (the job stays green by design), and calls neither `docker stop`, `pg_dump` nor `pg_restore`; the state file is unchanged
+- **And** with a source that has users, `live` still streams `pg_dump` (DELIVERY-STAGING-DATA-SYNC-4): the test harness's Postgres stub answers the source query with a user count by default, and a knob makes it fail or answer 0
+test: `backend/padel_app/tests/test_pad589_staging_sync.py` › `test_live_refuses_without_the_production_database_on_the_server`
+
+#### DELIVERY-STAGING-DATA-SYNC-18: The bucket the deploy hands over wins over the file (rule 1)
+- **Given** `BACKUP_BUCKET` in the environment naming one bucket, and `~/.backup.env` naming another
+- **When** the script runs in `auto` mode
+- **Then** it lists dumps under the environment's bucket only (this pins what `sync-staging-db.sh:114-118` does today; the test is green before PR B)
+test: `backend/padel_app/tests/test_pad589_staging_sync.py` › `test_backup_bucket_from_the_environment_wins_over_the_file`
+
 ### Notes
 - PAD-606 (2026-10-11, owner decision): everything personal is scrubbed, usernames included; the
   login instructions (shared password in the staging secrets, `staging-coach`, `staging-student`,
   `user<id>`) are on the ticket.
 - Freshness trade (stated on purpose): staging data is now up to about a day old instead of
   minutes; `reload`/`live` cover the cases where that matters.
-- The restore still runs in the Postgres container prod shares, but once per nightly dump instead
-  of on every push, and it never reads prod's tables.
+- The restore runs once per nightly dump instead of on every push, and it never reads prod's
+  tables. Since PAD-974 it runs in staging's own Postgres on staging's own machine
+  (`delivery.staging-host`).
 - `test_pad498_recovery_code_and_email_change.py` pins the scrub's one-line email UPDATE; it
   stays one line.

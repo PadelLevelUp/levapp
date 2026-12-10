@@ -372,14 +372,17 @@ def test_the_deploys_roll_the_api_through_the_script(workflow, name, ports, upst
     # B-664: the request through nginx goes to the environment's own vhost.
     # B-666: each option only when the checked-out rollout.sh (a rollback's older one) accepts it.
     # PAD-695: --worker when the env file turns WORKER_SPLIT on (delivery.worker-role), filtered too.
-    assert "RO=/home/${{ secrets.GCE_USER }}/rollout.sh" in text
+    # PAD-974 (delivery.staging-host rule 6): staging reaches its own machine through its own deploy user.
+    user = "STAGING_GCE_USER" if workflow == "deploy-staging.yaml" else "GCE_USER"
+    ro_line = "RO=/home/${{ secrets.%s }}/rollout.sh" % user
+    assert ro_line in text
     assert "then WORKER_OPT=\"--worker\"; fi" in text
     assert (f'bash "$RO" --name {name} --ports {ports} --upstream {upstream} $(opt --probe-host {host}) '
             '$(opt --migrate) $([ -z "$WORKER_OPT" ] || opt --worker) $([ "$API_COPIES" != 2 ] || opt --copies 2) '
             f'{drain}$ROLLOUT_MODE --') in text
     if not drain:
         assert "--drain" not in text
-    deploy_step = text.split("RO=/home/${{ secrets.GCE_USER }}/rollout.sh", 1)[0].rsplit("uses: appleboy/ssh-action", 1)[1]
+    deploy_step = text.split(ro_line, 1)[0].rsplit("uses: appleboy/ssh-action", 1)[1]
     assert "command_timeout: 30m" in deploy_step
     assert f"docker stop {name} ||" not in text, "the script stops the old container, after the new one answers"
     assert f"docker run -d --name {name} " not in text
