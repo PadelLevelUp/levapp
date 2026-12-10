@@ -271,6 +271,12 @@ test: `frontend/apps/mobile/src/features/settings/understand-invites-lookup-new-
 test: `frontend/apps/mobile/src/features/settings/understand-invites-screen-lookup.test.tsx` › `[SETTINGS-TUTORIALS-21] the new-engine results carry the lookup, and it explains per spot type`
 test: `frontend/apps/mobile/src/features/settings/understand-invites-screen-lookup.test.tsx` › `[SETTINGS-TUTORIALS-21] the screen's lookup reads "Outro motivo" for an answer with no spot type`
 
+#### SETTINGS-TUTORIALS-22: On iOS a rank of up to three digits stays on one line, and the rows line up (build-41 pass)
+- **Given** an iOS tutorial queue whose ranks run past 9 (the new-engine results' rows, and the old-engine candidate rows)
+- **When** it renders
+- **Then** each rank ("#9", "#10", "#28", up to "#999") sits on one line in a rank column of one fixed width wide enough for it, so every name, and the line under it, starts at the same place; before, the column was 28 pt and "#28" broke over two lines, pushing its row out of line (simulator, 10 Dec)
+test: `frontend/apps/mobile/src/features/settings/understand-invites-tutorial-new-engine.test.tsx` › `[SETTINGS-TUTORIALS-22] a two- or three-digit rank stays on one line in one column width`
+
 ### Notes
 - The Tutorials section is deliberately a registry so the next tutorial is one row and one
   screen, not a new Settings section.
