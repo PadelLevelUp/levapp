@@ -101,6 +101,7 @@ from padel_app.services.message_text import (  # noqa: F401
 )
 from padel_app.services.system_messages import (
     _BLOCKABLE_MESSAGE_TYPES,
+    _notify_coach_of_cancellation,  # noqa: F401 - PAD-914: every system_messages name is re-exported here
     _cancellation_text,
     _cancellation_voice,
     cancellation_preview,
