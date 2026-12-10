@@ -478,10 +478,15 @@ def _decide_join_request(request_id, coach, *, accept: bool, confirm: bool = Fal
     # session gets the same answer (notifications.config rule 18, PAD-944 3b, CONFIG-97).
     from padel_app.services.engine_switch import engine_for
 
-    if _is_closed(instance, now) or engine_for(instance) != "new":
+    if _is_closed(instance, now):
         row.status = "superseded"
         row.decided_at = now
         db.session.commit()
+        _refuse("class_closed", "This class is no longer open", request=serialize_join_request(row))
+    if engine_for(instance) != "new":
+        # PAD-944 review (rule 18, CONFIG-97): not started, only not adopted yet: the class's answer, and the
+        # request stays pending so the coach can accept it once the adoption run gives the class its session.
+        db.session.rollback()
         _refuse("class_closed", "This class is no longer open", request=serialize_join_request(row))
     if _is_full(instance):
         row.status = "superseded"

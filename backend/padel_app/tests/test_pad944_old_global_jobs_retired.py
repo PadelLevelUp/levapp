@@ -60,7 +60,7 @@ def _stored_ids(path):
 
 
 @pytest.mark.parametrize("path", ["lock holder", "leadership off", "released after an E2E hold"])
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-89")
+@pytest.mark.criterion("NOTIFICATIONS-CONFIG-101")
 def test_a_boot_that_runs_the_jobs_removes_the_old_global_jobs(boot, monkeypatch, caplog, path):  # noqa: F811
     monkeypatch.setattr(sched_mod, "_start_push_drainer", lambda app: None)
     # The lock is taken at once: the leadership thread's acquire is what a lock holder runs.
@@ -80,7 +80,7 @@ def test_a_boot_that_runs_the_jobs_removes_the_old_global_jobs(boot, monkeypatch
     assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == []
 
 
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-89")
+@pytest.mark.criterion("NOTIFICATIONS-CONFIG-101")
 def test_a_job_store_client_leaves_the_store_to_the_runner(boot, monkeypatch):  # noqa: F811
     """The API under the split (delivery.worker-role rule 1) never runs the jobs: it removes nothing, so
     it never deletes rows under a live leader of the previous version."""

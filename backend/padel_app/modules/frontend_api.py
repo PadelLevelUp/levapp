@@ -2965,7 +2965,11 @@ def confirm_presences():
     approval_bundle = None
     if cleared_an_absence and presences:
         instance = presences[0].lesson_instance
-        if instance and instance.start_datetime > club_now_naive():
+        from padel_app.services.engine_switch import engine_for
+
+        # notifications.config rule 18 (PAD-944 review, CONFIG-98): with no engine session there is nothing to
+        # re-derive, and the recompute's 409 would answer an error for a save that was written.
+        if instance and instance.start_datetime > club_now_naive() and engine_for(instance) == "new":
             config = get_or_create_config(coach.id)
             if _is_semi_auto(config):
                 # A suggestion born of the cleared absence is withdrawn and the class's

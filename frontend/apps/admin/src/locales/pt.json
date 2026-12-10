@@ -389,6 +389,12 @@
           "overdue": "em atraso",
           "onTime": "a tempo",
           "failures": "Falhas de sessão, 24 h"
+        },
+        "unadopted": {
+          "title": "Aulas que a adoção não consegue adotar",
+          "count": "{{count}} sem sessão do motor",
+          "none": "nenhuma",
+          "coach": "treinador"
         }
       },
       "coaches": {

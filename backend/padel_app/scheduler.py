@@ -11,9 +11,8 @@ Architecture
 Jobs
 ----
 - ``reminder_{instance_id}`` / ``invite_start_{instance_id}`` — DateTrigger — the old engine's class
-  reminder and invitation start, armed only by ``schedule_instance_jobs`` (the debug reminder route)
-- ``pastdue_*``, ``invite_now_*``, ``decline_next_*``, ``approval_now_*`` — the old engine's one-shot
-  jobs; their callers in notification_service, frontend_api and past_due_service go with PAD-944 waves 3a/3b
+  reminder and invitation start, armed only by ``schedule_instance_jobs`` (the debug reminder route); a boot
+  removes stored ones unless ``E2E_DEBUG_ENDPOINTS`` is on (``DEBUG_ONLY_JOB_PREFIXES``)
 - ``engine_tick``                              — IntervalTrigger (1 min) — the new engine's run (PAD-918)
 - ``read_push_receipts``                       — IntervalTrigger (10 min) — redeems Expo tickets (PAD-745)
 - ``prune_delivery_incidents`` / ``retention_sweep`` / ``finance_gcp_import`` — CronTrigger (daily 03:07 / 03:17 / 04:07 UTC)
@@ -22,7 +21,8 @@ Jobs
 Retired (PAD-944, notifications.config rule 18): wave 2a ``process_batches`` (the old engine's 2-minute
 tick) and the daily ``extend_schedule_window`` (``RETIRED_JOB_IDS``); wave 2b the startup pass that
 re-derived every coach's old jobs, the lesson-date jobs ``reminder_lesson_*`` / ``invite_start_lesson_*``
-with their follow-ups, the late ask ``ask_*`` (``RETIRED_JOB_PREFIXES``) and the class-edit hooks.
+with their follow-ups, the late ask ``ask_*`` (``RETIRED_JOB_PREFIXES``) and the class-edit hooks; waves 3a/3b the
+one-shot ``pastdue_*``, ``invite_now_*``, ``decline_next_*`` and ``approval_now_*``, whose runners are gone.
 ``_become_runner`` removes both from the store before it resumes.
 """
 
@@ -382,9 +382,8 @@ def _run_trigger_invitations(instance_id: int, coach_id: int) -> None:
             app.logger.error("trigger_invitations(%s) failed: %s", instance_id, exc)
 
 
-# PAD-944 wave 2b: the three "now" arms below and their runners stay for their callers in
-# notification_service (approval, decline, invitations) and frontend_api (the attendance sheet), all
-# old-engine paths that wave 3b removes; each already refuses a new-engine session.
+# PAD-944: the "now" arms (approval, decline, invitations) and their runners are gone with wave 3b; stored
+# jobs of those families are removed at boot (``RETIRED_JOB_PREFIXES``).
 
 
 def _run_engine_tick() -> None:
@@ -671,7 +670,22 @@ RETIRED_JOB_IDS = ("process_batches", "extend_schedule_window", "extend_schedule
 #: PAD-944 wave 2b: the per-class job families nothing arms any more, whose runners are gone (the
 #: lesson-date reminder and invitation start, with their follow-ups, and the late ask). Removed from the
 #: store by id prefix, before resuming, like ``RETIRED_JOB_IDS``.
-RETIRED_JOB_PREFIXES = ("reminder_lesson_", "invite_start_lesson_", "ask_")
+RETIRED_JOB_PREFIXES = ("reminder_lesson_", "invite_start_lesson_", "ask_",
+                        # PAD-944 review: the one-shot families whose runners and arms waves 3a/3b deleted.
+                        "decline_next_", "approval_now_", "invite_now_", "pastdue_")
+#: PAD-944 review (notifications.config rule 18, CONFIG-100): a class's own reminder and invitation start. Only the
+#: E2E debug route still arms them (``schedule_instance_jobs``); a stored one would run the old reminder pass or
+#: invitations for a class with no engine session, against CONFIG-95. Swept too, unless ``E2E_DEBUG_ENDPOINTS`` is on.
+DEBUG_ONLY_JOB_PREFIXES = ("reminder_", "invite_start_")
+
+
+def retired_job_prefixes(app) -> tuple[str, ...]:
+    """The job families a runner removes at boot: every retired one, and the debug-only ones unless the E2E switch is on."""
+    from padel_app.utils.debug_flags import debug_endpoints_enabled
+
+    with app.app_context():
+        debug = debug_endpoints_enabled()
+    return RETIRED_JOB_PREFIXES if debug else RETIRED_JOB_PREFIXES + DEBUG_ONLY_JOB_PREFIXES
 #: A daily run missed while the leader was paused (a deploy's lock handover) still runs late.
 DAILY_MISFIRE_GRACE_SECONDS = 6 * 3600
 
@@ -800,20 +814,22 @@ def _remove_retired_jobs(sched, logger) -> None:
         logger.info("removed the retired scheduler job %s (PAD-944)", job_id)
 
 
-def _remove_retired_job_families(sched, logger) -> None:
-    """PAD-944 wave 2b: drop every stored job whose id starts with one of ``RETIRED_JOB_PREFIXES``,
+def _remove_retired_job_families(sched, logger, prefixes: tuple[str, ...] | None = None) -> None:
+    """PAD-944 wave 2b: drop every stored job whose id starts with one of ``prefixes`` (``retired_job_prefixes``;
+    by default every retired and debug-only family),
     with one DELETE per prefix on the store's table, so no row naming a removed runner is unpickled.
     A store without a table (the in-memory one: TEST_MODE) holds live jobs and is filtered by id."""
+    prefixes = tuple(prefixes) if prefixes is not None else RETIRED_JOB_PREFIXES + DEBUG_ONLY_JOB_PREFIXES
     for alias, store in list(getattr(sched, "_jobstores", {}).items()):
         table, engine = getattr(store, "jobs_t", None), getattr(store, "engine", None)
         if table is not None and engine is not None:
             removed = 0
             with engine.begin() as conn:
-                for prefix in RETIRED_JOB_PREFIXES:
+                for prefix in prefixes:
                     removed += conn.execute(
                         table.delete().where(table.c.id.startswith(prefix, autoescape=True))).rowcount or 0
         else:
-            ids = [job.id for job in store.get_all_jobs() if job.id.startswith(RETIRED_JOB_PREFIXES)]
+            ids = [job.id for job in store.get_all_jobs() if job.id.startswith(prefixes)]
             for job_id in ids:
                 store.remove_job(job_id)
             removed = len(ids)
@@ -827,7 +843,7 @@ def _become_runner(app, sched) -> None:
     run (PAD-699). The scheduler is paused until here. (Until PAD-944 wave 2b it first re-derived every
     coach's old-engine jobs: the startup pass.)"""
     _remove_retired_jobs(sched, app.logger)
-    _remove_retired_job_families(sched, app.logger)
+    _remove_retired_job_families(sched, app.logger, retired_job_prefixes(app))
     sched.resume()
     _start_push_drainer(app)
 
