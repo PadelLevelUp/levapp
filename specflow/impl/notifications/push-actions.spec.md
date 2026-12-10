@@ -100,9 +100,10 @@ orchestrator's word.
     pending action once it has loaded. The page then answers as in rule 11, through the same client call,
     with its own session. The answer is never put in the window's address (rule 6), and the worker posts
     nothing itself (it has no session, Today). A click on the body is unchanged (rule 5).
-13. **First version: the four student kinds** (open question 2's recommended option (a), as the stream
-    lead's hand-over of 10 Dec 2026 set the first version; the owner's quoted answer covers question 1
-    only, so question 2 stays open for the coach kinds): the attendance request (`notification_reminder`),
+13. **First version: the four student kinds** (open question 2's recommended option (a), in the
+    orchestrator's words relaying the owner's approval on 10 Dec 2026 at 19:05 UTC, "students' four kinds
+    first"; not the owner's own words, so question 2 stays open for the coach kinds): the attendance
+    request (`notification_reminder`),
     the invitation (`notification_invite`, new engine and old), and the waiting-list offer
     (`waiting_list_offer`).
     Only an unanswered message of these kinds gets the category or web actions (`push_category`, #1135).
