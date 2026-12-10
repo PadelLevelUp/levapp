@@ -159,6 +159,14 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
     coach's, and answers `{action}`: `withdrawn`, or for one already ended `confirmed` (answered yes),
     `declined` (answered no), `spot_filled` (sorry or closed).
   - Push payloads and deep links carry no invitation id in those builds; nothing to do there.
+- **NB8. The old engine's invitations are closed for good (PAD-944 wave 4).** Since wave 4 nothing answers
+  or withdraws an old-engine invitation (a `NotificationEvent`): `POST /notify/respond` and
+  `POST /notify/coach_respond` with a positive `notificationEventId`, and `DELETE /notify/invitations/<id>` with a
+  positive id and no `?engine=new`, answer 200 `{"action": "expired"}` and write nothing (no presence, no
+  message, no vacancy change, no push). NB5's `invitationId` bodies, NB6's negative ids and the withdrawal with
+  `?engine=new` are unchanged. This supersedes, for those three routes, what rules 9, 15, 17, 18, 18c and 19 say
+  an old invitation's answer or withdrawal does; the old builds (33–39) read `expired` as a closed invitation (NB6).
+  The reply is the lead's pick, waiting for the owner (Open questions).
 - **NB4. Test ids, one set on both shells**: `invite-respond-yes-<invitationId>`,
   `invite-respond-no-<invitationId>` and `invite-state-<invitationId>-<state>` (`started` once the class
   has started), so one E2E reads both. The old engine's ids stay for old-engine bubbles
@@ -1160,7 +1168,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **Then** 2 NotificationEvents are created with status "sent"
 - **And** invitation messages sent to those 2 players
 
-#### NOTIFICATIONS-INVITATIONS-30: Player accepts invitation
+#### NOTIFICATIONS-INVITATIONS-30: Player accepts invitation — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a NotificationEvent with status "sent" for player Bob
 - **When** Bob responds with action "yes"
 - **Then** the event status becomes "confirmed"
@@ -1217,7 +1225,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **Then** the Vacancy advances to Round 2
 - **And** new matching criteria are applied
 
-#### NOTIFICATIONS-INVITATIONS-37: A student who declines is not invited again in that round (B-056)
+#### NOTIFICATIONS-INVITATIONS-37: A student who declines is not invited again in that round (B-056) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** one open spot, two students eligible in Round 1, and one invitation at a time
 - **When** the first-ranked student declines
 - **Then** the next invitation goes to the other student, and the first student has exactly one
@@ -1318,7 +1326,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **When** both answer "yes" at the same moment
 - **Then** exactly one is enrolled and the other gets the spot-filled answer
 
-#### NOTIFICATIONS-INVITATIONS-52: An answer that waits past the start enrols nobody (PAD-261, PAD-68)
+#### NOTIFICATIONS-INVITATIONS-52: An answer that waits past the start enrols nobody (PAD-261, PAD-68) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a student's "yes" that passed the early "class is over" check
 - **When** the class reaches its start while the answer waits on the lock
 - **Then** nobody is enrolled, the answer is `expired`, and the invitation and the open vacancy are expired
@@ -1380,7 +1388,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **When** two callers try to start it at once (two triggers, or a trigger and the tick)
 - **Then** the start is decided on the vacancy row re-read under `SELECT … FOR UPDATE`, and only the first caller sends
 
-#### NOTIFICATIONS-INVITATIONS-61: Rounds that run out under a live invitation hold the spot (PAD-493, B-259)
+#### NOTIFICATIONS-INVITATIONS-61: Rounds that run out under a live invitation hold the spot (PAD-493, B-259) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** an open vacancy on its last round with an invitation still `sent` and nobody left to invite
 - **When** the round would advance past the last one
 - **Then** the vacancy stays `open` on its last round, and a "yes" to the live invitation enrols the student
@@ -1410,7 +1418,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **And** when a student's offer for the first spot is retired because someone else took it, they are invited for the second spot on the next pass
 - **And** when it is declined instead, they are not
 
-#### NOTIFICATIONS-INVITATIONS-65: A spot whose side flips withdraws its live round-1 invitations of the old side (rule 2d, PAD-581)
+#### NOTIFICATIONS-INVITATIONS-65: A spot whose side flips withdraws its live round-1 invitations of the old side (rule 2d, PAD-581) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a class of 4 with 1 left and 1 right going, two never-filled spots sided left and right, the left spot's round-1 invitations out to Ana and Bia (left) and Carla (both)
 - **When** Duarte, a left student, says yes on the right spot (a widened round)
 - **Then** in that one commit the left spot re-counts to right (2 left / 1 right going), Ana's and Bia's invitations are expired with `retired_reason = "side_balanced"` and their bubbles read `response: "side_balanced"`
@@ -1421,7 +1429,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **When** its next batch runs
 - **Then** round 1 invites right players first, and Ana and Bia are not invited by round 1 of that class again
 
-#### NOTIFICATIONS-INVITATIONS-67: A balance-withdrawn student may join the waiting list while the class has places (rule 2d, PAD-581)
+#### NOTIFICATIONS-INVITATIONS-67: A balance-withdrawn student may join the waiting list while the class has places (rule 2d, PAD-581) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** Ana's invitation withdrawn for balance, the class with a place open and open spots hidden
 - **When** Ana joins the class's waiting list from the bubble
 - **Then** she holds an active row; a student never invited to the class is still refused `has_spots`
@@ -1447,7 +1455,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **Then** the older right spot is `filled`, the newer one re-counts to left in the same commit, and
   Tiago's invitation is withdrawn for balance (`retired_reason = "side_balanced"`)
 
-#### NOTIFICATIONS-INVITATIONS-71: Every fill retires the others as "spot_filled" (rule 15, PAD-609)
+#### NOTIFICATIONS-INVITATIONS-71: Every fill retires the others as "spot_filled" (rule 15, PAD-609) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** Ana and Bruno invited to Friday's one spot, and Carla and Dinis invited to it by hand
 - **When** the coach records Ana's yes (or Ana answers yes herself)
 - **Then** Bruno's bubble reads `response: "spot_filled"` and offers the waiting list
@@ -1460,7 +1468,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **When** the spot is still open
 - **Then** Bruno's invitation is still live, he is not invited again for it, and his yes takes the spot
 
-#### NOTIFICATIONS-INVITATIONS-73: An invited student joins the waiting list with open spots hidden (rule 15, PAD-609)
+#### NOTIFICATIONS-INVITATIONS-73: An invited student joins the waiting list with open spots hidden (rule 15, PAD-609) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** the coach's open spots hidden, and Bruno's invitation retired because Ana took the spot
 - **When** Bruno joins that class's waiting list from the bubble
 - **Then** he holds an active row on it
@@ -1476,7 +1484,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **When** the second spot's round 1 finds nobody it can ask
 - **Then** it moves to round 2 on the next tick and asks a student only round 2 admits; only a last round in that state waits
 
-#### NOTIFICATIONS-INVITATIONS-76: A holder the round would never ask does not hold a spot (PAD-497, rule 18)
+#### NOTIFICATIONS-INVITATIONS-76: A holder the round would never ask does not hold a spot (PAD-497, rule 18) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a student the coach excluded from automatic invitations, holding the coach's manual invitation for the class
 - **When** a spot's round has nobody else to ask
 - **Then** the spot moves on (an earlier round) or expires (the last round) — it does not wait on that student
@@ -1514,7 +1522,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **When** that invitation expires
 - **Then** class A's next wave no longer gives them `pending_invite_same_day`
 
-#### NOTIFICATIONS-INVITATIONS-83: A yes withdraws the same-day invitations, and that is not a 'no' (rule 18c, PAD-775)
+#### NOTIFICATIONS-INVITATIONS-83: A yes withdraws the same-day invitations, and that is not a 'no' (rule 18c, PAD-775) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** the student invited to class A, then by hand to B's class the same day (B keeps rule 6e on)
 - **When** the student says yes to class A
 - **Then** B's invitation is `expired` with `retired_reason` `booked_same_day`, no `answer`, and its
@@ -1547,7 +1555,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **When** the accept holds V1 and the sender reaches its lock section
 - **Then** both finish without a database deadlock: the sender waits for V1 (rule 10's order) and then finds the spot taken
 
-#### NOTIFICATIONS-INVITATIONS-89: A coach withdraws a pending invitation (rule 19, PAD-548)
+#### NOTIFICATIONS-INVITATIONS-89: A coach withdraws a pending invitation (rule 19, PAD-548) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a class with one open vacancy whose current invitation to Dinis is `sent`, Dinis also on the class's waiting list, and Eva the next eligible candidate
 - **When** the coach calls `DELETE /api/app/notify/invitations/<Dinis's event id>`
 - **Then** the answer is `{"action": "withdrawn"}`, Dinis's invitation is `expired` with `answer` NULL and `withdrawn_by_coach_at` set, his bubble's metadata is `responded: true` with a non-answer response, his waiting-list entry is inactive with no credit spent
@@ -1559,25 +1567,25 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **When** the engine sends the next batch for that occurrence
 - **Then** Dinis is tagged `declined_this_class` in `evaluate_candidates` and receives no invitation, while a manual invitation from the coach still reaches him
 
-#### NOTIFICATIONS-INVITATIONS-91: The coach's recorded answer reaches the student's chat (rule 9, PAD-563)
+#### NOTIFICATIONS-INVITATIONS-91: The coach's recorded answer reaches the student's chat (rule 9, PAD-563) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** Dinis holds a `sent` invitation whose message shows Yes/No in his chat
 - **When** the coach records his "yes" (or his "no") from the class detail
 - **Then** the invitation message's metadata reads `responded: true`, `response: "yes"` (or `"no"`), `answeredBy: "coach"`, written in the one commit that records the answer
 - **And** a `message_edited` for that message is published to Dinis and the coach after that commit, never before it
 - **And** both shells show "Marcado como aceite pelo treinador" (or "… recusado …") with no buttons, to Dinis and to the coach, without a reload (test id `invite-recorded-by-coach` replaces `invite-accepted` / `invite-declined` on that bubble; the Yes/No buttons are `invite-respond-yes` / `invite-respond-no` on web, `message-respond-yes` / `-no` on iOS)
 
-#### NOTIFICATIONS-INVITATIONS-92: A manual invitation's recorded answer reaches the chat too (rule 9, PAD-563)
+#### NOTIFICATIONS-INVITATIONS-92: A manual invitation's recorded answer reaches the chat too (rule 9, PAD-563) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a manual invitation (no vacancy) still `sent`
 - **When** the coach records the answer
 - **Then** the same metadata and the same `message_edited` follow, under the invitation row's own lock
 
-#### NOTIFICATIONS-INVITATIONS-93: A student's answer after the coach's is refused (rules 9, 17, 18, PAD-563)
+#### NOTIFICATIONS-INVITATIONS-93: A student's answer after the coach's is refused (rules 9, 17, 18, PAD-563) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** the coach recorded Dinis's "no"
 - **When** Dinis taps "yes"
 - **Then** the answer is `declined`, Dinis is not enrolled and his bubble still reads declined by the coach
 - **And** after a coach-recorded "yes", Dinis's "no" answers `confirmed` and he keeps the spot
 
-#### NOTIFICATIONS-INVITATIONS-94: A late yes on a withdrawn invitation is refused (rule 19)
+#### NOTIFICATIONS-INVITATIONS-94: A late yes on a withdrawn invitation is refused (rule 19) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** Dinis's invitation was withdrawn and the vacancy is still open
 - **When** Dinis answers "yes" on his invitation
 - **Then** the answer is `spot_filled`, nothing is written, Dinis is not enrolled, and no message or waiting-list offer is sent
@@ -1628,7 +1636,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
   armed; running the job invites the three; running it again invites nobody more; the sheet's reply
   carries `notifiedPlayers: []` and `invitationsQueued: true`
 
-#### NOTIFICATIONS-INVITATIONS-103: A student's "no" answers before the next invitation (rule 1b, PAD-733)
+#### NOTIFICATIONS-INVITATIONS-103: A student's "no" answers before the next invitation (rule 1b, PAD-733) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** one spot, `maxSimultaneous` 1, three candidates, the first invited, a scheduler running
 - **When** the first student answers "no"
 - **Then** the answer is `declined` with nobody else invited, one job
@@ -1845,7 +1853,7 @@ test: `frontend/apps/web/src/components/messages/MessageBubble.newEngine.test.ts
 - **Then** the same line, no buttons and test id show
 test: `frontend/apps/mobile/src/features/messages/components/message-bubble-new-engine.test.tsx` › `reads class cancelled and a refused answer`
 
-#### NOTIFICATIONS-INVITATIONS-134: A refused yes to the sorry's waiting-list offer confirms nothing and says why (new-engine section NB7)
+#### NOTIFICATIONS-INVITATIONS-134: A refused yes to the sorry's waiting-list offer confirms nothing and says why (new-engine section NB8)
 - **Given** a new-engine session, a `waiting_list_offer` to the class's regular (going), and one to a student
   the engine refuses as `ineligible` (no longer linked to the coach)
 - **When** each answers yes on `POST /api/app/notify/respond_waiting_list`
@@ -1854,19 +1862,30 @@ test: `frontend/apps/mobile/src/features/messages/components/message-bubble-new-
   has a waiting-list row, and each offer is still unanswered (no `responded`, no `response`)
 test: `backend/padel_app/tests/test_waitlist_refused_yes.py` › `test_a_refused_yes_to_the_offer_confirms_nothing_and_says_why`
 
-#### NOTIFICATIONS-INVITATIONS-135: The web bubble and Home card show the refusal's line (new-engine section NB7)
+#### NOTIFICATIONS-INVITATIONS-135: The web bubble and Home card show the refusal's line (new-engine section NB8)
 - **Given** a waiting-list offer on web, answered `{"action": "refused", "code": c}` for each code of
   `JOIN_REFUSAL_CODES`, and for a code it does not know
 - **Then** the toast is `joinRefusalKey(c)`'s line, the offer keeps its Yes and No, and no "on the list" mark
   shows
 test: `frontend/apps/web/src/components/messages/MessageBubble.waitlistRefused.test.tsx` › `a refused yes shows the reason and keeps the offer open`
 
-#### NOTIFICATIONS-INVITATIONS-136: The iOS bubble and Home card show the refusal's line the same way (new-engine section NB7)
+#### NOTIFICATIONS-INVITATIONS-136: The iOS bubble and Home card show the refusal's line the same way (new-engine section NB8)
 - **Given** the same on iOS
 - **Then** the same line, the offer unanswered, and `waitingListResponseOutcome` records nothing
 test: `frontend/apps/mobile/src/features/messages/waiting-list-state.test.ts` › `a refused yes shows the reason and records nothing`
 
+#### NOTIFICATIONS-INVITATIONS-137: An old invitation's answer or withdrawal answers "expired" and changes nothing (new-engine section NB8)
+- **Given** an old-engine invitation (`NotificationEvent`) to a student, and a new-engine invitation in another class
+- **When** the student posts `/notify/respond` with the old event's positive `notificationEventId`, the coach posts `/notify/coach_respond` with it, and the coach sends `DELETE /notify/invitations/<that id>`
+- **Then** each answers 200 `{"action": "expired"}`, and the event, the class's presences, messages and vacancies are as before
+- **And** `DELETE /notify/invitations/<invitation id>?engine=new` still withdraws the new-engine invitation through the store (NB6), and a negative id still answers through the engine
+test: `backend/padel_app/tests/test_pad944_old_answer_routes_expired.py` › `test_an_old_invitations_answer_and_withdrawal_answer_expired`
+
 ### Open questions
+- **NB8's reply for an old invitation (PAD-944 wave 4).** What `/notify/respond`, `/notify/coach_respond` and
+  `DELETE /notify/invitations/<id>` answer for a positive id once the old engine is gone — options: (a) 200
+  `{"action": "expired"}`, which builds 33–39 already read as a closed invitation; (b) 410 Gone; (c) 404. —
+  lead's pick (a), written in NB8; the owner to confirm. The branch is held until then.
 - Vacancy rows after the swap (swap decision 1) — options: drop them and change their readers; keep a
   read-only projection. Decision (coordinator, owner away, PAD-912, 2026-11-11; the owner can reverse it): dropped, and their readers change; a read-only projection serves only
   `admin.engine-health` during cutover, because the engine has no spots to store (D1) and a

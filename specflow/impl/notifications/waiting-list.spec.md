@@ -528,7 +528,7 @@ Kept unchanged for the new engine, the plan silent: rule 15b (the last standing 
 - **When** the spot starts with `maxSimultaneous` 1
 - **Then** Bea is invited first
 
-#### NOTIFICATIONS-WAITING-LIST-20: A student answers one waiting-list offer before the next spot asks them (PAD-446, coordinator default)
+#### NOTIFICATIONS-WAITING-LIST-20: A student answers one waiting-list offer before the next spot asks them (PAD-446, coordinator default) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a student on the waiting list of classes A and B of one coach, and an open spot in each
 - **When** A's spot asks them first and B's spot then sends
 - **Then** B's spot asks its own group, not them, while A's offer is live
@@ -539,18 +539,18 @@ Kept unchanged for the new engine, the plan silent: rule 15b (the last standing 
 - **When** the spot starts
 - **Then** both waiting-list students are invited in that batch, and nobody from the coach's groups
 
-#### NOTIFICATIONS-WAITING-LIST-22: The last waiting-list student's no moves on to the groups at once (PAD-446)
+#### NOTIFICATIONS-WAITING-LIST-22: The last waiting-list student's no moves on to the groups at once (PAD-446) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a spot whose only invitation out is to the one waiting-list student
 - **When** that student answers no
 - **Then** the decline's follow-up invites the next candidate from the coach's first invitation group, without waiting for `maxInactiveTime`
 
-#### NOTIFICATIONS-WAITING-LIST-23: A waiting-list yes spends the credit in the accept's commit (PAD-446)
+#### NOTIFICATIONS-WAITING-LIST-23: A waiting-list yes spends the credit in the accept's commit (PAD-446) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a waiting-list student with a standing entry (3 credits, 0 used) holding a group-0 invitation
 - **When** they answer yes and the spot is still open
 - **Then** they are enrolled, their entry for the class is closed and the standing entry has 1 credit used
 - **And** if the accept's single commit fails instead, the entry is still active and no credit is used
 
-#### NOTIFICATIONS-WAITING-LIST-24: A waiting-list no closes the entry for that class only (PAD-446)
+#### NOTIFICATIONS-WAITING-LIST-24: A waiting-list no closes the entry for that class only (PAD-446) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a waiting-list student with a standing entry holding a group-0 invitation for class A, and a queued entry for class B
 - **When** they answer no
 - **Then** their entry for class A is closed, no credit is spent, and they are never invited to class A again

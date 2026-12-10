@@ -339,18 +339,18 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **Then** both prompts are stale and their messages mark the spots resolved filled/expired; a
   pending prompt on an open spot and a decided prompt on a closed spot are untouched
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-21: A student who joined leaves the suggestions, live (rule 12b, PAD-770)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-21: A student who joined leaves the suggestions, live (rule 12b, PAD-770) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a class with two spots awaiting approval, and case 13 in the suggested queue
 - **When** the coach accepts case 13's request to join while the class is open on web or iOS
 - **Then** without reopening the class, the card of the spot case 13 took is gone, case 13 is in
   no queue, and one spot is left
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-22: A student who declined is not suggested again (rule 12b, PAD-770)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-22: A student who declined is not suggested again (rule 12b, PAD-770) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** case 10 answered "no" to an invitation for this class
 - **When** the coach opens the class
 - **Then** case 10 is in no suggested queue
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-23: An old list approved from the message invites only who is eligible now (rules 5, 12b, PAD-770)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-23: An old list approved from the message invites only who is eligible now (rules 5, 12b, PAD-770) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** the Assistant message's list, built at 20:41, still names case 13 (joined since) and
   case 10 (declined since), and reads "Fila às 20:41"
 - **When** the coach presses "Sim, agora mesmo" on it

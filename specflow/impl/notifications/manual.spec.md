@@ -234,11 +234,10 @@ test: `backend/padel_app/tests/test_pad932_manual_engine_invitation.py` › `tes
 - **Then** `sent` is 3, each keeps one invitation row, now the coach's-list tier, marked manual and counting with a new T, and each gets a new message
 test: `backend/padel_app/tests/test_pad932_manual_engine_invitation.py` › `test_a_manual_invitation_reopens_one_that_stopped_counting`
 
-#### NOTIFICATIONS-MANUAL-15: An old invitation's Yes on a new-engine class tells the engine (new-engine section NM3)
+#### NOTIFICATIONS-MANUAL-15: An old invitation's Yes on a new-engine class tells the engine (new-engine section NM3) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a student holding an old manual invitation (a `NotificationEvent`) for a class now on the new engine, and an open engine invitation for another class at the same hour
 - **When** they answer Yes on the old invitation and are placed
 - **Then** the engine is sent `CoachAdded` for them: the other class's invitation closes with `same_hour`, and the session is re-planned
-test: `backend/padel_app/tests/test_pad932_manual_engine_invitation.py` › `test_an_old_invitations_yes_on_a_new_engine_class_tells_the_engine`
 
 #### NOTIFICATIONS-MANUAL-16: On iOS the search sits above the list, and its matches come first (rule 11, PAD-838)
 - **Given** the iOS notify picker open on a class, with a group "All students" holding Rui
