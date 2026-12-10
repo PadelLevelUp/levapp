@@ -12,7 +12,7 @@ const LANGS = [
 ] as const;
 
 describe("PAD-973 switch descriptions", () => {
-  it.each(LANGS)("[CLASSES-CREATE-26] the class switch says reminders, and off also means no invitations ($lng)", ({ cal, reminder, noInvites, pointer }) => {
+  it.each(LANGS)("[CLASSES-CREATE-27] the class switch says reminders, and off also means no invitations ($lng)", ({ cal, reminder, noInvites, pointer }) => {
     for (const text of [cal.addClass.autoNotificationsDescription, cal.detail.autoNotificationsDescription]) {
       expect(text).toContain(`"${reminder}"`);
       expect(text).toContain(noInvites);

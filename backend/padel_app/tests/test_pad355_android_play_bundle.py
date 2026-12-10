@@ -83,3 +83,31 @@ def test_the_artefact_name_says_not_for_play():
     assert "verify-release-bundle.mjs" in script and "keytool -printcert -jarfile" in script
     upload = [s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact")]
     assert len(upload) == 1 and upload[0]["with"]["name"] == "${{ steps.summary.outputs.artifact }}"
+
+
+@pytest.mark.criterion("MOBILE-ANDROID-PLAY-BUNDLE-7")
+def test_a_bundle_meant_for_play_requires_the_firebase_config():
+    job = _doc()["jobs"]["aab"]
+    script = _step(job, "Upload key and Firebase config")["run"]
+    guard = 'if [ "$REQUIRE_UPLOAD_KEY" = true ] && [ "$fcm" != true ]; then'
+    assert guard in script
+    after = script[script.index(guard):]
+    assert "GOOGLE_SERVICES_JSON_BASE64" in after.splitlines()[1] and "exit 1" in after.splitlines()[1]
+    # The Firebase file is looked for before the guard reads the flag, and the guard runs before the outputs.
+    assert script.index('fcm=true') < script.index(guard) < script.index('echo "fcm=$fcm"')
+    names = [s.get("name", "") for s in job["steps"]]
+    assert names.index("Upload key and Firebase config") < names.index("Store prebuild (no cleartext)")
+
+
+@pytest.mark.criterion("MOBILE-ANDROID-PLAY-BUNDLE-8")
+def test_the_built_bundle_is_checked_against_play_requirements():
+    job = _doc()["jobs"]["aab"]
+    step = _step(job, "Play requirements")
+    assert step["if"] == "steps.go.outputs.build == 'true'", "the check runs on pull requests and dispatches alike"
+    assert step["env"]["PLAY_MIN_TARGET_SDK"] == "36"
+    assert 'verify-play-bundle.mjs "$RUNNER_TEMP/aab" "$PLAY_MIN_TARGET_SDK"' in step["run"]
+    assert "set -euo pipefail" in step["run"], "a failed check must fail the step through the tee"
+    assert "'base/manifest/*' 'base/lib/*'" in step["run"]
+    names = [s.get("name", s.get("uses", "")) for s in job["steps"]]
+    upload = next(i for i, n in enumerate(names) if n.startswith("actions/upload-artifact"))
+    assert names.index("Gradle bundleRelease (all four ABIs)") < names.index(step["name"]) < upload

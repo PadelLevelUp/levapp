@@ -32,6 +32,23 @@ appId: com.padellevelup.app
 # ── Off, saved ──
 - tapOn:
     id: "settings-notification-sound"
+# Android: swipe on the left margin down to the Save first, as flow 95 does; scrollUntilVisible
+# alone stopped mid-page with the Save off screen (red 6 Dec and on run 48415173916).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - repeat:
+          times: 10
+          while:
+            notVisible:
+              id: "settings-preferences-save"
+          commands:
+            - swipe:
+                start: "4%, 70%"
+                end: "4%, 35%"
+                duration: 600
+      - waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: "settings-preferences-save"
@@ -59,6 +76,23 @@ appId: com.padellevelup.app
 # ── On again, saved (seed state) ──
 - tapOn:
     id: "settings-notification-sound"
+# Android: swipe on the left margin down to the Save first, as flow 95 does; scrollUntilVisible
+# alone stopped mid-page with the Save off screen (red 6 Dec and on run 48415173916).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - repeat:
+          times: 10
+          while:
+            notVisible:
+              id: "settings-preferences-save"
+          commands:
+            - swipe:
+                start: "4%, 70%"
+                end: "4%, 35%"
+                duration: 600
+      - waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: "settings-preferences-save"

@@ -49,12 +49,12 @@ import type {
 } from "@/types";
 
 
-import { farCancel, assignedSideOf, blockedNames, classBarRefusal, classTypeChipKey, classEvaluationsAction, diffParticipants, endsAfterStart, errorStatusOf, firstAndLastName, isHhMm, joinRequestAcceptedAtOnce, joinRequestStatusKey, needsPrivateLessonWarning, shouldReportSent, sideLongKeyOf, sideWordKey, splitBlockedByCause } from "@levelup/config";
+import { farCancel, assignedSideOf, blockedNames, classBarRefusal, classTypeChipKey, classEvaluationsAction, diffParticipants, endsAfterStart, errorStatusOf, firstAndLastName, isHhMm, joinRequestAcceptedAtOnce, joinRequestStatusKey, needsPrivateLessonWarning, REFUSAL_GROUPS, REFUSAL_NOTICE_KEYS, shouldReportSent, sideLongKeyOf, sideWordKey, splitBlockedByCause } from "@levelup/config";
 import { useCancelReason, useClassEvaluations, useCoachDisplayName } from "@levelup/hooks";
 import type { CancelReason } from "@levelup/api/src/resources/classes";
 import { ClassEvaluationsAction } from "@/components/evaluations/ClassEvaluationsAction";
 import { ClassEvaluationsPanel } from "@/components/evaluations/ClassEvaluationsPanel";
-import { CLASS_COLOR_SWATCHES, attendanceStateOf, classHasEnded, liveInstanceIdOf, presenceChangedFor, canConfirmAttendance, clearsFor, comeBackAction, comeBackFromAnswer, effectiveFilledSpotsOf, findOverlappingEvent, viewFilledSpots, participantsHeader, hasRecordedAttendance, lisbonNowMs, parseISODate, reminderAnswerOutcome, reminderArrivedFor, wallClockISOMs, wallClockMs } from "@levelup/config";
+import { CLASS_COLOR_SWATCHES, attendanceStateOf, classHasEnded, liveInstanceIdOf, presenceChangedFor, canConfirmAttendance, clearsFor, comeBackAction, comeBackFromAnswer, effectiveFilledSpotsOf, findOverlappingEvent, viewFilledSpots, participantsHeader, showsNoParticipantsLine, hasRecordedAttendance, lisbonNowMs, parseISODate, reminderAnswerOutcome, reminderArrivedFor, wallClockISOMs, wallClockMs } from "@levelup/config";
 import { getClassInstance } from "@/api/classes";
 import {
   acceptClassJoinRequest,
@@ -785,6 +785,13 @@ export function ClassDetailSheet({
   if (!active) return null;
   // PAD-771 (calendar.event-detail rule 5): the coach's participants header.
   const header = participantsHeader(effectiveFilledSpotsOf(active.participants, active.presences), active.maxPlayers);
+  // calendar.event-detail rules 5 and 30: the participants list's count (a student's is the payload's
+  // `participantCount`), read by its heading and by its "no participants" line alike.
+  const listCount = viewFilledSpots(
+    active.participantCount,
+    canManage,
+    effectiveFilledSpotsOf(active.participants, active.presences)
+  );
 
   const canApplyScope = event?.isRecurring === true
 
@@ -1698,29 +1705,20 @@ export function ClassDetailSheet({
                         const days: number[] = (active as any).recurrenceRule?.daysOfWeek ?? [];
                         const isSelected = days.includes(value);
                         return (
+                          // classes.edit rule 12: the series' days, read-only. A series' weekdays change only by
+                          // moving an occurrence (rule 8); the save never sends a rule (not in EDITABLE_FIELDS).
                           <button
                             key={value}
                             type="button"
+                            disabled
+                            aria-pressed={isSelected}
                             aria-label={t(`availability.days.${value}`)}
                             data-testid={`class-detail-day-${value}`}
-                            onClick={() =>
-                              setDraft((d) => {
-                                if (!d) return d;
-                                const current: number[] = (d as any).recurrenceRule?.daysOfWeek ?? [];
-                                const updated = isSelected
-                                  ? current.filter((x) => x !== value)
-                                  : [...current, value];
-                                return {
-                                  ...d,
-                                  recurrenceRule: { ...(d as any).recurrenceRule, frequency: "weekly", daysOfWeek: updated },
-                                };
-                              })
-                            }
                             className={cn(
-                              "w-8 h-8 rounded-full text-xs font-medium transition-colors",
+                              "w-8 h-8 rounded-full text-xs font-medium cursor-default",
                               isSelected
                                 ? "bg-primary text-primary-foreground"
-                                : "bg-muted hover:bg-muted-foreground/10"
+                                : "bg-muted text-muted-foreground"
                             )}
                           >
                             {t(`availability.dayInitials.${value}`)}
@@ -1772,11 +1770,7 @@ export function ClassDetailSheet({
                   // student made the two contradict each other — "0/4, 4 open"
                   // above "Participants (1/4)". A not-coming student is listed,
                   // visibly not coming, and not counted as filling a spot.
-                  current: viewFilledSpots(
-                    active.participantCount,
-                    canManage,
-                    effectiveFilledSpotsOf(active.participants, active.presences)
-                  ),
+                  current: listCount,
                   max: active.maxPlayers,
                 })}
               </h4>
@@ -1842,8 +1836,10 @@ export function ClassDetailSheet({
                   );
                 })}
 
-                {active.participants.length === 0 && (
-                  <p className="text-sm text-muted-foreground">
+                {/* calendar.event-detail rule 30: a student outside the class has an empty list
+                    but the class's count in the header; "no participants" only when both agree. */}
+                {showsNoParticipantsLine(active.participants.length, listCount) && (
+                  <p className="text-sm text-muted-foreground" data-testid="participants-empty">
                     {t("calendar.detail.noParticipants")}
                   </p>
                 )}
@@ -2272,6 +2268,8 @@ export function ClassDetailSheet({
 
           <ClassPlanningSection
             exerciseIds={plannedExerciseIds}
+            plannedExercises={classInstance?.plannedExercises}
+            canManage={canManage}
             onChange={setPlannedExerciseIds}
             disabled={!canManage || isValidating || isEditing}
             isEditing={isPlanningMode}
@@ -2370,8 +2368,8 @@ export function ClassDetailSheet({
                             // Each cause a student is skipped for is told apart
                             // (one shared split, class-reminders-manual rule 7),
                             // instead of one undifferentiated list.
-                            const { unavailable, optedOut, alreadyConfirmed, notComing, reminderLimit } =
-                              splitBlockedByCause(blocked);
+                            const split = splitBlockedByCause(blocked);
+                            const { unavailable, optedOut, alreadyConfirmed, notComing, reminderLimit } = split;
 
                             // PAD-107: name whoever could not be reached because
                             // they marked themselves unavailable for this slot.
@@ -2406,6 +2404,12 @@ export function ClassDetailSheet({
                             for (const [rows, key] of notAsked) {
                               if (rows.length > 0) {
                                 toast({ title: t(key, { names: blockedNames(rows, displayName) }) });
+                              }
+                            }
+                            // NM4 (PAD-966): any other cause in its own words, never "indisponível".
+                            for (const group of REFUSAL_GROUPS) {
+                              if (split[group].length > 0) {
+                                toast({ title: t(REFUSAL_NOTICE_KEYS[group], { names: blockedNames(split[group], displayName) }) });
                               }
                             }
                             // PAD-107's ordering: no "reminders sent to 0" when

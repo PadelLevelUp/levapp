@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { CoachPlayer, StudentGroup } from "@/types";
 import { checkEligibility, sendManualNotifications, getNotificationGroups } from "@/api/notificationEngine";
 import { PlayerSearchFeedback } from "@/components/players/PlayerSearchFeedback";
-import { coachDisplayName, notificationGroupLabel, runManualInviteFlow, searchRoster, splitBlockedByCause } from "@levelup/config";
+import { REFUSAL_GROUPS, REFUSAL_NOTICE_KEYS, coachDisplayName, notificationGroupLabel, runManualInviteFlow, searchRoster, splitBlockedByCause } from "@levelup/config";
 import type { EligibilityCheckEntry } from "@/types";
 import { EligibilityConfirmDialog } from "./EligibilityConfirmDialog";
 import { toast } from "sonner";
@@ -233,7 +233,8 @@ export function ManualNotificationModal({
       // A student can be skipped for two unrelated reasons, and the coach needs
       // to be told a different thing for each, so `blocked` is split by cause
       // rather than shown as one undifferentiated list.
-      const { unavailable, optedOut, alreadyInvited } = splitBlockedByCause(blocked);
+      const split = splitBlockedByCause(blocked);
+      const { unavailable, optedOut, alreadyInvited } = split;
 
       // PAD-107: students who marked themselves unavailable for this slot are
       // never notified — say so by name instead of silently under-reporting.
@@ -264,6 +265,17 @@ export function ManualNotificationModal({
             names: alreadyInvited.map((b) => displayName(b.playerId, b.name)).filter(Boolean).join(", "),
           }),
         );
+      }
+      // NM4 (PAD-966): the engine's refusals (no open place on their side, already in the class, another
+      // class at that hour) and any cause the app does not know, each in its own words, never "indisponível".
+      for (const group of REFUSAL_GROUPS) {
+        if (split[group].length > 0) {
+          toast.warning(
+            t(REFUSAL_NOTICE_KEYS[group], {
+              names: split[group].map((b) => displayName(b.playerId, b.name)).filter(Boolean).join(", "),
+            }),
+          );
+        }
       }
       // PAD-107's ordering: don't crow "sent to 0 students" when everyone was
       // skipped — the error/warning above already told the whole story.

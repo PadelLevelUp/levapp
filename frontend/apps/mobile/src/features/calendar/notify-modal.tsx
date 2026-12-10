@@ -6,6 +6,8 @@ import {
   lightTheme,
   notificationGroupLabel,
   runManualInviteFlow,
+  REFUSAL_GROUPS,
+  REFUSAL_NOTICE_KEYS,
   searchRoster,
   shouldReportSent,
   splitBlockedByCause,
@@ -198,7 +200,8 @@ export function NotifyModal({
       // two causes are told apart (`splitBlockedByCause`) because "they are
       // busy then" and "they turned invitations off" are different problems
       // with different fixes.
-      const { unavailable, optedOut, alreadyInvited } = splitBlockedByCause(blocked);
+      const split = splitBlockedByCause(blocked);
+      const { unavailable, optedOut, alreadyInvited } = split;
 
       // PAD-107: name whoever marked themselves unavailable for this slot.
       if (unavailable.length > 0) {
@@ -224,6 +227,13 @@ export function NotifyModal({
       // PAD-620: already holding an open invitation for this class — not invited twice.
       if (alreadyInvited.length > 0) {
         toast.warning(t("calendar.notify.alreadyInvited", { names: blockedNames(alreadyInvited, displayName) }));
+      }
+      // NM4 (PAD-966): the engine's refusals (no open place on their side, already in the class, another
+      // class at that hour) and any cause the app does not know, each in its own words, never "indisponível".
+      for (const group of REFUSAL_GROUPS) {
+        if (split[group].length > 0) {
+          toast.warning(t(REFUSAL_NOTICE_KEYS[group], { names: blockedNames(split[group], displayName) }));
+        }
       }
       // PAD-107's ordering: no "invitations sent to 0" when everyone was
       // skipped — the toasts above already told the whole story.

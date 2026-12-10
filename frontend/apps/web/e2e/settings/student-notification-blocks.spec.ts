@@ -31,6 +31,16 @@ import {
 import { openSettings, openPlayers } from "../helpers/navigation";
 import { API_ROOT } from "../helpers/api";
 import { clickPlayerCard } from "../helpers/players";
+import { restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
+
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: the real switch first and
+// back after, as new-engine-bubble does (switching an already-switched coach adopts only what is due).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
 
 const API_BASE = `${API_ROOT}/app`;
 
@@ -251,6 +261,26 @@ test.describe("PAD-112: a blocked student is not solicited", () => {
     };
   }
 
+  async function emptyClassRef(request: APIRequestContext, token: string) {
+    const day = new Date(Date.now() + 6 * 864e5).toISOString().slice(0, 10);
+    const title = `E2E PAD-112 ${Date.now()}`;
+    const add = await request.post(`${API_BASE}/add_class`, {
+      headers: bearer(token),
+      data: { name: title, classType: "academy", maxPlayers: 4, date: day, startTime: "18:00", endTime: "19:00",
+              isRecurring: false, notificationsEnabled: false, playerIds: [] },
+    });
+    expect(add.ok(), `add_class: ${add.status()}`).toBeTruthy();
+    const res = await request.get(`${API_BASE}/calendar`, {
+      headers: bearer(token),
+      params: { from: `${day}T00:00:00`, to: `${day}T23:59:59` },
+    });
+    const body = await res.json();
+    const events: any[] = Array.isArray(body) ? body : (body.events ?? []);
+    const event = events.find((e) => e.title === title);
+    expect(event, "the new class is on the coach's day").toBeTruthy();
+    return { model: event.model, originalId: event.originalId, date: event.date };
+  }
+
   async function studentPlayerId(request: APIRequestContext, coachToken: string) {
     const res = await request.get(`${API_BASE}/coach_players`, {
       headers: bearer(coachToken),
@@ -293,7 +323,10 @@ test.describe("PAD-112: a blocked student is not solicited", () => {
   }) => {
     const coachToken = await getToken(request, COACH_USERNAME, COACH_PASSWORD);
     const playerId = await studentPlayerId(request, coachToken);
-    const ref = await seededInstanceRef(request, coachToken);
+    // PAD-944: on the new engine (the seed coach's) a manual invitation of a student already in the class is
+    // refused (notifications.manual NM1), and the seed's class holds this student; so the invitation goes to
+    // a class of its own, with room and nobody in it.
+    const ref = await emptyClassRef(request, coachToken);
 
     await setStudentPrefs(request, { blockAutoInvitations: true });
 

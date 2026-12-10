@@ -29,14 +29,14 @@
 export interface BlockedLike {
   playerId?: string | number;
   name?: string | null;
-  /** Absent on a payload from an older backend — treated as `unavailable`. */
+  /** Absent, or unknown to the client: the neutral `other` group (NM4). */
   cause?: string | null;
   /** `preference` only: the student's own free-text reason, when they gave one. */
   reason?: string | null;
 }
 
 export interface BlockedByCause<T> {
-  /** PAD-107: unavailable for this slot. Includes rows with no `cause` at all. */
+  /** PAD-107: unavailable for this slot (cause `unavailable` only). */
   unavailable: T[];
   /** PAD-112: opted out of invitations entirely. */
   optedOut: T[];
@@ -48,22 +48,53 @@ export interface BlockedByCause<T> {
   notComing: T[];
   /** Engine #16: already asked the maximum number of times. */
   reminderLimit: T[];
+  /** NM1 (PAD-966): no open place on a side the student plays. */
+  noOpenSpot: T[];
+  /** NM1 (PAD-966): already in the class. */
+  alreadyInClass: T[];
+  /** NM1 (PAD-966): already in another class at that hour. */
+  sameHour: T[];
+  /** NM4 (PAD-966): any cause the client does not know, or none. Never read as `unavailable`. */
+  other: T[];
 }
 
-/** Every cause with its own group; any other value (or none) reads as `unavailable`. */
-const OWN_GROUP: Record<string, Exclude<keyof BlockedByCause<unknown>, "unavailable">> = {
+/**
+ * Every cause the backend can put in `blocked`, with its group (notifications.manual NM4, PAD-966).
+ * Any other value, or none, goes to `other`: a neutral line, never "indisponível". The backend test
+ * `test_pad966_blocked_causes_covered.py` fails when the backend can return a cause missing here.
+ */
+export const OWN_GROUP: Record<string, Exclude<keyof BlockedByCause<unknown>, "other">> = {
+  unavailable: "unavailable",
   preference: "optedOut",
   already_invited: "alreadyInvited",
   already_confirmed: "alreadyConfirmed",
   not_coming: "notComing",
   reminder_limit: "reminderLimit",
+  no_open_spot: "noOpenSpot",
+  already_in_class: "alreadyInClass",
+  same_hour: "sameHour",
 };
+
+/**
+ * The text of each group a consumer does not word itself (NM4): one warning line each, naming the
+ * students. The keys live in the `calendar` namespace, pt and en.
+ */
+export const REFUSAL_NOTICE_KEYS = {
+  noOpenSpot: "calendar.notify.refusedNoOpenSpot",
+  alreadyInClass: "calendar.notify.refusedAlreadyInClass",
+  sameHour: "calendar.notify.refusedSameHour",
+  other: "calendar.notify.refusedOther",
+} as const;
+
+/** The groups `REFUSAL_NOTICE_KEYS` words, in the order a consumer shows them. */
+export const REFUSAL_GROUPS = ["noOpenSpot", "alreadyInClass", "sameHour", "other"] as const;
 
 /**
  * Partition `blocked` by cause, each row in exactly one group.
  *
- * A row with NO `cause` counts as `unavailable`: an older backend only ever
- * produced the PAD-107 case, so that is the safe reading of a missing field.
+ * A row with no `cause`, or one not in `OWN_GROUP`, goes to `other` (NM4, PAD-966): reading it as
+ * `unavailable` told a coach a student "marked himself unavailable" when the engine had found no open
+ * place on his side.
  */
 export function splitBlockedByCause<T extends BlockedLike>(
   blocked: T[] | null | undefined
@@ -75,10 +106,15 @@ export function splitBlockedByCause<T extends BlockedLike>(
     alreadyConfirmed: [],
     notComing: [],
     reminderLimit: [],
+    noOpenSpot: [],
+    alreadyInClass: [],
+    sameHour: [],
+    other: [],
   };
   for (const row of blocked ?? []) {
-    const group = row?.cause ? OWN_GROUP[row.cause] : undefined;
-    out[group ?? "unavailable"].push(row);
+    const group = row?.cause && Object.prototype.hasOwnProperty.call(OWN_GROUP, row.cause)
+      ? OWN_GROUP[row.cause] : undefined;
+    out[group ?? "other"].push(row);
   }
   return out;
 }

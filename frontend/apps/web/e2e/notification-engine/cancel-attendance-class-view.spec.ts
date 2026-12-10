@@ -18,6 +18,16 @@ import { loginAsStudent } from "../helpers/auth";
 import { openCalendar } from "../helpers/navigation";
 import { findClassOnCalendar } from "../helpers/calendar-navigation";
 import { API_APP, API_AUTH } from "../helpers/api";
+import { restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
+
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: the real switch first and
+// back after, as new-engine-bubble does (switching an already-switched coach adopts only what is due).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
 
 const CLASS_TITLE = "E2E Academy Class";
 const API_BASE = API_APP;
@@ -105,5 +115,7 @@ test("US-46-01: student cancels attendance from the class view and the spot is f
   const studentPresence = presences.find((p: any) => p.playerId === student.id);
   expect(studentPresence).toBeDefined();
   expect(studentPresence.status).toBe("absent");
-  expect(studentPresence.justification).toBe("justified");
+  // PAD-944: the seed's coach is on the new engine, where the engine never writes a justification:
+  // owner ruling D4 (attendance.confirm, rules for a new-engine session): the coach judges every absence.
+  expect(studentPresence.justification).toBeNull();
 });

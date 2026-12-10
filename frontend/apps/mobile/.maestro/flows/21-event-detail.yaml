@@ -17,8 +17,13 @@
 #
 # SELF-CONTAINED: creates "Maestro Test Event" and deletes it again, so it
 # leaves the seeded DB exactly as it found it and has no order dependency
-# beyond a logged-in coach.
+# beyond a logged-in coach. Setup and teardown through the API (R-040) delete any
+# "Maestro Test Event…" left by a run that failed halfway, as flow 32 reads the same day.
 appId: com.padellevelup.app
+onFlowStart:
+  - runScript: ../scripts/event-detail-clear.js
+onFlowComplete:
+  - runScript: ../scripts/event-detail-clear.js
 ---
 - runFlow: ../subflows/login-coach.yaml
 # Navigates to the seeded Monday and asserts "E2E Academy Class" is there.
@@ -65,11 +70,27 @@ appId: com.padellevelup.app
 # it is the FIRST match for a bare `tapOn: "Maestro Test Event"` — tapping a
 # chip only selects the day (the whole column is a day-select target by
 # design), so the flow used to sit on the calendar and fail the next assert.
-# `calendar-event-<id>` is the day-list `EventCard`'s own testID; combining it
-# with the text picks this event's card and nothing else.
+# The card is matched by its text (a substring: iOS folds a card's texts into one label, flow 02)
+# inside the day list (`calendar-sheet-list`), which no chip is in.
+# Not by `calendar-event-.*` plus the text: on Android the card's testID and its title sit on
+# different nodes (the title is a child Text), so that pair cannot match one node (nightly 48380938242).
+# On every weekday but Monday the seed's "E2E Upcoming Class" (09:00) is the day's first card, and
+# the collapsed sheet shows one card on Android: open the sheet first, as flow 35 does.
+- swipe:
+    from:
+      id: "calendar-sheet-handle"
+    direction: UP
+    duration: 600
+- extendedWaitUntil:
+    visible:
+      text: ".*Maestro Test Event.*"
+      childOf:
+        id: "calendar-sheet-list"
+    timeout: 10000
 - tapOn:
-    id: "calendar-event-.*"
-    text: "Maestro Test Event"
+    text: ".*Maestro Test Event.*"
+    childOf:
+      id: "calendar-sheet-list"
 - extendedWaitUntil:
     visible:
       id: "event-detail"

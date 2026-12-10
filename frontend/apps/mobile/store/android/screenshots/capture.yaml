@@ -21,6 +21,13 @@ appId: com.padellevelup.app
       PASSWORD: E2eCoach123!
 
 # 1. dashboard (login.yaml already waited for screen-dashboard)
+- runFlow:
+    when:
+      visible:
+        id: "setup-guide-later"
+    commands:
+      - tapOn:
+          id: "setup-guide-later"
 - extendedWaitUntil:
     visible:
       id: "coach-dashboard"
@@ -42,6 +49,13 @@ appId: com.padellevelup.app
     visible:
       id: "calendar-time-grid"
     timeout: 15000
+# The day sheet opens over the lower half of the grid and today (Wednesday) has no class, so it
+# says "0 aulas". Drag it down by its handle so the grid shows the whole week's classes.
+- swipe:
+    from:
+      id: "calendar-sheet-handle"
+    direction: DOWN
+    duration: 400
 - waitForAnimationToEnd
 - runFlow: guard-fictional.yaml
 - takeScreenshot: ${OUT}/02-calendar-week
@@ -90,18 +104,33 @@ appId: com.padellevelup.app
 - tapOn:
     id: "player-back"
 
-# 5. messages list (conversation 1, coach <-> Ana Ribeiro, still shows its unread badge)
+# 5. messages list. Conversations now list newest first and the seed's invitation engine adds
+#    vacancy invitations above the coach <-> Ana Ribeiro thread (conversation 1); the list shot
+#    is taken after scrolling to that thread (below), where the rows differ.
 - tapOn:
     id: "tab-messages"
 - extendedWaitUntil:
     visible:
-      id: "conversation-item-1"
+      id: "screen-messages"
     timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "conversation-item-.*"
+    timeout: 20000
+
+# 5/6. the messages shot, then an open conversation: Android lists only what is on screen, so scroll to the seeded thread
+#    (same as .maestro/flows/19-message-reply.yaml); centred, so the tap clears the tab bar.
+- scrollUntilVisible:
+    element:
+      id: "conversation-item-1"
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+# The top of the list is the run's vacancy invitations, seven near-identical rows. Scrolled to the
+# seeded threads the list shows distinct conversations, the unread badge and the unread reply.
 - waitForAnimationToEnd
 - runFlow: guard-fictional.yaml
 - takeScreenshot: ${OUT}/05-messages
-
-# 6. an open conversation
 - tapOn:
     id: "conversation-item-1"
 - extendedWaitUntil:
@@ -130,7 +159,15 @@ appId: com.padellevelup.app
       USERNAME: e2e-student
       PASSWORD: E2eStudent123!
 
-# 7. student dashboard
+# 7. student dashboard. The setup guide (PAD-839) opens a sheet on a first dashboard unless the
+#    seed hid it; close it with "later" when it shows (it never does for the seeded student).
+- runFlow:
+    when:
+      visible:
+        id: "setup-guide-later"
+    commands:
+      - tapOn:
+          id: "setup-guide-later"
 - extendedWaitUntil:
     visible:
       id: "student-dashboard"

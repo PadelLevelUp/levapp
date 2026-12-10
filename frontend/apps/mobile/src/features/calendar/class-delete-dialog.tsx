@@ -53,6 +53,23 @@ export function ClassDeleteDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
+        {keyboardUp ? (
+          // PAD-971 (CLASSES-DELETE-23): its own row above the body, in flow. Laid over the dialog's corner
+          // (absolute), it floated over whichever row of the scrolled body passed under it. pr-10 keeps it
+          // where it was (64 pt from the dialog's edge, with the dialog's p-6), clear of the close X.
+          <View testID="class-delete-hide-keyboard-row" className="-mb-2 flex-row justify-end pr-10">
+            <Pressable
+              testID="class-delete-hide-keyboard"
+              accessibilityRole="button"
+              accessibilityLabel={t("calendar.deleteDialog.hideKeyboard")}
+              hitSlop={8}
+              onPress={() => Keyboard.dismiss()}
+              className="rounded-sm px-1 py-0.5"
+            >
+              <Text className="text-xs font-medium text-primary">{t("calendar.deleteDialog.hideKeyboard")}</Text>
+            </Pressable>
+          </View>
+        ) : null}
         <ScrollView testID="class-delete-body" style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled">
           <View className="gap-4">
             <DialogHeader>
@@ -71,18 +88,6 @@ export function ClassDeleteDialog({
             <CancelReasonFields state={cancelReason} />
           </View>
         </ScrollView>
-        {keyboardUp ? (
-          <Pressable
-            testID="class-delete-hide-keyboard"
-            accessibilityRole="button"
-            accessibilityLabel={t("calendar.deleteDialog.hideKeyboard")}
-            hitSlop={8}
-            onPress={() => Keyboard.dismiss()}
-            className="absolute right-16 top-4 rounded-sm bg-background px-1 py-0.5"
-          >
-            <Text className="text-xs font-medium text-primary">{t("calendar.deleteDialog.hideKeyboard")}</Text>
-          </Pressable>
-        ) : null}
         <DialogFooter>
           {isRecurring ? (
             <>

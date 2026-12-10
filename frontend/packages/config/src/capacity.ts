@@ -74,6 +74,16 @@ export function viewFilledSpots(
   return !isCoach && typeof serverCount === "number" ? serverCount : localCount;
 }
 
+/**
+ * Whether the participants block says "no participants" (calendar.event-detail rule 30): only when the
+ * list is empty **and** the header's count is 0. A student's list holds at most their own row while their
+ * header reads the class's count, so a student who is not in a full class would otherwise read
+ * "Participantes (16/16)" above "Sem participantes". For the coach the two cannot disagree.
+ */
+export function showsNoParticipantsLine(listed: number, shownCount: number): boolean {
+  return listed === 0 && shownCount === 0;
+}
+
 /** An i18n key with its values, rendered by the caller's `t`. */
 export interface ParticipantsHeader {
   key: string;
