@@ -105,5 +105,7 @@ test("US-46-01: student cancels attendance from the class view and the spot is f
   const studentPresence = presences.find((p: any) => p.playerId === student.id);
   expect(studentPresence).toBeDefined();
   expect(studentPresence.status).toBe("absent");
-  expect(studentPresence.justification).toBe("justified");
+  // PAD-944: the seed's coach is on the new engine, where the engine never writes a justification:
+  // owner ruling D4 (attendance.confirm, rules for a new-engine session): the coach judges every absence.
+  expect(studentPresence.justification).toBeNull();
 });
