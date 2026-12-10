@@ -49,9 +49,13 @@ drained, the old engine is deleted and the replaced items go with it.
 | Item | For a new-engine session | Source |
 |---|---|---|
 | Intent, Entities READS | the engine's own state per session (rule 10): sessions, open spot types, counting and open invitations, approvals, alerts, the outbox | `notifications.engine-store`; `notifications.engine-planning` rules 3, 11, 14 |
-| Rule 2, `vacancies` and `invitations` | count old-engine sessions only; the new engine's numbers are rule 10's `engine` block. No vacancy projection is built: the `engine` block is the new engine's view from its first coach | rule 10; Open questions |
-| Rule 6 (a coach's engine view) | rule 11 | `notifications.config` rules 18, 19 |
-| Criterion 1 | holds for old-engine sessions; the new engine's is criterion 24 | — |
+| Rule 2, `vacancies` and `invitations` | count old-engine sessions only; the new engine's numbers are rule 10's `engine` block. No vacancy projection is built: the `engine` block is the new engine's view from its first coach | rule 10; Open questions. Folded (PAD-944 spec wave) |
+| Rule 6 (a coach's engine view) | rule 11 | `notifications.config` rules 18, 19. Folded (PAD-944 spec wave) |
+| Criterion 1 | holds for old-engine sessions; the new engine's is criterion 24 | — Folded (PAD-944 spec wave) |
+
+**Since PAD-944 (spec wave):** the old engine is gone, so "an old-engine session" holds for no session any more. The
+rows above are folded: rule 10's `engine` block and rule 11 are the only reading that runs. Every coach is on the
+new engine and every not-started class has an engine session (`notifications.config` rule 18).
 
 Readings:
 - Rule 2's scheduler families: the new engine adds the singleton `engine_tick` (rule 10); the per-vacancy families exist only for old-engine sessions (`notifications.config` rule 18).
@@ -72,6 +76,10 @@ Readings:
    - `scheduler`: count of jobs in the job store by id family (`reminder_lesson_*`,
      `invite_start_*`, `pastdue_*`, the fixed singletons `engine_tick`, `prune_delivery_incidents`, `retention_sweep` since PAD-638, `finance_gcp_import` since PAD-742, `read_push_receipts` since PAD-745), the count whose `next_run_time` is
      more than 5 minutes in the past (overdue), and whether each fixed singleton exists.
+   - **Since PAD-944 (spec wave):** the old engine's vacancies, its live NotificationEvent invitations and its
+     per-vacancy jobs (`reminder_lesson_*`, `invite_start_*`, `pastdue_*`) are gone, so `vacancies` and
+     `invitations` count nothing now and those job families no longer exist. The new engine's numbers are
+     rule 10's `engine` block. The other singletons and blocks are unchanged.
    - `incidents`: counts of `delivery_incidents` by `kind` for the last 24 hours and the last
      7 days, with the 20 most recent rows.
    - `pushReceipts` (PAD-745, `messaging.push-notifications` rule 10b): Expo tickets kept, for the
@@ -116,6 +124,8 @@ Readings:
    hours, eligibility rules) and that coach's open vacancies, live invitations and scheduled
    jobs. There is no write route. The excluded players' ids are left out (student data); the
    coach is named, never their email.
+   **Since PAD-944 (spec wave):** the coach's open vacancies, live invitations and per-vacancy jobs are gone with
+   the old engine; the coach's view is rule 11's.
 7. **Cost.** Each count is one aggregate query; the summary answers in under 1 second on a
    database the size of production's at the time of writing. The console refreshes it only on
    demand (a "Refresh" button), never by polling.
@@ -235,6 +245,8 @@ Readings:
     count}]}` (each alert item, where listed, `{side, levelId, levelLabel, open}` as `byType`'s), `outbox {pending, stuckOver5Min}`, `tick {present, overdue, sessionFailures24h}`. A spot type's `side` is
     `"left"`, `"right"` or null (either); `levelId` is the `coach_levels` id and `levelLabel` its
     name, both null for a type of any level.
+    **Since PAD-944 (spec wave):** every coach is on `new`, so the `coaches` count of `old` is 0 and the block is
+    always present once the store's tables exist.
 11. **A new-engine coach's view.** For a coach on `new`, rule 6's answer adds `engineVersion` and the
     coach's `EngineSettings` as the store builds them (`notifications.config` rule 19; a `SettingsError`
     is answered as its message, never raised), and lists the coach's new-engine sessions that have not
@@ -242,7 +254,7 @@ Readings:
     approval state and any alert. On the wire: `engineVersion`, `engineSettings` (or `{error}`),
     `upcomingSessions: [{lessonInstanceId, start, openSpots, counting, openNotCounting}]`, its
     `openSpots` in `byType`'s shape. Students are counted, never named. For a coach on `old`, rule 6 holds
-    as written.
+    as written. **Since PAD-944 (spec wave):** no coach is on `old` any more, so that sentence holds for no coach.
 12. **A failing session is recorded.** When the tick (`notifications.engine-store` rule 7) skips a
     session that raised, it records one `delivery_incidents` row, kind `engine_session_failed`, channel
     `scheduler`, the lesson instance as subject, the error's class, in its own short transaction as rule
@@ -273,6 +285,7 @@ Readings:
 - **Given** two open vacancies at round 1 batch 1 and one at round 2 batch 1, one filled vacancy, three NotificationEvents `sent` and one `expired`, and a `support` token
 - **When** support GETs `/admin/api/engine-health`
 - **Then** `vacancies` reports 2 at `(1,1)` and 1 at `(2,1)` and no filled one, and `invitations` reports 3 live
+- **Since PAD-944 (spec wave):** the old vacancy and NotificationEvent state this criterion counts is gone; it is kept as the old reading, and criterion 24 is the one that runs
 
 #### ADMIN-ENGINE-HEALTH-2: Overdue jobs and missing singletons are visible (rule 2)
 - **Given** a job store with `engine_tick` present, `prune_delivery_incidents` absent, and one `reminder_lesson_*` job whose `next_run_time` is 10 minutes in the past (pinned clock)
@@ -515,6 +528,7 @@ test: `backend/padel_app/tests/test_pad918_engine_health_new_engine.py` › `tes
 - **Given** every coach on `old`
 - **When** the summary is read
 - **Then** it has no `engine` block and rule 2's blocks are unchanged
+- **Since PAD-944 (spec wave):** no coach is on `old` any more, so the premise never arises; the block is always present
 test: `backend/padel_app/tests/test_pad918_engine_health_new_engine.py` › `test_no_engine_block_while_no_coach_is_on_the_new_engine`
 
 #### ADMIN-ENGINE-HEALTH-27: A new-engine coach's view shows the engine's settings and sessions, naming no student (rule 11)

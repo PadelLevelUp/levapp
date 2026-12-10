@@ -28,8 +28,14 @@ approval.**
 
 | Item | For a new-engine session | Source |
 |---|---|---|
-| Rule 21 (an automatic accept) | replaced: with the setting on (never for a semi-automatic coach, as today: `notifications.config` rule 19), a request is the engine's `DirectJoin`, placed at once on a side the student fits, refused for the hard reasons of NJ1, and otherwise left waiting for the coach as rule 21 says; with the setting off it waits for the coach as today | `notifications.engine-settings` rule 5; NJ1 |
-| Rule 10's second bullet (invitations already sent are retired when a spot fills) | replaced: when an accepted request (or any path) fills the place, the other open invitations stay open until answered or the class starts, and a late yes is answered "sorry" with the waiting-list offer; no `spot_filled` retirement (PAD-944 wave 3b; see Open questions) | `notifications.engine-planning` rule 10 (owner ruling D4, "never revoked"), `notifications.engine-answers` rule 4 |
+| Rule 21 (an automatic accept) | replaced: with the setting on (never for a semi-automatic coach, as today: `notifications.config` rule 19), a request is the engine's `DirectJoin`, placed at once on a side the student fits, refused for the hard reasons of NJ1, and otherwise left waiting for the coach as rule 21 says; with the setting off it waits for the coach as today | `notifications.engine-settings` rule 5; NJ1. Folded (PAD-944 spec wave) |
+| Rule 10's second bullet (invitations already sent are retired when a spot fills) | replaced: when an accepted request (or any path) fills the place, the other open invitations stay open until answered or the class starts, and a late yes is answered "sorry" with the waiting-list offer; no `spot_filled` retirement (PAD-944 wave 3b; see Open questions) | `notifications.engine-planning` rule 10 (owner ruling D4, "never revoked"), `notifications.engine-answers` rule 4. Folded (PAD-944 spec wave) |
+
+**Since PAD-944 (spec wave):** the old engine is gone, so "an old-engine session" above holds for no session any more.
+The two table rows are folded: the new-engine reading is the only one that runs. A class with no engine session
+(started, ended, cancelled, or created less than a run ago) gets the neutral answer: a join request and the coach's
+accept for it answer `409 class_closed` (`notifications.config` rule 18, NOTIFICATIONS-CONFIG-97). The old accept path
+(closing an old vacancy row, first fill wins on the vacancy) is gone.
 
 - **NJ1. Refusal codes.** The route's own pre-checks run first, on both engines, in this order:
   `not_visible`, then for a private class `const:REFUSAL_PRIVATE_UNCONFIRMED` (rule 22), then
@@ -165,7 +171,8 @@ approval.**
    rejected automatically.
 6. **On accept**, the student is enrolled exactly as any other enrolment: enrolment association plus
    presence, through the same path the invitation engine uses (`_add_player_to_instance`). Any
-   vacancy for that spot is marked filled and attributed to the requesting student. **Which spot
+   vacancy for that spot is marked filled and attributed to the requesting student. **Since PAD-944 (spec wave):**
+   no vacancy row exists any more, so nothing is marked filled; the placement is the engine's (NJ3). **Which spot
    (PAD-715, D7 of PAD-672; owner 2026-10-21, Q7):** a left or right student takes an open spot of
    their own side (else a side-less one, else the oldest); a `both` or side-less student takes the
    spot whose closing leaves the class most balanced — the going players' sides plus the sides of the
@@ -202,7 +209,8 @@ approval.**
     invitation (a waiting-list student's included), or a manual add — that spot is gone:
     - the class stops appearing as an open spot in every student's calendar;
     - invitation messages already sent for it are retired exactly as they are today when a spot is
-      taken (the existing `spot_filled` / invite-retirement path);
+      taken (the existing `spot_filled` / invite-retirement path); **since PAD-944 (spec wave)** this bullet is
+      folded: no `spot_filled` retirement runs, the replacement is the table's second row;
     - all other `pending` requests for that spot become `superseded`.
 11. **Superseded requesters are answered according to the coach's `auto_notify_enabled` setting:**
     - **On** — the system replies to each of them automatically ("this spot has been taken").
@@ -215,9 +223,13 @@ approval.**
     (`notifications.semi-auto-approval`) exists so a coach approves before the engine solicits
     anybody. A join request is already a coach decision, so it can be accepted regardless of a
     vacancy's `approval_status`, and accepting it resolves any pending approval prompt for that
-    vacancy — the spot it guarded is gone.
+    vacancy — the spot it guarded is gone. **Since PAD-944 (spec wave):** no approval prompt or vacancy
+    `approval_status` exists any more; the request is accepted as any request is (NJ1, NJ3).
 14. Requests for a class that has started (on the club's clock, PAD-256), been cancelled or completed are rejected by the server and
     any still-pending requests for it are closed.
+    **Since PAD-944 (spec wave):** a class with no engine session (also one created less than a run ago) is treated
+    the same way: the request and the coach's accept answer `409 class_closed` (`notifications.config` rule 18,
+    NOTIFICATIONS-CONFIG-97).
 
 15. **Wire contract (PAD-131).** Requests are addressed like a class edit — by the calendar event
     (`model`, `originalId`, `date`) — so a virtual occurrence can be requested (rule 2):
@@ -471,7 +483,7 @@ approval.**
 - **Given** a pending request
 - **When** the coach accepts
 - **Then** the student is enrolled with an association and a presence
-- **And** on an old-engine class (until PAD-944 wave 3b), any vacancy for that spot was marked filled and attributed to that student; on the engine the placement is the engine's (NJ3)
+- **And** on an old-engine class (until PAD-944 wave 3b), any vacancy for that spot was marked filled and attributed to that student; on the engine the placement is the engine's (NJ3). Since PAD-944 (spec wave) only the engine's reading runs
 - **And** the request status becomes `accepted`
 
 #### CLASSES-JOIN-REQUESTS-3: The accepted student reads that they are in the class, not waiting (rule 19, PAD-678)

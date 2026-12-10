@@ -204,6 +204,10 @@ three separate fields on it. Decision record:
     `notifications.engine-timeline` rule 2) and no `added_to_class` message is sent (rule 11; the
     engine sends its own `added` notice or invitation confirmation). Every old-engine enrolment is
     unchanged.
+    **Since PAD-944 wave 3b step 7:** the old engine is gone, so the last sentence holds for no enrolment any more.
+    Enrolment writes only the presence for a class with no engine session too (started, ended, cancelled, or created
+    less than a run ago; `notifications.config` rule 18, NOTIFICATIONS-CONFIG-98), and the old vacancy close and
+    reconcile no longer run.
 15. **A coach's add at an hour the student is already going elsewhere is refused (PAD-913;
     `notifications.engine-answers` rule 10, the coordinator's ruling: no override).** When a coach adds a
     student to a class (one occurrence, a series, a class created with students, or accepting a join
