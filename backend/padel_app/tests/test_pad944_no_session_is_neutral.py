@@ -98,3 +98,54 @@ def test_suggestions_and_old_approval_messages_give_the_neutral_answer(app, clie
     assert (db.session.get(Vacancy, vacancy_id).status, db.session.get(Vacancy, vacancy_id).approval_status) \
         == ("open", "pending")
     assert ReplacementApprovalPrompt.query.filter_by(bundle_id="old-bundle-1").one().status == "pending"
+
+
+def _refused(fn, *args, **kwargs):
+    """The 409 body ``fn`` aborts with."""
+    from werkzeug.exceptions import HTTPException
+
+    try:
+        fn(*args, **kwargs)
+    except HTTPException as exc:
+        return exc.response.status_code, exc.response.get_json()["code"]
+    raise AssertionError("not refused")
+
+
+@pytest.mark.criterion("NOTIFICATIONS-CONFIG-97")
+def test_join_requests_and_the_coachs_side_give_the_neutral_answer(app, client):
+    from padel_app.models.class_join_request import ClassJoinRequest
+    from padel_app.models.coaches import Coach
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.models.players import Player
+    from padel_app.models.presences import Presence
+    from padel_app.services.class_join_request_service import (
+        create_join_request_service,
+        decide_join_request_service,
+    )
+    from padel_app.services.presence_side_service import set_presence_side
+    from padel_app.tests.test_pad916_engine_store import NOW
+
+    store, session, regular, other, coach_user = _no_session(app)
+    coach = Coach.query.filter_by(user_id=coach_user).one()
+    inst = db.session.get(LessonInstance, int(session))
+    inst.open_spots_visible = True                     # students may ask (eligibility.open-spot-visibility)
+    db.session.commit()
+    before = _written(session)
+
+    assert _refused(create_join_request_service, db.session.get(Player, int(other)), "LessonInstance",
+                    inst.id, None, now=NOW) == (409, "class_closed")
+    assert ClassJoinRequest.query.filter_by(lesson_instance_id=inst.id).count() == 0
+
+    row = ClassJoinRequest(lesson_instance_id=inst.id, player_id=int(other), coach_id=coach.id, status="pending",
+                           created_at=NOW)
+    db.session.add(row)
+    db.session.commit()
+    assert _refused(decide_join_request_service, row.id, coach, accept=True, now=NOW) == (409, "class_closed")
+    db.session.expire_all()
+    assert db.session.get(ClassJoinRequest, row.id).status in ("pending", "superseded")
+    assert Presence.query.filter_by(lesson_instance_id=inst.id, player_id=int(other)).first() is None
+
+    set_presence_side(coach, db.session.get(LessonInstance, int(session)), int(regular), "left")
+    db.session.expire_all()
+    assert Presence.query.filter_by(lesson_instance_id=inst.id, player_id=int(regular)).one().side == "left"
+    assert _written(session) == before

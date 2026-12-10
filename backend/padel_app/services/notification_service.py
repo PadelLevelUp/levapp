@@ -2370,104 +2370,12 @@ def _effective_filled_spots(instance: LessonInstance) -> int:
 
 
 def _add_player_to_instance(player_id: int, instance: LessonInstance) -> None:
-    # PAD-259 (classes.instance-enrollment rule 4): the one writer. A fill is a
-    # presence row that is already answered "yes".
+    # PAD-259 (classes.instance-enrollment rule 4): the one writer. A fill is a presence row that is
+    # already answered "yes". join-requests NJ4: rules 10-12 run once the engine placed them
+    # (engine_entry.coach_added); a class with no engine session is refused before this (CONFIG-97).
     from padel_app.services.lesson_service import enrol
 
     enrol(player_id, instance, "fill", confirmed=True)
-
-    from padel_app.services.engine_switch import engine_for
-
-    if engine_for(instance) == "new":
-        return  # join-requests NJ4: rules 10-12 run once the engine placed them (engine_entry.coach_added)
-
-    # PAD-131 (classes.join-requests rule 10): first fill wins. Every fill path
-    # — invitation "yes" (a waiting-list one included), accepted request — converges
-    # here, so this is where the other pending requests learn the spot is gone.
-    from padel_app.services.class_join_request_service import (
-        move_side_requests_to_waiting_list,
-        supersede_pending_requests,
-    )
-    db.session.expire(instance, ["presences"])
-    # PAD-672 (join-requests rule 20, Q2): a request whose side just lost its last spot waits on
-    # that side's list instead; rule 11 then closes what is left once the class is full.
-    move_side_requests_to_waiting_list(instance, filled_by_player_id=player_id)
-    supersede_pending_requests(instance, filled_by_player_id=player_id)
-
-
-def _broadcast_spot_filled(
-    instance: LessonInstance,
-    confirmed_event_id: int,
-    coach_user_id: int,
-    templates: dict,
-    vacancy_id: int | None = None,
-    locale: str | None = None,
-    events: list | None = None,
-) -> None:
-    """Retire the other candidates' invitations: their bubble now reads "Vaga preenchida".
-
-    PAD-501 (notifications.message-templates rule 15): that IS the telling. No `spot_filled`
-    message is sent on top of it any more; ``templates`` and ``locale`` are kept for the callers.
-
-    PAD-317: a caller that closed the vacancy through ``_close_vacancy`` passes
-    the events that close retired as ``events``. Those rows are already
-    ``expired``, so re-querying for live ones would find none and the candidates
-    would never be told — the messaging and the retirement have to work from one
-    list. Without it this falls back to its own query, which now covers every
-    non-terminal state rather than ``sent`` alone: a ``queued`` invitation used
-    to survive here and go out afterwards, offering a seat already taken.
-    """
-    from padel_app.models import Message
-    from padel_app.serializers.message import serialize_message
-
-    if events is None:
-        query = NotificationEvent.query.filter(
-            NotificationEvent.status.in_(LIVE_INVITATION_STATES),
-            NotificationEvent.id != confirmed_event_id,
-        )
-        if vacancy_id is not None:
-            query = query.filter(NotificationEvent.vacancy_id == vacancy_id)
-        else:
-            query = query.filter(NotificationEvent.lesson_instance_id == instance.id)
-        pending_events = query.all()
-    else:
-        pending_events = [e for e in events if e.id != confirmed_event_id]
-
-    for other_event in pending_events:
-        other_player_user_id = _user_id_for_player(other_event.player_id)
-        if not other_player_user_id:
-            continue
-
-        if other_event.message_id:
-            invite_msg = Message.query.get(other_event.message_id)
-            if invite_msg and invite_msg.msg_metadata is not None:
-                invite_msg.msg_metadata = {
-                    **invite_msg.msg_metadata,
-                    "responded": True,
-                    "response": "spot_filled",
-                }
-                invite_msg.save()
-                publish(
-                    {"type": "message_edited", "payload": serialize_message(invite_msg, None)},
-                    message_recipient_ids(invite_msg),
-                )
-
-        # Already expired when the list came from _close_vacancy; still this
-        # function's job on the fallback path. Idempotent either way.
-        other_event.status = "expired"
-        other_event.retired_reason = other_event.retired_reason or "spot_filled"  # PAD-773 (rule 16)
-        other_event.save()
-        publish(
-            {
-                "type": "notification_responded",
-                "payload": {
-                    "lessonInstanceId": instance.id,
-                    "notificationEventId": other_event.id,
-                    "response": "spot_filled",
-                },
-            },
-            _coach_only(coach_user_id),
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -2863,13 +2771,6 @@ def vacancy_for_joiner(
         return abs(counts["left"] - counts["right"] - (v.side == "left") + (v.side == "right"))
 
     return min(open_spots, key=lambda v: (imbalance_after_closing(v), v.id))
-
-
-def rebalance_after_side_change(instance: LessonInstance, coach_id: int) -> list:
-    """PAD-551 (invitations rule 2d, its third moment): a player's side in the occurrence changed,
-    so every open spot of the class is re-counted, as at a "yes" (under rule 10's locks, before the
-    caller's one commit). Returns the invitations withdrawn for balance, for the caller to publish."""
-    return _recount_open_spots(instance, coach_id)
 
 
 def _recount_open_spots(instance: LessonInstance, coach_id: int, *, extra_going: str | None = None) -> list:

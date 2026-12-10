@@ -277,11 +277,7 @@ def create_join_request_service(player, model, original_id, date_str, *, note=No
     """Rules 1–3, 14 and 15: validate server-side, then create (or return the
     pending one). Returns ``(row, created)``. PAD-358: an optional ``note`` to
     the coach rides on a new request (a repeated request keeps the first)."""
-    from padel_app.services.notification_service import (
-        effective_eligibility,
-        effective_open_spots_visible,
-        passes_eligibility,
-    )
+    from padel_app.services.notification_service import effective_open_spots_visible
 
     note = _clean_note(note)
     now = now or utcnow_naive()
@@ -308,38 +304,8 @@ def create_join_request_service(player, model, original_id, date_str, *, note=No
         # PAD-918 (new-engine section NJ1): the engine answers the rest.
         named, check_side = requested_side(side, cp)
         return _join_new_engine(player, instance, coach_id, named, note, now, check_side=check_side)
-    if not passes_eligibility(cp, instance, coach_id, effective_eligibility(instance, coach_id, config)):
-        _refuse("ineligible", "You do not meet this class's eligibility bar")
-    side, check_side = requested_side(side, cp)
-    if check_side:
-        sides = open_spot_sides(instance)
-        if not side_has_spot(side, sides):
-            _refuse("side_full", "No spot of that side is open", sides=sorted({s for s in sides if s}),
-                    requestedSide=side)
-
-    existing = (
-        ClassJoinRequest.query
-        .filter_by(lesson_instance_id=instance.id, player_id=player.id, status="pending")
-        .first()
-    )
-    if existing is not None:
-        return existing, False
-
-    row = ClassJoinRequest(
-        lesson_instance_id=instance.id,
-        player_id=player.id,
-        coach_id=coach_id,
-        status="pending",
-        created_at=now,
-        note=note,
-        side=side,
-    )
-    db.session.add(row)
-    db.session.commit()
-    _notify_coach_of_request(row, instance)
-    if config is not None and config.auto_accept_join_requests:
-        row = _accept_automatically(row, instance, config, now=now)
-    return row, True
+    # notifications.config rule 18 (PAD-944 3b, CONFIG-97): no engine session, the started class's answer.
+    _refuse("class_closed", "This class is no longer open to requests")
 
 
 #: NJ1: the engine's refusals the route answers with a 409; anything else (``ineligible``) waits.
@@ -394,29 +360,6 @@ def _join_new_engine(player, instance, coach_id, side, note, now, *, check_side=
     return row, True
 
 
-def _accept_automatically(row, instance, config, *, now):
-    """PAD-672 (rule 21): with the coach's automatic acceptance on, a request every coach check
-    passes is accepted through the coach's own path at once; anything else waits for the coach.
-    Eligibility was checked at creation (rule 3); rule 7's override is never given here."""
-    from werkzeug.exceptions import HTTPException
-
-    if config.get_invitation_mode() == "semi_automatic":
-        return row
-    if config.excluded_players_enabled and str(row.player_id) in {str(p) for p in (config.excluded_player_ids or [])}:
-        return row
-    if not side_has_spot(row.side or "both", open_spot_sides(instance)):
-        return row  # no spot its side can take (rule 20): the coach decides
-    from padel_app.models import Coach
-
-    coach = Coach.query.get(row.coach_id)
-    try:
-        return decide_join_request_service(row.id, coach, accept=True, confirm=False, now=now)
-    except HTTPException:
-        # A coach check refused it under the lock (full, closed, ineligible): it waits for the coach.
-        db.session.rollback()
-        return ClassJoinRequest.query.get(row.id)
-
-
 def withdraw_join_request_service(request_id, player, *, now=None):
     """Rule 4: the requesting student takes it back, silently."""
     row = ClassJoinRequest.query.get_or_404(request_id)
@@ -468,7 +411,9 @@ def _side_warning(row: ClassJoinRequest, instance) -> dict | None:
 
     if row.side not in ("left", "right"):
         return None
-    sides = open_sides(instance) if engine_for(instance) == "new" else open_spot_sides(instance)
+    if engine_for(instance) != "new":          # notifications.config rule 18 (PAD-944 3b): no session, no warning
+        return None
+    sides = open_sides(instance)
     if side_has_spot(row.side, sides):
         return None
     return {"requestedSide": row.side, "openSides": sorted({s for s in sides if s})}
@@ -486,13 +431,9 @@ def _decide_join_request(request_id, coach, *, accept: bool, confirm: bool = Fal
     and a failure is a named warning the coach may override with ``confirm``."""
     from padel_app.services.notification_service import (
         _add_player_to_instance,
-        _broadcast_spot_filled,
-        _close_vacancy,
-        _lock_vacancy_and_instance,
-        _publish_retired,
         _deactivate_standing_entry,
+        _lock_instance,
         eligibility_failures_for_players,
-        vacancy_for_joiner,
     )
     from padel_app.services.system_messages import (
         _send_system_message,
@@ -531,13 +472,13 @@ def _decide_join_request(request_id, coach, *, accept: bool, confirm: bool = Fal
     # the picked spot was closed meanwhile, the student is enrolled without one (locking another
     # vacancy after the class would break the order) and capacity still decides.
     # PAD-715 (rule 6): the spot of the student's side, not the oldest (`vacancy_for_joiner`).
-    vacancy = vacancy_for_joiner(instance, row.coach_id, row.player_id, side=row.side)
-    vacancy, instance = _lock_vacancy_and_instance(vacancy, instance)
-    if vacancy is not None and vacancy.status != "open":
-        vacancy = None
+    instance = _lock_instance(instance)
 
-    # Rule 14 / rule 10: a class that closed or filled meanwhile cannot be joined.
-    if _is_closed(instance, now):
+    # Rule 14 / rule 10: a class that closed or filled meanwhile cannot be joined. A class with no engine
+    # session gets the same answer (notifications.config rule 18, PAD-944 3b, CONFIG-97).
+    from padel_app.services.engine_switch import engine_for
+
+    if _is_closed(instance, now) or engine_for(instance) != "new":
         row.status = "superseded"
         row.decided_at = now
         db.session.commit()
@@ -572,39 +513,10 @@ def _decide_join_request(request_id, coach, *, accept: bool, confirm: bool = Fal
                 **(side_gone or {}),
             )
 
-    # Rule 6: enrol exactly as the engine does; attribute the vacancy. The
-    # vacancy is marked BEFORE the enrolment (PAD-271, invitations rule 13) so
-    # enrol()'s own reconciliation finds it closed and closes nothing else.
-    retired = []
-    if vacancy is not None:
-        # PAD-317: closed through the one routine, which also retires the
-        # invitations still offering this spot. Rule 10's broadcast below then
-        # tells those candidates, working from the list rather than re-querying
-        # rows this has just expired.
-        # PAD-715: and the class's other spots are re-counted with this student going, as after a
-        # "yes" (invitations rule 2d), before PAD-679's moves.
-        retired = _close_vacancy(
-            vacancy, row.player_id, now=now, rebalance=(row.coach_id, row.player_id, row.side)
-        )
-        # Rule 13: the request IS the coach's decision — a pending approval
-        # prompt for this vacancy has nothing left to guard.
-        if vacancy.approval_status == "pending":
-            vacancy.approval_status = "approved"
-    _publish_retired(retired)  # PAD-499: queued now, sent by the enrolment's commit
+    # Rule 6: enrol exactly as the engine does; the engine places them (NJ4, coach_added below).
     _add_player_to_instance(row.player_id, instance)
     if row.side in SIDES:  # PAD-672 slice 3: `both` too (instance-enrollment rule 13a)
         _side_for_enrolment(row, instance)
-    if vacancy is not None:
-        vacancy.save()
-
-    # Rule 10: retire the invitations still out for this spot, as a "yes" would.
-    if coach_user_id:
-        templates = config.get_message_templates(locale) if config is not None else {}
-        _broadcast_spot_filled(
-            instance, -1, coach_user_id, templates,
-            vacancy_id=vacancy.id if vacancy is not None else None, locale=locale,
-            events=retired,
-        )
 
     # Rule 8: consume a standing waiting-list credit, if the student holds one — from the entry
     # whose scope covers this class (PAD-547, notifications.waiting-list rule 19): the one that
@@ -686,7 +598,6 @@ def move_side_requests_to_waiting_list(instance: LessonInstance, *, filled_by_pl
     On a new-engine session (NJ4) the sides are the engine's open spot types and each move is the
     student's own join of the engine's students' list; a join the engine refuses leaves the request
     pending, unannounced."""
-    from padel_app.models.waiting_list_entry import WaitingListEntry
     from padel_app.services.academy_class_service import _existing_entry, _publish_waiting_list_changed
     from padel_app.services.engine_entry import open_sides, request_moves_to_waiting_list
     from padel_app.services.engine_switch import engine_for
@@ -701,20 +612,20 @@ def move_side_requests_to_waiting_list(instance: LessonInstance, *, filled_by_pl
     ]
     if not pending:
         return []
-    new_engine = engine_for(instance) == "new"
+    if engine_for(instance) != "new":          # notifications.config rule 18 (PAD-944 3b): no session
+        return []
     full = _is_full(instance)
-    sides = open_sides(instance) if new_engine else open_spot_sides(instance)
+    sides = open_sides(instance)
     moving = [r for r in pending if full or not side_has_spot(r.side, sides)]
-    if new_engine:
-        moving = [r for r in moving if request_moves_to_waiting_list(instance, r.player_id, r.side, now)]
-        # NJ5's guard (rule 23): a student the join itself left going is in the class. Their request is
-        # accepted, silently; they are not moved, superseded or told they wait.
-        db.session.expire(instance, ["presences"])
-        going = {p.player_id for p in instance.presences if p.status != "absent"}
-        for row in [r for r in moving if r.player_id in going]:
-            settle_pending_request(instance.id, row.player_id, "accepted", now=now)
-            moving.remove(row)
-        db.session.commit()
+    moving = [r for r in moving if request_moves_to_waiting_list(instance, r.player_id, r.side, now)]
+    # NJ5's guard (rule 23): a student the join itself left going is in the class. Their request is
+    # accepted, silently; they are not moved, superseded or told they wait.
+    db.session.expire(instance, ["presences"])
+    going = {p.player_id for p in instance.presences if p.status != "absent"}
+    for row in [r for r in moving if r.player_id in going]:
+        settle_pending_request(instance.id, row.player_id, "accepted", now=now)
+        moving.remove(row)
+    db.session.commit()
     if not moving:
         return []
     coach = Coach.query.get(moving[0].coach_id)
@@ -723,18 +634,7 @@ def move_side_requests_to_waiting_list(instance: LessonInstance, *, filled_by_pl
     for row in moving:
         row.status = "superseded"
         row.decided_at = now
-        entry = _existing_entry(instance.id, row.player_id)
-        if new_engine:                   # the engine's join wrote the row (NJ4)
-            entries.append(entry)
-            continue
-        if entry is None:
-            entry = WaitingListEntry(lesson_instance_id=instance.id, player_id=row.player_id,
-                                     coach_id=row.coach_id, added_by="student")
-            db.session.add(entry)
-        entry.is_active = True
-        entry.standing_entry_id = None
-        entry.side = row.side
-        entries.append(entry)
+        entries.append(_existing_entry(instance.id, row.player_id))   # the engine's join wrote the row (NJ4)
     db.session.commit()
     for row, entry in zip(moving, entries):
         player_user_id = _user_id_for_player(row.player_id)
