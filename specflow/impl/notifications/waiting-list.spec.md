@@ -397,7 +397,7 @@ Kept unchanged for the new engine, the plan silent: rule 15b (the last standing 
 
 ### Acceptance Criteria
 
-#### NOTIFICATIONS-WAITING-LIST-1: The fill offers the list; a late yes posts nothing; one confirmation per place (PAD-621)
+#### NOTIFICATIONS-WAITING-LIST-1: The fill offers the list; a late yes posts nothing; one confirmation per place (PAD-621) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
 - **Given** Ana and Bruno invited to Friday's one spot
 - **When** Ana's yes fills it
 - **Then** Bruno's bubble turns to "Vaga preenchida" with "Juntar-me à lista de espera" at once, with no push and no new message to him

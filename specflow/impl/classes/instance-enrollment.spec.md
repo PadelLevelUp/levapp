@@ -492,11 +492,10 @@ test: `backend/padel_app/tests/test_pad928_removed_from_class.py` › `test_no_n
 - **Then** no `removedFromClass` message exists for any of them
 test: `backend/padel_app/tests/test_pad928_removed_from_class.py` › `test_the_students_own_leaving_sends_no_removal_notice`
 
-#### CLASSES-INSTANCE-ENROLLMENT-40: The freed seat follows the vacancy flow as before (rule 11a)
+#### CLASSES-INSTANCE-ENROLLMENT-40: The freed seat follows the vacancy flow as before (rule 11a) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
 - **Given** an occurrence with automatic invitations and a candidate on its waiting list
 - **When** the coach removes Rita from it
 - **Then** the vacancy opens and the same invitation goes out as before PAD-928, besides Rita's notice
-test: `backend/padel_app/tests/test_pad928_removed_from_class.py` › `test_the_freed_seat_follows_the_vacancy_flow_unchanged`
 
 #### CLASSES-INSTANCE-ENROLLMENT-41: A failed notice never fails the edit (rule 11a)
 - **Given** a message send that raises
