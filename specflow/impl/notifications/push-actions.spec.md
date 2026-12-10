@@ -120,6 +120,9 @@ kinds (rule 13), on iPhone, Android and the web (open question 6, answered 19:15
     - **A window the worker opens** asks for the pending action once it has loaded. The worker keeps it in
       memory only, hands it out once and forgets it after 60 seconds. A worker stopped in the meantime
       loses it: the page opens on the message and nothing is posted.
+    - **The page's own hold expires too.** Once handed over, the answer waits in the page for its bubble
+      for 60 seconds at most: a bubble that mounts later (the messages failed to load, the message is off
+      the loaded page) posts nothing. A sign-out clears it.
     - **At most once.** One click is posted at most once: a reload, a second tab or a second ask posts
       nothing.
     - **Signed out.** A page that is signed out drops the action: nothing is posted, then or after a later
@@ -364,10 +367,11 @@ test: `frontend/apps/web/src/test/push-actions-page.test.tsx` › `[NOTIFICATION
 - **And** the signed-out one posts nothing, then or after a later sign-in
 test: `frontend/apps/web/src/test/push-actions-page.test.tsx` › `[NOTIFICATIONS-PUSH-ACTIONS-18] a stale, failed or signed-out web answer changes nothing by itself`
 
-#### NOTIFICATIONS-PUSH-ACTIONS-19: The worker's pending action is handed out once and expires (rule 12)
+#### NOTIFICATIONS-PUSH-ACTIONS-19: A pending action is handed out once and expires, in the worker and in the page (rule 12)
 - **Given** a click on Yes with no window open, so the worker opens one and keeps the pending action
 - **When** the page asks for it, asks again, and another page asks 60 seconds after the click
 - **Then** the first ask gets `{messageId, conversationId, action}`, and the second ask and the late one get nothing
+- **And** in the page, an answer handed over whose bubble mounts 60 seconds later or more posts nothing, and an answer handed over before a sign-out posts nothing after the next sign-in
 test: `frontend/apps/web/src/test/service-worker-push-actions.test.ts` › `[NOTIFICATIONS-PUSH-ACTIONS-19] the pending action is handed out once and expires`
 
 ### Waves
