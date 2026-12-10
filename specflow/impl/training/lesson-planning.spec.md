@@ -127,3 +127,10 @@ test: `backend/padel_app/tests/test_student_planned_exercises.py` › `[TRAINING
 - **Then** it reads "Planeamento (1)" with the exercise's name, and offers no add or edit
 - **And** the student's sheet makes no request to `/exercises` or `/exercise-groups`, while the coach's sheet still plans as before
 test: `frontend/apps/web/src/components/calendar/ClassPlanningSection.student.test.tsx` › `[TRAINING-LESSON-PLANNING-12]`, `frontend/apps/mobile/src/features/calendar/planning-section-student.test.tsx` › `[TRAINING-LESSON-PLANNING-12]`
+
+#### TRAINING-LESSON-PLANNING-13: The iOS planning list names each exercise's type and difficulty in the user's language, as the web does (rule 3)
+- **Given** a planned exercise of type `attack` and difficulty 2, on iOS in Portuguese
+- **When** the class screen's planning list renders it
+- **Then** its badges read "Ataque" and "Básico" (`training.exerciseType.*`, `training.difficulty.*`, the keys the web uses), never the English "Attack" and "Basic"
+- **And** a type or difficulty with no key shows its raw value
+test: `frontend/apps/mobile/src/features/calendar/planning-section-badges.test.tsx` › `[TRAINING-LESSON-PLANNING-13]`
