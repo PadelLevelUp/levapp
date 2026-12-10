@@ -5,8 +5,8 @@ import { addDays, format } from "date-fns";
 import { AlertTriangle, CheckCircle2, Loader2, Search } from "lucide-react";
 import { useDebouncedText } from "@/hooks/useDebouncedText";
 import { PlayerSearchFeedback } from "@/components/players/PlayerSearchFeedback";
-import { classDayParts, describeGate, describePriority, describeRules, describeSendStatus, describeSideReasoning, describeSideRoster, describeVerdict, engineLeftOut, engineSideKey, engineSideSlug, engineTierGroups, engineTierLabel, engineVerdictLines, formatClubTime, lisbonNow, resolveText, sortGates, waitingListAskedFirst } from "@levelup/config";
-import type { EngineSpotType, EngineVerdict } from "@levelup/types";
+import { classDayParts, describeEngineExplain, isEngineExplain, describeGate, describePriority, describeRules, describeSendStatus, describeSideReasoning, describeSideRoster, describeVerdict, engineLeftOut, engineSideKey, engineSideSlug, engineTierGroups, engineTierLabel, engineVerdictLines, formatClubTime, lisbonNow, resolveText, sortGates, waitingListAskedFirst } from "@levelup/config";
+import type { EngineExplain, EngineSpotType, EngineVerdict } from "@levelup/types";
 
 import type {
   CalendarEvent,
@@ -606,7 +606,7 @@ function Lookup({ request }: { request: InviteSimulationRequest }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<{ id: string; name: string; displayName?: string }[] | null>(null);
-  const [verdict, setVerdict] = useState<InviteExplain | null>(null);
+  const [verdict, setVerdict] = useState<InviteExplain | EngineExplain | null>(null);
   // The name of the result the coach picked: refilling the input with it must
   // not re-run the search and reopen the dropdown over the verdict.
   const [selectedName, setSelectedName] = useState<string | null>(null);
@@ -654,7 +654,9 @@ function Lookup({ request }: { request: InviteSimulationRequest }) {
       .catch(() => setVerdict(null));
   };
 
-  const text = verdict ? describeVerdict(verdict) : null;
+  // settings.tutorials NT5: a new-engine answer is one entry per spot type; the old one a single stage.
+  const engineLines = verdict && isEngineExplain(verdict) ? describeEngineExplain(verdict) : null;
+  const text = verdict && !isEngineExplain(verdict) ? describeVerdict(verdict) : null;
 
   return (
     <div className="space-y-2" data-testid="tutorial-lookup">
@@ -698,7 +700,45 @@ function Lookup({ request }: { request: InviteSimulationRequest }) {
         )}
       </div>
 
-      {verdict && text && (
+      {verdict && engineLines && (
+        <div className="rounded-lg border border-border p-3 text-sm" data-testid="tutorial-verdict">
+          <p className="font-medium">
+            {t("tutorials.understandInvites.notInvited", { name: verdict.nickname || verdict.name || selectedName || "" })}
+          </p>
+          {engineLines.length === 0 && (
+            <p className="text-muted-foreground">{t("tutorials.engine.other")}</p>
+          )}
+          {engineLines.map((entry, index) => {
+            const slug = isEngineExplain(verdict) ? verdict.spotTypes[index] : null;
+            return (
+              <div
+                key={index}
+                className="mt-1"
+                data-testid={`tutorial-verdict-type-${slug?.side ?? "either"}-${slug?.levelId ?? "any"}`}
+              >
+                <span className="font-medium">
+                  {t(entry.sideKey)}
+                  {entry.levelLabel ? ` · ${entry.levelLabel}` : ""}
+                </span>
+                {entry.rank && (
+                  <span className="ml-2 text-muted-foreground" data-testid="tutorial-verdict-rank">
+                    {resolveText(t, entry.rank)}
+                    {entry.tier ? ` · ${resolveText(t, entry.tier)}` : ""}
+                  </span>
+                )}
+                <ul className="mt-0.5 list-disc pl-5 text-muted-foreground">
+                  {entry.lines.map((line, i) => (
+                    <li key={`${line.key}-${i}`} data-testid={`tutorial-verdict-stage-${slug?.stage ?? "unknown"}`}>
+                      {resolveText(t, line)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {verdict && text && !isEngineExplain(verdict) && (
         <div className="rounded-lg border border-border p-3 text-sm" data-testid="tutorial-verdict">
           <p>
             <span className="font-medium">

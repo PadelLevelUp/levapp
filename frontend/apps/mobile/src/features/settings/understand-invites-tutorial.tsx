@@ -7,6 +7,7 @@ import {
   describeSideReasoning,
   describeSideRoster,
   describeVerdict,
+  isEngineExplain,
   formatClubTime,
   resolveText,
   sortGates,
@@ -14,6 +15,7 @@ import {
 } from "@levelup/config";
 import type {
   CalendarEvent,
+  EngineExplain,
   InviteExplain,
   InviteSimulation,
   InviteSimulationCandidate,
@@ -41,7 +43,7 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
-import { isNewEngineSimulation, NewEngineResults } from "./understand-invites-new-engine";
+import { EngineLookupVerdict, isNewEngineSimulation, NewEngineResults } from "./understand-invites-new-engine";
 
 /**
  * PAD-196 — "Understand invites" on iOS (settings.tutorials rules 3–9).
@@ -415,7 +417,7 @@ function Lookup({ request }: { request: InviteSimulationRequest }) {
   const { t } = useTranslation();
   const [query, setQuery] = React.useState("");
   const [results, setResults] = React.useState<{ id: string; name: string; displayName?: string }[] | null>(null);
-  const [verdict, setVerdict] = React.useState<InviteExplain | null>(null);
+  const [verdict, setVerdict] = React.useState<InviteExplain | EngineExplain | null>(null);
   // The name of the result the coach picked: refilling the input with it must
   // not re-run the search and reopen the list over the verdict.
   const [selectedName, setSelectedName] = React.useState<string | null>(null);
@@ -464,7 +466,8 @@ function Lookup({ request }: { request: InviteSimulationRequest }) {
       .catch(() => setVerdict(null));
   };
 
-  const text = verdict ? describeVerdict(verdict) : null;
+  // settings.tutorials NT5: a new-engine answer is one entry per spot type; the old one a single stage.
+  const text = verdict && !isEngineExplain(verdict) ? describeVerdict(verdict) : null;
 
   return (
     <View className="gap-2" testID="tutorial-lookup">
@@ -504,7 +507,10 @@ function Lookup({ request }: { request: InviteSimulationRequest }) {
         </View>
       )}
 
-      {verdict && text && (
+      {verdict && isEngineExplain(verdict) && (
+        <EngineLookupVerdict verdict={verdict} name={verdict.nickname || verdict.name || ""} />
+      )}
+      {verdict && text && !isEngineExplain(verdict) && (
         <View className="rounded-lg border border-border p-3" testID="tutorial-verdict">
           <Text className="text-sm">
             <Text className="font-medium">
