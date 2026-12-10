@@ -443,6 +443,12 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
       - The coach's attendance sheet (`POST /class_instance/presences/confirm`): an absence it saves invites
         nobody outside the engine; `notifiedPlayers` is `[]`, `invitationsQueued` false, and `approvalBundle`
         only what the cleared-absence re-derivation gives (semi-auto-approval rule 12).
+      - The semi-automatic suggestions of a class (`GET /notify/approval/instance/<id>`): `{"state": "none"}`
+        with its `semiAutomatic`; their recompute (`.../recompute`): 409 "The class is over".
+      - An approval message's answer (`POST /notify/approval/respond`) whose id is not the engine's request
+        (an old bundle): 404 when no such bundle exists, else every spot answers `stale` and nothing is
+        written or sent (on prod every old prompt was decided before 26 Oct 2026, so they read `stale`
+        today too).
     - **The old engine never acts on a new-engine session** (one with an engine session row): its tick
       (`process_invitation_batches` and its helpers) and its jobs skip it at every entry.
     - **The old engine's two global jobs are retired (PAD-944 wave 2a).** With every coach drained, no
@@ -1209,6 +1215,14 @@ sends reminders, or saves an absence on the attendance sheet, then the manual in
 `notifiedPlayers` `[]` and `invitationsQueued` false; no old-engine vacancy, invitation or job is written
 and no engine session is created by the call.
 test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_the_coach_routes_give_the_neutral_answer`
+
+#### NOTIFICATIONS-CONFIG-96: Suggestions and old approval messages give the neutral answer for a class with no engine session (rule 18)
+Given a semi-automatic coach's class that has not started and has no engine session row, with an old
+approval bundle whose prompt is pending, when the coach reads the class's suggestions, recomputes them, and
+answers the old bundle "yes now", then the suggestions are `{"state": "none"}` with `semiAutomatic` true,
+the recompute answers 409, and the answer lists the bundle's spot as `stale`; no vacancy, prompt,
+invitation or message changes.
+test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_suggestions_and_old_approval_messages_give_the_neutral_answer`
 ### Decided
 - **Occurrences no engine runs after PAD-944 wave 2a; the drain (rule 18): no class drains any more (the lead,
   10 Dec 2026, PAD-944 wave 6; the owner can reverse it).** The drain was the swap plan's and the coordinator's
