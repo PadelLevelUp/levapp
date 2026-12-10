@@ -455,6 +455,10 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
       - The coach setting a student's side for the class (`classes.instance-enrollment` rule 13): on a class
         that has ended, `OCCURRENCE_ENDED` as today; otherwise the side is written and nothing is re-counted
         or withdrawn (no engine is told).
+      - Enrolling a student, the attendance sheet marking an absent student present again, clearing an
+        absence, and a class edit: the presence is written and nothing else; no old vacancy is opened, closed
+        or reconciled and no pending join request is moved. A coach's add to one occurrence still tells the
+        student (PAD-330), whatever the engine.
     - **The old engine never acts on a new-engine session** (one with an engine session row): its tick
       (`process_invitation_batches` and its helpers) and its jobs skip it at every entry.
     - **The old engine's two global jobs are retired (PAD-944 wave 2a).** With every coach drained, no
@@ -1236,6 +1240,13 @@ accepts that student's pending request, and the coach sets another student's sid
 and the accept are refused `class_closed` (the pending request stays as it was, or is superseded as for a
 closed class), and the side is written with no vacancy, invitation or engine row created.
 test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_join_requests_and_the_coachs_side_give_the_neutral_answer`
+
+#### NOTIFICATIONS-CONFIG-98: Enrolment and the attendance sheet write only the presence for a class with no engine session (rule 18)
+Given a class that has not started and has no engine session row, with an open old vacancy left for an absent
+student, when the coach adds another student to that occurrence and the sheet marks the absent student present
+again, then both presences are written, the added student gets the "added to a class" message, and the old
+vacancy is neither closed nor reconciled; no engine session row is created.
+test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_enrolment_and_the_sheet_write_only_the_presence`
 ### Decided
 - **Occurrences no engine runs after PAD-944 wave 2a; the drain (rule 18): no class drains any more (the lead,
   10 Dec 2026, PAD-944 wave 6; the owner can reverse it).** The drain was the swap plan's and the coordinator's
