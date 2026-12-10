@@ -15,10 +15,6 @@ from padel_app.sql_db import db
 from padel_app.tests.test_pad128_eligibility import _add_student, _seed
 from padel_app.utils.dates import utcnow_naive, utc_to_wall_naive
 
-# PAD-944: red on purpose until the owner answers (strict: the day it is built the test passes and must be unmarked).
-F1 = "joining the waiting list of a class with room: booking rule 6 says refuse, the engine accepts; owner question of 10 Dec"
-
-
 LEVEL_SAME = [{"attribute": "level", "operation": "same_as_class"}]
 
 
@@ -317,18 +313,14 @@ def test_joining_a_virtual_full_occurrence_materialises_it(app):
 
 # ── AC: the waiting list is only for a full class ────────────────────────────
 
-@pytest.mark.xfail(strict=True, reason=F1)  # PAD-944: an open owner question; unmark when answered
 @pytest.mark.criterion("CLASSES-ACADEMY-CLASS-BOOKING-7")
-def test_an_open_class_has_no_waiting_list(app):
-    # PAD-944 (M-17441, finding F1): red on purpose. The engine accepts a waiting-list join of a class with room
-    # (no has_spots refusal on its path); booking rule 6 says 409 has_spots; the owner decides which holds.
+def test_a_class_with_room_takes_a_waiting_list_join(app):
+    # The owner, 10 Dec 2026: "Keep the engine's behaviour and retire the old refusal" (booking rule 6, BOOKING-7).
     ids = _setup(app)
     open_class = _add_class(app, ids, days=1, title="Open Tomorrow", max_players=6, filled=1)
-    with pytest.raises(HTTPException) as exc:
-        _join(app, ids, model="LessonInstance", original_id=open_class["instance_id"])
-    assert exc.value.response.status_code == 409
-    assert exc.value.response.get_json()["code"] == "has_spots"
-    assert _count(app, "WaitingListEntry", lesson_instance_id=open_class["instance_id"]) == 0
+    instance_id, active, _standing, created = _join(app, ids, model="LessonInstance", original_id=open_class["instance_id"])
+    assert (instance_id, active, created) == (open_class["instance_id"], True, True)
+    assert _count(app, "WaitingListEntry", lesson_instance_id=open_class["instance_id"]) == 1
 
 
 def test_the_waiting_list_join_rechecks_what_the_list_checks(app):
@@ -363,10 +355,7 @@ def test_leaving_deactivates_only_the_students_own_entry(app):
 
 # ── Wire contract (rule 9) ───────────────────────────────────────────────────
 
-@pytest.mark.xfail(strict=True, reason=F1)  # PAD-944: an open owner question; unmark when answered
 def test_routes_follow_the_wire_contract(app, client):
-    # PAD-944 (M-17441, finding F1): red on purpose. The engine accepts a waiting-list join of a class with room
-    # (no has_spots refusal on its path); booking rule 6 says 409 has_spots; the owner decides which holds.
     from flask_jwt_extended import create_access_token
     from padel_app.models.players import Player
 
@@ -403,9 +392,10 @@ def test_routes_follow_the_wire_contract(app, client):
     assert first.status_code == 201
     assert first.get_json() == {"lessonInstanceId": full["instance_id"], "onWaitingList": True, "side": None}  # PAD-672: the stored side
     assert client.post("/api/app/class-waiting-list", headers=student, json=target).status_code == 200
-    has_spots = client.post("/api/app/class-waiting-list", headers=student,
+    # The owner, 10 Dec 2026: "Keep the engine's behaviour and retire the old refusal" (booking rule 6, BOOKING-7).
+    with_room = client.post("/api/app/class-waiting-list", headers=student,
                             json={"model": "LessonInstance", "originalId": open_class["instance_id"]})
-    assert has_spots.status_code == 409 and has_spots.get_json()["code"] == "has_spots"
+    assert with_room.status_code == 201 and with_room.get_json()["onWaitingList"] is True
 
     left = client.post(f"/api/app/class-waiting-list/{full['instance_id']}/leave", headers=student)
     assert left.status_code == 200 and left.get_json() == {"lessonInstanceId": full["instance_id"], "onWaitingList": False}

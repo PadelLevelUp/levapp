@@ -17,10 +17,6 @@ from werkzeug.exceptions import HTTPException
 from padel_app.sql_db import db
 from padel_app.tests.test_pad128_eligibility import _add_student, _seed
 
-# PAD-944: red on purpose until the owner answers (strict: the day it is built the test passes and must be unmarked).
-F5 = "a join request below the bar with direct join off: rule 1 says refuse, NJ1 says it waits; owner question of 10 Dec"
-
-
 BAR = [{"attribute": "level", "operation": "within_n_above_class", "value": 1}]
 
 
@@ -164,13 +160,11 @@ def test_single_class_open_spot_view_allows_stronger_not_weaker(app):
         assert student_may_view_open_spot(_player(weak), instance) is False
 
 
-@pytest.mark.xfail(strict=True, reason=F5)  # PAD-944: an open owner question; unmark when answered
 @pytest.mark.criterion("CLASSES-JOIN-REQUESTS-1")
-def test_join_request_creation_admits_stronger_refuses_weaker(app):
+def test_join_request_creation_admits_stronger_and_holds_weaker_for_the_coach(app):
     """Reader: join request creation, `create_join_request_service`.
     PAD-481 / eligibility.rules rule 7 (one evaluator)."""
-    # PAD-944 (M-17441, finding F5): red on purpose. On the engine a join request from a student below the bar
-    # waits for the coach (join-requests NJ1) where rule 1 says 409 ineligible; the owner decides which holds.
+    # The owner, 10 Dec 2026: "It waits for the coach, who decides; the older rule is marked replaced" (join-requests rule 1, NJ1).
     from padel_app.services.class_join_request_service import create_join_request_service
 
     ids = _seed(app, eligibility_rules=BAR)
@@ -182,10 +176,8 @@ def test_join_request_creation_admits_stronger_refuses_weaker(app):
             _player(strong), "LessonInstance", ids["instance_id"], None)
         assert created is True and row.status == "pending"
 
-        with pytest.raises(HTTPException) as e:
-            create_join_request_service(
-                _player(weak), "LessonInstance", ids["instance_id"], None)
-        assert _refusal_code(e) == "ineligible"
+        row, created = create_join_request_service(_player(weak), "LessonInstance", ids["instance_id"], None)
+        assert created is True and row.status == "pending"      # it waits for the coach, who decides
 
 
 @pytest.mark.criterion("CLASSES-JOIN-REQUESTS-11")

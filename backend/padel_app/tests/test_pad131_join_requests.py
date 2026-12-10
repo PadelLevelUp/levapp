@@ -13,10 +13,6 @@ from padel_app.sql_db import db
 from padel_app.tests.test_pad128_eligibility import _add_student, _cp, _seed
 from padel_app.utils.dates import utcnow_naive
 
-# PAD-944: red on purpose until the owner answers (strict: the day it is built the test passes and must be unmarked).
-F5 = "a join request below the bar with direct join off: rule 1 says refuse, NJ1 says it waits; owner question of 10 Dec"
-
-
 LEVEL_SAME = [{"attribute": "level", "operation": "same_as_class"}]
 
 
@@ -120,10 +116,9 @@ def test_eligible_student_requests_and_the_coach_is_told(app):
     assert from_student and "asker" in text and meta["joinRequest"] == {"id": rid, "status": "pending"}
 
 
-@pytest.mark.xfail(strict=True, reason=F5)  # PAD-944: an open owner question; unmark when answered
-def test_server_refuses_what_the_calendar_would_not_show(app):
-    # PAD-944 (M-17441, finding F5): red on purpose. On the engine a join request from a student below the bar
-    # waits for the coach (join-requests NJ1) where rule 1 says 409 ineligible; the owner decides which holds.
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-1")
+def test_a_hidden_class_is_refused_and_a_request_below_the_bar_waits_for_the_coach(app):
+    # The owner, 10 Dec 2026: "It waits for the coach, who decides; the older rule is marked replaced" (join-requests rule 1, NJ1).
     from padel_app.services.class_join_request_service import create_join_request_service
 
     ids = _seed(app, eligibility_rules=LEVEL_SAME)
@@ -136,9 +131,8 @@ def test_server_refuses_what_the_calendar_would_not_show(app):
         assert _refusal(e)["code"] == "not_visible"
     _config(app, ids, open_spots_visible=True)
     with app.app_context():
-        with pytest.raises(HTTPException) as e:
-            create_join_request_service(_player(weak), "LessonInstance", ids["instance_id"], None)
-        assert _refusal(e)["code"] == "ineligible"
+        row, created = create_join_request_service(_player(weak), "LessonInstance", ids["instance_id"], None)
+        assert created is True and row.status == "pending"
 
 
 # ── AC: a student cannot request a class they are already in ────────────────
