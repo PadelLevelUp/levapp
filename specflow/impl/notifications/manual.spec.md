@@ -286,6 +286,13 @@ test: `frontend/apps/mobile/src/features/calendar/notify-modal.refusals.test.tsx
 - **Then** the keyboard goes away before the send, so the toast that answers it (sent, a refusal's cause, MANUAL-20's line, a failure) is not drawn under the keyboard; before, every one of them sat behind it, unseen, while the picker stayed open (simulator, 10 Dec)
 test: `frontend/apps/mobile/src/features/calendar/notify-modal.refusals.test.tsx` › `[NOTIFICATIONS-MANUAL-21] the send puts the keyboard away first`
 
+#### NOTIFICATIONS-MANUAL-22: Every outcome line of a Notificar send is readable at once on web, in one toast (NM4, build-41 pass)
+- **Given** the web Notificar picker, and a send whose answer has four causes (one student each under `preference`, `already_invited`, `same_hour` and `no_open_spot`) and some invitations sent
+- **When** the coach sends
+- **Then** ONE toast shows: its title the "sent to N" line when some went out, else the first cause; every other cause on its own line under it, in the picker's order and words (a preference line keeps the students' own reasons after it); a warning when any cause is present, else a success; on screen 4 s plus 1.5 s per extra line, at most 12 s. A refused send (`CLASS_STARTED`, `NO_OPEN_SPOT`, a failure) stays its single error toast
+- **And** before, each cause was its own sonner toast, and only the front one could be read: sonner's stack hides the rest, hides any past three, and times them all out together (real browser, 10 Dec). iOS shows each cause as its own toast through its queueing host (`client.pull-to-refresh` rule 7)
+test: `frontend/apps/web/src/components/calendar/ManualNotificationModal.oneReport.test.tsx` › `[NOTIFICATIONS-MANUAL-22] web shows every line of a four-cause send and the sent count in one toast`
+
 ### Not this spec
 - Web's picker order (PAD-838, lead's decision 2026-11-13). `ManualNotificationModal.tsx` keeps the search after the
   groups: on a desktop browser no keyboard covers the list, and mobile Safari is unverified. Whether web takes iOS's order
