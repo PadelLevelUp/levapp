@@ -30,6 +30,14 @@ Readings:
   is recorded as a proactive decline. Rule 12 does not hold after the cutoff: such a No is late
   (`notifications.engine-timeline` rule 5; scenario 61, TIMELINE-7).
 - Rule 7 holds: lateness stays derived from `response` and `responded_at`.
+- `canDeclineProactively` (rules 10–11) on a new-engine session, for the student viewing it, is the engine's own
+  predicate: before the cancellation cutoff (rule 6's instant) and no attendance request sent to that student
+  yet (no `reminder_attempts` row sent at or before now, a voided one included), the same test the engine
+  applies when it records the No. Before, it was the reminder instant alone, so a coach's own "send reminders"
+  before that instant (`notifications.class-reminders-manual` rule 5), or a class moved later after a request,
+  left it true for a No the engine records `declined`; and a reminder instant after the cutoff left it true for
+  a No the engine records `cancelled` (late). The shells read the reply's `proactive` key, not this flag (rule
+  25), so the mismatch was not shown to a student; App Store builds 33–39 only declare it in a type.
 
 ### Rules
 1. Player responds to reminder via `POST /api/app/notify/respond_reminder`
@@ -803,6 +811,14 @@ test: `backend/padel_app/tests/test_pad963_far_cancel.py` › `test_a_far_cancel
 - **And** `proactive` is true exactly when the engine recorded the No as `proactive_decline` (a No after the cutoff before any request is late, `cancelled`, and answers false: engine-timeline rule 5)
 test: `backend/padel_app/tests/test_new_engine_cancel_says_proactive.py` › `test_the_cancel_route_says_proactive_as_the_engine_recorded_it`
 
+
+#### ATTENDANCE-CONFIRM-54: On a new-engine session canDeclineProactively is the engine's own test (new-engine readings)
+- **Given** a new-engine class whose reminder instant is still ahead, with a going student
+- **When** the coach has already sent them an attendance request by hand, and the student reads the class
+- **Then** `canDeclineProactively` is false, and a No then is recorded `declined`
+- **And** for a class whose reminder instant has passed but no request was ever sent to the student, before the cancellation cutoff, it is true, and a No then is recorded `proactive_decline`
+- **And** after the cancellation cutoff it is false whatever was sent
+test: `backend/padel_app/tests/test_proactive_flag_follows_the_engine.py` › `test_on_a_new_engine_session_the_flag_is_the_engines_own_test` (+1 more)
 ### Today (PAD-963)
 - The real case (prod, read-only, 8 Dec 2026; presences and the nginx access log, times UTC): the student
   held two Friday 09:00 classes, 27/11 and 04/12 (two series of the same slot). At 21:15:17 on Thursday
