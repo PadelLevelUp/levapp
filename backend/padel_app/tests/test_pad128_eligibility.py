@@ -92,6 +92,7 @@ def _seed(app, *, levels=("4", "5", "5-"), eligibility_rules=None, max_players=4
             coach_id=coach.id, lesson_instance_id=instance.id))
 
         config = NotificationConfig(
+            engine_version="old",   # its importers drive the old engine's invitations; goes with PAD-944 wave 3b
             coach_id=coach.id,
             auto_notify_enabled=True,
             eligibility_rules=eligibility_rules,

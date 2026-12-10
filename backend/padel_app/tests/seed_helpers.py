@@ -90,7 +90,8 @@ def _create_instance(coach, level, enrolled_players=(), start_offset_hours=48, m
 
 def _seed_notification_config(coach_id, auto_notify=True):
     from padel_app.models.notification_config import NotificationConfig
-    cfg = NotificationConfig(coach_id=coach_id, auto_notify_enabled=auto_notify)
+    cfg = NotificationConfig(engine_version="old", coach_id=coach_id,   # old-engine callers; goes with PAD-944 wave 3b
+                             auto_notify_enabled=auto_notify)
     db.session.add(cfg)
     db.session.commit()
     return cfg
