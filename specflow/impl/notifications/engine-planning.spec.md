@@ -472,6 +472,12 @@ test: `backend/padel_app/tests/test_class_edit_plans_each_date_once.py` › `tes
 - **And** when the edit itself raises after its requests were applied, each date those requests reached is still planned once before the error goes up
 test: `backend/padel_app/tests/test_class_edit_plans_each_date_once.py` › `test_one_failing_date_leaves_the_others_planned` (+1 more)
 
+#### NOTIFICATIONS-ENGINE-PLANNING-51: An edit plans only its own class's dates (rule 1a)
+- **Given** two coaches' weekly new-engine classes, where one date of the first has the same id as the second's lesson
+- **When** the first coach edits that date alone (`scope: "single"`)
+- **Then** none of the second class's dates is planned
+test: `backend/padel_app/tests/test_class_edit_plans_each_date_once.py` › `test_a_single_date_edit_plans_no_other_class`
+
 ### Waves
 Cross-spec order: `notifications/_overview.md`, "Engine waves".
 1. (W2) PLANNING-6, PLANNING-11, PLANNING-16, PLANNING-23, PLANNING-24 — `invitation_engine/planner.py`
