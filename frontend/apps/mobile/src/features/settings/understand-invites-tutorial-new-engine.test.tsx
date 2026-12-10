@@ -196,6 +196,28 @@ describe("Understand invites — new-engine results (iOS)", () => {
     expect(n.byTestId("tutorial-type-left-3")).toBeTruthy();
   });
 
+  it("[SETTINGS-TUTORIALS-22] a two- or three-digit rank stays on one line in one column width", async () => {
+    const base = answer([]);
+    const ranks = [9, 10, 28, 100];
+    const queue = ranks.map((rank, i) => ({ playerId: `r${i}`, name: `Aluno ${rank}`, nickname: null, tier: 0, rank }));
+    const simulation = {
+      ...base,
+      spotTypes: [{ ...base.spotTypes![0], queue, verdicts: queue.map((q) => ({ playerId: q.playerId, stage: "waiting", tier: 0 })) }],
+    } as InviteSimulation;
+    const n = await renderNative(<NewEngineResults simulation={simulation} displayName={displayName} />);
+    const cells = ranks.map((_, i) => n.byTestId(`tutorial-row-r${i}-left-3-rank`));
+    // Each rank reads whole and is held to one line ("#28" broke over two in a 28 pt column).
+    expect(cells.map((c) => textOf(c))).toEqual(["#9", "#10", "#28", "#100"]);
+    for (const cell of cells) expect(cell.props.numberOfLines).toBe(1);
+    // One column width for every row, wider than the old w-7, so the names start at one place.
+    const widths = new Set(cells.map((c) => String(c.props.className).match(/\bw-(\d+)\b/)?.[1]));
+    expect(widths.size).toBe(1);
+    expect(Number([...widths][0])).toBeGreaterThanOrEqual(12);
+    // The line under each name starts where the name does: the column plus the row's gap-2.
+    const stage = n.byTestId("tutorial-row-r2-left-3-stage");
+    expect(String(stage.props.className)).toMatch(new RegExp(`\\bpl-${Number([...widths][0]) + 2}\\b`));
+  });
+
   it("takes the new-engine path only for a new-engine answer", () => {
     const answerNew = answer([]);
     const { engine: _engine, spotTypes: _types, ...old } = answerNew;

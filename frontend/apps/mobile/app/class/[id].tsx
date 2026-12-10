@@ -21,6 +21,7 @@ import {
   participantsHeader,
   inviteeActionsFor,
   outcomeAfterCoachAction,
+  invitationLiveAction,
   outcomeAfterResponse,
   statusForOutcome,
   errorStatusOf,
@@ -445,9 +446,8 @@ export default function ClassDetailScreen() {
   }, [instance?.id, instance?.plannedExerciseIds]);
 
   // Real-time invitation updates (mirrors web's ClassDetailSheet SSE handling).
-  // Unlike web, notify_sent only refetches the CURRENTLY open instance's own
-  // query key — web re-points its fetch at the event's raw lessonInstanceId,
-  // which can diverge from what's on screen; this avoids that mismatch.
+  // notify_sent and an answer act only for the open class (invitationLiveAction); a refetch reads the
+  // CURRENTLY open instance's own query key, never the event's raw lessonInstanceId.
   useAppEvents(
     React.useCallback(
       (evt) => {
@@ -482,7 +482,17 @@ export default function ClassDetailScreen() {
           void invalidateClassInstance(queryClient, event);
           return;
         }
-        if (evt.type === "notification_responded") {
+        // calendar.event-detail ND6 (CALENDAR-EVENT-DETAIL-55): a send or an answer acts only for THIS class, as on
+        // web (PAD-773); an answer whose row is not on screen yet re-reads the class.
+        const rowIds = (queryClient.getQueryData<ClassInstance>(queryKeys.classInstance(event))?.invitations ?? []).map(
+          (inv) => inv.id
+        );
+        const live = invitationLiveAction(evt, suggestionsInstanceId, rowIds);
+        if (live === "refetch") {
+          void invalidateClassInstance(queryClient, event);
+          return;
+        }
+        if (live === "patch") {
           const payload = evt.payload as {
             notificationEventId: number;
             response: string;
@@ -505,7 +515,7 @@ export default function ClassDetailScreen() {
           );
           return;
         }
-        if (evt.type === "notify_sent") {
+        if (live === "refetch_and_open") {
           void invalidateClassInstance(queryClient, event);
           setInvitationsOpen(true);
         }

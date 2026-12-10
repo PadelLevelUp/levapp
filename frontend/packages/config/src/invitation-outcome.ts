@@ -58,9 +58,42 @@ export function outcomeAfterResponse(response: string): InvitationOutcome | null
       return "withdrawn";
     case "expired":
       return "expired";
+    // calendar.event-detail ND6: the engine's transitions, published after its unit commits.
+    case "sorry":
+      return "sorry";
+    case "closed_same_hour":
+      return "closed_same_hour";
+    case "reopened":
+      return "pending"; // a reopened invitation counts again
     default:
       return null;
   }
+}
+
+/** What an open class does with a live invitation event (calendar.event-detail ND6, PAD-773). */
+export type InvitationLiveAction = "refetch_and_open" | "patch" | "refetch" | null;
+
+/**
+ * calendar.event-detail ND6 (CALENDAR-EVENT-DETAIL-55): `notify_sent` re-reads the class and opens its invited list
+ * only when it is about the open class (PAD-773); a `notification_responded` patches the row on screen, re-reads the
+ * open class when its row is not there yet, and leaves another class's answer alone. `openInstanceId` is the open
+ * class's instance id (null while it has none); `rowIds` are the ids of the invited rows on screen.
+ */
+export function invitationLiveAction(
+  evt: { type?: unknown; payload?: unknown } | null | undefined,
+  openInstanceId: number | string | null | undefined,
+  rowIds: ReadonlyArray<number | string>
+): InvitationLiveAction {
+  if (!evt) return null;
+  const payload = (evt.payload ?? {}) as { lessonInstanceId?: unknown; notificationEventId?: unknown };
+  const forOpenClass =
+    openInstanceId != null && payload.lessonInstanceId != null && String(payload.lessonInstanceId) === String(openInstanceId);
+  if (evt.type === "notify_sent") return forOpenClass ? "refetch_and_open" : null;
+  if (evt.type !== "notification_responded") return null;
+  if (payload.notificationEventId != null && rowIds.some((id) => String(id) === String(payload.notificationEventId))) {
+    return "patch";
+  }
+  return forOpenClass ? "refetch" : null;
 }
 
 /** A coach action's server answer (`coach_respond`, or the DELETE) → the row's new outcome. */

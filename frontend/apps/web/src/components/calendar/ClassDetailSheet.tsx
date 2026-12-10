@@ -74,7 +74,7 @@ import {
   getApprovalState,
   recomputeApprovalState,
 } from "@/api/notificationEngine";
-import { isEngineApproval, joinRefusalKey, waitingListSideChoice, INVITATION_OUTCOME_KEY, INVITATION_OUTCOME_TONE, inviteeActionsFor, inviteeNotes, inviteeTierText, isNewEngineInvitee, engineInvitationId, pendingInviteCount, outcomeAfterCoachAction, outcomeAfterResponse, statusForOutcome } from "@levelup/config";
+import { isEngineApproval, joinRefusalKey, waitingListSideChoice, INVITATION_OUTCOME_KEY, INVITATION_OUTCOME_TONE, inviteeActionsFor, inviteeNotes, inviteeTierText, isNewEngineInvitee, engineInvitationId, pendingInviteCount, outcomeAfterCoachAction, outcomeAfterResponse, invitationLiveAction, statusForOutcome } from "@levelup/config";
 import { confirmClassPresences, setPresenceSide } from "@/api/presences";
 import { confirmClassTraining } from "@/api/training";
 import { subscribeAppEvents } from "@/api/events";
@@ -554,34 +554,30 @@ export function ClassDetailSheet({
           return;
         }
 
-        // Player accepted / declined an invite → update badge in-place
-        if (data.type === "notification_responded") {
-          const { notificationEventId, response, lessonInstanceId } = data.payload;
-          const matched = invitationsRef.current.some(
-            (inv) => inv.id === notificationEventId
+        // calendar.event-detail ND6 (CALENDAR-EVENT-DETAIL-55): a send or an answer acts only for THIS class
+        // (PAD-773); an answer patches its row in place, or re-reads this class when the row is not shown yet.
+        // Never another class's invitations: the engine tells every answer to the coach, whatever is open.
+        const live = invitationLiveAction(data, openId, invitationsRef.current.map((inv) => inv.id));
+        if (live === "patch") {
+          const { notificationEventId, response } = data.payload;
+          setLocalInvitations((prev) =>
+            prev.map((inv) => {
+              if (inv.id !== notificationEventId) return inv;
+              // PAD-548 (rule 16): the row renders `outcome`; `status` is kept in step.
+              const outcome = outcomeAfterResponse(response);
+              if (!outcome) return inv;
+              return { ...inv, outcome, status: statusForOutcome(outcome) };
+            })
           );
-
-          if (matched) {
-            setLocalInvitations((prev) =>
-              prev.map((inv) => {
-                if (inv.id !== notificationEventId) return inv;
-                // PAD-548 (rule 16): the row renders `outcome`; `status` is kept in step.
-                const outcome = outcomeAfterResponse(response);
-                if (!outcome) return inv;
-                return { ...inv, outcome, status: statusForOutcome(outcome) };
-              })
-            );
-          } else if (lessonInstanceId) {
-            // The guest list holds one row per STUDENT (PAD-72), so the invite
-            // that was answered may not be the row we're showing for them.
-            // Re-fetch to pick up the newly-winning record.
-            const ev = eventRef.current;
-            if (ev) {
-              const fetchEvent = { ...ev, model: "LessonInstance", originalId: Number(lessonInstanceId) };
-              getClassInstance(fetchEvent as typeof ev)
-                .then((updated) => setLocalInvitations(updated.invitations ?? []))
-                .catch(() => {});
-            }
+        } else if (live === "refetch" || live === "refetch_and_open") {
+          const ev = eventRef.current;
+          if (ev) {
+            // This class (the helper checked): read it as the materialised instance the event names.
+            const fetchEvent = { ...ev, model: "LessonInstance", originalId: Number(data.payload.lessonInstanceId) };
+            getClassInstance(fetchEvent as typeof ev).then((updated) => {
+              setLocalInvitations(updated.invitations ?? []);
+              if (live === "refetch_and_open") setInvitationsOpen(true);
+            }).catch(() => {});
           }
         }
 
@@ -592,19 +588,6 @@ export function ClassDetailSheet({
           if (ev) getClassInstance(ev).then(setClassInstance).catch(() => {});
         }
 
-        // Notifications were sent (auto or manual) → re-fetch to show new entries
-        if (data.type === "notify_sent") {
-          const { lessonInstanceId } = data.payload;
-          const ev = eventRef.current;
-          if (!ev) return;
-          // PAD-773: only this class's invitations; a batch sent for another class publishes too.
-          if (openId == null || Number(lessonInstanceId) !== openId) return;
-          const fetchEvent = { ...ev, model: "LessonInstance", originalId: Number(lessonInstanceId) };
-          getClassInstance(fetchEvent as typeof ev).then((updated) => {
-            setLocalInvitations(updated.invitations ?? []);
-            setInvitationsOpen(true);
-          }).catch(() => {});
-        }
       } catch { /* a malformed payload must not break the sheet */ }
     });
   }, [open, canManage, token]);
