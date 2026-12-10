@@ -508,7 +508,7 @@ function Lookup({ request }: { request: InviteSimulationRequest }) {
       )}
 
       {verdict && isEngineExplain(verdict) && (
-        <EngineLookupVerdict verdict={verdict} name={verdict.nickname || verdict.name || ""} />
+        <EngineLookupVerdict verdict={verdict} name={selectedName ?? ""} />
       )}
       {verdict && text && !isEngineExplain(verdict) && (
         <View className="rounded-lg border border-border p-3" testID="tutorial-verdict">

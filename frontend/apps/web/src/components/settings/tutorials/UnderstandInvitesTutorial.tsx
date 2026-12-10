@@ -703,7 +703,7 @@ function Lookup({ request }: { request: InviteSimulationRequest }) {
       {verdict && engineLines && (
         <div className="rounded-lg border border-border p-3 text-sm" data-testid="tutorial-verdict">
           <p className="font-medium">
-            {t("tutorials.understandInvites.notInvited", { name: verdict.nickname || verdict.name || selectedName || "" })}
+            {t("tutorials.understandInvites.notInvited", { name: selectedName ?? "" })}
           </p>
           {engineLines.length === 0 && (
             <p className="text-muted-foreground">{t("tutorials.engine.other")}</p>
