@@ -89,6 +89,25 @@ onFlowComplete:
     text: "Maestro 95"
 
 # ── Save: the language and the level go together; the app re-renders in Portuguese ──
+# Android (nightly 48380938242, 9 Dec 2026): scrollUntilVisible alone left the page mid-way, with
+# the Save never on screen (likely: its swipe from the centre lands on the section's controls). Swipe on the
+# left margin instead, as flow 105 does.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - repeat:
+          times: 10
+          while:
+            notVisible:
+              id: "settings-preferences-save"
+          commands:
+            # Finger down on the left margin: the page scrolls down.
+            - swipe:
+                start: "4%, 70%"
+                end: "4%, 35%"
+                duration: 600
+      - waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: "settings-preferences-save"

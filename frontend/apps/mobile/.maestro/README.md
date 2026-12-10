@@ -169,6 +169,20 @@ order-dependent. `config.yaml`'s `executionOrder.flowsOrder` pins the order.
 
 ## Known limitations & gotchas
 
+- **iOS "Use Strong Password?" sheet (flows 44, 51, 28; 10 Dec 2026).** A field marked as a new
+  password (`autoComplete="new-password"`: sign-up's two password fields, recovery's new password)
+  makes iOS show its AutoFill sheet (Fill Strong Password / X) in place of the keyboard. Maestro
+  cannot see it (outside the app's hierarchy, blacked out of screenshots), so `inputText` lands in
+  the sheet and the field keeps one character or none. Not an app defect: a user closes it or takes
+  the strong password (both create the account; checked by hand with a screen recording on SDK 54).
+  Tapping its X by position is not reliable (the sheet does not appear every time), and on the
+  iOS 26.5 simulator the AutoFill & Passwords settings page renders empty and no defaults key turns
+  it off, so these three flows stay red on iOS; they run on Android.
+- **First `levelup://` link on a fresh iOS simulator.** iOS asks "Open in “LevApp”?" once per
+  device; an unanswered prompt stays over the home screen and fails the next flows' launch. On a new
+  simulator, open one link and tap Open before the suite:
+  `xcrun simctl openurl <udid> levelup://players`, then Open (Maestro: `openLink` + `tapOn: "Open"`).
+
 - **@rn-primitives Select portals are invisible to the iOS a11y tree.**
   The dropdown options render (visually) through a portal that exposes no
   accessibility nodes — verified with `maestro hierarchy` while a dropdown
@@ -262,9 +276,9 @@ API 34 `pixel_6`, the APK from `expo prebuild` + Gradle, flows from `MAESTRO_FLO
 
 **Flow policy.** A pull request runs the smoke list only (`01-login`, `31-week-view`,
 `32-month-view`, `36-android-evidence` — about 6 minutes after the APK). The whole suite
-(config.yaml's order, continue-on-failure, ~200 minutes of emulator time) runs nightly at
+(config.yaml's order, continue-on-failure, ~280 minutes of emulator time) runs nightly at
 03:00 UTC and on demand: Actions → "Android build" → Run workflow with `flows` = `.` (the
-default). Since PAD-710 it runs as four parallel shards (`android-shards.json` names where
+default). Since PAD-710 it runs as parallel shards (five since 9 Dec 2026) (`android-shards.json` names where
 each starts; `delivery.android-nightly-lane`), each with its own emulator and database, and a
 watchdog stops a flow past 12 min or a shard past 75 min with an error naming the flow. A PR
 that changes the lane itself runs the shards too. A PR that adds or changes `flows/*.yaml` also runs exactly

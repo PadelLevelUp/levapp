@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import cases from "./confirmed-spots.cases.json";
-import { capacityBarOf, confirmedSpotsOf, effectiveFilledSpots, effectiveFilledSpotsOf, participantsHeader, viewFilledSpots } from "./capacity";
+import { capacityBarOf, confirmedSpotsOf, effectiveFilledSpots, effectiveFilledSpotsOf, participantsHeader, showsNoParticipantsLine, viewFilledSpots } from "./capacity";
 
 describe("effectiveFilledSpots (PAD-71)", () => {
   it("[CLASSES-INSTANCE-ENROLLMENT-9] subtracts declined students from the enrolment count", () => {
@@ -151,5 +151,22 @@ describe("viewFilledSpots (calendar.event-detail rule 5, PO M-7512)", () => {
 
   it("[CALENDAR-EVENT-DETAIL-49] the coach keeps the local count (B-240 draft, PAD-771 header)", () => {
     expect(viewFilledSpots(2, true, 3)).toBe(3);
+  });
+});
+
+describe("showsNoParticipantsLine (calendar.event-detail rule 30)", () => {
+  it("[CALENDAR-EVENT-DETAIL-51] a student who is not in a full class is not told it has no participants", () => {
+    // Their list is empty (detail-visibility rule 3) while the header reads the class's count.
+    expect(showsNoParticipantsLine(0, 16)).toBe(false);
+    expect(showsNoParticipantsLine(0, 1)).toBe(false);
+  });
+
+  it("[CALENDAR-EVENT-DETAIL-51] an empty class still says so, for the student and the coach alike", () => {
+    expect(showsNoParticipantsLine(0, 0)).toBe(true);
+  });
+
+  it("[CALENDAR-EVENT-DETAIL-51] a listed participant never gets the empty line", () => {
+    expect(showsNoParticipantsLine(1, 16)).toBe(false);
+    expect(showsNoParticipantsLine(2, 0)).toBe(false);
   });
 });

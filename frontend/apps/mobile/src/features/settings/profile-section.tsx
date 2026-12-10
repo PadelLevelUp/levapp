@@ -301,7 +301,7 @@ export function ProfileSection({ focusEmail = false }: { focusEmail?: boolean })
             testID="settings-profile-birthDate"
             accessibilityLabel={t("settings.profile.birthDate")}
             keyboardType="number-pad"
-            placeholder="DD/MM/AAAA"
+            placeholder={t("auth.signup.birthDatePlaceholder")}
             maxLength={10}
             value={form.birthDate ?? ""}
             onChangeText={(v) => setField("birthDate", v)}

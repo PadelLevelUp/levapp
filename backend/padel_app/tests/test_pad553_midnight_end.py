@@ -65,12 +65,15 @@ def test_a_class_created_22_to_midnight_ends_the_next_day(app):
 
 @pytest.mark.criterion("CLASSES-CREATE-14")
 def test_a_backwards_end_is_left_for_b294(app):
-    from padel_app.models import Lesson
+    """The midnight roll never moves a backwards end; since rule 8e the API refuses one instead of storing it."""
+    import pytest as _pytest
 
-    lesson_id, day = _create(app, "18:00", "17:00")
-    with app.app_context():
-        lesson = db.session.get(Lesson, lesson_id)
-        assert lesson.end_datetime == datetime.combine(day, datetime.min.time()) + timedelta(hours=17)
+    from padel_app.services.lesson_service import EndBeforeStartError
+    from padel_app.tools.calendar_tools import build_end_datetime
+
+    assert build_end_datetime("2026-11-05", "18:00", "17:00") == "05/11/2026, 17:00"
+    with _pytest.raises(EndBeforeStartError):
+        _create(app, "18:00", "17:00")
 
 
 @pytest.mark.criterion("CLASSES-CREATE-14")

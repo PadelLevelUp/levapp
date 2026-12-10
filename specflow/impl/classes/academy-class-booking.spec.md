@@ -308,6 +308,12 @@ test: `backend/padel_app/tests/test_pad929_private_lessons.py` › `test_the_pri
 - **And** his join request for that private lesson from the undeclaring client is created without `privateConfirmed`
 test: `backend/padel_app/tests/test_pad929_private_lessons.py` › `test_an_older_app_keeps_private_lessons_in_its_academy_step`
 
+#### CLASSES-ACADEMY-CLASS-BOOKING-23: On a new-engine class a double tap on "join the waiting list" answers as already on the list (rule 6)
+- **Given** a new-engine class and a student who has just joined its students' waiting list
+- **When** a second join of the same student arrives whose first read did not see that row (the other tap committed after it), and the engine answers `already_on_list`
+- **Then** the route answers as already on the list (the active row, `created` false: 200), never 409, and the student is on the list once
+test: `backend/padel_app/tests/test_waiting_list_engine_gaps.py` › `test_a_double_tap_on_the_waiting_list_answers_as_already_on_it`
+
 ### Notes
 - **[PAD-358, 2026-09-17]** Coordinator decisions: "eligible" is the PAD-352 open-spot eligibility
   unchanged; the window is club-local days from today; full is `effective_filled_spots ≥
