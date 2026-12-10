@@ -4993,17 +4993,6 @@ def _send_next_on_decline(
     _send_batch_locked(vacancy, instance, config, coach_id, max_sim_override=1)
 
 
-def send_next_on_decline_for(vacancy_id: int) -> None:
-    """PAD-733: the decline's follow-up as the scheduler job runs it (``arm_next_on_decline``),
-    reading the vacancy, its class and its coach's configuration afresh."""
-    vacancy = Vacancy.query.get(vacancy_id)
-    if vacancy is None or vacancy.lesson_instance is None or _on_new_engine(vacancy.lesson_instance):
-        return                                           # rule 18 (CONFIG-81): not the old engine's
-    _send_next_on_decline(
-        vacancy, vacancy.lesson_instance, vacancy.coach_id, get_or_create_config(vacancy.coach_id)
-    )
-
-
 def _start_or_arm_invitations(instance: LessonInstance, coach_id: int) -> list:
     """PAD-733: start a spot's invitations off the request when a scheduler runs here (the job
     sends them within seconds, after the request's commit), or inline when none does. Returns

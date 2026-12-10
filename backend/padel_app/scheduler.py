@@ -261,14 +261,6 @@ def _maybe_rearm_reminder(instance, *, func, args, base_job_id, result) -> None:
         )
 
 
-@contextmanager
-def _asks_suppressed():
-    """PAD-407's guard around a materialisation. Since PAD-944 wave 2b nothing arms a late ask
-    (``arm_ask_for_student`` is gone), so it guards nothing; kept only for ``past_due_service``'s call,
-    which wave 3a removes."""
-    yield
-
-
 def run_reminder_pass(instance_id: int) -> dict:
     """One ordinary scheduled reminder pass for a materialised class, and the follow-up it
     owes: what a reminder job does when it fires. Returns the pass's result. The caller
@@ -381,29 +373,6 @@ def past_due_job_id(instance_id: int) -> str:
     return f"pastdue_{instance_id}"
 
 
-def arm_past_due_pass(instance_id: int, when: datetime) -> None:
-    """PAD-478 (notifications.config rule 10f): the coach said yes inside quiet hours, so the
-    pass is armed for their end. One job per class: a repeated yes replaces it. Its own id,
-    not the class's ``reminder_<id>``: that one is derived from the configuration, and a
-    startup or daily pass would remove a job sitting at a time the configuration does not
-    imply. ``schedule_instance_jobs`` removes this job when it arms the ordinary reminder again."""
-    if _scheduler is None or _instance_on_new_engine(instance_id):
-        return                  # rule 18 (CONFIG-78): the engine asks a new-engine session's students
-    from apscheduler.triggers.date import DateTrigger
-
-    _scheduler.add_job(
-        func=_run_send_reminders,
-        args=[instance_id],
-        trigger=DateTrigger(run_date=when, timezone="UTC"),
-        id=past_due_job_id(instance_id),
-        replace_existing=True,
-        # The coach said yes. If the scheduler is down when quiet hours end, the ordinary
-        # 5 minutes of grace would drop that silently; this one may run up to six hours
-        # late. The pass still refuses a class that has started.
-        misfire_grace_time=PAST_DUE_GRACE_SECONDS,
-    )
-
-
 def _run_trigger_invitations(instance_id: int, coach_id: int) -> None:
     app = _app
     if app is None:
@@ -421,10 +390,6 @@ def _run_trigger_invitations(instance_id: int, coach_id: int) -> None:
 
 def invite_now_job_id(instance_id: int) -> str:
     return f"invite_now_{instance_id}"
-
-
-def decline_next_job_id(vacancy_id: int, event_id: int) -> str:
-    return f"decline_next_{vacancy_id}_{event_id}"
 
 
 def approval_now_job_id(instance_id: int, vacancy_id: int) -> str:
@@ -486,19 +451,6 @@ def arm_invitations_now(instance_id: int, coach_id: int) -> bool:
     return _arm_now(_run_trigger_invitations, [instance_id, coach_id], invite_now_job_id(instance_id))
 
 
-def arm_next_on_decline(vacancy_id: int, event_id: int) -> bool:
-    """PAD-733: a student's "no" invites the next student from here. The vacancy has started, so
-    ``trigger_invitations`` would not continue it (rule 1b); this runs the decline's own follow-up,
-    which decides under the vacancy lock and sends nothing on a spot no longer open. Rule 18
-    (CONFIG-78): nothing is armed for a new-engine session's vacancy."""
-    from padel_app.models import Vacancy
-
-    vacancy = Vacancy.query.get(vacancy_id)
-    if vacancy is not None and _instance_on_new_engine(vacancy.lesson_instance_id):
-        return False
-    return _arm_now(_run_send_next_on_decline, [vacancy_id], decline_next_job_id(vacancy_id, event_id))
-
-
 def arm_approval_now(instance_id: int, coach_id: int, vacancy_id: int) -> bool:
     """PAD-733 (invitations rule 1b): in semi-automatic mode a student's decline asks for the coach's
     approval prompt from here. Building its queue ranks the coach's whole roster once per wave, which is
@@ -523,18 +475,6 @@ def _run_create_vacancy_approval_prompt(vacancy_id: int, coach_id: int) -> None:
             create_vacancy_approval_prompt(vacancy_id, coach_id)
         except Exception as exc:
             app.logger.error("create_vacancy_approval_prompt(%s) failed: %s", vacancy_id, exc)
-
-
-def _run_send_next_on_decline(vacancy_id: int) -> None:
-    app = _app
-    if app is None:
-        return
-    with app.app_context():
-        from padel_app.services.notification_service import send_next_on_decline_for
-        try:
-            send_next_on_decline_for(vacancy_id)
-        except Exception as exc:
-            app.logger.error("send_next_on_decline(%s) failed: %s", vacancy_id, exc)
 
 
 def _run_engine_tick() -> None:
