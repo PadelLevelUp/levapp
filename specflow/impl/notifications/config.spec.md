@@ -208,6 +208,8 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    pass. Creating or editing a class is committed before its jobs are
    derived: a derivation that fails there is logged and the class still answers as saved; the
    next startup pass derives its jobs (the daily pass is retired, rule 18).
+   **Since PAD-944 wave 5** the save answers no `rescheduleFailed` (wave 3b stopped setting it) and neither
+   client shows the "reminders could not be re-armed" line any more.
 10d. **The timing is held until the tab's Save (PAD-506, `settings.explicit-save`).** The reminders
    form shows each stepper tap and each edit of the time field at once and sends nothing; the
    timing goes in the engine's part of the tab's one Save, with any other engine field that
@@ -291,8 +293,11 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    `notifications.reminders` REMINDERS-34). A timing save answers `pastDue: {reminders: [], quietUntil: null}`
    and `POST /api/app/notify/past_due/send` keeps its checks (a list, at most `MAX_KEYS`) and answers
    `{sent: 0, scheduledFor: null, classes: [], skipped: <the distinct keys sent>}`: the shapes App Store builds
-   35–39 read (builds 33–34 read neither; store-build survey, 10 Dec 2026). So the dialog is never asked; it
-   leaves the clients with wave 5 (Open questions).
+   35–39 read (builds 33–34 read neither; store-build survey, 10 Dec 2026). So the dialog is never asked.
+   **Since PAD-944 wave 5 (the lead's pick, for the owner to confirm: Open questions)** neither client has
+   the dialog, its send client or the `pastDueUnknown` line: the web card and the iOS engine card ask
+   nothing after a timing save, and `PAST_DUE_SEND_MAX` / `sendPastDueReminders` leave `@levelup/api`. The
+   server routes keep the shapes above for the App Store builds.
 11. `cancellation_deadline_hours` (default 24; on the wire `restrictions.cancellationDeadlineHours`): hours before class start after which a student cancellation is still allowed but flagged as a "late cancellation" (see attendance.confirm). Exposed and round-tripped through `GET|POST /api/app/notify/config`
 
 12. **Typed storage, stable wire shape (PAD-279, audit M21).** Every scalar setting lives in its own
@@ -792,7 +797,6 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **And** closing and reopening the section still shows 29 and 09:30, unsent
 - **When** they press the tab's Save
 - **Then** one save is sent, with 29 and 09:30, and the tab is clean
-- **And** a response with `rescheduleFailed` also shows the line that says the timing is saved but scheduled reminders may still follow the previous one
 
 #### NOTIFICATIONS-CONFIG-23: iOS Settings carries the Reminders panel (rule 10d, PAD-776 part 3)
 - **Given** a coach on iOS Settings with the engine on and the invitation start "7 days before at 19:30"
@@ -802,7 +806,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **Then** one request is sent with `reminderTiming.invitationStart` `{type: "days_before_at_time", days: 2, time: "19:00"}`, and reopening Settings shows 2 days at 19:00
 - **And** with the engine off the panel's controls are disabled
 
-#### NOTIFICATIONS-CONFIG-24: iOS asks before anything past due is sent (rule 10f, PAD-776 part 3)
+#### NOTIFICATIONS-CONFIG-24: iOS asks before anything past due is sent (rule 10f, PAD-776 part 3) — retired by PAD-944 wave 5 (nothing is past due on the new engine; the clients ask nothing, rule 10f)
 - **Given** a coach on iOS whose timing Save answers `pastDue` with three classes
 - **When** the answer arrives
 - **Then** the dialog lists the three and asks; closing it sends nothing and the same classes are not asked about again during the visit
@@ -1299,10 +1303,11 @@ test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_t
   list while it has places. Nothing has written such a row since 26 Nov 2026 (the last old invitation), and
   the rows before stay. Kept as it is (the lead: make-up balances are seen by coaches and students and
   history rows count); the owner to say whether those pre-switch rows should still count.
-- **For the owner at PAD-944's release: rule 10f (his, 2 Oct 2026) now has nothing to ask about.** Since wave 3a
-  nothing is past due (every class is the new engine's), so the timing save's past-due dialog is never shown;
-  confirm the dialog may go from the web and iOS clients in wave 5. (The lead's request, 10 Dec 2026; the
-  branch is held, so the owner sees this before it ships.)
+- **For the owner at PAD-944's release: rule 10f (the owner's, 2 Oct 2026) now has nothing to ask about.** Since
+  wave 3a nothing is past due (every class is the new engine's), so the timing save's past-due dialog is never
+  shown. Options: (a) remove the dialog and its send client from web and iOS (the server keeps its shapes for
+  App Store builds 35–39); (b) keep it. The lead's pick: (a), done in wave 5 and written in rule 10f; the
+  branch is held, so the owner sees this before it ships.
 - The timing floor (rule on `between_rounds`/`between_groups`, swap decision 7) — Decision (coordinator, owner away, PAD-912, 2026-11-11; the owner can reverse it): the clients'
   15-minute floor drops to const:ENGINE_T_FLOOR with the new timing controls
   (`notifications.engine-settings`, const:ENGINE_T_FLOOR there).
