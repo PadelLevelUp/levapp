@@ -71,6 +71,8 @@ approval.**
   row, on a new-engine session (`engine_invitees`) as on an old one (`NotificationEvent` filtered by the
   viewer); a coach of the class still gets every invitee. Before the fix a student opening a new-engine
   class received every invitee with `playerId` and `playerName` (live on prod from 24 Nov 2026).
+  The student's own row carries no `tierSource` and no `groupNumber` either: those are the coach's
+  placement of the student (list, group), which the old path never gave a student.
 
 ### Rules
 1. Class events open `ClassDetailSheet`: participants, attendance, edit, delete, notify buttons
@@ -693,6 +695,12 @@ test: `backend/padel_app/tests/test_pad920_engine_invitee_outcomes.py` › `test
 - **Then** `invitations` holds only their own row, and nothing about the second student
 - **And** a student who was not invited gets `invitations: []`, while the class's coach still gets both rows
 test: `backend/padel_app/tests/test_student_sees_only_own_invitation.py` › `test_a_student_sees_only_their_own_engine_invitation`
+
+#### CALENDAR-EVENT-DETAIL-51: A student's own invitation row carries no tierSource or groupNumber (new-engine section ND4)
+- **Given** a new-engine session where the coach invited a student by hand
+- **When** that student reads the class instance
+- **Then** their own row has no `tierSource` and no `groupNumber` key, while the coach's view of the same row has both keys
+test: `backend/padel_app/tests/test_student_sees_only_own_invitation.py` › `test_a_students_own_row_has_no_tier_or_group`
 #### CALENDAR-EVENT-DETAIL-40: The confirmed count is one shared rule (rule 27)
 - **Given** a list of participants and presence rows, one listed student `present`, one who answered yes, one `absent` (and `confirmed`, as a decline writes), one unanswered, and a `present` row for a student not on the list
 - **Then** the shared helper counts 2, never more than `effectiveFilledSpotsOf` of the same lists, and 0 for no rows
