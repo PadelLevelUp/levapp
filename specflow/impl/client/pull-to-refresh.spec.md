@@ -35,14 +35,16 @@ puts the keyboard away, so the walk-in search can never trap the coach behind it
 
 ### Rules
 1. **Where a pull works (iOS).** A `RefreshControl` on: the Players list; the Messages list; the
-   Calendar's day list; the Presences tab; and the list inside the "Aulas por validar" sheet. A
-   pull reloads what that screen shows:
+   Calendar's day list; the Presences tab; the list inside the "Aulas por validar" sheet; and the
+   student's Disponibilidade tab. A pull reloads what that screen shows:
    - Players: drops the roster's module cache (`invalidateCoachPlayersCache`), then refetches the
      page;
    - Messages: refetches page 1 and, once it has arrived, drops the pages appended by scrolling;
    - Calendar: refetches the shown range;
    - Presences tab and sheet: refetch the stats, the trend, the week's pending validation and its
-     count, and the roster (the walk-in picker's source).
+     count, and the roster (the walk-in picker's source);
+   - Disponibilidade: refetches the blocks list (its class-requests card keeps its own data). It is
+     what that tab's stale-list line asks for (`calendar.student-blockers` CALENDAR-STUDENT-BLOCKERS-34).
    A pull never discards what the coach has typed or marked in the sheet: its marks and walk-ins
    are local state and stay.
 2. **Where it does not.** The Calendar's week and month grids: they sit in `GridWithSheet`, whose
@@ -87,6 +89,15 @@ puts the keyboard away, so the walk-in search can never trap the coach behind it
    every debug route both take a JWT as well as the flag: without a token they answer 401, and
    with the flag off 404; either way nothing waits. Flows 311 and 312 use it to hold a list's
    request past the client timeout.
+7. **No toast is dropped (iOS toast host, build-41 pass).** The toast host this leaf's rule 4 stacks
+   above the dialogs (`components/ui/toast.tsx`) shows at most three toasts at once. It keeps every
+   other toast queued, in the order raised, and shows the next as a slot frees: when a shown toast
+   times out, or the user taps it away. Each toast is on screen for its full time (3.5 s),
+   counted from when it appears, not from when it was raised. Before, a fourth toast pushed the
+   oldest out unseen: the reminders report's four outcomes on a new-engine class showed three, and
+   the student who blocks notifications was never named (simulator, 10 Dec). This leaf owns it
+   because it already holds the toast host's other rule (the layer, rule 4); no spec owns the toast
+   host on its own.
 
 ### Acceptance Criteria
 
@@ -161,6 +172,21 @@ test: `backend/padel_app/tests/test_pad786_e2e_stall.py` › `test_a_stall_is_ca
   both lanes. On Android it was red before the fix (nightly run 48345317851; diagnostic run
   48418274600 logged `SwipeRefreshLayout: Got ACTION_MOVE event but don't have an active pointer
   id` for the pull). `pull-refresh.test.ts` checks that the list sets `nestedScrollEnabled`.
+
+#### CLIENT-PULL-TO-REFRESH-11: The iOS toast host drops no toast; a fourth waits its turn and gets its full time (rule 7)
+- **Given** the iOS toast host with nothing shown
+- **When** four toasts are raised at once, or seven
+- **Then** three show at once, in the order raised; the fourth shows when the first leaves and stays 3.5 s from then; all seven show in turn and none is lost
+- **And** tapping a shown toast away shows the next queued one at once
+test: `frontend/apps/mobile/src/components/ui/toast.test.tsx` › `[CLIENT-PULL-TO-REFRESH-11] [NOTIFICATIONS-CLASS-REMINDERS-MANUAL-8] four at once: three show, the fourth when the first leaves, for its full time`
+test: `frontend/apps/mobile/src/components/ui/toast.test.tsx` › `[CLIENT-PULL-TO-REFRESH-11] seven at once all show in order, none lost`
+test: `frontend/apps/mobile/src/components/ui/toast.test.tsx` › `[CLIENT-PULL-TO-REFRESH-11] tapping a toast away shows the next at once`
+
+#### CLIENT-PULL-TO-REFRESH-12: Disponibilidade takes the pull, like the app's other lists (rules 1, 3, 4)
+- **Given** a student on the iOS Disponibilidade tab
+- **When** they pull the blocks list down
+- **Then** the blocks list is read again through `usePullToRefresh` (the spinner is the hook's own state, never a query's `isRefetching`), and a pull that fails or passes the bound says "Não foi possível atualizar" with the list kept, as on rule 1's other surfaces
+test: `frontend/apps/mobile/src/lib/pull-refresh.test.ts` › `[CLIENT-PULL-TO-REFRESH-12] Disponibilidade has a RefreshControl driven by usePullToRefresh, reading the blocks again`
 
 ### Notes
 - Web is untouched by this leaf (rule 1's surfaces are phone gestures); web's share of PAD-786 is

@@ -1,4 +1,5 @@
 # Proof on iOS/device for MOBILE-ANDROID-RUNTIME-12 (tag).
+# iOS LIMIT (10 Dec 2026): red on the iOS simulator by a Maestro limit, not an app defect. A new-password field brings up iOS's "Use Strong Password?" sheet in place of the keyboard; Maestro cannot see it (AutoFill UI, outside the app's tree) and its typed keys are lost. A user closes it or takes the strong password (checked by hand with a recording). See README "Known limitations".
 # PAD-314 / B-089, symptom 1 — "blank surface after the post-verification
 # transition", as a RATE.
 #

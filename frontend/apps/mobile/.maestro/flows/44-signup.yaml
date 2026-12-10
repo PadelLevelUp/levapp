@@ -1,4 +1,5 @@
 # Proof on iOS/device for MOBILE-ANDROID-RUNTIME-12 (tag).
+# iOS LIMIT (10 Dec 2026): red on the iOS simulator by a Maestro limit, not an app defect. A new-password field brings up iOS's "Use Strong Password?" sheet in place of the keyboard; Maestro cannot see it (AutoFill UI, outside the app's tree) and its typed keys are lost. A user closes it or takes the strong password (checked by hand with a recording). See README "Known limitations".
 # PAD-210 — self-service signup (auth.register) and the coach approval gate
 # (auth.coach-approval). PAD-234 adds the email code step in between
 # (auth.email-verification): the flag-gated backend captures the mail and

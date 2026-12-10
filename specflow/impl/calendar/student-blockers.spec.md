@@ -511,6 +511,24 @@ test: `backend/padel_app/tests/test_pad772_blocker_covers_classes.py` › `test_
 - **And** the calendar's block sheet shows the line for a block whose `blocksAutoInvitations` is true and not for one whose flag is false, whatever its `type`, and the schedule editor sheet carries it as `schedule-covered-notice`
 test: `frontend/apps/web/src/components/availability/BlockerSheet.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-32] the blocker form says classes in the period are marked` (+ `frontend/apps/mobile/src/features/availability/BlockerSheet.test.tsx`, `frontend/apps/web/src/components/setup-guide/StepUnavailability.test.tsx`, `frontend/apps/mobile/src/features/setup-guide/step-unavailability.test.tsx`, `frontend/apps/web/src/components/calendar/EventDetailSheet.covered.test.tsx` › same name)
 
+#### CALENDAR-STUDENT-BLOCKERS-33: A block saved or removed while the list cannot be read again still reads as done (web, build-41 pass)
+- **Given** the web Disponibilidade tab, and the list read that follows a save or a removal fails
+- **When** the save or the removal itself worked
+- **Then** the user reads ONE toast: the action's own title ("Bloqueio adicionado", "Bloqueio atualizado", "Bloqueio removido") with "A lista não foi atualizada: recarrega a página." (`common.listNotRefreshed`) under it; not the could-not-load toast (`availability.couldNotLoadTitle`), which before replaced the action's toast (`useToast` keeps one) and read as if the action had failed
+- **And** when the read works, the action's toast shows alone, as before; a failed first load of the tab still says it could not load
+test: `frontend/apps/web/src/pages/AvailabilityPage.reloadFails.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-33] a save, then a failed reload: the save's toast with the not-refreshed line`
+test: `frontend/apps/web/src/pages/AvailabilityPage.reloadFails.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-33] a removal, then a failed reload: the removal's toast with the not-refreshed line`
+
+#### CALENDAR-STUDENT-BLOCKERS-34: On iOS a block saved, updated or removed says so; a failed reload after it keeps the list (build-41 pass)
+- **Given** a student on the iOS Disponibilidade tab
+- **When** a save, an update or a removal works
+- **Then** a toast says so with the web's titles ("Bloqueio adicionado", "Bloqueio atualizado", "Bloqueio removido"; before, iOS said nothing); when the list read after it fails, the toast adds "Verifica a ligação e puxa a lista para baixo para tentar de novo." (`common.refreshFailedBody`, true there since the tab takes the pull, `client.pull-to-refresh` CLIENT-PULL-TO-REFRESH-12) and the tab keeps the list it had; before, the whole list gave way to the could-not-load state
+- **And** a failed FIRST load still shows the could-not-load state with its retry
+test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a save, then a failed reload: the save's toast with the stale-list line, and the list stays`
+test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a removal, then a failed reload: the removal's toast with the stale-list line, and the list stays`
+test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a save whose reload works shows the save's toast alone`
+test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a failed first load still shows the error state`
+
 ### Not this spec (PAD-772)
 - `POST /api/app/add_event` (the calendar's "add event" sheet, web `AddEventSheet`, iOS `app/event/new.tsx`): it creates only `personal`, `break`, `holiday` and `off_work` blocks and never sets `blocks_auto_invitations` (`add_event_service`), so what it saves is not an availability block; a student's blocker is created only on the availability tab, the setup guide, or edited from the calendar's block sheet.
 - Marking occurrences that appear after the save (a new enrolment, a class created later, or anything beyond the horizon): they are not marked, and they get no text while the block covers them (rules 4, 11) — see Open questions.
