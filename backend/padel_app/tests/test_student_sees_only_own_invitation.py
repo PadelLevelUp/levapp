@@ -53,7 +53,7 @@ def test_a_student_sees_only_their_own_engine_invitation(app, client):
     assert _route_invitees(client, _user_of(regular), s) == []
 
 
-@pytest.mark.criterion("CALENDAR-EVENT-DETAIL-51")
+@pytest.mark.criterion("CALENDAR-EVENT-DETAIL-53")
 def test_a_students_own_row_has_no_tier_or_group(app, client):
     from padel_app.models.lesson_instances import LessonInstance
     from padel_app.serializers.lesson import serialize_class_instance
