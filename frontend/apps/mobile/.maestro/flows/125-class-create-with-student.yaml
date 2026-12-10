@@ -70,6 +70,11 @@ onFlowComplete:
 - pressKey: Enter
 
 # ── classes.create rule 10: choose E2E Student on "Todos" ──
+# PAD-816: as flows 03, 181 and 314 on the same form, swipe the form up once first; on Android
+# scrollUntilVisible alone never moved it (red every night until 9 Dec 2026).
+- swipe:
+    start: "50%, 45%"
+    end: "50%, 20%"
 - scrollUntilVisible:
     element:
       id: "player-selector-tab-all"

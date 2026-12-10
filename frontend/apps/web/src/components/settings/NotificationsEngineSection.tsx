@@ -156,10 +156,10 @@ export function NotificationsEngineSection() {
         setEligibilityImpact(saved.eligibilityImpact?.affected ?? []);
       }
       // notifications.config rule 3a (PAD-672): the save switched the mode to semi-automatic, which
-      // turned automatic acceptance off in the same save; say so rather than leave it silent.
-      if (saved.notice === "auto_accept_off") {
-        toast({ title: t("settings.engine.autoAcceptJoinRequests.turnedOff") });
-      }
+      // turned automatic acceptance off in the same save; say so rather than leave it silent. Handed to
+      // the tab's Save, which shows it in its saved toast (NOTIFICATIONS-CONFIG-102): a toast of our own
+      // would be replaced by "Settings saved" before the coach read it.
+      if (saved.notice === "auto_accept_off") return t("settings.engine.autoAcceptJoinRequests.turnedOff");
     },
   });
 

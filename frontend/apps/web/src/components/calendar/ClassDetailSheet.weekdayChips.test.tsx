@@ -73,3 +73,42 @@ describe("the weekday chips of a class's edit sheet (PAD-970)", () => {
     expect(screen.getByTestId("class-detail-day-3").getAttribute("aria-label")).toBe("Qua");
   });
 });
+
+/** classes.edit rule 12: the edit form shows the series' days read-only; weekdays change only by moving an occurrence. */
+describe("the weekday chips show the series' days, read-only", () => {
+  it("[CLASSES-EDIT-27] the series' days are marked, every chip is disabled, and a save never sends a rule", async () => {
+    api.getApprovalState.mockResolvedValue({ state: "none" });
+    api.getClassInstance.mockResolvedValue({
+      id: 7, date: "2099-10-19", startTime: "09:00", endTime: "10:30", status: "scheduled", name: "Class",
+      presences: [], participants: [], maxPlayers: 4, isRecurring: true,
+      recurrenceRule: { frequency: "weekly", daysOfWeek: [1, 3] }, recurrenceEnd: "2100-01-31",
+    });
+    const onEdit = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ClassDetailSheet
+            event={event} open onClose={() => undefined} players={[]} levels={[]} canManage
+            onDelete={() => undefined} onEdit={onEdit}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    fireEvent.click(await screen.findByTestId("class-edit"));
+    const pressed = [1, 2, 3, 4, 5, 6, 0].map((d) => screen.getByTestId(`class-detail-day-${d}`).getAttribute("aria-pressed"));
+    expect(pressed).toEqual(["true", "false", "true", "false", "false", "false", "false"]);
+    for (const d of [1, 2, 3, 4, 5, 6, 0]) expect((screen.getByTestId(`class-detail-day-${d}`) as HTMLButtonElement).disabled).toBe(true);
+
+    // Pressing a chip changes nothing; another edit saves without a rule.
+    fireEvent.click(screen.getByTestId("class-detail-day-2"));
+    expect(screen.getByTestId("class-detail-day-2").getAttribute("aria-pressed")).toBe("false");
+    fireEvent.change(screen.getByTestId("class-edit-name"), { target: { value: "Class renamed" } });
+    fireEvent.click(screen.getByTestId("class-edit-save"));
+    const future = await screen.findByTestId("class-scope-future").catch(() => null);
+    if (future) fireEvent.click(future);
+    await vi.waitFor(() => expect(onEdit).toHaveBeenCalled());
+    const updates = onEdit.mock.calls[0][1] as Record<string, unknown>;
+    expect(updates).toMatchObject({ name: "Class renamed" });
+    expect(updates).not.toHaveProperty("recurrenceRule");
+  });
+});

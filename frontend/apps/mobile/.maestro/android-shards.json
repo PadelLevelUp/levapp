@@ -1,11 +1,12 @@
 {
-  "_comment": "PAD-710 (delivery.android-nightly-lane): where the nightly Android suite is cut into parallel shards. Shard k runs from starts[k] up to the flow before starts[k+1], in config.yaml's flowsOrder. Shards after the first begin with the warm-up flow. A chain is a run of flows that relies on an earlier flow's data; it must stay inside one shard, in this order. Check: scripts/maestro-shards.mjs, pinned by src/lib/maestro-shards.test.ts.",
+  "_comment": "PAD-710 (delivery.android-nightly-lane): where the nightly Android suite is cut into parallel shards. Shard k runs from starts[k] up to the flow before starts[k+1], in config.yaml's flowsOrder. Shards after the first begin with the warm-up flow. A chain is a run of flows that relies on an earlier flow's data; it must stay inside one shard, in this order. Check: scripts/maestro-shards.mjs, pinned by src/lib/maestro-shards.test.ts. Five shards since 9 Dec 2026: cut by the median flow times of the nightlies of 6-9 Dec (about 56-59 min each, under the 75 min budget); with four, a shard passed the budget every night and its last flows never ran.",
   "warmup": "01-login",
   "starts": [
     "01-login",
-    "52-dialog-overlay-rate",
-    "144-waiting-list-in-request-history",
-    "134-class-override-eligibility-direction"
+    "51-verify-transition-rate",
+    "153-tutorial-waiting-list-asked-first",
+    "110-private-class-auto-invites",
+    "280-level-select-scrolls"
   ],
   "chains": [
     ["01-login", "02-coach-dashboard", "03-class-management", "04-attendance", "05-class-deletion"],

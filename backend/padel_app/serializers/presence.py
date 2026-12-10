@@ -23,8 +23,37 @@ def _sides_for(presences) -> dict:
     return sides_in_occurrence(instance, coach.id, [p.player_id for p in rows])
 
 
+#: attendance.confirm rule 23: the answers a student's own decline records (``presence_response.RESPONSES``).
+STUDENT_DECLINES = ("declined", "cancelled", "proactive_decline")
+
+
+def _on_new_engine(presence) -> bool:
+    from padel_app.services.engine_switch import engine_for
+
+    return presence.lesson_instance is not None and engine_for(presence.lesson_instance) == "new"
+
+
+def _cancelled_by_student(presence, new_engine: bool) -> tuple[bool, Optional[object]]:
+    """attendance.confirm rule 23: ``(cancelledByStudent, the instant it shows)``. The row is absent and the
+    coach has not validated it, and the student's own decline made it. On an old-engine session that decline
+    is the only writer of a justified absence, and the instant is the row's last write. On a new-engine
+    session nothing writes a justification (owner ruling D4), so the decline is read from the answer the
+    engine recorded for the student, and the instant is that answer's own time: the engine's later writes to
+    the row (a side, a mark) would move ``updated_at``. A return ("Afinal vou") clears the absence and a
+    coach's mark records ``validated`` and ``recorded_by`` coach, so either ends the label."""
+    if presence.status != "absent" or presence.validated:
+        return False, None
+    if new_engine:
+        if presence.recorded_by == "student" and presence.response in STUDENT_DECLINES:
+            return True, presence.responded_at
+        return False, None
+    if presence.justification == "justified":
+        return True, presence.updated_at
+    return False, None
+
+
 def serialize_presence(presence, *, reminder_sent_at: Optional[object] = None, late_cancellation: Optional[bool] = None,
-                       side=_UNSET, assigned_side=_UNSET):
+                       side=_UNSET, assigned_side=_UNSET, new_engine=_UNSET):
     """One presence row.
 
     ``reminderSentAt`` (PAD-199, B-017) is the messaging layer's own record of a
@@ -35,11 +64,8 @@ def serialize_presence(presence, *, reminder_sent_at: Optional[object] = None, l
     """
     from padel_app.utils.dates import to_utc_iso
 
-    cancelled_by_student = (
-        presence.status == "absent"
-        and presence.justification == "justified"
-        and not presence.validated
-    )
+    cancelled_by_student, cancelled_at = _cancelled_by_student(
+        presence, _on_new_engine(presence) if new_engine is _UNSET else new_engine)
     return {
         "id": presence.id,
         "lessonInstanceId": presence.lesson_instance_id,
@@ -65,11 +91,10 @@ def serialize_presence(presence, *, reminder_sent_at: Optional[object] = None, l
         "attendanceState": presence.attendance_state,
         "reminderSentAt": reminder_sent_at.isoformat() if reminder_sent_at else None,
         # PAD-288 (attendance.confirm rule 23, attendance.presence): derived, no
-        # column — the shape only the student's own decline produces before the
-        # coach validates the sheet; the time is the row's last write, which
-        # the decline sets.
+        # column — the student's own decline, before the coach validates the sheet
+        # (`_cancelled_by_student`).
         "cancelledByStudent": cancelled_by_student,
-        "cancelledAt": to_utc_iso(presence.updated_at) if cancelled_by_student and presence.updated_at else None,
+        "cancelledAt": to_utc_iso(cancelled_at) if cancelled_by_student and cancelled_at else None,
         # PAD-551 (classes.instance-enrollment rule 13): the side in this occurrence, and whether the
         # coach set it here (else it is the player's usual side).
         "side": _sides_for([presence]).get(presence.player_id) if side is _UNSET else side,
@@ -145,8 +170,12 @@ def serialize_presences(presences: Iterable) -> List[dict]:
     late = _late_cancellation_for(rows)
     sides = _sides_for(rows)
     assigned = _assigned_sides_for(rows)
+    from padel_app.services.engine_switch import new_engine_ids
+
+    on_new = new_engine_ids({p.lesson_instance_id for p in rows})     # one query for the lot
     return [
         serialize_presence(p, reminder_sent_at=sent_at.get(p.id), late_cancellation=late.get(p.id, False),
-                           side=sides.get(p.player_id), assigned_side=assigned.get(p.player_id))
+                           side=sides.get(p.player_id), assigned_side=assigned.get(p.player_id),
+                           new_engine=p.lesson_instance_id in on_new)
         for p in rows
     ]

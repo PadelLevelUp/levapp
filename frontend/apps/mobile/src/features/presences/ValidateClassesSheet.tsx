@@ -450,6 +450,11 @@ export function ValidateClassesSheet({
               showsVerticalScrollIndicator
               // A short week (one class, or none) still takes the pull.
               alwaysBounceVertical
+              // client.pull-to-refresh rule 5b: Android's pull starts only on a list already at its
+              // top. The walk-in search leaves this list scrolled a little, and the coach's next pull
+              // only scrolled it back. Nested scrolling hands the rest of that drag to the
+              // RefreshControl, so one drag scrolls to the top and pulls, as on iOS (which ignores it).
+              nestedScrollEnabled
               refreshControl={
                 onRefresh ? (
                   <RefreshControl

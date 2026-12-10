@@ -386,3 +386,38 @@ def test_one_blocklist_lookup_per_request(app, client):
     assert resp.headers.get("X-New-Token"), "the refresh ran, so the second lookup was reachable"
     lookups = [s for s in recorded if "token_blocklist" in s]
     assert len(lookups) == 1, lookups
+
+
+@pytest.mark.criterion("CALENDAR-VIEW-2")
+def test_a_coach_calendar_on_the_engine_costs_a_fixed_number_of_statements(app, client):
+    """The same budget once the coaches are on the new engine and a session exists (every prod class has one):
+    a series' coach and its coach's configuration are read for the batch, not per series (PAD-944 follow-up)."""
+    from padel_app.models import Association_CoachLesson, EngineSession
+    from padel_app.models.coaches import Coach
+    from padel_app.models.lessons import Lesson
+    from padel_app.models.notification_config import NotificationConfig
+    from padel_app.services.lesson_service import get_or_materialize_instance
+
+    small_user, small_ids, _ = _coach_with_lessons(app, tag="esmall", in_range=3, past=20)
+    big_user, big_ids, _ = _coach_with_lessons(app, tag="ebig", in_range=13, past=20)
+    other_user, other_ids, _ = _coach_with_lessons(app, tag="eother", in_range=1, past=0)
+    with app.app_context():
+        for user_id in (small_user, big_user, other_user):
+            coach = Coach.query.filter_by(user_id=user_id).one()
+            db.session.add(NotificationConfig(coach_id=coach.id, engine_version="new",
+                                              engine_switched_at=RANGE_START.replace(tzinfo=None)))
+        db.session.commit()
+        one = db.session.get(Lesson, other_ids["in"][0])              # another coach's, materialised so adopted
+        get_or_materialize_instance(one, one.start_datetime.date())
+        db.session.commit()
+        assert EngineSession.query.count() >= 1
+        assert Association_CoachLesson.query.count() > 0
+
+    with _statements(app) as small:
+        small_resp = _calendar(app, client, small_user)
+    with _statements(app) as big:
+        big_resp = _calendar(app, client, big_user)
+
+    assert small_resp.status_code == 200 and big_resp.status_code == 200
+    assert {e["engineVersion"] for e in big_resp.get_json()} == {"new"}
+    _assert_same_count(small, big, "coach calendar on the engine")
