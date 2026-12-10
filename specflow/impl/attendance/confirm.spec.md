@@ -812,7 +812,7 @@ test: `backend/padel_app/tests/test_pad963_far_cancel.py` › `test_a_far_cancel
 test: `backend/padel_app/tests/test_new_engine_cancel_says_proactive.py` › `test_the_cancel_route_says_proactive_as_the_engine_recorded_it`
 
 
-#### ATTENDANCE-CONFIRM-54: On a new-engine session canDeclineProactively is the engine's own test (new-engine readings)
+#### ATTENDANCE-CONFIRM-55: On a new-engine session canDeclineProactively is the engine's own test (new-engine readings)
 - **Given** a new-engine class whose reminder instant is still ahead, with a going student
 - **When** the coach has already sent them an attendance request by hand, and the student reads the class
 - **Then** `canDeclineProactively` is false, and a No then is recorded `declined`
