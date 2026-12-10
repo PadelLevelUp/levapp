@@ -26,13 +26,19 @@ drained, the old engine is deleted and the replaced rules and their criteria go 
 
 | Rule | Replaced by | Why |
 |---|---|---|
-| 1 | `notifications.engine-answers` rule 4 | a late Yes gets "sorry" with the waiting-list offer; nothing is retired at the fill (D4) |
-| 4 | `notifications.engine-tiers` rules 5, 6, 8 and `notifications.engine-planning` rule 5 | two tiers (coach's, students'), paced by X, M and T like any tier (D12, Q4, Q7) |
-| 4e | `notifications.engine-tiers` rule 6 and `notifications.engine-settings` rule 4 | group 0 has no side rules unless the coach turns side-bound lists on |
-| 13 | `notifications.engine-answers` rule 7 | one claim per session, as every Yes |
-| 16 | `notifications.engine-planning` rule 9 | a side is named only when it is outside the student's subset (D11) |
-| 16a | `notifications.engine-answers` rule 3 | nothing moves between spots (D1) |
-| 4a, 4c | `notifications.engine-tiers` rules 3, 4 | the students' list passes every gate; the coach's list is the coach's decision (ruling (3)) |
+| 1 | `notifications.engine-answers` rule 4 | a late Yes gets "sorry" with the waiting-list offer; nothing is retired at the fill (D4) — folded (PAD-944 spec wave) |
+| 4 | `notifications.engine-tiers` rules 5, 6, 8 and `notifications.engine-planning` rule 5 | two tiers (coach's, students'), paced by X, M and T like any tier (D12, Q4, Q7) — folded (PAD-944 spec wave) |
+| 4e | `notifications.engine-tiers` rule 6 and `notifications.engine-settings` rule 4 | group 0 has no side rules unless the coach turns side-bound lists on — folded (PAD-944 spec wave) |
+| 13 | `notifications.engine-answers` rule 7 | one claim per session, as every Yes — folded (PAD-944 spec wave) |
+| 16 | `notifications.engine-planning` rule 9 | a side is named only when it is outside the student's subset (D11) — folded (PAD-944 spec wave) |
+| 16a | `notifications.engine-answers` rule 3 | nothing moves between spots (D1) — folded (PAD-944 spec wave) |
+| 4a, 4c | `notifications.engine-tiers` rules 3, 4 | the students' list passes every gate; the coach's list is the coach's decision (ruling (3)) — folded (PAD-944 spec wave) |
+
+**Since PAD-944 wave 6 (the reading for every row above):** the old engine's code is gone (`notifications.config`
+rule 18: every coach is on the new engine; no drain). Rules 1, 4, 4a, 4c, 4e, 13, 16 and 16a hold for no session
+any more; the new-engine rule in each row is the only one that runs. The old text stays as the record. A
+waiting-list student of the old engine's group 0 is now asked as a tier of the engine's plan, and a Yes is
+answered by `notifications.engine-answers`.
 
 In semi-automatic mode (rule 4's last sentence; owner ruling D2), waiting-list invitations wait for the
 coach's approval like any invitation, and automatic entry from a list does not (`notifications.engine-planning`

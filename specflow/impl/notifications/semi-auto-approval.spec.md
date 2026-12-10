@@ -28,17 +28,23 @@ engine is deleted and the replaced items go with it.
 
 | Item | For a new-engine session | Source |
 |---|---|---|
-| Entities: `ReplacementApprovalPrompt` per vacancy, `Vacancy.approval_status` | a pending `ApprovalRequest` per group about to start, and the session's approved and dismissed groups and removed students, kept by the store | `notifications.engine-planning` rule 14 |
-| Rule 2 (every vacancy-creation path prompts) | a planning run about to send from a group not yet approved for the session, the first included, asks for that group; there is no vacancy to create | `notifications.engine-planning` rule 14 |
-| Rule 3 (one prompt per vacancy) | one pending request per group; a changed one replaces it, an equal one is not raised again | `notifications.engine-planning` rule 14 |
-| Rule 4 (the full ordered queue; exactness) | the group's queue per open spot type from the dry run; the engine never sends from a group the coach has not approved for the session | `notifications.engine-tiers` rule 12, `notifications.engine-planning` rule 14 |
-| Rule 4b (`emptyQueueReasons`) | the dry run's verdict stages, counted per type | `notifications.engine-tiers` rule 12 |
-| Rule 5 (the waiting list heads the queue) | the coach's list and the students' list are the first two groups, each asked for before it starts (tier order) | `notifications.engine-tiers` rule 5 |
-| Rules 7, 7a (bundles of vacancies) | one request per group carries every type; no bundles | `notifications.engine-planning` rule 14 |
-| Rule 8 (three actions) | approve the group, removing any students; "Yes, at the window" goes (no request before the window); "Ignorar" dismisses the group: the next group is asked for, and this one again on a spot-count change or a reopen | `notifications.engine-planning` rule 14 |
-| Rules 9, 10 (gating by approval status) | the hold itself; waiting-list invitations are held, automatic entry and direct join are not | `notifications.engine-planning` rule 14 |
-| Rule 11 (a fill or expiry resolves the prompt) | a run with nothing left to ask for withdraws the request, which goes stale | `notifications.engine-planning` rule 14 |
-| Rule 1a (leaving semi-automatic releases spots) | switching to automatic withdraws the pending requests and the next run sends | `notifications.engine-planning` rule 14 |
+| Entities: `ReplacementApprovalPrompt` per vacancy, `Vacancy.approval_status` | a pending `ApprovalRequest` per group about to start, and the session's approved and dismissed groups and removed students, kept by the store | `notifications.engine-planning` rule 14 — folded (PAD-944 spec wave) |
+| Rule 2 (every vacancy-creation path prompts) | a planning run about to send from a group not yet approved for the session, the first included, asks for that group; there is no vacancy to create | `notifications.engine-planning` rule 14 — folded (PAD-944 spec wave) |
+| Rule 3 (one prompt per vacancy) | one pending request per group; a changed one replaces it, an equal one is not raised again | `notifications.engine-planning` rule 14 — folded (PAD-944 spec wave) |
+| Rule 4 (the full ordered queue; exactness) | the group's queue per open spot type from the dry run; the engine never sends from a group the coach has not approved for the session | `notifications.engine-tiers` rule 12, `notifications.engine-planning` rule 14 — folded (PAD-944 spec wave) |
+| Rule 4b (`emptyQueueReasons`) | the dry run's verdict stages, counted per type | `notifications.engine-tiers` rule 12 — folded (PAD-944 spec wave) |
+| Rule 5 (the waiting list heads the queue) | the coach's list and the students' list are the first two groups, each asked for before it starts (tier order) | `notifications.engine-tiers` rule 5 — folded (PAD-944 spec wave) |
+| Rules 7, 7a (bundles of vacancies) | one request per group carries every type; no bundles | `notifications.engine-planning` rule 14 — folded (PAD-944 spec wave) |
+| Rule 8 (three actions) | approve the group, removing any students; "Yes, at the window" goes (no request before the window); "Ignorar" dismisses the group: the next group is asked for, and this one again on a spot-count change or a reopen | `notifications.engine-planning` rule 14 — folded (PAD-944 spec wave) |
+| Rules 9, 10 (gating by approval status) | the hold itself; waiting-list invitations are held, automatic entry and direct join are not | `notifications.engine-planning` rule 14 — folded (PAD-944 spec wave) |
+| Rule 11 (a fill or expiry resolves the prompt) | a run with nothing left to ask for withdraws the request, which goes stale | `notifications.engine-planning` rule 14 — folded (PAD-944 spec wave) |
+| Rule 1a (leaving semi-automatic releases spots) | switching to automatic withdraws the pending requests and the next run sends | `notifications.engine-planning` rule 14 — folded (PAD-944 spec wave) |
+
+**Since PAD-944 wave 6 (the reading for every row above):** the old engine's approval prompts, vacancy approval
+status and bundles are gone from the app (`notifications.config` rule 18: every coach is on the new engine). The
+old rules and entities named in the table hold for no session any more; the hold of
+`notifications.engine-planning` rule 14 is the only one that runs. The old text stays as the record, owner wording
+included. The readings below hold as written.
 
 Readings:
 - Rule 1: the hold applies when `invitation_mode` is `semi_automatic` (carried by `notifications.config`

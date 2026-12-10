@@ -24,38 +24,50 @@ coach is drained, the old engine is deleted and the replaced rules and their cri
 
 | Rule | Replaced by | Why |
 |---|---|---|
-| 1 | `notifications.engine-planning` rules 1, 2 | a run plans the whole session; no Vacancy is created (D1) |
-| 1b | `notifications.engine-planning` rule 1 | no per-vacancy start to claim; the run is per session |
-| 1c | `notifications.engine-planning` rule 1 and `notifications.engine-timeline` rule 1 | a run per session from first_invite_at opens every spot; no per-place start job |
-| 1d | `notifications.engine-spots` rule 6 | free seats become class_empty and must/either counts (§4) |
-| 2 | `notifications.engine-spots` rule 8 | a spot's level is the class's, never the leaver's (D3) |
-| 2b | `notifications.engine-spots` rules 6, 7 | sides come from the quota counts, not a balancing side per spot (D19) |
-| 2c | `notifications.engine-spots` rules 6, 7 | a freed spot is counted like any other (§4) |
-| 2d | `notifications.engine-spots` rule 6 and `notifications.engine-planning` rule 10 | counts are recomputed every run; nothing is withdrawn for balance (D4) |
-| 3 | `notifications.engine-tiers` rules 5, 7, 13 | tiers per spot type, waiting lists first (§5); each group a tier with its rules (swap decision 5, owner) |
-| 3c | `notifications.engine-planning` rule 5.4 | an empty tier costs no time; the next tier goes in the same run (S9) |
-| 3e | `notifications.engine-planning` rule 8 | M caps counting invitations of the session (D16); the new engine does not read maxTotal (dropped by the owner, swap decision 3) |
-| 4a | `notifications.engine-spots` rule 3 and `notifications.engine-tiers` rule 2 | side is a category; a student holds a subset (D18) |
-| 4b | `notifications.engine-answers` rule 2 and `notifications.engine-planning` rule 5.2 | own side first on Yes, flexible students used where scarce (D6, D7) |
-| 4d | `notifications.engine-spots` rule 8 | a class with no level applies no level rule (D3; open at approval) |
-| 5 | `notifications.engine-planning` rule 1 and `notifications.engine-timeline` rule 4 | a run every minute and on every change; T replaces maxInactiveTime batches |
-| 7 | `notifications.engine-answers` rules 1, 2 | Yes places the student within the invitation's offer (D20) |
-| 8 | `notifications.engine-planning` rules 6, 12 and `notifications.engine-timeline` rule 4 | the next tier gets a spot only when it is uncovered (D9, D17) |
-| 8a | `notifications.engine-tiers` rules 5, 6 | two waiting lists, coach's first, no spot-type rules (D12, Q7) |
-| 10 | `notifications.engine-answers` rule 7 | the last spot of the session is claimed in one transaction (§7) |
-| 13 | `notifications.engine-spots` rules 6, 10 | spots are counts, not rows to reconcile (§4) |
-| 13a | `notifications.engine-spots` rules 6, 10 and `notifications.engine-planning` rule 1 | an edit triggers a run; counts follow capacity |
-| 14 | `notifications.engine-spots` rule 10 | there are no vacancy rows (D1) |
-| 15 | `notifications.engine-planning` rule 10 | invitations are never revoked at a fill (D4) |
-| 15a | `notifications.engine-answers` rule 4 | "sorry" and the waiting-list offer answer the Yes (D4) |
-| 16 | `notifications.engine-planning` rule 10 | no spot to hold; invitations stay open until the class starts (D4) |
-| 18a | `notifications.engine-answers` rules 3, 4 | nothing moves between spots; a Yes whose offer filled gets sorry (the owner, 2026-11-12) |
-| 3d | `notifications.engine-tiers` rule 12 (the dry run's verdicts) | each student's stage per spot type, not a log line per empty round |
-| 4 | `notifications.engine-tiers` rule 8 | the priority criteria, then the tiebreakers (PAD-913) |
-| 11, 11a | `notifications.engine-timeline` rule 1; `notifications.engine-settings` rules 9, 10 | no vacancy carries a window; settings are read at every call |
-| 12, 12a, 12b | the table-backed store (swap plan §5; PAD-916) and `notifications.engine-tiers` rule 11 | there are no waves; one snapshot per session per call |
-| 18 | `notifications.engine-answers` rule 5; `notifications.engine-planning` rule 2 | No is final for the session; one invitation per student per session (D1) |
-| 21 | the new tick (PAD-916; Open questions) | one session's failure is skipped, not one spot's |
+| 1 | `notifications.engine-planning` rules 1, 2 | a run plans the whole session; no Vacancy is created (D1) — folded (PAD-944 spec wave) |
+| 1b | `notifications.engine-planning` rule 1 | no per-vacancy start to claim; the run is per session — folded (PAD-944 spec wave) |
+| 1c | `notifications.engine-planning` rule 1 and `notifications.engine-timeline` rule 1 | a run per session from first_invite_at opens every spot; no per-place start job — folded (PAD-944 spec wave) |
+| 1d | `notifications.engine-spots` rule 6 | free seats become class_empty and must/either counts (§4) — folded (PAD-944 spec wave) |
+| 2 | `notifications.engine-spots` rule 8 | a spot's level is the class's, never the leaver's (D3) — folded (PAD-944 spec wave) |
+| 2b | `notifications.engine-spots` rules 6, 7 | sides come from the quota counts, not a balancing side per spot (D19) — folded (PAD-944 spec wave) |
+| 2c | `notifications.engine-spots` rules 6, 7 | a freed spot is counted like any other (§4) — folded (PAD-944 spec wave) |
+| 2d | `notifications.engine-spots` rule 6 and `notifications.engine-planning` rule 10 | counts are recomputed every run; nothing is withdrawn for balance (D4) — folded (PAD-944 spec wave) |
+| 3 | `notifications.engine-tiers` rules 5, 7, 13 | tiers per spot type, waiting lists first (§5); each group a tier with its rules (swap decision 5, owner) — folded (PAD-944 spec wave) |
+| 3c | `notifications.engine-planning` rule 5.4 | an empty tier costs no time; the next tier goes in the same run (S9) — folded (PAD-944 spec wave) |
+| 3e | `notifications.engine-planning` rule 8 | M caps counting invitations of the session (D16); the new engine does not read maxTotal (dropped by the owner, swap decision 3) — folded (PAD-944 spec wave) |
+| 4a | `notifications.engine-spots` rule 3 and `notifications.engine-tiers` rule 2 | side is a category; a student holds a subset (D18) — folded (PAD-944 spec wave) |
+| 4b | `notifications.engine-answers` rule 2 and `notifications.engine-planning` rule 5.2 | own side first on Yes, flexible students used where scarce (D6, D7) — folded (PAD-944 spec wave) |
+| 4d | `notifications.engine-spots` rule 8 | a class with no level applies no level rule (D3; open at approval) — folded (PAD-944 spec wave) |
+| 5 | `notifications.engine-planning` rule 1 and `notifications.engine-timeline` rule 4 | a run every minute and on every change; T replaces maxInactiveTime batches — folded (PAD-944 spec wave) |
+| 7 | `notifications.engine-answers` rules 1, 2 | Yes places the student within the invitation's offer (D20) — folded (PAD-944 spec wave) |
+| 8 | `notifications.engine-planning` rules 6, 12 and `notifications.engine-timeline` rule 4 | the next tier gets a spot only when it is uncovered (D9, D17) — folded (PAD-944 spec wave) |
+| 8a | `notifications.engine-tiers` rules 5, 6 | two waiting lists, coach's first, no spot-type rules (D12, Q7) — folded (PAD-944 spec wave) |
+| 10 | `notifications.engine-answers` rule 7 | the last spot of the session is claimed in one transaction (§7) — folded (PAD-944 spec wave) |
+| 13 | `notifications.engine-spots` rules 6, 10 | spots are counts, not rows to reconcile (§4) — folded (PAD-944 spec wave) |
+| 13a | `notifications.engine-spots` rules 6, 10 and `notifications.engine-planning` rule 1 | an edit triggers a run; counts follow capacity — folded (PAD-944 spec wave) |
+| 14 | `notifications.engine-spots` rule 10 | there are no vacancy rows (D1) — folded (PAD-944 spec wave) |
+| 15 | `notifications.engine-planning` rule 10 | invitations are never revoked at a fill (D4) — folded (PAD-944 spec wave) |
+| 15a | `notifications.engine-answers` rule 4 | "sorry" and the waiting-list offer answer the Yes (D4) — folded (PAD-944 spec wave) |
+| 16 | `notifications.engine-planning` rule 10 | no spot to hold; invitations stay open until the class starts (D4) — folded (PAD-944 spec wave) |
+| 18a | `notifications.engine-answers` rules 3, 4 | nothing moves between spots; a Yes whose offer filled gets sorry (the owner, 2026-11-12) — folded (PAD-944 spec wave) |
+| 3d | `notifications.engine-tiers` rule 12 (the dry run's verdicts) | each student's stage per spot type, not a log line per empty round — folded (PAD-944 spec wave) |
+| 4 | `notifications.engine-tiers` rule 8 | the priority criteria, then the tiebreakers (PAD-913) — folded (PAD-944 spec wave) |
+| 11, 11a | `notifications.engine-timeline` rule 1; `notifications.engine-settings` rules 9, 10 | no vacancy carries a window; settings are read at every call — folded (PAD-944 spec wave) |
+| 12, 12a, 12b | the table-backed store (swap plan §5; PAD-916) and `notifications.engine-tiers` rule 11 | there are no waves; one snapshot per session per call — folded (PAD-944 spec wave) |
+| 18 | `notifications.engine-answers` rule 5; `notifications.engine-planning` rule 2 | No is final for the session; one invitation per student per session (D1) — folded (PAD-944 spec wave) |
+| 21 | the new tick (PAD-916; Open questions) | one session's failure is skipped, not one spot's — folded (PAD-944 spec wave) |
+
+**Since PAD-944 wave 6 (the readings for every row above):** the old engine's code is gone (`notifications.config`
+rule 18: every coach is on the new engine and every not-started class has an engine session; no drain). Each rule
+in the table holds for no session any more: the line "Holds as written for an old-engine session until the old
+engine is deleted" in its heading is now void, and the new-engine rule named in its row is the only one that
+runs. Its old text stays as the record of what the old engine did, and the old tables (`vacancies`,
+`notification_events`) stay, their old rows being history (Open questions, the vacancy-rows item). Rules 6, 9, 17
+and 19 for an old invitation (a `NotificationEvent` id) now answer `expired` and write nothing (NB8); for a
+new-engine invitation they are NB5 and NB6 and `notifications.engine-answers`. Rule 18c holds as its heading says
+(`notifications.engine-tiers` rule 10, `notifications.engine-answers` rule 10), the old `_withdraw_same_day_offers`
+path being gone. Rule 20 (the stop at the class's start) holds for the engine; a class with no engine session gets
+the neutral answer of a started class (`notifications.config` rule 18).
 
 Semi-automatic approval, wherever a rule below names it, is for a new-engine session the hold of
 `notifications.engine-planning` rule 14 (owner ruling D2, swap decision 2), keyed to the session.
@@ -990,6 +1002,13 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 21. *(For a session on the new engine (`notifications.config` rule 18): replaced by the new tick's rule: one session's failure is rolled back, logged and skipped, and the tick goes on (spec with PAD-916; Open questions). Holds as written for an old-engine session until the old engine is deleted.)* **One failure does not stop the tick (PAD-526, PAD-558).** `process_invitation_batches` handles each open spot on its own: a spot whose start or batch raises is rolled back, logged and skipped for that tick, and the scan for never-filled places has a guard of its own. The tick's other spots are processed as usual.
 ### Acceptance Criteria
 
+**Since PAD-944 wave 6 (a reading for the criteria below):** a criterion headed by an old-engine rule (a
+vacancy, a round, a batch, a tick, a balancing side, a same-day skip, an old answer or withdrawal) describes what
+the old engine did. That behaviour runs for no session any more; the new-engine rule in the table under "Rules for
+a session on the new engine" is where it lives now. A criterion of this kind that is not marked retired stays
+because a test still cites it; it is not a claim about the product. Criteria 80 to 85 are retired; the engine-side
+home of that behaviour (one live offer per student per club day) is `notifications.engine-tiers` rule 10.
+
 #### NOTIFICATIONS-INVITATIONS-1: An empty round logs its stage counts (rule 3d)
 - **Given** an open vacancy on round 1 whose invitation group admits nobody: one roster student
   already enrolled in the class and one whose level the group's rule rejects
@@ -1854,7 +1873,7 @@ test: `frontend/apps/web/src/components/messages/MessageBubble.newEngine.test.ts
 - **Then** the same line, no buttons and test id show
 test: `frontend/apps/mobile/src/features/messages/components/message-bubble-new-engine.test.tsx` › `reads class cancelled and a refused answer`
 
-#### NOTIFICATIONS-INVITATIONS-134: A refused yes to the sorry's waiting-list offer confirms nothing and says why (new-engine section NB8)
+#### NOTIFICATIONS-INVITATIONS-134: A refused yes to the sorry's waiting-list offer confirms nothing and says why (new-engine section NB7)
 - **Given** a new-engine session, a `waiting_list_offer` to the class's regular (going), and one to a student
   the engine refuses as `ineligible` (no longer linked to the coach)
 - **When** each answers yes on `POST /api/app/notify/respond_waiting_list`
@@ -1863,14 +1882,14 @@ test: `frontend/apps/mobile/src/features/messages/components/message-bubble-new-
   has a waiting-list row, and each offer is still unanswered (no `responded`, no `response`)
 test: `backend/padel_app/tests/test_waitlist_refused_yes.py` › `test_a_refused_yes_to_the_offer_confirms_nothing_and_says_why`
 
-#### NOTIFICATIONS-INVITATIONS-135: The web bubble and Home card show the refusal's line (new-engine section NB8)
+#### NOTIFICATIONS-INVITATIONS-135: The web bubble and Home card show the refusal's line (new-engine section NB7)
 - **Given** a waiting-list offer on web, answered `{"action": "refused", "code": c}` for each code of
   `JOIN_REFUSAL_CODES`, and for a code it does not know
 - **Then** the toast is `joinRefusalKey(c)`'s line, the offer keeps its Yes and No, and no "on the list" mark
   shows
 test: `frontend/apps/web/src/components/messages/MessageBubble.waitlistRefused.test.tsx` › `a refused yes shows the reason and keeps the offer open`
 
-#### NOTIFICATIONS-INVITATIONS-136: The iOS bubble and Home card show the refusal's line the same way (new-engine section NB8)
+#### NOTIFICATIONS-INVITATIONS-136: The iOS bubble and Home card show the refusal's line the same way (new-engine section NB7)
 - **Given** the same on iOS
 - **Then** the same line, the offer unanswered, and `waitingListResponseOutcome` records nothing
 test: `frontend/apps/mobile/src/features/messages/waiting-list-state.test.ts` › `a refused yes shows the reason and records nothing`
@@ -1883,6 +1902,24 @@ test: `frontend/apps/mobile/src/features/messages/waiting-list-state.test.ts` �
 test: `backend/padel_app/tests/test_pad944_old_answer_routes_expired.py` › `test_an_old_invitations_answer_and_withdrawal_answer_expired`
 
 ### Open questions
+- **The promise `P-NOTIFICATIONS-2` ("Coach fills vacancies automatically") still describes the old engine
+  (PAD-944 spec wave; for the owner).** Its rounds, its withdrawals for balance and "whatever fills a spot
+  closes every other invitation" are the old engine's, which no class runs since 24-25 Nov 2026. The lead's
+  pick: amend the promise to what the product does today; the wording is the owner's to approve, so the
+  promise file is not changed. Proposed text for the bullets that change (the others stand):
+  - "When a player drops out, the engine plans the class's open spots by side and level, and invites eligible
+    students tier by tier: the coach's list, the students' list (the waiting list), then the coach's groups in
+    order, each ordered by the coach's tiebreakers (`notifications.engine-tiers` rules 5, 8)."
+  - "Every open spot is offered; spots are recounted on every run, and nothing already sent is withdrawn to
+    rebalance the sides (`notifications.engine-planning` rule 10)."
+  - "An invitation stays open until it is answered or the class starts: a fill never withdraws it. A student
+    who says yes after the class filled is told on the invitation itself (\"sorry\") and may join the waiting
+    list (ruling D4; NB5, NB7)."
+  - "A student who already holds an open invitation that day, or has reached the daily cap, is postponed, not
+    skipped (`notifications.engine-tiers` rule 10)."
+  The bullets on the waiting list's credits, the started-class refusal, the coach's waiting-list screen, the
+  manual invitations and the timing change are unchanged by the engine (not re-read against each engine rule
+  here: the owner's review settles them).
 - **NB8's reply for an old invitation (PAD-944 wave 4).** What `/notify/respond`, `/notify/coach_respond` and
   `DELETE /notify/invitations/<id>` answer for a positive id once the old engine is gone — options: (a) 200
   `{"action": "expired"}`, which builds 33–39 already read as a closed invitation; (b) 410 Gone; (c) 404. —
@@ -1891,6 +1928,10 @@ test: `backend/padel_app/tests/test_pad944_old_answer_routes_expired.py` › `te
   read-only projection. Decision (coordinator, owner away, PAD-912, 2026-11-11; the owner can reverse it): dropped, and their readers change; a read-only projection serves only
   `admin.engine-health` during cutover, because the engine has no spots to store (D1) and a
   projection kept for the clients would be a second truth.
+- **Reading, PAD-944 wave 6 (the lead's ruling; the owner can reverse it): the vacancy rows are NOT dropped.**
+  The item above kept its wording as the record. The `vacancies` and `notification_events` tables stay, and
+  their old rows are history. The app writes no new old-engine vacancy or invitation for a class (every class is
+  the engine's); the rows stay as history. A reader that needed them keeps reading them; no projection is built.
 - How a coach moves to the new engine (swap plan §7) — Decision (coordinator, owner away, PAD-912, 2026-11-11; the owner can reverse it): per coach; sessions the old engine
   started finish on it (they drain), new sessions go to the new engine, because converting live
   vacancies into the engine's invitations has no lossless mapping.

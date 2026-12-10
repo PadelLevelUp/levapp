@@ -14,6 +14,11 @@ Which engine runs a session is `notifications.config` rule 18. **For an old-engi
 below holds as written.** For a session on the new engine the items below hold; the rest hold unchanged.
 Not marked inline: this section is the one place.
 
+**Since PAD-944 wave 6:** the old engine's code is gone (`notifications.config` rule 18), so rules 2–4, which NM1
+replaces, hold for no session any more; NM1 is the only manual-invitation path. An old manual invitation (a
+`NotificationEvent`) is answered `expired` and changes nothing (`notifications.invitations` NB8). The rules NM1
+does not replace hold as written. The old text stays as the record.
+
 The owner, 2026-11-13 (decision 17, PAD-932): a manual invitation on a new-engine class is an engine
 invitation (NM1). From the stopgap (PAD-933) until NM1 shipped, the manual controls were off on a new-engine
 class; with NM1 they are back (NM2).
