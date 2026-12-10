@@ -35,7 +35,7 @@ A Sonnet survey read the code and specs; I re-read the lines each verdict rests 
 |---|---|---|
 | R1 | **Holds in effect.** Both engines share `waiting_list_entries` (one row per class and student, unique) and `standing_waiting_list_entries`; scope is derived (`notifications.waiting-list` rule 20). A student is on the coach's list or the students' list of a session, never both (`notifications.engine-answers` rule 12). | Holds. |
 | R2 | **Holds.** A `Placed` spends the standing entry's credit (`notifications.engine-store` rule 11); an invitation spends nothing. | Holds (`notifications.waiting-list` rule 15a). |
-| R3 | **Partly.** The cap counts every invitation, waiting list included, but the **coach's list is never held back by it**: `planner.tier_for` returns for `coach_list` before it reads `postponed` (re-read, `invitation_engine/planner.py:292-298`). `notifications.engine-tiers` rule 4 lists what still applies to the coach's list, and the cap is not in it. The students' list is held. | Holds. |
+| R3 | **Partly.** The cap counts every invitation, waiting list included, but the **coach's list is never held back by it**: `planner.passes` returns for `coach_list` before it reads `postponed` (re-read, `invitation_engine/planner.py:292-298`, inside `passes()` from line 283). `notifications.engine-tiers` rule 4 lists what still applies to the coach's list, and the cap is not in it. The students' list is held. | Holds. |
 | R4 | **Does not hold.** The coach's list is a tier above the students' list (`notifications.engine-tiers` rule 5, re-read: "the coach's list, the students' list, then the coach's groups"); tie-breakers apply only inside a tier (rule 8). So a coach's "this class" add always comes before a standing, series or request row. | Holds (`notifications.waiting-list` rule 4, PAD-723). |
 | R5 | **Holds.** The add dialogs ask the eligibility check on both engines (`notifications.waiting-list` rule 2a, web and iOS). On the new engine a coach's-list member then skips the bar (`engine-tiers` rule 4); standing, series and request rows are still gated in each class. | Holds. |
 | Edge case | **Does not hold.** The last credit closes the entry and its rows, but the student's other open invitations stay open (re-read, `notifications.engine-store` rule 11: "Waiting-list rule 15b … is not done on the new engine"; its open question says a second Yes then places the student without a credit). | Holds (`notifications.waiting-list` rule 15b). |
@@ -91,7 +91,7 @@ select engine_version, count(*) from notification_configs group by 1;
    - **A.** Apply the cap to the coach's list too, as R3 says; an invitation by hand stays exempt (the coach
      sends it at once).
    - **B.** Keep the exemption and amend R3 to "except the coach's list".
-   - **Recommendation: A**, small (`planner.tier_for` reads `postponed` on the coach's list too). It follows
+   - **Recommendation: A**, small (`planner.passes` reads `postponed` on the coach's list too). It follows
      the owner's confirmed rule, and the cap is the coach's own setting. Open question 2, since ruling (3)
      put the coach's list outside the gates.
 3. **Edge case on the new engine (15b).**
