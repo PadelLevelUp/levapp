@@ -47,7 +47,7 @@ def test_the_answer_route_takes_an_invitation_id_and_says_what_happened(app, cli
         pin_clock(monkeypatch, NOW)
         store, (session,), (regular, first, second, third) = _seed(app, players=4, capacity=2, side="right")
         coach_id = store.coach_of(session)
-        db.session.add(NotificationConfig(coach_id=coach_id, auto_notify_enabled=True))
+        db.session.add(NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True))
         db.session.commit()
         with store.unit((session,)):
             store.apply([_invited(store, session, s) for s in (first, second, third)])
@@ -90,7 +90,7 @@ def test_a_yes_to_the_sorrys_offer_joins_the_students_list(app, monkeypatch):
         pin_clock(monkeypatch, NOW)
         store, (session,), (_, sorry, listed) = _seed(app, players=3, capacity=4)
         coach_id = store.coach_of(session)
-        db.session.add(NotificationConfig(coach_id=coach_id, auto_notify_enabled=True, waiting_list_side_choice=True))
+        db.session.add(NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True, waiting_list_side_choice=True))
         db.session.commit()
         from padel_app.models.lesson_instances import LessonInstance
         add_to_class_waiting_list(coach_id, db.session.get(LessonInstance, int(session)), int(listed),

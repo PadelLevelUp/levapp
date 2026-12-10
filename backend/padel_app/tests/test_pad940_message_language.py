@@ -91,7 +91,7 @@ def _seed_sorry(app, monkeypatch, stored=None, language="pt"):
     pin_clock(monkeypatch, NOW)
     store, (session,), (_, first, late) = _seed(app, players=3, capacity=2, side="right")
     coach_id = store.coach_of(session)
-    db.session.add(NotificationConfig(coach_id=coach_id, auto_notify_enabled=True, message_templates=stored))
+    db.session.add(NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True, message_templates=stored))
     db.session.commit()
     _coach_language(coach_id, language)
     with store.unit((session,)):
@@ -137,11 +137,11 @@ def test_a_stored_retired_confirmation_reads_in_the_coachs_language(app, client,
         assert db.session.get(NotificationConfig, NotificationConfig.query.filter_by(coach_id=coach_id).one().id) \
             .message_templates == {"waiting_list_confirm": RETIRED_EN, "decline": "Ok"}, "nothing rewritten"
 
-        config = NotificationConfig(coach_id=0, message_templates={"waiting_list_confirm": RETIRED_PT})
+        config = NotificationConfig(engine_version="old", coach_id=0, message_templates={"waiting_list_confirm": RETIRED_PT})
         assert config.get_message_templates("en")["waiting_list_confirm"] == DEFAULT_MESSAGE_TEMPLATES["waiting_list_confirm"]
         assert config.get_message_templates("pt")["waiting_list_confirm"] == DEFAULT_MESSAGE_TEMPLATES_PT["waiting_list_confirm"]
         assert config.message_templates == {"waiting_list_confirm": RETIRED_PT}
-        own = NotificationConfig(coach_id=0, message_templates={"waiting_list_confirm": near_miss})
+        own = NotificationConfig(engine_version="old", coach_id=0, message_templates={"waiting_list_confirm": near_miss})
         assert own.get_message_templates("pt")["waiting_list_confirm"] == near_miss
         assert own.get_message_templates("en")["waiting_list_confirm"] == near_miss
 
@@ -206,7 +206,7 @@ def test_every_template_key_has_a_built_in_in_every_language(app):
     assert resolved <= set(DEFAULT_MESSAGE_TEMPLATES), resolved - set(DEFAULT_MESSAGE_TEMPLATES)
     with app.app_context():
         for lang in SUPPORTED_LANGUAGES:
-            merged = NotificationConfig(coach_id=0, message_templates=None).get_message_templates(lang)
+            merged = NotificationConfig(engine_version="old", coach_id=0, message_templates=None).get_message_templates(lang)
             assert all(merged[k].strip() for k in resolved)
 
 

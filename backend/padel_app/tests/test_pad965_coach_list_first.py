@@ -35,7 +35,7 @@ def _run(app, place):
 
     store, (session,), pids = _seed(app, players=3, side="left", capacity=4)
     coach = store.coach_of(session)
-    db.session.add(NotificationConfig(coach_id=coach, auto_notify_enabled=True, eligibility_rules=SAME_LEVEL))
+    db.session.add(NotificationConfig(engine_version="old", coach_id=coach, auto_notify_enabled=True, eligibility_rules=SAME_LEVEL))
     _below_the_bar(store, pids[1])
     place(coach, session, pids[1])
     db.session.commit()

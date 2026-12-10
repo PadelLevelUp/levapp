@@ -28,7 +28,7 @@ def _class_of_ten(tag):
     for i in range(4):
         _enrol(coach, level, instance, f"p715{tag}-l{i}", "left")
         _enrol(coach, level, instance, f"p715{tag}-r{i}", "right")
-    db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True))
+    db.session.add(NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True))
     db.session.commit()
     spots = sorted(_create_structural_vacancies(instance, coach.id), key=lambda v: v.id)
     db.session.commit()

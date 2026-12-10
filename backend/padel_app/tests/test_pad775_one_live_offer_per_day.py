@@ -54,7 +54,7 @@ def _class_b(player_id, *, days=0, same_day_rule=True):
     db.session.add(instance)
     db.session.flush()
     db.session.add(Association_CoachLessonInstance(coach_id=coach.id, lesson_instance_id=instance.id))
-    db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True,
+    db.session.add(NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True,
                                       restrictions={"noSameDayClass": {"enabled": same_day_rule}}))
     db.session.commit()
     (event,) = send_manual_notifications(instance.id, [player_id], coach.id)

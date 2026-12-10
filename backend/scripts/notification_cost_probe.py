@@ -255,7 +255,7 @@ def seed(args):
         # still reads the junction, so these three read as candidates there.
         for p in enrolled:
             db.session.add(Presence(lesson_instance_id=first.id, player_id=p.id, invited=True))
-        db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True))
+        db.session.add(NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True))
         vacancy = Vacancy(lesson_instance_id=first.id, coach_id=coach.id, status="open",
                           level_id=first.level_id, side="left",
                           original_player_id=players[-1].id,

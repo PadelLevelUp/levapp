@@ -83,7 +83,7 @@ def _seed(wall_start, *, cancellation_hours=None):
     db.session.add(Presence(lesson_instance_id=instance.id, player_id=player.id, status="present",
                             invited=True, confirmed=True))
     if cancellation_hours is not None:
-        db.session.add(NotificationConfig(coach_id=coach.id,
+        db.session.add(NotificationConfig(engine_version="old", coach_id=coach.id,
                                           restrictions={"cancellationDeadlineHours": cancellation_hours}))
     db.session.commit()
     return instance.id, su.id, player.id

@@ -213,7 +213,7 @@ def _config_with_repeat(app, coach_id, *, count=3, hours=2):
     from padel_app.models.notification_config import NotificationConfig
 
     with app.app_context():
-        NotificationConfig(
+        NotificationConfig(engine_version="old", 
             coach_id=coach_id,
             auto_notify_enabled=False,
             reminder_timing={
