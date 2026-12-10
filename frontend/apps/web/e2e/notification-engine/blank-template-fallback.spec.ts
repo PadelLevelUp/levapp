@@ -25,6 +25,7 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { API_APP, API_AUTH } from "../helpers/api";
 import { cleanupReminderTestClasses } from "../helpers/reminder-test-class";
+import { engineTick } from "../helpers/engine";
 
 const API_BASE = API_APP;
 const AUTH_BASE = API_AUTH;
@@ -184,6 +185,9 @@ test.describe("PAD-67 — blank message templates fall back instead of sending e
         expect(typeof instanceId).toBe("number");
 
         await new Promise((r) => setTimeout(r, msToWait));
+        // PAD-944: the debug class is the new engine's from creation; its run sends the reminder once the
+        // instant has passed, so drive one run here rather than wait for the minute run.
+        engineTick();
 
         // ── Step 4: student receives the reminder, then declines ────────────
         const studentToken = await getToken(request, "e2e-student", "E2eStudent123!");

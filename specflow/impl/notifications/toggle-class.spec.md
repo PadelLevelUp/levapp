@@ -162,6 +162,12 @@ test: `backend/padel_app/tests/test_notifications_off_survives_materialisation.p
 - **And** Ana's own post answers 200 with the new state
 test: `backend/padel_app/tests/test_pad258_write_ownership.py` › `test_other_coach_cannot_toggle_class_notifications` (+1 more)
 
+#### NOTIFICATIONS-TOGGLE-CLASS-14: The "Convites automáticos" hint says the choice is about invitations and leaves the reminders alone (rule 6, PAD-973)
+- **Given** a coach editing a class on web or iOS, in Portuguese or English
+- **Then** the hint under "Convites automáticos" says it is whether the app invites students to the class's open spots on its own, and that it does not change the reminders
+- **And** it never says that reminders are always sent: they stop when the class's own switch or the coach's switch is off
+test: `frontend/apps/web/src/components/calendar/pad973-switch-copy.test.ts` › `[NOTIFICATIONS-TOGGLE-CLASS-14] the invitations hint leaves the reminders alone`
+
 ### Notes
 - Settled (PAD-736): the OPEN question from PAD-429, whether rule 3's "no reminders" or the code
   that ignored it was right, went to the owner: the rule stands and the code now reads the switch.

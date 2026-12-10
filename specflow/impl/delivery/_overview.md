@@ -12,6 +12,8 @@ they have behaviour worth specifying.
 
 - `delivery.staging-data-sync` — implementing (PAD-589: staging restored from the latest nightly
   dump, at most once per dump, never from live prod on push; `reload` / `live` by hand)
+- `delivery.staging-host` — draft (PAD-974: staging, its worker and the issue bot on a machine of
+  their own, described by its own Terraform stack; the staging deploy reaches only that machine)
 - `delivery.production-activity-reset` — implementing (PAD-632: one transaction, dry run by default,
   clears production activity before real use; accounts, classes, enrolments and levels stay)
 - `delivery.worker-role` — implementing (PAD-695): the scheduler's jobs run in a `worker`

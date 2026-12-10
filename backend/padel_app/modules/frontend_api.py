@@ -1931,6 +1931,15 @@ def get_calendar_block(block_id):
     return jsonify(serialize_calendar_block(block))
 
 
+def _rule24_give_back(user):
+    """calendar.student-blockers rule 24 (the owner, 10 Dec 2026): after a student's block is deleted,
+    shortened or moved (committed), each block mark no stored block covers any more is given back where the
+    place is still free, silently. A failure is logged inside; the block change stands."""
+    from padel_app.services.blocker_undo_service import after_block_change
+
+    after_block_change(user)
+
+
 @bp.put("/calendar_block/<int:block_id>")
 @jwt_required()
 def put_calendar_block(block_id):
@@ -1947,6 +1956,8 @@ def put_calendar_block(block_id):
     if marks and block.blocks_auto_invitations:
         body["markedClasses"] = mark_saved(user, before, [block])
         body["coveredClasses"] = []  # rule 25: a build that still asks never asks
+    if marks:
+        _rule24_give_back(user)  # rule 24: what the edit no longer covers
     return jsonify(body)
 
 
@@ -1958,7 +1969,12 @@ def delete_calendar_block(block_id):
     # bodyless request (the `or {}` never runs), which killed the one-off delete.
     # `silent=True` makes the body optional, as it always was in intent.
     data = request.get_json(silent=True) or {}
-    remove_block_service(block_id, current_user().id, data.get('occDate'), data.get('scope', 'all'))
+    user = current_user()
+    row = CalendarBlock.query.filter_by(id=block_id, user_id=user.id).first()
+    was_blocker = row is not None and row.blocks_auto_invitations is True and current_player() is not None
+    remove_block_service(block_id, user.id, data.get('occDate'), data.get('scope', 'all'))
+    if was_blocker:
+        _rule24_give_back(user)  # calendar.student-blockers rule 24: the places it took that are still free
     return "", 204
 
 
@@ -1976,6 +1992,8 @@ def reschedule_block(block_id):
     if marks and rows:
         # A split row keeps the horizon of the row it came from (rule 19).
         mark_saved(user, [before], [block_snapshot(r, horizon_first=before.horizon_first) for r in rows])
+    if marks:
+        _rule24_give_back(user)  # rule 24: what the move no longer covers
     return "", 204
 
 
@@ -2044,6 +2062,7 @@ def update_availability_blocker(block_id):
     body = serialize_calendar_block(block)
     body["markedClasses"] = mark_saved(user, before, [block])  # rule 20: only what is newly covered
     body["coveredClasses"] = []  # rule 25
+    _rule24_give_back(user)  # rule 24: what the edit no longer covers
     return jsonify(body)
 
 
@@ -2055,6 +2074,7 @@ def delete_availability_blocker(block_id):
     delete_student_blocker(
         block_id, user.id, data.get("occDate"), data.get("scope", "all")
     )
+    _rule24_give_back(user)  # rule 24: the places it took that are still free
     return "", 204
 
 
@@ -2083,6 +2103,7 @@ def put_availability_schedule(schedule_id):
     except ScheduleError as exc:
         return _schedule_refusal(exc)
     mark_saved(user, before, rows)  # rules 19-20: what the new rows newly cover; the answer stays a bare list
+    _rule24_give_back(user)  # rule 24: what the new rows no longer cover
     return jsonify([serialize_calendar_block(b) for b in rows])
 
 
@@ -2109,6 +2130,7 @@ def delete_availability_schedule(schedule_id):
         delete_student_schedule(user.id, schedule_id)
     except ScheduleError as exc:
         return _schedule_refusal(exc)
+    _rule24_give_back(user)  # rule 24: the places the schedule took that are still free
     return "", 204
 
 

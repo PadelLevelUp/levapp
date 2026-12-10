@@ -71,44 +71,24 @@ onFlowComplete:
 - tapOn:
     text: "E2E Student"
 
-# ── Step 3: results — rounds with a first-batch badge ──
-# No wait on `tutorial-results` itself: the section (every round and its
-# candidates) is taller than the screen, so it is never 100% visible and both
-# an in-place wait and a scroll to it fail — the in-place wait failed on
-# origin/staging 80a377091 (2026-09-16 21:36Z). Round 1 below proves the
-# results rendered.
-# PAD-566 (settings.tutorials rule 4.4): the spot line says why its side, from the engine's own
-# counts; it sits above round 1, so it is reached first.
+# ── Step 3: results — the new engine's dry run ──
+# PAD-944: the seed's coach is on the new engine, so the tutorial shows the new-engine results
+# (settings.tutorials, "Rules for a session on the new engine (PAD-913)": rules 4.3-4.5 and 5 are replaced
+# by the dry run's per-type queues by tier). The old spot-side line, roster, rounds and first-batch badge
+# are old-engine only. NT4's ids, one set on both shells: a block per open spot type, its rows, and the
+# collapsed "who is left out" section. Ids are regexes: the type's side and level come from the class.
 - scrollUntilVisible:
     element:
-      id: "tutorial-spot-side-reason"
+      id: "tutorial-type-(left|right|either)-.*"
     direction: DOWN
     timeout: 30000
-- assertVisible:
-    id: "tutorial-spot-side-reason"
-# PAD-825 (rule 4.4): under it, the roster the projection is built from (going and open spots).
 - scrollUntilVisible:
     element:
-      id: "tutorial-spot-side-roster"
+      id: "tutorial-row-[0-9]+-(left|right|either)-.*"
     direction: DOWN
     timeout: 30000
-- assertVisible:
-    id: "tutorial-spot-side-roster"
 - scrollUntilVisible:
     element:
-      id: "tutorial-round-1"
+      id: "tutorial-left-out"
     direction: DOWN
     timeout: 30000
-# PAD-710 (Android lane): the first-batch badge sits in a later round, below a clipped round-1 card, so the round-1 scroll above does not reach it (nightlies 6-13 Nov, run 42203817602); scroll to the badge itself.
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: "tutorial-send-status-first_batch"
-          direction: DOWN
-          timeout: 30000
-          centerElement: true
-- assertVisible:
-    id: "tutorial-send-status-first_batch"
