@@ -519,6 +519,16 @@ test: `frontend/apps/web/src/components/availability/BlockerSheet.test.tsx` › 
 test: `frontend/apps/web/src/pages/AvailabilityPage.reloadFails.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-33] a save, then a failed reload: the save's toast with the not-refreshed line`
 test: `frontend/apps/web/src/pages/AvailabilityPage.reloadFails.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-33] a removal, then a failed reload: the removal's toast with the not-refreshed line`
 
+#### CALENDAR-STUDENT-BLOCKERS-34: On iOS a block saved, updated or removed says so; a failed reload after it keeps the list (build-41 pass)
+- **Given** a student on the iOS Disponibilidade tab
+- **When** a save, an update or a removal works
+- **Then** a toast says so with the web's titles ("Bloqueio adicionado", "Bloqueio atualizado", "Bloqueio removido"; before, iOS said nothing); when the list read after it fails, the toast adds "Verifica a ligação e puxa a lista para baixo para tentar de novo." (`common.refreshFailedBody`, true there since the tab takes the pull, `client.pull-to-refresh` CLIENT-PULL-TO-REFRESH-12) and the tab keeps the list it had; before, the whole list gave way to the could-not-load state
+- **And** a failed FIRST load still shows the could-not-load state with its retry
+test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a save, then a failed reload: the save's toast with the stale-list line, and the list stays`
+test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a removal, then a failed reload: the removal's toast with the stale-list line, and the list stays`
+test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a save whose reload works shows the save's toast alone`
+test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a failed first load still shows the error state`
+
 ### Not this spec (PAD-772)
 - `POST /api/app/add_event` (the calendar's "add event" sheet, web `AddEventSheet`, iOS `app/event/new.tsx`): it creates only `personal`, `break`, `holiday` and `off_work` blocks and never sets `blocks_auto_invitations` (`add_event_service`), so what it saves is not an availability block; a student's blocker is created only on the availability tab, the setup guide, or edited from the calendar's block sheet.
 - Marking occurrences that appear after the save (a new enrolment, a class created later, or anything beyond the horizon): they are not marked, and they get no text while the block covers them (rules 4, 11) — see Open questions.
