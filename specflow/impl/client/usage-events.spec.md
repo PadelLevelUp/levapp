@@ -22,9 +22,13 @@ answer four questions:
 Done (ticket's words): the events arrive from web and iOS on staging and prod, and the owner can open one
 view that shows the most and least used screens and actions over a chosen period.
 
-**This spec stops for the owner.** The tool (open question 1) and the privacy line (questions 2–5) are
-the owner's to pick. Rules 1–6 and the criteria hold whichever is chosen; nothing is built until the
-owner answers. No code, no dependency and no account came with this spec.
+**Decided (10 Dec 2026).** The owner, through the orchestrator (18:56-18:58 UTC): "Build it with these
+answers; I get the consent point checked", with all seven open questions answered as recommended (below,
+"Decisions"). Scope given with it: the server side and the event catalogue are built now, behind a switch
+that is off; no PostHog key and no account (the account and its processor agreement are the owner's); no
+prompt or switch in the apps; no policy text published; the consent point stays open until the owner's
+legal check; nothing sends an event on prod. **What the web and iOS apps do now: nothing.** They send no
+event and show nothing new until the client wave (below), which ships on web and iOS together.
 
 ### Rules
 1. **One catalogue, both apps.** Every event name and every property is declared once, in a shared
@@ -39,8 +43,8 @@ owner answers. No code, no dependency and no account came with this spec.
 3. **What every event carries, and nothing else by default:** `platform` (`web`, `ios`, `android`),
    `app_version` (web: the build id; iOS: the native version and the update id), `role` (`coach`,
    `student`, `staff`, or `anonymous` on public pages), `locale`, and a `session` id that lives in
-   memory for one app session and is never stored on the device. The person's id follows the privacy
-   line the owner picks (open question 2).
+   memory for one app session and is never stored on the device. The person is a pseudonymous id made
+   on the server (rule 8; decision 2), never the user id.
 4. **Never recorded, in any event, under any option:** message text or any free text a person typed; any
    name (person, club, class, exercise, group); e-mail, phone, birth date; another person's id (a
    student's id in a coach's event, a conversation's other participant); tokens, activation links and
@@ -49,11 +53,31 @@ owner answers. No code, no dependency and no account came with this spec.
 5. **Explicit events, no autocapture.** Clicks are recorded only for controls the catalogue names (Q2
    is answered against that list: a catalogued control with no click in the period is "never touched").
    A tool's autocapture, session replay, heatmaps and console or network capture stay off: they record
-   element text, which holds names (rule 4). (Open question 6.)
+   element text, which holds names (rule 4). (Decision 6.)
 6. **Sending never costs the user anything.** Events are batched and sent in the background; a failed or
    slow send is dropped, never retried in the foreground, never blocks a screen, never shows an error,
    and never counts toward `client.request-timeout`. An analytics library, if any, is not in the web
    entry download (`client.route-loading`, 320 kB gzip budget): it loads after the first screen.
+7. **A switch, off.** The server forwards an event only when `USAGE_EVENTS_ENABLED` is on **and** a PostHog
+   project key is configured; both are environment settings with no value in any committed template.
+   Off (the default, and on prod until the owner says otherwise): the events route answers as it does when
+   on, stores nothing and sends nothing anywhere. Turning it on for prod is the owner's step, after the
+   PostHog account, its processor agreement and the legal check on consent (decision 3).
+8. **The server is the only sender (decision 1, option D).** The apps post batches to one LevApp route; the
+   server checks each event against the catalogue (rule 1: an unknown event is dropped, an undeclared
+   property is removed), adds rule 3's common properties it owns, and forwards to PostHog Cloud in the EU
+   region. The person is `distinct_id` = a keyed hash (HMAC-SHA256) of the user id with a server secret,
+   never the user id; a signed-out page has no person, only the session. The IP address and the user
+   agent are never forwarded, and PostHog's IP and geo capture are turned off in what is sent. Forwarding
+   happens after the response and never makes the route fail or wait: a failed forward is logged and
+   dropped (rule 6).
+9. **The person can opt out (decision 3).** Each user has an opt-out, off by default; an opted-out user's
+   events are dropped at the route before anything is forwarded. The server stores and serves it now; the
+   switch in Settings on web and iOS comes with the client wave.
+10. **Kept 13 months (decision 7).** LevApp stores no event; the retention is the PostHog project's, set by
+    the owner when the account is made. Nothing in LevApp's database grows with events.
+11. **No rule for minors (decision 5)** while LevApp is 18+ only (Terms, policy, sign-up check). If the app
+    is ever opened to minors, their events stop until that is specified.
 
 ### The first set of events
 Screen views plus the key actions the ticket names. `*_started` / `*_submitted` pairs answer Q4 (started
@@ -158,7 +182,9 @@ dependency added when built, not now). If the owner prefers no third party at al
 wants session replay or autocapture later, A (outside this spec's rule 5).
 
 ### Acceptance Criteria
-Only what holds under every option. Option-specific criteria are written once the owner answers.
+**Built now** (server and catalogue, the switch off): criteria 2, 3, 5-9. **Waits for the client wave**
+(web and iOS together, after the legal check on consent): criteria 1 and 4, which need the apps' helpers,
+and criterion 10.
 
 #### CLIENT-USAGE-EVENTS-1: Web and iOS send events only from the one shared catalogue
 - **Given** the shared catalogue
@@ -180,25 +206,61 @@ test: `frontend/packages/config/src/usage-events.test.ts` › `[CLIENT-USAGE-EVE
 - **Then** screens render and actions complete as without tracking, no error is shown, and the failed batch is dropped
 test: `frontend/packages/config/src/usage-events.test.ts` › `[CLIENT-USAGE-EVENTS-4] a failing send is dropped silently`
 
-### Waves
-Written after the owner answers; the expected shape under D:
-1. The catalogue and the shared helper (criteria 1–4), no sending.
-2. The backend route with its allowlist and the forwarder; web and iOS screen views, together.
-3. The key actions and flows; the PostHog dashboard for Q1–Q4. Privacy policy, App Store and Play
-   answers changed by the owner before wave 2 reaches prod.
+#### CLIENT-USAGE-EVENTS-5: With the switch off nothing is sent anywhere (rule 7)
+- **Given** `USAGE_EVENTS_ENABLED` off, or on with no PostHog key
+- **When** a signed-in user posts a batch of catalogued events
+- **Then** the route answers as it does when on, nothing is stored and no request leaves the server
 
-### Open questions
-Each has the recommended answer; the owner decides. Nothing here is legal advice: questions 3 and 4
-rest on sources listed as not read.
+#### CLIENT-USAGE-EVENTS-6: The server forwards only catalogued events and properties (rules 1, 8)
+- **Given** the switch on and a batch with a catalogued event, an unknown event, and a catalogued event with an undeclared property
+- **When** it is posted
+- **Then** only the catalogued events are forwarded, without the undeclared property, and the unknown one is dropped
+
+#### CLIENT-USAGE-EVENTS-7: The person is a keyed hash, and no IP or user agent leaves (rule 8)
+- **Given** the switch on and a signed-in user
+- **When** their event is forwarded
+- **Then** its `distinct_id` is the HMAC of their user id with the server secret (stable across requests, not the user id, not reversible without the secret), and the forwarded body carries no IP address, no user agent and has IP and geo capture off
+
+#### CLIENT-USAGE-EVENTS-8: An opted-out user's events are dropped (rule 9)
+- **Given** the switch on and a user who opted out
+- **When** they post a batch
+- **Then** nothing is forwarded; after they opt back in, their next batch is forwarded
+
+#### CLIENT-USAGE-EVENTS-9: The server's catalogue is the apps' catalogue (rule 1)
+- **Given** the catalogue in `frontend/packages` and the copy the server checks against
+- **Then** they declare the same events, each with the same properties
+
+#### CLIENT-USAGE-EVENTS-10: The opt-out switch is in Settings on web and iOS (rule 9; client wave)
+- **Given** a signed-in user on web or iOS
+- **Then** Settings shows the opt-out, reads and writes the server's value, and nothing else asks about tracking
+
+### Waves
+1. **Now: server and catalogue, the switch off** (criteria 2, 3, 5-9). The catalogue in
+   `frontend/packages`, the route, the forwarder, the keyed id, the opt-out stored and served. The apps
+   import nothing yet and send nothing; nothing is sent on any environment.
+2. **Client wave, after the owner's legal check on consent** (criteria 1, 4, 10): web and iOS together,
+   screen views and the opt-out switch in Settings. If the check says consent is needed, this wave asks
+   for it instead (decision 3's option (a)) and the spec changes first.
+3. **Key actions and flows; the PostHog dashboard for Q1-Q4.** The privacy policy paragraph, the App
+   Store privacy label and the Play data-safety answers are published by the owner before the switch is
+   turned on for prod.
+
+### Decisions (owner, 10 Dec 2026)
+All seven answered as recommended (the owner, through the orchestrator, 18:56-18:58 UTC: "Build it with
+these answers; I get the consent point checked"). Each item keeps its options as written; the line
+**Decided** says what holds. Nothing here is legal advice: 3 and 4 rest on sources listed as not read, and
+3 stays open until the owner's legal check.
 
 1. **The tool.** Options A–D above. **Recommended: D** (own endpoint forwarding to PostHog Cloud, EU).
    Owner-only: creating the PostHog account in the EU region and accepting its processor agreement.
+   **Decided: D** (rules 7, 8). The account and the agreement are the owner's; no key is configured.
 2. **Who an event belongs to.** Options: (a) anonymous: role and session only; answers Q1 "by whom" as
    coach or student, Q4 within a session, but not "how many different coaches"; (b) pseudonymous: a
    stable id derived on the server from the user id with a secret key, never the user id itself; counts
    people, follows a person across sessions, and we could re-link it, so Apple counts it as linked;
    (c) the user id itself: lets the team look at one coach's usage, the most re-identifiable.
    **Recommended: (b).** It answers all four questions and keeps the vendor from holding our ids.
+   **Decided: (b)**, made on the server (rule 8).
 3. **Consent.** The cookie banner exists only on the public site, names HubSpot, and is stored per
    browser; the app and iOS ask nothing. Options: (a) opt-in in the app (web and iOS), asked once; most
    honest, fewest events (many will decline or ignore it); (b) no prompt: recorded under legitimate
@@ -210,6 +272,8 @@ rest on sources listed as not read.
    one publisher, no cross-checking, 13-month lifetime; cnil.fr "Sheet n°16", read 2026-12-09, subagent);
    no Portuguese equivalent was found, and a 2021 report says the CNPD treated analytics cookies as
    needing consent. If the legal check says consent is needed, (a).
+   **Decided: (b), pending the owner's legal check**: no prompt, an opt-out (rule 9), a policy paragraph.
+   Still open until that check; nothing reaches the apps before it (waves).
 4. **What changes in the privacy policy and the store answers** (owner-only to publish). Recommended:
    a new §7 paragraph "How we measure use of the app" (what is recorded, rule 4's never-list, the
    pseudonymous id, retention, the opt-out); PostHog added to §5's processors and §10's transfers under
@@ -225,13 +289,18 @@ rest on sources listed as not read.
    here (Not this spec). Not read: Apple's privacy-manifest page (`NSPrivacyTracking`); D needs no
    third-party SDK manifest. **Play data-safety:** "App info and performance" (and "App activity → App
    interactions") flip to collected (`README.md:204`).
+   **Decided: as recommended; published by the owner only**, before the switch is turned on for prod.
+   No policy text is published by this work.
 5. **Minors.** The brief assumed students may be under 18; the Terms, the policy and the sign-up check
    say LevApp is 18+ only, and coaches confirm every player they add is 18+. A coach can still enter an
    under-18 student against the Terms, and an unclaimed student never confirmed anything. Recommended:
    no separate rule for minors while the 18+ rule stands; if the owner ever opens the app to minors,
    usage events for them stop until that is specified. Say if a minor-specific line is wanted now.
+   **Decided: no separate rule** (rule 11).
 6. **Autocapture.** Options: (a) explicit catalogue only (rule 5); (b) the vendor's autocapture with
    text masking. (b) answers Q2 for every control without listing them but records element text, which
    holds names. **Recommended: (a)**; it needs A anyway (D carries no autocapture).
+   **Decided: (a)** (rule 5).
 7. **Retention.** Recommended: 13 months, then deleted (a year-on-year comparison is possible; the
    CNIL's exemption uses 13 months). PostHog's own retention on the free plan was not read.
+   **Decided: 13 months** (rule 10), set on the PostHog project by the owner.
