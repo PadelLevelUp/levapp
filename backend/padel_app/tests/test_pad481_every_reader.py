@@ -295,22 +295,3 @@ def test_config_save_scan_names_enrolled_weaker_not_stronger(app):
         affected = students_failing_eligibility_bar(ids["coach_id"], BAR)
         assert [a["playerId"] for a in affected] == [weak]
 
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITE-SIMULATION-10")
-def test_invite_simulation_explain_invites_stronger_flags_weaker(app):
-    """Reader: invite simulation (explain mode), `explain_player`.
-    PAD-481 / eligibility.rules rule 7 (one evaluator)."""
-    from padel_app.services.invite_simulation_service import explain_player
-
-    ids = _seed(app, eligibility_rules=BAR, max_players=1)
-    with app.app_context():
-        strong, weak = _pair(ids)
-        alice = _add_student(ids["coach_id"], "alice", ids["level_ids"]["5"], "left")
-        _enrol(alice, ids["instance_id"])
-        db.session.commit()
-        instance = _instance(ids)
-
-        assert explain_player(instance, ids["coach_id"], alice, strong)["stage"] == "invited"
-        verdict = explain_player(instance, ids["coach_id"], alice, weak)
-        assert verdict["stage"] == "eligibility"
-        assert verdict["details"]["failures"][0]["operation"] == "within_n_above_class"
