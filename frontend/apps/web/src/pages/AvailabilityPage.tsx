@@ -63,21 +63,34 @@ export default function AvailabilityPage() {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
-  const refresh = async () => {
+  /**
+   * Reads the list again; says whether it worked. `quiet`: after an action that worked, a failed reload is
+   * said in the action's own toast (calendar.student-blockers CALENDAR-STUDENT-BLOCKERS-33), not as "could not
+   * load", which would replace it (useToast keeps one toast) and read as if the action had failed.
+   */
+  const refresh = async ({ quiet = false }: { quiet?: boolean } = {}): Promise<boolean> => {
     try {
       setLoading(true);
       const data = await listBlockers();
       setBlockers(data);
+      return true;
     } catch {
-      toast({
-        variant: "destructive",
-        title: t("availability.couldNotLoadTitle"),
-        description: t("availability.couldNotLoadDescription"),
-      });
+      if (!quiet) {
+        toast({
+          variant: "destructive",
+          title: t("availability.couldNotLoadTitle"),
+          description: t("availability.couldNotLoadDescription"),
+        });
+      }
+      return false;
     } finally {
       setLoading(false);
     }
   };
+
+  /** The action worked: its title, and the stale-list line when the reload after it failed. */
+  const toastDone = (title: string, reloaded: boolean) =>
+    toast({ title, description: reloaded ? undefined : t("common.listNotRefreshed") });
 
   useEffect(() => {
     refresh();
@@ -99,16 +112,17 @@ export default function AvailabilityPage() {
     let answer: { markedClasses?: unknown };
     try {
       setSaving(true);
+      let done: string;
       if (editing) {
         answer = await updateBlocker(editing.id, payload);
-        toast({ title: t("availability.updatedToast") });
+        done = t("availability.updatedToast");
       } else {
         answer = await createBlocker(payload);
-        toast({ title: t("availability.addedToast") });
+        done = t("availability.addedToast");
       }
       setSheetOpen(false);
       setEditing(null);
-      await refresh();
+      toastDone(done, await refresh({ quiet: true }));
     } catch {
       toast({
         variant: "destructive",
@@ -127,8 +141,7 @@ export default function AvailabilityPage() {
   const handleDelete = async (id: number) => {
     try {
       await deleteBlocker(id);
-      toast({ title: t("availability.removedToast") });
-      await refresh();
+      toastDone(t("availability.removedToast"), await refresh({ quiet: true }));
     } catch {
       toast({
         variant: "destructive",
