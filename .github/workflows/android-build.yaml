@@ -338,6 +338,10 @@ jobs:
             printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > "$RUNNER_TEMP/google-services.json"
             fcm=true
           fi
+          # Rule 11: a bundle meant for Play with no Firebase config would ship with push that never arrives.
+          if [ "$REQUIRE_UPLOAD_KEY" = true ] && [ "$fcm" != true ]; then
+            echo "::error::require_upload_key is set but the GOOGLE_SERVICES_JSON_BASE64 secret is not present"; exit 1
+          fi
           echo "signed=$signed" >> "$GITHUB_OUTPUT"
           echo "fcm=$fcm" >> "$GITHUB_OUTPUT"
           echo "upload-key signing: $signed; FCM config: $fcm"
@@ -429,6 +433,26 @@ jobs:
             echo "- signer SHA-256: \`${sha:-none}\`"
             echo "- version: $VERSION_NAME ($VERSION_CODE); API target: $TARGET; FCM: $FCM"
             echo "- sha256: \`$(sha256sum "$AAB" | cut -d' ' -f1)\` ($(du -h "$AAB" | cut -f1))"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Rules 12 and 13: what Google Play requires, read from the built bundle itself. It runs on
+      # pull requests too, so a dependency that breaks one of these is seen before any release.
+      - name: Play requirements (target API, advertising ID, 16 KB pages)
+        if: steps.go.outputs.build == 'true'
+        working-directory: frontend/apps/mobile
+        env:
+          AAB: android/app/build/outputs/bundle/release/app-release.aab
+          # The target API level Google Play requires of new apps and updates (36 since 31 Aug 2026).
+          PLAY_MIN_TARGET_SDK: "36"
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/aab" && mkdir -p "$RUNNER_TEMP/aab"
+          unzip -q "$AAB" 'base/manifest/*' 'base/lib/*' -d "$RUNNER_TEMP/aab"
+          node scripts/verify-play-bundle.mjs "$RUNNER_TEMP/aab" "$PLAY_MIN_TARGET_SDK" | tee "$RUNNER_TEMP/play-check.txt"
+          {
+            echo ""
+            echo "- Play requirements: $(grep -m1 '^PLAY BUNDLE CHECK PASSED' "$RUNNER_TEMP/play-check.txt")"
+            echo "- $(grep -m1 '^package ' "$RUNNER_TEMP/play-check.txt")"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
