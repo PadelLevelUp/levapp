@@ -1011,6 +1011,15 @@ test: `backend/padel_app/tests/test_nobody_to_invite_one_message.py` › `test_a
   that one type
 test: `backend/padel_app/tests/test_nobody_to_invite_one_message.py` › `test_one_type_keeps_the_fields_older_readers_read`
 
+#### DASHBOARD-BLOCKS-76: A message its sender deleted is not unread on the dashboard (messaging.conversations rule 12, R-016)
+- **Given** a coach whose student sent them a message and deleted it before the coach read it
+- **When** the coach's dashboard is built
+- **Then** `messages_overview.unreadMessages` and `conversationsToReply` leave it out, by the same predicate as
+  `/messages/unread_count` (sender is someone else, not soft-deleted, newer than the caller's read mark), so the
+  web nav badge it feeds agrees with the endpoint's 0; `latest` is the newest message that is not deleted
+- **And** a live unread message beside it still counts once, in one conversation to reply
+test: `backend/padel_app/tests/test_dashboard_unread_skips_deleted.py` › `[DASHBOARD-BLOCKS-76]`
+
 ### Open questions
 - Rule 14 (UI idea 1) — decisions by the stream lead under the owner's yes to the sketch (2026-11-25; the owner can
   reverse them): "Abrir" was not in the sketch and is kept, moved to the title's right, because it is the card's

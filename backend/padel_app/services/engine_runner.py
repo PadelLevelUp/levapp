@@ -205,7 +205,38 @@ def send_outbox() -> int:
     from padel_app.services.engine_outbox import send_effect
     from padel_app.services.engine_store import dispatch
 
-    return dispatch(send_effect)
+    invited: dict[int, int] = {}
+
+    def send_and_count(row) -> None:
+        send_effect(row)
+        if row.kind == "Invited":                  # counted once it went out (a raising send is not)
+            invited[row.lesson_instance_id] = invited.get(row.lesson_instance_id, 0) + 1
+
+    sent = dispatch(send_and_count)
+    _tell_open_classes(invited)
+    return sent
+
+
+def _tell_open_classes(invited: dict[int, int]) -> None:
+    """calendar.event-detail CALENDAR-EVENT-DETAIL-4 (PAD-773): each class whose invitations this send put out
+    publishes ``notify_sent`` to its coach, once, as the old engine's batch did (the same payload: the web class
+    sheet re-reads the open class on it). None when nothing was sent. Never raises into the send."""
+    if not invited:
+        return
+    from padel_app import realtime
+    from padel_app.models import EngineSession
+    from padel_app.services.system_messages import _user_id_for_coach
+
+    for instance_id, count in invited.items():
+        try:
+            session = db.session.get(EngineSession, instance_id)
+            user_id = _user_id_for_coach(session.coach_id) if session is not None else None
+            if user_id:
+                realtime.publish({"type": "notify_sent",
+                                  "payload": {"lessonInstanceId": instance_id, "count": count, "type": "auto"}},
+                                 [user_id])
+        except Exception:  # noqa: BLE001 — a live refresh never fails the send
+            log.exception("engine_runner: notify_sent for class %s failed", instance_id)
 
 
 def run_tick(now: datetime | None = None) -> int:

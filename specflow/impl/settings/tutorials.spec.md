@@ -270,6 +270,13 @@ test: `frontend/apps/mobile/src/features/settings/understand-invites-lookup-new-
 - **Then** under the student's name it shows the `tutorials.engine.other` line (pt "Outro motivo"), the same line the web shows, never the name alone
 test: `frontend/apps/mobile/src/features/settings/understand-invites-lookup-new-engine.test.tsx` › `[SETTINGS-TUTORIALS-20] an answer with no spot type reads the fallback line`
 
+#### SETTINGS-TUTORIALS-21: The iOS tutorial screen shows the lookup on a new-engine class, after the results, as the web does (new-engine section NT5)
+- **Given** the iOS "Understand invites" screen, a class picked, a departing student picked, and a simulation answer from the new engine
+- **When** the coach types a student's name in the lookup under the results and picks that student
+- **Then** the screen shows that student's verdict per open spot type (the side word and the entry's lines), and for an answer with no spot type the `tutorials.engine.other` line (pt "Outro motivo") under the name; the lookup is not reserved to old-engine answers
+test: `frontend/apps/mobile/src/features/settings/understand-invites-screen-lookup.test.tsx` › `[SETTINGS-TUTORIALS-21] the new-engine results carry the lookup, and it explains per spot type`
+test: `frontend/apps/mobile/src/features/settings/understand-invites-screen-lookup.test.tsx` › `[SETTINGS-TUTORIALS-21] the screen's lookup reads "Outro motivo" for an answer with no spot type`
+
 ### Notes
 - The Tutorials section is deliberately a registry so the next tutorial is one row and one
   screen, not a new Settings section.
