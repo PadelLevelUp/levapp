@@ -14,12 +14,13 @@ its time cap even on a loaded day. A lane cancelled at its cap holds a PR or a p
 another hour, and a test that no lane runs is a test nobody runs.
 
 ### Entities
-- **`backend-tests.yaml`**: the `sqlite` job, the `postgres` matrix (groups 1 and 2), and the
+- **`backend-tests.yaml`**: the `sqlite` job, the `postgres` matrix (groups 1, 2 and 3), and the
   `shards` job.
 
 ### Rules
 1. The SQLite lane runs the whole suite in one job (60-minute cap).
-2. The Postgres lane runs as two pytest-split shards (`--splits 2 --group N`). Each shard is a job
+2. The Postgres lane runs as three pytest-split shards (`--splits 3 --group N`; two until 9 Dec 2026,
+   when the slowest of two still ran about 52 minutes). Each shard is a job
    with its own database and a 75-minute cap (raised from 60 on 9 Dec 2026, the owner's word: group
    2 ran 52 to 57 minutes and was cancelled at 60 three times on 8 Dec with no test failing).
    `flask db check` runs on group 1 only. The split is
@@ -28,7 +29,7 @@ another hour, and a test that no lane runs is a test nobody runs.
    each group about the same total. A test the file does not know counts as an average test, so a
    file that has gone stale only loses balance, never a test (rule 3 still proves that). Each shard
    re-times the tests it ran (`--store-durations`) and uploads the file as `shard-durations-N`.
-   Regenerate the committed file when the two groups drift more than about ten minutes apart:
+   Regenerate the committed file when the groups drift more than about ten minutes apart:
    download `shard-durations-*` and `shard-ids-*` from one green run, run
    `backend/scripts/merge_shard_durations.py`, commit the result. The times must come from CI:
    on a developer Mac the same tests keep neither CI's speed nor its proportions.
@@ -68,9 +69,9 @@ another hour, and a test that no lane runs is a test nobody runs.
 - **And** when the shards partition the collection, it exits 0 and prints the counts
 
 #### DELIVERY-BACKEND-CI-LANES-2: The collection guard holds inside a shard
-- **Given** the Postgres lane's pytest command with `--splits 2 --group N`
-- **When** `test_a_full_session_collected_every_file_that_defines_a_test` runs in either shard
-- **Then** it passes, because the other shard's files count as collected through the deselected items
+- **Given** the Postgres lane's pytest command with `--splits 3 --group N`
+- **When** `test_a_full_session_collected_every_file_that_defines_a_test` runs in any shard
+- **Then** it passes, because the other shards' files count as collected through the deselected items
 
 #### DELIVERY-BACKEND-CI-LANES-3: Backend installs come from the lock (rule 6)
 - **Given** the workflows and `backend/Dockerfile`
@@ -90,12 +91,13 @@ another hour, and a test that no lane runs is a test nobody runs.
 - **Given** `backend/.test_durations` and `backend-tests.yaml`
 - **Then** the file is a JSON object that maps test ids to seconds above zero, and its ids are
   tests of the paths the lane collects
-- **And** the lane's pytest command runs from `backend/` with `--splits 2` and names no other
+- **And** the lane's pytest command runs from `backend/` with `--splits` equal to the number of groups
+  in the job's matrix (three), and its job name ends `group ${{ matrix.group }}/3`, and names no other
   durations path, so pytest-split reads that file
 - **And** the command stores what it measured and the job uploads `backend/.test_durations`,
   hidden files included
 
-#### DELIVERY-BACKEND-CI-LANES-6: A fresh durations file comes from one run's two shards
+#### DELIVERY-BACKEND-CI-LANES-6: A fresh durations file comes from one run's shards
 - **Given** each shard's uploaded durations and the ids it ran
 - **When** `merge_shard_durations.py` runs
 - **Then** the output holds every test once, with the time from the shard that ran it

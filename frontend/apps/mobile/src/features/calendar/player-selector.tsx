@@ -123,7 +123,15 @@ export function PlayerSelector({
             return (
               <View
                 testID={`player-level-chip-${playerId}`}
-                accessibilityLabel={`level-${match}`}
+                // SETTINGS-LANGUAGE-16: VoiceOver reads words; the state for tests is the text's testID.
+                accessibilityLabel={t(
+                  match === "same"
+                    ? "calendar.playerSelector.levelChipSame"
+                    : match === "other"
+                      ? "calendar.playerSelector.levelChipOther"
+                      : "calendar.playerSelector.levelChip",
+                  { level: code ?? t("calendar.playerSelector.noLevel") }
+                )}
                 className={cn(
                   "rounded-full border px-1.5 py-0.5",
                   match === "same" && "border-primary/50 bg-primary/10",
@@ -132,6 +140,7 @@ export function PlayerSelector({
                 )}
               >
                 <Text
+                  testID={`player-level-chip-${playerId}-${match}`}
                   className={cn(
                     "text-[10px]",
                     match === "same" && "text-primary",

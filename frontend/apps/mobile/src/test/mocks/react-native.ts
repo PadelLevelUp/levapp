@@ -40,6 +40,7 @@ export const Keyboard = {
       },
     };
   },
+  dismiss() {},
 };
 
 /** Test-only: fire a keyboard event at everything currently subscribed to it. */

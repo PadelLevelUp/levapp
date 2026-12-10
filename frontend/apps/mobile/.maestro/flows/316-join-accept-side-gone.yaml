@@ -1,12 +1,18 @@
 # PAD-808 — classes.join-requests rule 7a on iOS: accepting a join request whose side has no open
 # spot left asks the coach first, naming the side, in the confirmation the bar already uses.
 #
-# Setup (API only): the coach goes semi-automatic so an absence opens a spot without inviting
-# anyone; a class with E2E Student Two (left) enrolled; Two is marked absent, which opens one LEFT
-# spot; e2e-student (profile side right) asks to join with no `side` (an old client's request,
-# stored with the profile side). The coach then accepts from the chat bubble: the server answers
-# 409 ineligible with reasons ["side"], and the app shows the side-only confirmation (no student
-# list, no side line under one). Confirming accepts. Config and class are restored at the end.
+# Setup (API only): the coach goes semi-automatic so the open spot invites nobody; a class of two
+# places with a right-side filler enrolled, so the right side is full and one LEFT spot is open;
+# e2e-student (profile side right) asks to join with no `side` (an old client's request, stored with
+# the profile side). The coach then accepts from the chat bubble: the server answers 409 ineligible
+# with reasons ["side"], and the app shows the side-only confirmation (no student list, no side line
+# under one). Confirming accepts. Config and class are restored at the end.
+#
+# PAD-944: the seed's coach is on the new engine, where the open side comes from the session's counts,
+# not a vacancy row (classes.join-requests NJ3, CLASSES-JOIN-REQUESTS-39; notifications.engine-spots
+# rule 6: each side's quota is half the class). The old setup (three places, Student Two left and
+# marked absent) leaves both sides open there, so it was accepted with no question; the side is now
+# full by the roster instead.
 # Flow number 316 is reserved for PAD-808 by the coordinator.
 appId: com.padellevelup.app
 ---
@@ -21,13 +27,11 @@ appId: com.padellevelup.app
 - evalScript: "${output.saved = { invitationMode: output.cfg.invitationMode, openSpotsVisible: output.cfg.openSpotsVisible === true }}"
 - evalScript: "${output.set = http.post(output.api + '/api/app/notify/config', { headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + output.coachTok }, body: JSON.stringify({ invitationMode: 'semi_automatic', openSpotsVisible: true }) }).ok}"
 - assertTrue: "${output.set == true}"
-- evalScript: "${output.two = json(http.get(output.api + '/api/app/coach_players', { headers: { 'Authorization': 'Bearer ' + output.coachTok } }).body).filter(function (p) { return p.name === 'E2E Student Two'; })[0]}"
-- assertTrue: "${output.two != null && output.two.side === 'left'}"
-- evalScript: "${output.twoId = String(output.two.id).split('_')[0].replace('p-', '')}"
-- evalScript: "${output.created = json(http.post(output.api + '/api/app/add_class', { headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + output.coachTok }, body: JSON.stringify({ name: output.title, classType: 'academy', date: output.day, startTime: '18:00', endTime: '19:00', maxPlayers: 3, playerIds: [Number(output.twoId)], isRecurring: false, notificationsEnabled: true }) }).body)}"
+- evalScript: "${output.right = json(http.get(output.api + '/api/app/coach_players', { headers: { 'Authorization': 'Bearer ' + output.coachTok } }).body).filter(function (p) { return p.name === 'Filler Player 02'; })[0]}"
+- assertTrue: "${output.right != null && output.right.side === 'right'}"
+- evalScript: "${output.rightId = String(output.right.playerId)}"
+- evalScript: "${output.created = json(http.post(output.api + '/api/app/add_class', { headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + output.coachTok }, body: JSON.stringify({ name: output.title, classType: 'academy', date: output.day, startTime: '18:00', endTime: '19:00', maxPlayers: 2, playerIds: [Number(output.rightId)], isRecurring: false, notificationsEnabled: true }) }).body)}"
 - evalScript: "${output.lid = output.created.originalId}"
-- evalScript: "${output.absent = http.post(output.api + '/api/app/class_instance/presences/confirm', { headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + output.coachTok }, body: JSON.stringify({ classInstance: { id: 'lesson-' + output.lid + '-' + output.day, originalId: output.lid, date: output.day, model: 'Lesson' }, presences: [{ playerId: output.twoId, status: 'absent' }] }) }).ok}"
-- assertTrue: "${output.absent == true}"
 - evalScript: "${output.coachId = String(json(http.get(output.api + '/api/app/class-requests/coaches', { headers: { 'Authorization': 'Bearer ' + output.student } }).body)[0].id)}"
 - evalScript: "${output.cls = json(http.get(output.api + '/api/app/academy-classes?coachId=' + output.coachId, { headers: { 'Authorization': 'Bearer ' + output.student } }).body).classes.filter(function (c) { return c.title === output.title; })[0]}"
 - assertTrue: "${output.cls != null}"

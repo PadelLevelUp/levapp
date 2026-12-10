@@ -71,7 +71,7 @@
       "recursUntilSeasonEndHint": "Termina na data de fim da tua época.",
       "noSeasonCoversDate": "A tua época não abrange esta data. Define a época em Definições → Calendário, ou escolhe outra forma de terminar (data ou número de aulas).",
       "autoNotifications": "Notificações automáticas",
-      "autoNotificationsDescription": "Lembretes e convites automáticos para esta aula",
+      "autoNotificationsDescription": "Lembretes \"Vais à aula?\" para esta aula. Desligado, a aula também não recebe convites automáticos.",
       "color": "Cor",
       "participants": "Participantes",
       "creating": "A criar…",
@@ -98,6 +98,7 @@
       "timeStart": "Hora de início",
       "timeEnd": "Hora de fim",
       "endBeforeStart": "A hora de fim tem de ser depois da hora de início.",
+      "endBeforeStartTitle": "Hora de fim antes do início",
       "chooseStart": "Escolhe a hora de início",
       "cloneStartHint": "Escolhe a hora de início para criar a aula."
     },
@@ -159,7 +160,7 @@
       "level": "Nível",
       "selectPlaceholder": "Selecionar",
       "autoNotifications": "Notificações automáticas",
-      "autoNotificationsDescription": "Lembretes e convites automáticos para esta aula",
+      "autoNotificationsDescription": "Lembretes \"Vais à aula?\" para esta aula. Desligado, a aula também não recebe convites automáticos. Para parar só os convites, usa \"Convites automáticos\" abaixo.",
       "color": "Cor",
       "recurring": "Recorrente",
       "recurringClass": "Aula recorrente",
@@ -413,6 +414,7 @@
       "invitationSent_other": "Convite enviado a {{count}} alunos",
       "failedSendInvitations": "Falha ao enviar os convites",
       "classStarted": "Esta aula já começou; já não é possível convidar.",
+      "noOpenSpot": "Esta aula não tem vagas abertas.",
       "alreadyInvited": "Já têm um convite em aberto para esta aula: {{names}}",
       "refusedNoOpenSpot": "Sem vaga aberta num lado em que joga: {{names}}",
       "refusedAlreadyInClass": "Já estão na aula: {{names}}",
@@ -430,7 +432,10 @@
       "noParticipantsSelected": "Nenhum participante selecionado",
       "searchPlaceholder": "Pesquisar jogador…",
       "noPlayersFound": "Nenhum jogador encontrado",
-      "noLevel": "Sem nível"
+      "noLevel": "Sem nível",
+      "levelChip": "Nível {{level}}",
+      "levelChipSame": "Nível {{level}}, o nível da aula",
+      "levelChipOther": "Nível {{level}}, outro nível"
     },
     "reschedule": {
       "title": "Reagendar \"{{title}}\"?",
@@ -541,7 +546,7 @@
     },
     "autoInvites": {
       "title": "Convites automáticos",
-      "hint": "Se o motor convida alunos para as vagas desta aula por si. Os lembretes são sempre enviados.",
+      "hint": "Se a app convida alunos para as vagas desta aula por si. Não altera os lembretes.",
       "source": {
         "type": "Padrão do tipo de aula",
         "lesson": "Definido para esta série",
@@ -573,6 +578,7 @@
         "not_visible": "Esta aula não aceita pedidos",
         "spot_filled": "Esta aula já está cheia",
         "ineligible": "Não cumpres os critérios de elegibilidade desta aula",
+        "same_day_class": "Já tens uma aula com este treinador nesse dia. Fala com o teu treinador.",
         "not_pending": "Este pedido já foi decidido",
         "busy_same_hour": "Já estás inscrito noutra aula à mesma hora",
         "side_full": "Já não há vaga do teu lado. Podes entrar na lista de espera.",

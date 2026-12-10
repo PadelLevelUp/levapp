@@ -38,9 +38,14 @@ export const switchCoachToNewEngine = (username: string) => run<{ adopted: strin
 export const engineInvite = (classTitle: string, ...usernames: string[]) =>
   run<{ instanceId: number; invitations: Record<string, number> }>("invite", classTitle, ...usernames);
 
-/** Test-only: the coach back on the old engine, so the specs after this one see the seed's coach. */
-export const restoreOldEngine = (username: string) => run<{ sessionsRemoved: number }>("restore", username);
+/** Test-only: the coach's sessions dropped and the coach switched again, so the specs after this one see the
+ *  seed's coach as seeded (PAD-944: on the new engine, as every prod coach is). */
+export const restoreOldEngine = (username: string) =>
+  run<{ sessionsRemoved: number; adopted: string[] }>("restore", username);
 
 /** Test-only (PAD-935): the coach's "Later" on one needs-you item undone; the app has no route for it. */
 export const unsnoozeNeedsYouItem = (username: string, itemId: string) =>
   run<{ snoozesRemoved: number }>("unsnooze", username, itemId);
+
+/** One engine run (engine_runner.run_tick): plans and sends the outbox, e.g. a sorry's waiting-list offer. */
+export const engineTick = () => run<{ sent: number }>("tick");

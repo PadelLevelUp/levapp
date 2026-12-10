@@ -26,3 +26,60 @@ describe("toast item id", () => {
     ui.root.unmount();
   });
 });
+
+/** The messages of the toasts on screen, top to bottom. */
+function shown(ui: Awaited<ReturnType<typeof renderNative>>): string[] {
+  const textOf = (n: unknown): string =>
+    typeof n === "string" ? n : ((n as { children?: unknown[] }).children ?? []).map(textOf).join("");
+  return ui.root.root
+    .findAll((n) => n.props?.testID === "toast-item" && typeof n.type === "string")
+    .map((n) => textOf(n));
+}
+
+describe("the toast host queues past three and drops nothing (client.pull-to-refresh rule 7)", () => {
+  it("[CLIENT-PULL-TO-REFRESH-11] [NOTIFICATIONS-CLASS-REMINDERS-MANUAL-8] four at once: three show, the fourth when the first leaves, for its full time", async () => {
+    const ui = await renderNative(<ToastHost />);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    ["one", "two", "three", "four"].forEach((m) => toast.warning(m));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(shown(ui)).toEqual(["one", "two", "three"]);
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(shown(ui)).toEqual(["four"]);
+    // Its 3.5 s count from when it appeared, not from when it was raised.
+    await vi.advanceTimersByTimeAsync(3400);
+    expect(shown(ui)).toEqual(["four"]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(shown(ui)).toEqual([]);
+    ui.root.unmount();
+  });
+
+  it("[CLIENT-PULL-TO-REFRESH-11] seven at once all show in order, none lost", async () => {
+    const ui = await renderNative(<ToastHost />);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const raised = ["a", "b", "c", "d", "e", "f", "g"];
+    raised.forEach((m) => toast.success(m));
+    const seen: string[] = [];
+    for (let step = 0; step < 5; step++) {
+      await vi.advanceTimersByTimeAsync(50);
+      for (const m of shown(ui)) if (!seen.includes(m)) seen.push(m);
+      await vi.advanceTimersByTimeAsync(3500);
+    }
+    expect(seen).toEqual(raised);
+    expect(shown(ui)).toEqual([]);
+    ui.root.unmount();
+  });
+
+  it("[CLIENT-PULL-TO-REFRESH-11] tapping a toast away shows the next at once", async () => {
+    const ui = await renderNative(<ToastHost />);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    ["p", "q", "r", "s"].forEach((m) => toast.error(m));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(shown(ui)).toEqual(["p", "q", "r"]);
+    await ui.press("toast-item");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(shown(ui)).toEqual(["q", "r", "s"]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(shown(ui)).toEqual([]);
+    ui.root.unmount();
+  });
+});

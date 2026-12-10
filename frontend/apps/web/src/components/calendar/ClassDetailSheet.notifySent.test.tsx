@@ -94,3 +94,87 @@ describe("notify_sent re-reads the open class only (PAD-773)", () => {
     expect(readIds()).not.toContain(8);
   });
 });
+
+describe("an engine answer touches the open class only (calendar.event-detail ND6)", () => {
+  it("[CALENDAR-EVENT-DETAIL-56] an answer for this class whose row is not shown re-reads this class", async () => {
+    await openSheet();
+    await act(async () => {
+      live.handler!({ type: "notification_responded", payload: { lessonInstanceId: 7, notificationEventId: -31, response: "yes" } });
+    });
+    await waitFor(() => expect(readIds()).toContain(7));
+  });
+
+  it("[CALENDAR-EVENT-DETAIL-56] an answer in another class reads nothing and leaves this list alone", async () => {
+    await openSheet();
+    await act(async () => {
+      live.handler!({ type: "notification_responded", payload: { lessonInstanceId: 8, notificationEventId: -40, response: "no" } });
+    });
+    expect(api.getClassInstance).not.toHaveBeenCalled();
+  });
+});
+
+describe("an engine answer patches the row on screen, in the component (calendar.event-detail ND6)", () => {
+  const row = (id: number, playerId: string) => ({
+    id, invitationId: -id, playerId, playerName: `Player ${playerId}`, status: "open", outcome: "pending",
+    answer: null, answeredBy: null, movedAt: null, reopenedAt: null, tierSource: "pool", groupNumber: 1,
+  });
+  const withRows = (instanceId: number, rows: unknown[]) => ({
+    id: instanceId, date: "2099-10-19", startTime: "09:00", endTime: "10:30", status: "scheduled",
+    presences: [], participants: [], maxPlayers: 16, invitations: rows,
+  });
+
+  it("[CALENDAR-EVENT-DETAIL-29] an answer whose row is shown patches that row and reads nothing", async () => {
+    api.getClassInstance.mockResolvedValue(withRows(7, [row(-31, "5"), row(-32, "6")]));
+    await openSheet();
+    const view = document.body;
+    await act(async () => {
+      (view.querySelector('[data-testid="class-invited-toggle"]') as HTMLButtonElement).click();
+    });
+    await waitFor(() => expect(view.querySelector('[data-testid="invitee-outcome-5-pending"]')).not.toBeNull());
+    await act(async () => {
+      live.handler!({ type: "notification_responded", payload: { lessonInstanceId: 7, notificationEventId: "-31", response: "yes" } });
+    });
+    await waitFor(() => expect(view.querySelector('[data-testid="invitee-outcome-5-accepted"]')).not.toBeNull());
+    expect(view.querySelector('[data-testid="invitee-outcome-6-pending"]')).not.toBeNull();
+    expect(api.getClassInstance).not.toHaveBeenCalled();
+  });
+
+  it("[CALENDAR-EVENT-DETAIL-56] a re-read that lands after the sheet moved to another class leaves its list alone", async () => {
+    let land: (value: unknown) => void = () => undefined;
+    api.getClassInstance.mockResolvedValue(withRows(7, []));
+    const client = new QueryClient();
+    const view = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ClassDetailSheet event={event} open onClose={() => undefined} players={[]} levels={[]} canManage
+            onDelete={() => undefined} onEdit={() => undefined} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    await waitFor(() => expect(live.handler).not.toBeNull());
+    api.getClassInstance.mockReset().mockImplementationOnce(() => new Promise((resolve) => { land = resolve; }));
+    await act(async () => {
+      live.handler!({ type: "notification_responded", payload: { lessonInstanceId: 7, notificationEventId: -31, response: "yes" } });
+    });
+    // The sheet moves to class 9 before class 7's read lands.
+    const other = { ...event, originalId: 9, id: "class-9-2099-10-19" } as unknown as CalendarEvent;
+    api.getClassInstance.mockResolvedValue(withRows(9, []));
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ClassDetailSheet event={other} open onClose={() => undefined} players={[]} levels={[]} canManage
+            onDelete={() => undefined} onEdit={() => undefined} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    await waitFor(() => expect(readIds()).toContain(9));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));   // class 9's own read settles first
+    });
+    await act(async () => {
+      land(withRows(7, [row(-31, "5")]));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(document.body.querySelector('[data-testid="class-invited-toggle"]')).toBeNull();
+  });
+});

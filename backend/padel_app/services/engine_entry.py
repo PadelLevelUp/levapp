@@ -233,6 +233,22 @@ def refusal(effects, student) -> "fx.Refused | None":
     return next((e for e in effects if isinstance(e, fx.Refused) and e.student == str(student)), None)
 
 
+SAME_DAY_CLASS = "same_day_class"
+
+
+def student_refusal_code(instance, refused) -> str:
+    """classes.join-requests NJ6 (the owner, 10 Dec 2026: "tell the student the real reason"): the engine
+    answers a student the coach's same-day setting keeps out of the pool as ``ineligible``; their own
+    waiting-list join and their Yes to a waiting-list offer name it ``same_day_class`` instead, pointing
+    them to the coach. Any other refusal keeps the engine's code. Read-only: the rule does not change."""
+    if refused.reason != "ineligible":
+        return refused.reason
+    from padel_app.services.engine_store import TableStore
+
+    reasons = TableStore(clock=utcnow_naive).pool_exclusions(str(instance.id)).get(str(refused.student), [])
+    return SAME_DAY_CLASS if any(r.get("code") == SAME_DAY_CLASS for r in reasons) else refused.reason
+
+
 def refuse(code: str, refused=None, **extra):
     """A ``409 {code, message, ...}`` the clients branch on (classes.join-requests rule 15, NJ1)."""
     from flask import abort, jsonify, make_response
@@ -388,7 +404,13 @@ def student_not_going(instance, presence, now: datetime | None = None, *, read: 
                 _guarded(_coach_cancellation_notice, instance, presence.player_id, now)
             _guarded(_coach_reply, instance, presence.player_id, "reminder_declined")
         _settle_reminder(instance, presence.player_id, "no", now, read=read)
-    return {"action": "declined", "proactive": False}
+    # attendance.confirm rules 10-11, read per student (ATTENDANCE-CONFIRM-53): proactive exactly when the engine
+    # recorded the No before it sent this student any attendance request.
+    from padel_app.models.presences import Presence
+
+    db.session.expire_all()
+    row = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=presence.player_id).first()
+    return {"action": "declined", "proactive": row is not None and row.response == "proactive_decline"}
 
 
 def answer_attendance_request(instance, presence, action: str, now: datetime | None = None) -> dict:
@@ -403,8 +425,14 @@ def answer_attendance_request(instance, presence, action: str, now: datetime | N
     from padel_app.invitation_engine.store import UnitConflict
 
     if action == "no":
+        # reminders rule 12 (NOTIFICATIONS-REMINDERS-21): a No the engine already recorded is a repeat tap. It is
+        # still passed on (idempotent: one decline, one notice; it settles the reminder) and answers duplicate.
+        from padel_app.services.engine_store import LEFT
+
+        repeat = (not presence.validated and presence.attendance_state == "not_coming"
+                  and presence.left_reason in LEFT)
         student_not_going(instance, presence, now, read=True)
-        return {"action": "declined"}
+        return {"action": "declined", "duplicate": True} if repeat else {"action": "declined"}
     student = str(presence.player_id)
     now = now or utcnow_naive()
     if presence.status == "absent":
@@ -468,7 +496,14 @@ def student_joins_waiting_list(player, instance, side: str | None, now: datetime
         return before, False
     refused = _join_students_list(instance, player.id, side, now)
     if refused is not None:
-        refuse(refused.reason, refused)
+        if refused.reason == "already_on_list":
+            # booking rule 6 (BOOKING-23): a double tap whose read above missed the other tap's row answers as
+            # already on the list, never an error.
+            entry = WaitingListEntry.query.filter_by(lesson_instance_id=instance.id, player_id=player.id,
+                                                     is_active=True).first()
+            if entry is not None:
+                return entry, False
+        refuse(student_refusal_code(instance, refused), refused)
     entry = WaitingListEntry.query.filter_by(lesson_instance_id=instance.id, player_id=player.id,
                                              is_active=True).first()
     return entry, True
@@ -511,6 +546,11 @@ def coach_adds_to_waiting_list(instance, player_id: int, side: str | None, now: 
         if refused.reason == "already_on_list":
             return {"action": "already_on_list", "entryId": row.id if row else None}
         refuse(refused.reason, refused)
+    if side == "both" and row is not None:
+        # Rule 18a (WAITING-LIST-49): the coach's "both" is stored as both; the engine got no side, and reads
+        # "both" back as none (``SIDE_FROM_APP``), so its view of the row is unchanged.
+        row.side = "both"
+        db.session.commit()
     return {"action": "added", "entryId": row.id if row else None}
 
 
@@ -700,7 +740,8 @@ def sorry_joins_waiting_list(instance, player, config, now: datetime | None = No
     if refused is not None and refused.reason == "already_on_list":
         return {"action": "added_to_waiting_list", "alreadyWaiting": True}
     if refused is not None:
-        return {"action": "refused", "code": refused.reason}      # NB7: already_enrolled, ineligible
+        # NB7: already_enrolled, ineligible; NJ6: same_day_class
+        return {"action": "refused", "code": student_refusal_code(instance, refused)}
     return {"action": "added_to_waiting_list"}
 
 

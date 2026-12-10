@@ -202,7 +202,7 @@ def test_stack_holds_no_secret(stack):
 @pytest.mark.criterion("DELIVERY-STAGING-HOST-5")
 def test_machine_shape(stack):
     prod_vars = _tf_text(PROD)
-    assert _var_default(stack, "machine_type") == "e2-small"
+    assert _var_default(stack, "machine_type") == "e2-micro"
     assert _var_default(stack, "region") == _var_default(prod_vars, "region")
     assert _var_default(stack, "zone") == _var_default(prod_vars, "zone")
 
