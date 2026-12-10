@@ -156,7 +156,8 @@ class Engine:
         students' locks, then a re-plan in the same unit: what they now hold counts in it."""
         with self.store.unit((session,), tuple(sorted(set(request.students)))):
             settings = self.settings_for(session)
-            out = self._commit(planner.coach_invites(self.store.snapshot(session), settings, request.students, now))
+            out = self._commit(planner.coach_invites(self.store.snapshot(session), settings, request.students, now,
+                                                       across_sides=request.across_sides))
             return out + self._plan(session, now, settings)
 
     def _coach_asks(self, session: str, request: CoachRequestsAttendance, now: datetime) -> list[Effect]:

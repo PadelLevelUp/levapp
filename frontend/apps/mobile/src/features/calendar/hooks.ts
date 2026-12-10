@@ -205,18 +205,18 @@ export function useSendManualNotifications() {
       originalId,
       date,
       playerIds,
+      acrossSides,
     }: {
       model: string;
       originalId: string;
       date: string;
       playerIds: string[];
+      /** notifications.manual NM5: the students the coach confirmed across sides. */
+      acrossSides?: string[];
     }) =>
-      notificationEngineApi.sendManualNotifications(
-        model,
-        originalId,
-        date,
-        playerIds
-      ),
+      acrossSides && acrossSides.length > 0
+        ? notificationEngineApi.sendManualNotifications(model, originalId, date, playerIds, acrossSides)
+        : notificationEngineApi.sendManualNotifications(model, originalId, date, playerIds),
     onSuccess: invalidate,
   });
 }

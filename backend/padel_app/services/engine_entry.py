@@ -835,15 +835,18 @@ def side_ask(instance, coach_id: int, player_ids) -> list[dict]:
     return asked
 
 
-def coach_invites(instance, player_ids, now: datetime | None = None) -> tuple[list[int], dict[int, str]]:
+def coach_invites(instance, player_ids, now: datetime | None = None, *,
+                  across_sides=()) -> tuple[list[int], dict[int, str]]:
     """notifications.manual NM1 (engine-answers rule 15): the coach's invitation by hand on a new-engine
     session, one ``CoachInvites`` for the students the route let through. Returns the students invited
     (``Invited`` or ``Reopened``) and the engine's refusals by student (``no_open_spot``,
-    ``already_in_class``, ``same_hour``, ``already_invited``)."""
+    ``already_in_class``, ``same_hour``, ``already_invited``). ``across_sides``: the students the coach
+    confirmed across sides (NM5), passed to the engine as they are among ``player_ids``."""
     students = tuple(str(p) for p in player_ids)
     if not students:
         return [], {}
-    effects = handle(instance, rq.CoachInvites(students), now)
+    across = frozenset(str(p) for p in across_sides) & frozenset(students)
+    effects = handle(instance, rq.CoachInvites(students, across), now)
     session = str(instance.id)
     sent = sorted({int(e.student) for e in effects
                    if isinstance(e, (fx.Invited, fx.Reopened)) and e.session == session and e.student in students})
