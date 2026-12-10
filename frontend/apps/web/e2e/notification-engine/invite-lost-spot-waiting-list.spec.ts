@@ -17,6 +17,7 @@ import { test, expect, type APIRequestContext } from "@playwright/test";
 import { loginAsStudent2 } from "../helpers/auth";
 import { openMessages } from "../helpers/navigation";
 import { API_APP, API_AUTH } from "../helpers/api";
+import { ui } from "../helpers/i18n";
 import { engineTick, restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
 
 // PAD-944: this file runs on the new engine whatever the seed's coach is on: the real switch first and
@@ -177,7 +178,7 @@ test("PAD-577: the student who lost the spot joins that class's waiting list fro
   await offer.scrollIntoViewIfNeeded();
   await expect(offer).toBeVisible({ timeout: 15_000 });
   const joined = page.waitForResponse((r) => /\/notify\/respond_waiting_list$/.test(r.url()) && r.request().method() === "POST");
-  await offer.getByRole("button", { name: /^yes$/i }).click();
+  await offer.getByRole("button", { name: ui("messages.yes") }).click();
   expect((await joined).ok(), "the offer's Yes is accepted").toBeTruthy();
 
   // The coach's class payload holds them as the student's own request, for this occurrence (rule 14).
