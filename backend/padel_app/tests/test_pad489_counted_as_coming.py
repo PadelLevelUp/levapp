@@ -29,18 +29,33 @@ QUIET = (
 )
 
 
+def _on_the_minute(start):
+    """`start` on its minute. 23:59 becomes 23:58, so a class can still end after it starts on
+    the same day."""
+    start = start.replace(second=0, microsecond=0)
+    return start - timedelta(minutes=1) if (start.hour, start.minute) == (23, 59) else start
+
+
+def _end(start):
+    """The end clock time of a class at `start`: an hour later, or 23:59 when that hour crosses
+    midnight. The payload carries one date and two clock times, and an end at or before the start
+    is refused (classes.create rule 8e), so on the real clock a class starting at 23:xx made every
+    test here red for an hour a day (CI, 10 Dec 2026, 17:06 UTC: endTime '00:06')."""
+    end = start + timedelta(hours=1)
+    return end.strftime("%H:%M") if end.date() == start.date() else "23:59"
+
+
 def _create(app, ids, club_id, *, hours_ahead, recurring=False, player_ids=None, notify_students=True, title="Late class"):
     """The coach's "Add class", through add_class_service, `hours_ahead` from now."""
     from padel_app.models import Club, Coach
     from padel_app.services.lesson_service import add_class_service
 
     with app.app_context():
-        start = utc_to_wall_naive(utcnow_naive()) + timedelta(hours=hours_ahead)
-        start = start.replace(second=0, microsecond=0)
+        start = _on_the_minute(utc_to_wall_naive(utcnow_naive()) + timedelta(hours=hours_ahead))
         data = {
             "name": title, "classType": "academy", "maxPlayers": 4, "color": "#000",
             "date": start.date().isoformat(), "startTime": start.strftime("%H:%M"),
-            "endTime": (start + timedelta(hours=1)).strftime("%H:%M"),
+            "endTime": _end(start),
             "playerIds": [ids["student_id"]] if player_ids is None else list(player_ids),
         }
         if recurring:
@@ -239,11 +254,11 @@ def _request_for(app, ids, *, hours_ahead, invitees=()):
     from padel_app.utils import dates  # read at call time, so pin_clock reaches it
 
     with app.app_context():
-        start = (utc_to_wall_naive(dates.utcnow_naive()) + timedelta(hours=hours_ahead)).replace(second=0, microsecond=0)
+        start = _on_the_minute(utc_to_wall_naive(dates.utcnow_naive()) + timedelta(hours=hours_ahead))
         row = create_class_request_service(
             db.session.get(Player, ids["student_id"]),
             {"coachId": ids["coach_id"], "date": start.date().isoformat(), "startTime": start.strftime("%H:%M"),
-             "endTime": (start + timedelta(hours=1)).strftime("%H:%M"), "participants": list(invitees)},
+             "endTime": _end(start), "participants": list(invitees)},
         )
         db.session.commit()
         return row.id
@@ -321,12 +336,12 @@ def test_a_class_with_notifications_off_is_not_counted(app, live_scheduler):
 
     ids, club_id = _world(app)
     with app.app_context():
-        start = (utc_to_wall_naive(utcnow_naive()) + timedelta(hours=6)).replace(second=0, microsecond=0)
+        start = _on_the_minute(utc_to_wall_naive(utcnow_naive()) + timedelta(hours=6))
         with patch(QUIET[0]), patch(QUIET[1]):
             lesson = add_class_service(
                 {"name": "Quiet class", "classType": "academy", "maxPlayers": 4, "color": "#000",
                  "date": start.date().isoformat(), "startTime": start.strftime("%H:%M"),
-                 "endTime": (start + timedelta(hours=1)).strftime("%H:%M"),
+                 "endTime": _end(start),
                  "playerIds": [ids["student_id"]], "notificationsEnabled": False},
                 db.session.get(Coach, ids["coach_id"]), db.session.get(Club, club_id),
             )
@@ -357,13 +372,13 @@ def test_a_series_counts_only_the_occurrence_whose_reminder_time_has_passed(app,
 
     ids, club_id = _world(app)
     with app.app_context():
-        start = (utc_to_wall_naive(utcnow_naive()) + timedelta(hours=20)).replace(second=0, microsecond=0)
+        start = _on_the_minute(utc_to_wall_naive(utcnow_naive()) + timedelta(hours=20))
         second = start + timedelta(days=2)   # 68 h ahead: its 48 h reminder is still 20 h away
         with patch(QUIET[0]), patch(QUIET[1]):
             lesson = add_class_service(
                 {"name": "Twice a week", "classType": "academy", "maxPlayers": 4, "color": "#000",
                  "date": start.date().isoformat(), "startTime": start.strftime("%H:%M"),
-                 "endTime": (start + timedelta(hours=1)).strftime("%H:%M"),
+                 "endTime": _end(start),
                  "isRecurring": True,
                  "recurrenceRule": {"frequency": "weekly",
                                     "daysOfWeek": sorted({(start.weekday() + 1) % 7, (second.weekday() + 1) % 7})},

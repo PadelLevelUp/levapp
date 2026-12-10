@@ -69,6 +69,14 @@ describe("the screens' pull wiring (rules 1, 5)", () => {
     expect(source).not.toMatch(/refreshing=\{[^}]*isRefetching/);
   });
 
+  it("[CLIENT-PULL-TO-REFRESH-12] Disponibilidade has a RefreshControl driven by usePullToRefresh, reading the blocks again", () => {
+    const source = read("app/(tabs)/availability.tsx");
+    expect(source).toContain('testID="availability-refresh"');
+    expect(source).toMatch(/usePullToRefresh\(\(\) => refetchAll\(refetch\)\)/);
+    expect(source).toMatch(/refreshing=\{pull\.refreshing\}/);
+    expect(source).not.toMatch(/refreshing=\{[^}]*isRefetching/);
+  });
+
   it("[CLIENT-PULL-TO-REFRESH-4] the validation sheet's list takes the pull, and both its scroll areas drop the keyboard on a drag", () => {
     const sheet = read("src/features/presences/ValidateClassesSheet.tsx");
     expect(sheet).toContain('testID="presences-validate-refresh"');
