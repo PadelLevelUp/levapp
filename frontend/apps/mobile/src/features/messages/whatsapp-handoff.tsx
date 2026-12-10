@@ -11,6 +11,8 @@
  *   invalidates the roster), so the same action then opens WhatsApp. A failed save keeps the field open
  *   with what was typed. The keyboard can be put away from inside the dialog and the buttons stay pinned
  *   under the body (the PAD-948 lesson, as the class-delete dialog).
+ * - Once `Linking.openURL` resolved, the server records the opening (rule 9, criteria 11 and 19) and the cached
+ *   conversation takes the time, so the bubble's "Aberto no WhatsApp" line appears without a reload.
  */
 import * as React from "react";
 import { Keyboard, Linking, Pressable, ScrollView, View } from "react-native";
@@ -18,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import {
   buildWhatsappLink,
   joinPhoneField,
+  openThenRecord,
   splitStoredPhone,
   toWhatsappNumber,
   whatsappHandoffLink,
@@ -26,7 +29,9 @@ import {
   type HandoffLinkKind,
   type PhoneFieldValue,
 } from "@levelup/config";
+import { messagesApi } from "@levelup/api";
 import { useCoachRoster } from "@levelup/hooks";
+import { useQueryClient } from "@tanstack/react-query";
 import type { CoachPlayer, Message } from "@levelup/types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -35,6 +40,7 @@ import { toast } from "@/components/ui/toast";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { useEditPlayer } from "@/features/players/hooks";
 import { PhoneWithCountryField } from "@/features/players/phone-with-country-field";
+import { updateMessageInCache } from "./utils";
 
 export interface WhatsappHandoff {
   offered: (message: Message) => boolean;
@@ -87,6 +93,8 @@ const INTRO_KEY: Record<HandoffLinkKind, string> = {
 
 interface ProviderProps {
   isCoach: boolean;
+  /** The cached conversation (`queryKeys.conversation`) the recorded opening is written into. */
+  conversationId: string;
   participantId: string | number | null | undefined;
   participantName: string;
   messages: readonly Message[] | undefined;
@@ -96,9 +104,10 @@ interface ProviderProps {
 }
 
 export function WhatsappHandoffProvider({
-  isCoach, participantId, participantName, messages, children, now = () => new Date(),
+  isCoach, conversationId, participantId, participantName, messages, children, now = () => new Date(),
 }: ProviderProps) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const { data: roster } = useCoachRoster({ enabled: isCoach });
   const [phoneOpen, setPhoneOpen] = React.useState(false);
   const student = React.useMemo(
@@ -123,9 +132,17 @@ export function WhatsappHandoffProvider({
       }
       const link = whatsappHandoffLink(message, student);
       const text = whatsappHandoffText(message.content ?? "", t(INTRO_KEY[link.kind]), link.url);
-      void Linking.openURL(buildWhatsappLink(digits, text)).catch(() => toast.error(t("messages.whatsapp.openFailed")));
+      void openThenRecord(
+        () => Linking.openURL(buildWhatsappLink(digits, text)),
+        async () => {
+          const { whatsappOpenedAt } = await messagesApi.recordWhatsappOpened(message.id);
+          updateMessageInCache(queryClient, conversationId, message.id, (m) => ({ ...m, whatsappOpenedAt }));
+        },
+      ).then((opened) => {
+        if (!opened) toast.error(t("messages.whatsapp.openFailed"));
+      });
     },
-    [student, t],
+    [student, t, queryClient, conversationId],
   );
 
   const [store] = React.useState(() => new HandoffStore());

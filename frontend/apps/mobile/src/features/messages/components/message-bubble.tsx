@@ -562,6 +562,18 @@ function MessageBubbleImpl({
                 <StatusIcon status={message.status} />
               ) : null}
             </View>
+            {/* messaging.whatsapp-handoff rule 9 (PAD-972): served only to a coach of the student. */}
+            {message.whatsappOpenedAt ? (
+              <Text
+                testID={`message-whatsapp-opened-${message.id}`}
+                className={cn(
+                  "mt-0.5 self-end text-[11px]",
+                  own ? "text-primary-foreground opacity-70" : "text-muted-foreground"
+                )}
+              >
+                {t("messages.whatsapp.opened", { time: formatMessageTime(message.whatsappOpenedAt) })}
+              </Text>
+            ) : null}
           </View>
 
           {message.reactions && message.reactions.length > 0 ? (

@@ -503,6 +503,15 @@ export function MessageBubble({
             </span>
             {isMine && message.status && <StatusIcon status={message.status} />}
           </div>
+          {/* messaging.whatsapp-handoff rule 9 (PAD-972): served only to a coach of the student. */}
+          {message.whatsappOpenedAt && (
+            <p
+              data-testid={`message-whatsapp-opened-${message.id}`}
+              className={`text-[10px] mt-0.5 ${isMine ? 'text-right text-primary-foreground/80' : 'text-muted-foreground'}`}
+            >
+              {t('messages.whatsapp.opened', { time: formatTime(message.whatsappOpenedAt) })}
+            </p>
+          )}
         </div>
 
         {/* PAD-920: a new-engine invitation reads its state from the metadata (NB1–NB4). */}

@@ -20,6 +20,11 @@ const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(
 vi.mock("sonner", () => ({ toast }));
 const players = vi.hoisted(() => ({ editPlayer: vi.fn() }));
 vi.mock("@/api/players", async (orig) => ({ ...(await orig<Record<string, unknown>>()), editPlayer: players.editPlayer }));
+const messagesApi = vi.hoisted(() => ({ recordWhatsappOpened: vi.fn() }));
+vi.mock("@/api/messages", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  recordWhatsappOpened: messagesApi.recordWhatsappOpened,
+}));
 
 import { MessageBubble } from "./MessageBubble";
 import { WhatsappHandoffProvider } from "./WhatsappHandoff";
@@ -39,6 +44,7 @@ let open: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   rosterRow = { id: "5", playerId: "5", userId: STUDENT, name: "Aluno", phone: undefined } as unknown as CoachPlayer;
   open = vi.spyOn(window, "open").mockReturnValue(null);
+  messagesApi.recordWhatsappOpened.mockImplementation(async (id: string) => ({ messageId: Number(id), whatsappOpenedAt: "2027-01-20T12:05:00Z" }));
   players.editPlayer.mockImplementation(async (_p: CoachPlayer, updates: { phone: string }) => {
     rosterRow = { ...rosterRow, phone: updates.phone };
     return rosterRow;
@@ -50,12 +56,17 @@ afterEach(() => {
   open.mockRestore();
 });
 
-function Thread({ messages, isCoach }: { messages: Message[]; isCoach: boolean }) {
+function Thread({ messages: initial, isCoach }: { messages: Message[]; isCoach: boolean }) {
   // The messages page's roster: the coach-players query (MessagesPage useCoachRoster).
   const { data: roster } = useQuery({ queryKey: queryKeys.coachRoster, queryFn: async () => [rosterRow] });
+  // The page's own copy of the thread, as MessagesPage keeps it; a recorded opening lands on it.
+  const [messages, setMessages] = React.useState(initial);
+  const onRecorded = React.useCallback((id: string, at: string) => {
+    setMessages((prev) => prev.map((m) => (String(m.id) === id ? { ...m, whatsappOpenedAt: at } : m)));
+  }, []);
   const conversation = { id: 7, participantId: STUDENT, participantName: "Aluno", messages } as unknown as Conversation;
   return (
-    <WhatsappHandoffProvider conversation={conversation} roster={roster} isCoach={isCoach} now={() => NOW}>
+    <WhatsappHandoffProvider conversation={conversation} roster={roster} isCoach={isCoach} now={() => NOW} onRecorded={onRecorded}>
       {messages.map((m) => (
         <MessageBubble key={m.id} message={m} isMine={Number(m.senderId) === COACH} userId={COACH} participantName="Aluno"
           onReply={() => undefined} onEdit={() => undefined} onDelete={() => undefined} onReaction={() => undefined} />
@@ -201,5 +212,48 @@ describe("the WhatsApp action on web", () => {
     expect((screen.getByTestId("whatsapp-phone-number") as HTMLInputElement).value).toBe("912 345 678");
     expect(screen.getByTestId("whatsapp-phone-save")).not.toBeDisabled();
     expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe("the record of opening on web", () => {
+  it("[MESSAGING-WHATSAPP-HANDOFF-11] opening WhatsApp records it and the coach's bubble says so", async () => {
+    rosterRow.phone = "912 345 678";
+    await mount();
+    expect(screen.queryByTestId("message-whatsapp-opened-1")).toBeNull();
+    fireEvent.click(await screen.findByTestId("message-whatsapp-1"));
+    expect(open).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(messagesApi.recordWhatsappOpened).toHaveBeenCalledWith("1"));
+    // The line appears on that message only, from the recorded time, without a reload.
+    const line = await screen.findByTestId("message-whatsapp-opened-1");
+    expect(line).toHaveTextContent("messages.whatsapp.opened");
+    expect(screen.queryByTestId("message-whatsapp-opened-2")).toBeNull();
+    // A reload: the server's field draws the same line.
+    cleanup();
+    await mount([fresh, { ...asked, whatsappOpenedAt: "2027-01-20T12:05:00Z" }]);
+    expect(screen.getByTestId("message-whatsapp-opened-1")).toBeInTheDocument();
+    // A student's payload carries no field: nothing.
+    cleanup();
+    await mount([fresh, asked], false);
+    expect(screen.queryByTestId("message-whatsapp-opened-1")).toBeNull();
+  });
+
+  it("[MESSAGING-WHATSAPP-HANDOFF-19] a failed open or a saved number alone records nothing", async () => {
+    // The phone saved from the action: no opening, no record.
+    await mount();
+    fireEvent.click(await screen.findByTestId("message-whatsapp-1"));
+    const dialog = await screen.findByTestId("whatsapp-phone-dialog");
+    fireEvent.change(within(dialog).getByTestId("whatsapp-phone-number"), { target: { value: "912 345 678" } });
+    fireEvent.click(within(dialog).getByTestId("whatsapp-phone-save"));
+    await waitFor(() => expect(screen.queryByTestId("whatsapp-phone-dialog")).toBeNull());
+    expect(messagesApi.recordWhatsappOpened).not.toHaveBeenCalled();
+    // The browser refuses to open: no record either.
+    cleanup();
+    open.mockImplementation(() => { throw new Error("blocked"); });
+    rosterRow.phone = "912 345 678";
+    await mount();
+    fireEvent.click(await screen.findByTestId("message-whatsapp-1"));
+    await act(async () => undefined);
+    expect(messagesApi.recordWhatsappOpened).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("message-whatsapp-opened-1")).toBeNull();
   });
 });

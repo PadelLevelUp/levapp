@@ -980,6 +980,12 @@ export interface Message {
    * invitation, a notice), not a person. Absent from older servers, so treat as false.
    */
   isAutomatic?: boolean;
+  /**
+   * messaging.whatsapp-handoff rule 9 (PAD-972): when the coach last opened WhatsApp from this message
+   * (UTC ISO), `null` when never. Served only to a coach of the conversation's student; the student and
+   * every live event get no key, so keep the value last read.
+   */
+  whatsappOpenedAt?: string | null;
   reactions?: { emoji: string; userId: string | number }[];
   actions?: MessageAction[];
   messageType?: string;

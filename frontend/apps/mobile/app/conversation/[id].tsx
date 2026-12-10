@@ -1577,6 +1577,7 @@ export default function ConversationScreen() {
     // messaging.whatsapp-handoff (PAD-972): the coach's roster row for the student decides the WhatsApp action.
     <WhatsappHandoffProvider
       isCoach={isCoach}
+      conversationId={conversationId}
       participantId={participantId}
       participantName={participantName}
       messages={conversation?.messages}

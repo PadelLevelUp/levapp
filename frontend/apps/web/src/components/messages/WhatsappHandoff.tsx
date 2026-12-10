@@ -7,6 +7,8 @@
  * - No usable number: the student's phone field opens (rule 6, criterion 8), with the country list (rule 5,
  *   criterion 13); saving goes through the coach's edit of the student (`POST /app/edit_player`) and reads
  *   the roster again, so the same action then opens WhatsApp.
+ * - Once WhatsApp opened, the server records it (rule 9, criteria 11 and 19) and the page's copy of the message
+ *   takes the time (`onRecorded`), so the bubble's "Aberto no WhatsApp" line appears without a reload.
  */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,6 +17,7 @@ import { toast } from "sonner";
 import {
   buildWhatsappLink,
   joinPhoneField,
+  openThenRecord,
   splitStoredPhone,
   toWhatsappNumber,
   whatsappHandoffLink,
@@ -26,6 +29,7 @@ import {
 import { queryKeys } from "@levelup/hooks";
 import type { CoachPlayer, Conversation, Message } from "@/types";
 import { editPlayer } from "@/api/players";
+import { recordWhatsappOpened } from "@/api/messages";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PhoneWithCountryField } from "@/components/players/PhoneWithCountryField";
@@ -55,9 +59,13 @@ interface ProviderProps {
   children: ReactNode;
   /** The clock; tests pin it. */
   now?: () => Date;
+  /** The opening was recorded (rule 9): the page puts the time on its copy of the message. */
+  onRecorded?: (messageId: string, whatsappOpenedAt: string) => void;
 }
 
-export function WhatsappHandoffProvider({ conversation, roster, isCoach, children, now = () => new Date() }: ProviderProps) {
+export function WhatsappHandoffProvider({
+  conversation, roster, isCoach, children, now = () => new Date(), onRecorded,
+}: ProviderProps) {
   const { t } = useTranslation();
   const [phoneOpen, setPhoneOpen] = useState(false);
   const student = useMemo(
@@ -92,9 +100,16 @@ export function WhatsappHandoffProvider({ conversation, roster, isCoach, childre
       }
       const link = whatsappHandoffLink(message, student);
       const text = whatsappHandoffText(message.content ?? "", t(INTRO_KEY[link.kind]), link.url);
-      window.open(buildWhatsappLink(digits, text), "_blank", "noopener,noreferrer");
+      // `noopener` makes window.open return null even when the tab opened: only a throw is a failed open.
+      void openThenRecord(
+        () => window.open(buildWhatsappLink(digits, text), "_blank", "noopener,noreferrer"),
+        async () => {
+          const { whatsappOpenedAt } = await recordWhatsappOpened(message.id);
+          onRecorded?.(String(message.id), whatsappOpenedAt);
+        },
+      );
     },
-    [student, t],
+    [student, t, onRecorded],
   );
 
   const value = useMemo<Handoff | null>(() => (isCoach && student ? { offered, send } : null), [isCoach, student, offered, send]);

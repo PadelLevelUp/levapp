@@ -270,3 +270,25 @@ export function whatsappHandoffText(bubbleText: string, intro: string, url: stri
 export function buildWhatsappLink(digits: string, text: string): string {
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
+
+/**
+ * Rule 9 / criterion 19: open WhatsApp, then record the opening — only once the open call succeeded. `open`
+ * throwing or rejecting records nothing and resolves `false`. Saving the phone number alone never comes here.
+ * A failed record is swallowed: WhatsApp is already open, and the bubble simply shows no line yet.
+ */
+export async function openThenRecord(
+  open: () => unknown,
+  record: () => Promise<unknown>,
+): Promise<boolean> {
+  try {
+    await open();
+  } catch {
+    return false;
+  }
+  try {
+    await record();
+  } catch {
+    // The opening stands; only its record is missing.
+  }
+  return true;
+}

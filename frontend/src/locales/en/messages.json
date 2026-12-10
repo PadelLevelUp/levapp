@@ -49,7 +49,8 @@
       "saved": "Number saved. You can now send by WhatsApp.",
       "saveFailed": "Could not save the number. Try again.",
       "unusable": "WhatsApp cannot use this number: check the country code and the number.",
-      "openFailed": "Could not open WhatsApp."
+      "openFailed": "Could not open WhatsApp.",
+      "opened": "Opened in WhatsApp · {{time}}"
     },
     "cancel": "Cancel",
     "messageDeleted": "Message deleted",

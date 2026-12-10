@@ -12,6 +12,7 @@ import * as React from "react";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { queryKeys } from "@levelup/hooks";
 import { PHONE_COUNTRY_CODES } from "@levelup/config";
 import type { CoachPlayer, Message } from "@levelup/types";
 import { renderNative } from "@/test/render-native";
@@ -96,6 +97,8 @@ vi.mock("@/components/ui/select", async () => {
 });
 const playersApi = vi.hoisted(() => ({ getCoachPlayers: vi.fn(), editPlayer: vi.fn() }));
 vi.mock("@levelup/api/src/resources/players", async (orig) => ({ ...(await orig<object>()), ...playersApi }));
+const messagesApi = vi.hoisted(() => ({ recordWhatsappOpened: vi.fn() }));
+vi.mock("@levelup/api/src/resources/messages", async (orig) => ({ ...(await orig<object>()), ...messagesApi }));
 
 import { MessageBubble } from "./components/message-bubble";
 import { MessageContextMenu } from "./components/message-context-menu";
@@ -114,6 +117,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   rosterRow = { id: "5", playerId: "5", userId: STUDENT, name: "Aluno" } as unknown as CoachPlayer;
   playersApi.getCoachPlayers.mockImplementation(async () => [rosterRow]);
+  messagesApi.recordWhatsappOpened.mockImplementation(async (id: string) => ({ messageId: Number(id), whatsappOpenedAt: "2027-01-20T12:05:00Z" }));
   playersApi.editPlayer.mockImplementation(async (_p: CoachPlayer, updates: { phone: string }) => {
     rosterRow = { ...rosterRow, phone: updates.phone };
     return rosterRow;
@@ -131,12 +135,12 @@ function MenuOn({ message }: { message: Message | null }) {
   ) : null;
 }
 
-async function mount(opts: { isCoach?: boolean; menuOn?: Message | null; messages?: Message[] } = {}) {
+async function mount(opts: { isCoach?: boolean; menuOn?: Message | null; messages?: Message[]; client?: QueryClient } = {}) {
   const { isCoach = true, menuOn = null, messages = [fresh, asked] } = opts;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } } });
+  const client = opts.client ?? new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } } });
   const n = await renderNative(
     <QueryClientProvider client={client}>
-      <WhatsappHandoffProvider isCoach={isCoach} participantId={STUDENT} participantName="Aluno" messages={messages} now={() => NOW}>
+      <WhatsappHandoffProvider isCoach={isCoach} conversationId="7" participantId={STUDENT} participantName="Aluno" messages={messages} now={() => NOW}>
         {messages.map((m) => (
           <MessageBubble key={m.id} message={m} own={Number(m.senderId) === COACH} userId={COACH} participantName="Aluno" />
         ))}
@@ -178,7 +182,7 @@ describe("the WhatsApp action on iOS", () => {
     expect(n.queryByTestId("message-whatsapp")).toBeNull();
     // The screen mounts the provider around the thread and hands the menu the pressed message.
     const screen = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../app/conversation/[id].tsx"), "utf8");
-    expect(screen).toMatch(/<WhatsappHandoffProvider\s+isCoach=\{isCoach\}\s+participantId=\{participantId\}/);
+    expect(screen).toMatch(/<WhatsappHandoffProvider\s+isCoach=\{isCoach\}\s+conversationId=\{conversationId\}\s+participantId=\{participantId\}/);
     expect(screen).toMatch(/<MessageContextMenu[\s\S]{0,1200}message=\{contextMenu\.message\}/);
   });
 
@@ -284,3 +288,50 @@ describe("the WhatsApp action on iOS", () => {
   });
 });
 
+
+describe("the record of opening on iOS", () => {
+  it("[MESSAGING-WHATSAPP-HANDOFF-11] opening WhatsApp records it and the coach's bubble says so", async () => {
+    rosterRow.phone = "912 345 678";
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    client.setQueryData(queryKeys.conversation("7"), { id: "7", messages: [fresh, asked] });
+    let n = await mount({ menuOn: asked, client });
+    expect(n.queryByTestId("message-whatsapp-opened-1")).toBeNull();
+    await n.press("message-whatsapp");
+    await n.flush();
+    expect(linking.openURL).toHaveBeenCalledTimes(1);
+    expect(messagesApi.recordWhatsappOpened).toHaveBeenCalledWith("1");
+    // The cached conversation the screen reads takes the time, on that message only.
+    const cached = client.getQueryData<{ messages: Message[] }>(queryKeys.conversation("7"))!;
+    expect(cached.messages.map((m) => m.whatsappOpenedAt)).toEqual([undefined, "2027-01-20T12:05:00Z"]);
+    // The bubble draws the line from the field (after a reload too: the server serves it).
+    act(() => n.root.unmount());
+    n = await mount({ messages: cached.messages });
+    expect(n.queryByTestId("message-whatsapp-opened-1")).not.toBeNull();
+    expect(n.queryByTestId("message-whatsapp-opened-2")).toBeNull();
+    // A student's payload carries no field: nothing.
+    act(() => n.root.unmount());
+    n = await mount({ isCoach: false });
+    expect(n.queryByTestId("message-whatsapp-opened-1")).toBeNull();
+  });
+
+  it("[MESSAGING-WHATSAPP-HANDOFF-19] a failed open or a saved number alone records nothing", async () => {
+    // The phone saved from the action: no opening, no record.
+    let n = await mount({ menuOn: asked });
+    await n.press("message-whatsapp");
+    await n.changeText("whatsapp-phone-number", "912 345 678");
+    await n.press("whatsapp-phone-save");
+    await n.flush();
+    await n.flush();
+    expect(n.queryByTestId("whatsapp-phone-dialog")).toBeNull();
+    expect(messagesApi.recordWhatsappOpened).not.toHaveBeenCalled();
+    // Linking refuses: no record, and the coach is told.
+    act(() => n.root.unmount());
+    rosterRow.phone = "912 345 678";
+    linking.openURL.mockRejectedValueOnce(new Error("no handler"));
+    n = await mount({ menuOn: asked });
+    await n.press("message-whatsapp");
+    await n.flush();
+    expect(messagesApi.recordWhatsappOpened).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith("messages.whatsapp.openFailed");
+  });
+});

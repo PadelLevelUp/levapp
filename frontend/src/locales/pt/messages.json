@@ -49,7 +49,8 @@
       "saved": "Número guardado. Já podes enviar por WhatsApp.",
       "saveFailed": "Não foi possível guardar o número. Tenta de novo.",
       "unusable": "Este número não serve para o WhatsApp: confirma o indicativo e o número.",
-      "openFailed": "Não foi possível abrir o WhatsApp."
+      "openFailed": "Não foi possível abrir o WhatsApp.",
+      "opened": "Aberto no WhatsApp · {{time}}"
     },
     "cancel": "Cancelar",
     "messageDeleted": "Mensagem eliminada",

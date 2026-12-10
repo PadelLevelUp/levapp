@@ -169,6 +169,15 @@ export default function MessagesPage() {
     },
     [queryClient]
   );
+  // messaging.whatsapp-handoff rule 9 (PAD-972): the recorded opening, on the open thread's copy of the message.
+  const handleWhatsappRecorded = useCallback((messageId: string, whatsappOpenedAt: string) => {
+    setSelectedConversation((prev) =>
+      prev
+        ? { ...prev, messages: prev.messages.map((m) => (String(m.id) === messageId ? { ...m, whatsappOpenedAt } : m)) }
+        : prev
+    );
+  }, []);
+
   const markListRowRead = useCallback(
     (conversationId: string | number) => {
       const same = (c: Conversation) =>
@@ -695,7 +704,7 @@ export default function MessagesPage() {
                 </div>
               ) : (
                 // messaging.whatsapp-handoff (PAD-972): the coach's roster row for the student decides the action.
-                <WhatsappHandoffProvider conversation={selectedConversation} roster={roster} isCoach={isCoach}>
+                <WhatsappHandoffProvider conversation={selectedConversation} roster={roster} isCoach={isCoach} onRecorded={handleWhatsappRecorded}>
                 <ChatThread
                   conversation={selectedConversation}
                   user_id={user.id}

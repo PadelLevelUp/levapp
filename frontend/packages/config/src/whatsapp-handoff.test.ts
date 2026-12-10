@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { COUNTRIES, countryName } from "./countries";
 import {
   PHONE_COUNTRY_CODES,
@@ -16,6 +16,7 @@ import {
   WHATSAPP_UNANSWERED_TEXT_HOURS,
   buildWhatsappLink,
   joinPhoneField,
+  openThenRecord,
   splitStoredPhone,
   toWhatsappNumber,
   whatsappHandoffLink,
@@ -294,5 +295,22 @@ describe("messaging.whatsapp-handoff: the link", () => {
     expect(new URL(buildWhatsappLink("351912345678", tricky)).searchParams.get("text")).toBe(tricky);
     expect(buildWhatsappLink("351912345678", tricky)).not.toContain("#");
     expect(buildWhatsappLink("351912345678", "")).toBe("https://wa.me/351912345678?text=");
+  });
+});
+
+describe("messaging.whatsapp-handoff: the record of opening", () => {
+  it("[MESSAGING-WHATSAPP-HANDOFF-19] nothing is recorded when the open call fails", async () => {
+    // The open call throws (web window.open) or rejects (iOS Linking.openURL): no record.
+    const record = vi.fn(async () => undefined);
+    await expect(openThenRecord(() => { throw new Error("blocked"); }, record)).resolves.toBe(false);
+    await expect(openThenRecord(() => Promise.reject(new Error("no handler")), record)).resolves.toBe(false);
+    expect(record).not.toHaveBeenCalled();
+    // It succeeded: recorded once, after the open call, never before.
+    const order: string[] = [];
+    await expect(openThenRecord(() => { order.push("open"); }, async () => { order.push("record"); })).resolves.toBe(true);
+    await expect(openThenRecord(async () => { order.push("open"); }, async () => { order.push("record"); })).resolves.toBe(true);
+    expect(order).toEqual(["open", "record", "open", "record"]);
+    // A failed record does not undo the opening.
+    await expect(openThenRecord(() => undefined, () => Promise.reject(new Error("offline")))).resolves.toBe(true);
   });
 });
