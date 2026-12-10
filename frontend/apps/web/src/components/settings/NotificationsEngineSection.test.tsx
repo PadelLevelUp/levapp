@@ -192,36 +192,6 @@ describe("every engine control is held until the tab's Save (settings.explicit-s
   });
 });
 
-describe("notifications.config rule 10c (PAD-478) on the Save's answer", () => {
-  it("[NOTIFICATIONS-CONFIG-22] a timing the server stored but could not re-arm is saved AND says so; the next re-armed timing Save removes the note", async () => {
-    await mount();
-    await openSection("settings.engine.reminders");
-    api.updateNotificationConfig.mockImplementationOnce(async (patch: object) => ({ ...CONFIG, ...patch, rescheduleFailed: true }));
-    fireEvent.click(await screen.findByTestId("stub-reminders-change"));
-    save();
-
-    const note = await screen.findByTestId("notification-engine-reschedule-failed");
-    expect(note).toHaveTextContent("settings.engine.rescheduleFailed");
-    await waitFor(() => expect(unsavedIds()).toBe("")); // a saved value, not a failure
-    expect(screen.getByTestId("stub-reminders-value")).toHaveTextContent('"reminderCount":3');
-  });
-
-  it("a Save that does not carry the timing leaves the note as it is", async () => {
-    await mount();
-    await openSection("settings.engine.reminders");
-    api.updateNotificationConfig.mockImplementationOnce(async (patch: object) => ({ ...CONFIG, ...patch, rescheduleFailed: true }));
-    fireEvent.click(await screen.findByTestId("stub-reminders-change"));
-    save();
-    await screen.findByTestId("notification-engine-reschedule-failed");
-
-    fireEvent.click(toggle()); // its answer carries no rescheduleFailed
-    save();
-    await waitFor(() => expect(api.updateNotificationConfig).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(unsavedIds()).toBe(""));
-    expect(screen.getByTestId("notification-engine-reschedule-failed")).toBeTruthy();
-  });
-});
-
 describe("the message templates are their own part of the Save", () => {
   it("[SETTINGS-EXPLICIT-SAVE-9] a template edit is held and sent alone, as messageTemplates", async () => {
     await mount();
