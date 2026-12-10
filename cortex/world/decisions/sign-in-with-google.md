@@ -1,7 +1,7 @@
 ---
 about: "Draft for the owner: Sign in with Google (and Apple) on web and iOS"
 permanence: changing
-verified: "2026-09-10 (told)"
+verified: "2026-12-09 (observed)"
 origin:
   - migrated:atlas/decisions/2026-09-10-sign-in-with-google.md@ef7a5f3
 aliases:
@@ -10,6 +10,10 @@ aliases:
 ---
 
 ## Answer
+
+> **Corrected 2026-12-09 (minors).** This draft was written on 2026-09-10, when a minor could sign up
+> pending a guardian's consent. PAD-198's guardian-consent flow no longer exists: LevApp is adults only (PAD-445, PAD-457, owner 2026-09-24 and 2026-09-25) and PAD-644 dropped its tables and the login gate; see the retired `auth.parental-consent` spec and `auth.register` rule 18.
+> The points below that relied on it are corrected in place; the rest of the draft is as written.
 
 # Draft for the owner: Sign in with Google (and Apple) on web and iOS
 
@@ -27,7 +31,8 @@ decided until the owner answers the questions at the end.
   sign-in to also offer an equivalent privacy-preserving login. In practice that means Sign in with
   Apple.
 - **It saves less typing than it seems.** Google gives us no username, birth date or country. The
-  sign-up completion step for PAD-198 (parental consent) still has to ask for them.
+  sign-up completion step still has to ask for them (`auth.register` rules 16 and 18: the birth date
+  decides whether the person is 18).
 
 ## What exists today (staging 96560cc6)
 
@@ -75,11 +80,10 @@ decided until the owner answers the questions at the end.
    Apple does not name its own service, but Sign in with Apple is the standard way to comply. The
    web version needs an Apple Services ID and domain verification. Users who hide their email get a
    relay address, and our mail only reaches them through Apple's relay (open question 3).
-7. **Minors (PAD-198).** Neither Google nor Apple gives a birth date. The completion step therefore
-   asks for birth date and country exactly as password sign-up does (`auth.parental-consent`
-   rule 2). A minor's account is created pending guardian consent, with the identity attached but
-   inert. Signing in with Google then gets the same 403 `GUARDIAN_CONSENT_PENDING` as a password
-   login (rule 4).
+7. **Adults only (PAD-445).** Neither Google nor Apple gives a birth date. The completion step therefore
+   asks for birth date and country exactly as password sign-up does, and refuses anyone under 18
+   (`auth.register` rule 18). No account is created for a minor, so there is no pending-consent state
+   and no `GUARDIAN_CONSENT_PENDING` answer (both removed, PAD-457 and PAD-644).
 8. **Security, non-negotiable.** The backend verifies every ID token itself:
    - the signature against Google's published keys (`https://www.googleapis.com/oauth2/v3/certs`);
    - `iss` is `accounts.google.com` or `https://accounts.google.com`;
@@ -93,7 +97,7 @@ decided until the owner answers the questions at the end.
 
 | Part | Days |
 |---|---|
-| Backend: identities table and migration, token verification, sign-in, link and unlink endpoints, a completion endpoint reusing register and parental consent, tests | 2 to 2.5 |
+| Backend: identities table and migration, token verification, sign-in, link and unlink endpoints, a completion endpoint reusing register and its adults-only check, tests | 2 to 2.5 |
 | Web: Google button, Apple JS, completion form, Settings link and unlink, Playwright | 1.5 |
 | iOS: native Google Sign-In and `expo-apple-authentication` config plugins, completion screen, Settings, new EAS build and TestFlight | 2 to 2.5 |
 | Consoles: OAuth clients in the GCP project, Apple Services ID and domain, relay sender registration | 0.5 |
@@ -113,8 +117,8 @@ The ticket's first guess was 2 to 4 days, for Google only.
    relay. Prod sends from a gmail.com address today. Confirm that sender can be registered, or
    switch to a `levapp.app` sender, before building. This investigation could not confirm it.
 4. **Can supervised children use it?** Can a child's Family Link Google account use "Sign in with
-   Google" on a third-party app, and under what parental control? This is not confirmed here. Our
-   own guardian consent applies either way.
+   Google" on a third-party app, and under what parental control? This is not confirmed here, and it
+   no longer matters for sign-up: the completion step refuses anyone under 18 either way.
 
 ## Why
 

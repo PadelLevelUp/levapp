@@ -2,6 +2,7 @@ import type {
   EngineApprovalRespondBody,
   EngineApprovalRespondResult,
   EngineApprovalState,
+  EngineExplain,
   EngineRespondBody,
   EngineRespondResult,
 } from "@levelup/types";
@@ -436,7 +437,8 @@ export async function simulateInvites(req: InviteSimulationRequest): Promise<Inv
 /** Why one roster player is, or is not, invited for that hypothetical vacancy. */
 export async function explainInviteCandidate(
   req: InviteSimulationRequest & { playerId: string | number },
-): Promise<InviteExplain> {
+  // settings.tutorials NT5: a new-engine class answers per spot type (invite-simulation N5).
+): Promise<InviteExplain | EngineExplain> {
   const res = await getApi().post("/app/notify/invite_simulation/explain", req);
   return res.data;
 }

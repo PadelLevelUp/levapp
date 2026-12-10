@@ -66,6 +66,17 @@ approval.**
   shells. Old-engine rows keep today's ids (web `invitee-outcome-<playerId>`), which
   `e2e/notification-engine/invitee-outcomes.spec.ts` keeps reading. An old-engine row carries no
   `tierSource` key at all (a null `tierSource` means a manual invitation on a new-engine session).
+- **ND4. A student viewer gets only their own invitation** (privacy; PAD-920's engine reader skipped the
+  filter the old path has). The class payload's `invitations` for a student viewer holds at most their own
+  row, on a new-engine session (`engine_invitees`) as on an old one (`NotificationEvent` filtered by the
+  viewer); a coach of the class still gets every invitee. Before the fix a student opening a new-engine
+  class received every invitee with `playerId` and `playerName` (live on prod from 24 Nov 2026).
+  The student's own row carries no `tierSource` and no `groupNumber` either: those are the coach's
+  placement of the student (list, group), which the old path never gave a student.
+- **ND5. Who answered** (PAD-944's E2E run): a new-engine invitee row carries `answeredBy` from the engine's
+  invitation (`student`, `coach`, or null while unanswered), as rule 16's old-engine rows do, so a coach-recorded
+  answer shows "registado pelo treinador" / "recorded by the coach" on both shells. Before, the engine reader
+  sent null for every row.
 
 ### Rules
 1. Class events open `ClassDetailSheet`: participants, attendance, edit, delete, notify buttons
@@ -411,6 +422,16 @@ approval.**
     builds for the same class (a test holds the two together), for a one-off and for a series
     occurrence alike.
 
+
+30. **"No participants" only when the count agrees.** The participants block's empty line ("Sem
+    participantes" / "No participants") shows only when the list is empty **and** the header's
+    count (rule 5) is 0. A student's list holds at most their own row (`classes.detail-visibility`
+    rule 3) while their header reads the class's `participantCount`, so a student who is not in the
+    class used to read "Participantes (16/16)" above "Sem participantes". For that student the block
+    shows the header alone. The coach's list is complete, so for the coach the two cannot disagree
+    and nothing changes. Web and iOS read one shared helper (`showsNoParticipantsLine`,
+    `@levelup/config`). Found on the PAD-673 pairs, 10 Dec 2026; numbering self-assigned.
+
 ### Acceptance Criteria
 
 #### CALENDAR-EVENT-DETAIL-1: Sixteen players fit on a laptop, grouped and ordered (rule 22, PAD-659)
@@ -681,6 +702,25 @@ test: `frontend/apps/mobile/src/features/calendar/class-detail-new-engine.test.t
 - **Then** the old-engine invitee has no `tierSource` key at all, and the manual one has `tierSource` null; the shared helper shows "convite manual" only for the second
 test: `backend/padel_app/tests/test_pad920_engine_invitee_outcomes.py` › `test_an_old_engine_invitee_carries_no_tier_source`
 
+
+#### CALENDAR-EVENT-DETAIL-50: A student viewer of a new-engine class sees only their own invitation (new-engine section ND4)
+- **Given** a new-engine session where the coach invited two students by hand
+- **When** the first student reads the class instance
+- **Then** `invitations` holds only their own row, and nothing about the second student
+- **And** a student who was not invited gets `invitations: []`, while the class's coach still gets both rows
+test: `backend/padel_app/tests/test_student_sees_only_own_invitation.py` › `test_a_student_sees_only_their_own_engine_invitation`
+
+#### CALENDAR-EVENT-DETAIL-51: A student's own invitation row carries no tierSource or groupNumber (new-engine section ND4)
+- **Given** a new-engine session where the coach invited a student by hand
+- **When** that student reads the class instance
+- **Then** their own row has no `tierSource` and no `groupNumber` key, while the coach's view of the same row has both keys
+test: `backend/padel_app/tests/test_student_sees_only_own_invitation.py` › `test_a_students_own_row_has_no_tier_or_group`
+
+#### CALENDAR-EVENT-DETAIL-52: A new-engine invitee row says who answered (new-engine section ND5)
+- **Given** a new-engine session with two invitees, one who answered yes themselves and one whose yes the coach recorded
+- **When** the coach reads the class
+- **Then** the first row's `answeredBy` is `student`, the second's `coach`, and an unanswered invitee's is null
+test: `backend/padel_app/tests/test_engine_invitee_answered_by.py` › `test_a_new_engine_invitee_row_says_who_answered`
 #### CALENDAR-EVENT-DETAIL-40: The confirmed count is one shared rule (rule 27)
 - **Given** a list of participants and presence rows, one listed student `present`, one who answered yes, one `absent` (and `confirmed`, as a decline writes), one unanswered, and a `present` row for a student not on the list
 - **Then** the shared helper counts 2, never more than `effectiveFilledSpotsOf` of the same lists, and 0 for no rows
@@ -754,6 +794,13 @@ test: `backend/padel_app/tests/test_student_class_count.py`, `frontend/apps/web/
 - **Then** the push's url is exactly `/calendar?classId=lessoninstance-<id>&date=<YYYY-MM-DD>` of that class, for a one-off and for a series occurrence alike
 - **And** the web calendar, given exactly that url, selects that week and opens that class's detail sheet (rules 10, 11)
 test: `backend/padel_app/tests/test_pad_superseded_push_link.py` › `[CALENDAR-EVENT-DETAIL-48]` (+ `frontend/apps/web/src/pages/CalendarPage.supersededLink.test.tsx`)
+
+#### CALENDAR-EVENT-DETAIL-51: A student who is not in a class is not told it has no participants (rule 30)
+- **Given** a class of 16 with 16 students going, and a student who is not in it opening its sheet (their payload lists no participant and carries `participantCount` 16)
+- **When** the sheet shows the participants block, on web and on iOS
+- **Then** the header reads 16/16 and the line "Sem participantes" is not shown
+- **And** a class with nobody in it (count 0, empty list) still shows "Sem participantes", for the student and the coach alike
+test: `frontend/packages/config/src/capacity.test.ts` › `[CALENDAR-EVENT-DETAIL-51]`, `frontend/apps/web/src/components/calendar/ClassDetailSheet.studentCount.test.tsx` › `[CALENDAR-EVENT-DETAIL-51]`, `frontend/apps/mobile/src/features/calendar/class-screen-student-count.test.ts` › `[CALENDAR-EVENT-DETAIL-51]`
 
 ### Waves
 1. 45 — the shared helper (`@levelup/config`).

@@ -17,6 +17,7 @@ import {
   classEvaluationsAction,
   effectiveFilledSpots,
   viewFilledSpots,
+  showsNoParticipantsLine,
   participantsHeader,
   inviteeActionsFor,
   outcomeAfterCoachAction,
@@ -1736,9 +1737,13 @@ export default function ClassDetailScreen() {
                 onToggle={toggleDraftParticipant}
               />
             ) : participants.length === 0 ? (
-              <Text className="text-sm text-muted-foreground">
-                {t("calendar.detail.noParticipants")}
-              </Text>
+              // calendar.event-detail rule 30: a student outside the class has an empty list but the
+              // class's count in the header; "no participants" only when both agree.
+              showsNoParticipantsLine(participants.length, filled) ? (
+                <Text className="text-sm text-muted-foreground" testID="participants-empty">
+                  {t("calendar.detail.noParticipants")}
+                </Text>
+              ) : null
             ) : coachReadView ? (
               <>
                 <ParticipantGroups

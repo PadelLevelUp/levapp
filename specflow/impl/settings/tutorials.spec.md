@@ -51,6 +51,14 @@ The new-engine tutorial (swap step 8, PAD-920), on web and iOS alike:
 - **NT4. Test ids, one set on both shells:** `tutorial-type-<side or either>-<levelId or any>`,
   `tutorial-row-<playerId>-<side or either>-<levelId or any>`, `tutorial-left-out`,
   `tutorial-cannot-plan` (the level keeps two open types of one side apart).
+- **NT5. The lookup reads the new engine's answer** (`notifications.invite-simulation` N5: one entry per open
+  spot type). On a new-engine class the "why isn't … invited?" lookup shows, per entry, the type's side word
+  (NT1's) and its level when it has one, then the entry's lines (N6's words: the stage's line, or for
+  `not_in_pool` one line per reason, eligibility failures in their own sentences), and, when the entry
+  has a rank, "#rank" with the tier's name. Before, the web rendered that answer with the old engine's
+  helper, which reads no top-level stage, so every student read "Not invited this time" (found by the
+  PAD-944 E2E run, 10 Dec 2026). iOS has the same lookup (`understand-invites-tutorial.tsx`) and had the
+  same fault; it renders the answer through the same helper and test ids (`EngineLookupVerdict`).
 
 ### Rules
 1. `tutorials` is added to the **single section registry** of each app — web `SettingsPage.tsx`
@@ -231,6 +239,24 @@ test: `frontend/packages/config/src/invite-simulation.test.ts` › `names a know
 - **Then** it reads "the bar uses a rule the server does not recognise, so no one passes it" (pt: "a fasquia usa uma regra que o servidor não reconhece, por isso ninguém a cumpre"), never an over-the-limit line with blank numbers
 - **And** an unknown level operation keeps its own sentence
 test: `frontend/packages/config/src/invite-simulation.test.ts` › `names a rule the server does not know in one sentence, whatever its attribute`
+
+#### SETTINGS-TUTORIALS-17: The shared helper puts a new-engine lookup answer into lines per spot type (new-engine section NT5)
+- **Given** a new-engine explain answer with one entry `not_in_pool` with an `eligibility` reason (one level above), one `waiting` with tier 3 and rank 2, and one of a stage the helper does not know
+- **When** `describeEngineExplain` reads it
+- **Then** the first entry's lines are the eligibility failure's own sentence, the second's the `waiting` line plus `#2` with the tier name "group 2", the third's "Other reason", each with its side word
+test: `frontend/packages/config/src/engine-explain.test.ts` › `[SETTINGS-TUTORIALS-17] a new-engine lookup answer reads per spot type`
+
+#### SETTINGS-TUTORIALS-18: The web lookup explains a student on a new-engine class (new-engine section NT5)
+- **Given** the tutorial on a new-engine class and a lookup answer whose entry is `not_in_pool` for an eligibility failure
+- **When** the coach picks that student in the lookup
+- **Then** the verdict shows the student's name, the side word and the failure's sentence, never the old "Not invited this time" headline alone
+test: `frontend/apps/web/src/components/settings/tutorials/UnderstandInvitesTutorial.lookup.test.tsx` › `[SETTINGS-TUTORIALS-18] explains a student on a new-engine class`
+
+#### SETTINGS-TUTORIALS-19: The iOS lookup explains a student on a new-engine class (new-engine section NT5)
+- **Given** a new-engine lookup answer with a `not_in_pool` entry (an eligibility failure) on the left and a `waiting` entry ranked 2 on the right
+- **When** the iOS lookup renders it
+- **Then** each entry shows its side word, the left one the failure's sentence and its level, the right one the `waiting` line and `#2`, under the student's name
+test: `frontend/apps/mobile/src/features/settings/understand-invites-lookup-new-engine.test.tsx` › `[SETTINGS-TUTORIALS-19] explains a student on a new-engine class per spot type`
 
 ### Notes
 - The Tutorials section is deliberately a registry so the next tutorial is one row and one

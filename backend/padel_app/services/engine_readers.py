@@ -82,7 +82,8 @@ def engine_invitees(instance, now: datetime | None = None) -> list[dict]:
             "status": "open" if outcome in ("pending", "not_counting") else outcome,
             "outcome": outcome,
             "answer": row.answer,
-            "answeredBy": None,
+            # calendar.event-detail ND5 (CALENDAR-EVENT-DETAIL-52): who answered, as rule 16's old rows say it.
+            "answeredBy": row.answered_by,
             "movedAt": None,
             "reopenedAt": row.reopened_at.isoformat() if row.reopened_at else None,
             "tierSource": source,

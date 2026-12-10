@@ -5,20 +5,10 @@
  * reload, the scroll position untouched, every other parameter (utm and friends) kept.
  */
 import { useSearchParams } from "react-router-dom";
+import { AUDIENCE_ALIASES, type AudienceId } from "./audienceUrl";
 
-export type Audience = "coaches" | "players" | "others";
+export type Audience = AudienceId;
 export const AUDIENCES: Audience[] = ["coaches", "players", "others"];
-
-/** `?audience=` accepts both the i18n ids and the Portuguese slugs Lovable used. */
-const AUDIENCE_ALIASES: Record<string, Audience> = {
-  coaches: "coaches",
-  treinadores: "coaches",
-  players: "players",
-  alunos: "players",
-  jogadores: "players",
-  others: "others",
-  outros: "others",
-};
 
 function readAudience(raw: string | null): Audience {
   return (raw && AUDIENCE_ALIASES[raw.toLowerCase()]) || "coaches";
@@ -31,9 +21,12 @@ export const AUDIENCE_SLUG: Record<Audience, string> = {
   others: "outros",
 };
 
-/** `?para=` wins; the older `?audience=` keeps working for links already out there. */
+/**
+ * `?para=` wins; the older `?audience=` keeps working for links already out there. An empty `?para=`
+ * counts as absent, as in the preload script (`audienceUrl.ts`, rule 4).
+ */
 export function audienceFromParams(params: URLSearchParams): Audience {
-  return readAudience(params.get("para") ?? params.get("audience"));
+  return readAudience(params.get("para") || params.get("audience"));
 }
 
 /** The audience and its setter, the URL being the one source of truth. */
