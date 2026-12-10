@@ -292,7 +292,7 @@ describe("accept join requests automatically (PAD-672 slice 2, notifications.con
     );
   });
 
-  it("toasts when the save answers notice auto_accept_off", async () => {
+  it("[NOTIFICATIONS-CONFIG-102] hands the notice to the tab's Save when the save answers auto_accept_off, and raises no toast of its own", async () => {
     api.getNotificationConfig.mockResolvedValue({ ...CONFIG, autoAcceptJoinRequests: true });
     api.updateNotificationConfig.mockImplementation(async (patch: object) => ({
       ...CONFIG,
@@ -307,8 +307,10 @@ describe("accept join requests automatically (PAD-672 slice 2, notifications.con
       expect(api.updateNotificationConfig).toHaveBeenCalledWith({ invitationMode: "semi_automatic" }),
     );
     await waitFor(() =>
-      expect(toastSpy).toHaveBeenCalledWith({ title: "settings.engine.autoAcceptJoinRequests.turnedOff" }),
+      expect(screen.getByTestId("save-notices")).toHaveTextContent("settings.engine.autoAcceptJoinRequests.turnedOff"),
     );
+    // The toaster shows one toast at a time: a toast here would be replaced by the page's "Settings saved".
+    expect(toastSpy).not.toHaveBeenCalled();
     expect(autoAccept()).toHaveAttribute("data-state", "unchecked");
     expect(autoAccept()).toBeDisabled();
   });
