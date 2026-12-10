@@ -98,6 +98,7 @@
       "timeStart": "Hora de início",
       "timeEnd": "Hora de fim",
       "endBeforeStart": "A hora de fim tem de ser depois da hora de início.",
+      "endBeforeStartTitle": "Hora de fim antes do início",
       "chooseStart": "Escolhe a hora de início",
       "cloneStartHint": "Escolhe a hora de início para criar a aula."
     },
