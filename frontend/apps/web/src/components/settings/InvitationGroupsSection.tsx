@@ -15,7 +15,7 @@ import {
   perTierAfterMove,
   perTierAfterRemove,
   perTierAligned,
-  tierAttributesFor,
+  TIER_ATTRIBUTES,
   type TierAttribute,
 } from "@levelup/config";
 import { EngineStepper } from "./EngineStepper";
@@ -24,9 +24,6 @@ import { EngineStepper } from "./EngineStepper";
 // with the iOS tiers editor. Re-exported here so existing importers keep working.
 export { DEFAULT_INVITATION_GROUPS, SIDE_BALANCE_EXAMPLES };
 
-// An old-engine coach's editor: the new engine's own operations ("other side") are not offered.
-const OLD_ENGINE_ATTRIBUTES = tierAttributesFor(undefined);
-const NEW_ENGINE_ATTRIBUTES = tierAttributesFor("new");
 
 function SideBalanceHelp() {
   const { t } = useTranslation();
@@ -304,8 +301,7 @@ interface InvitationGroupsSectionProps {
   groups: InvitationGroup[];
   onChange: (groups: InvitationGroup[]) => void;
   disabled?: boolean;
-  /** Set for a coach on the new engine: the editor becomes the tiers editor. Unset, today's editor. */
-  engine?: TiersEditorEngine;
+  engine: TiersEditorEngine;
 }
 
 /** A tier's own pair under "Por grupo": a null entry shows the card's pair until its first step. */
@@ -413,7 +409,7 @@ function TiersEditor({ groups, engine, disabled }: { groups: InvitationGroup[]; 
               group={group}
               index={idx}
               totalGroups={groups.length}
-              attributes={NEW_ENGINE_ATTRIBUTES}
+              attributes={TIER_ATTRIBUTES}
               tierIndex={tierIndex}
               onChange={(g) => updateGroup(idx, g)}
               onRemove={() => emit(groups.filter((_, i) => i !== idx), perTierAfterRemove(perTier, idx))}
@@ -450,87 +446,6 @@ function TiersEditor({ groups, engine, disabled }: { groups: InvitationGroup[]; 
   );
 }
 
-export function InvitationGroupsSection({ engine, ...props }: InvitationGroupsSectionProps) {
-  if (engine) return <TiersEditor groups={props.groups} engine={engine} disabled={props.disabled} />;
-  return <OldEngineGroupsEditor {...props} />;
-}
-
-function OldEngineGroupsEditor({ groups, onChange, disabled }: Omit<InvitationGroupsSectionProps, "engine">) {
-  const { t } = useTranslation();
-  const [dragIdx, setDragIdx] = useState<number | null>(null);
-
-  const handleDragOver = useCallback(
-    (e: React.DragEvent, overIdx: number) => {
-      e.preventDefault();
-      if (dragIdx === null || dragIdx === overIdx) return;
-      const next = [...groups];
-      const [moved] = next.splice(dragIdx, 1);
-      next.splice(overIdx, 0, moved);
-      onChange(next);
-      setDragIdx(overIdx);
-    },
-    [dragIdx, groups, onChange]
-  );
-
-  const addGroup = () => {
-    const nextId = String(Date.now());
-    onChange([...groups, { id: nextId, rules: [] }]);
-  };
-
-  const removeGroup = (idx: number) => {
-    onChange(groups.filter((_, i) => i !== idx));
-  };
-
-  const updateGroup = (idx: number, group: InvitationGroup) => {
-    const next = [...groups];
-    next[idx] = group;
-    onChange(next);
-  };
-
-  const lastGroup = groups[groups.length - 1];
-  const showLastGroupHint = lastGroup && lastGroup.rules.length > 0;
-
-  return (
-    <div className={`space-y-3 ${disabled ? "opacity-40 pointer-events-none" : ""}`}>
-      <p className="text-xs text-muted-foreground">
-        {t("settings.invitationGroups.sequenceHint")}
-      </p>
-
-      {groups.map((group, idx) => (
-        <GroupCard
-          key={group.id}
-          group={group}
-          index={idx}
-          totalGroups={groups.length}
-          attributes={OLD_ENGINE_ATTRIBUTES}
-          onChange={(g) => updateGroup(idx, g)}
-          onRemove={() => removeGroup(idx)}
-          onDragStart={() => setDragIdx(idx)}
-          onDragOver={(e) => handleDragOver(e, idx)}
-          onDragEnd={() => setDragIdx(null)}
-          isDragging={dragIdx === idx}
-          disabled={disabled}
-        />
-      ))}
-
-      {showLastGroupHint && (
-        <p className="text-xs text-muted-foreground bg-muted/50 rounded-md px-3 py-2">
-          {t("settings.invitationGroups.lastGroupHint")}
-        </p>
-      )}
-
-      {groups.length < 10 && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1 w-full"
-          onClick={addGroup}
-          disabled={disabled}
-        >
-          <Plus className="w-3.5 h-3.5" />
-          {t("settings.invitationGroups.addGroup")}
-        </Button>
-      )}
-    </div>
-  );
+export function InvitationGroupsSection({ engine, groups, disabled }: InvitationGroupsSectionProps) {
+  return <TiersEditor groups={groups} engine={engine} disabled={disabled} />;
 }

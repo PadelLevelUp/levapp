@@ -4,13 +4,11 @@
  * before the swap) offers exactly the same attributes, operations and limits. The wire stays
  * `invitationGroups`; the coach's list and the students' list are the two fixed tiers before them.
  */
-import type { EngineVersion, GroupRule, InvitationGroup } from "@levelup/types";
+import type { GroupRule, InvitationGroup } from "@levelup/types";
 
 export interface TierOperation {
   id: string;
   labelKey: string;
-  /** Offered only to a coach on the new engine (an old-engine save of it is refused, 400). */
-  newEngineOnly?: boolean;
 }
 
 export interface TierAttribute {
@@ -50,7 +48,7 @@ export const TIER_ATTRIBUTES: TierAttribute[] = [
       // PAD-564: the stored operation stays `same_as_vacancy`; the copy is SideBalanceHelp's.
       { id: "same_as_vacancy", labelKey: "settings.invitationGroups.operations.balanceSides" },
       // PAD-920 (notifications.config rule 20): an "other side" tier, the new engine's only.
-      { id: "different_from_vacancy", labelKey: "settings.invitationGroups.operations.otherSide", newEngineOnly: true },
+      { id: "different_from_vacancy", labelKey: "settings.invitationGroups.operations.otherSide" },
     ],
     valueType: "none",
   },
@@ -104,12 +102,6 @@ export const TIER_ATTRIBUTES: TierAttribute[] = [
     ],
   },
 ];
-
-/** The attributes a coach on `engineVersion` may pick, the new engine's own operations dropped for `old`. */
-export function tierAttributesFor(engineVersion: EngineVersion | undefined): TierAttribute[] {
-  if (engineVersion === "new") return TIER_ATTRIBUTES;
-  return TIER_ATTRIBUTES.map((a) => ({ ...a, operations: a.operations.filter((op) => !op.newEngineOnly) }));
-}
 
 /** The rule a freshly picked attribute starts with: its first operation and no value. */
 export function ruleForAttribute(attributeId: string): GroupRule {

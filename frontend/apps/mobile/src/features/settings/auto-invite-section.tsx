@@ -164,8 +164,6 @@ export function AutoInviteSection() {
   const mode = config.invitationMode ?? "automatic";
   // Rule 3a: automatic acceptance does not work in semi-automatic mode, whether or not the engine is on.
   const autoAcceptBlocked = mode === "semi_automatic";
-  // PAD-920 (rule 20): only a coach whose GET says `new` sees the new engine's controls.
-  const newEngine = config.engineVersion === "new";
   const engine = engineConfigOf(config.engine);
   const groups: InvitationGroup[] = config.invitationGroups ?? [];
   // Rule 19: a null side of the pair is `maxInactiveTime`'s value, enabled or not.
@@ -284,44 +282,40 @@ export function AutoInviteSection() {
           ) : null}
         </View>
 
-        {newEngine ? (
-          <View className="gap-3 border-t border-border pt-4">
-            <EngineSettingsSection
+        <View className="gap-3 border-t border-border pt-4">
+          <EngineSettingsSection
+            engine={engine}
+            pair={pair}
+            onChange={(next) => save({ engine: next })}
+            onMethodChange={(method) => save({ engine: setTimingMethod(engine, method, groups.length) })}
+          />
+        </View>
+
+        <View className="gap-3 border-t border-border pt-4">
+          <Pressable
+            testID="settings-tiers-header"
+            accessibilityRole="button"
+            accessibilityState={{ expanded: tiersOpen }}
+            onPress={() => setTiersOpen((open) => !open)}
+            className="flex-row items-center justify-between"
+          >
+            <Text className="text-sm font-medium">{t("settings.engine.invitationGroups")}</Text>
+            <Ionicons name={tiersOpen ? "chevron-up" : "chevron-down"} size={16} color={lightTheme.mutedForeground} />
+          </Pressable>
+          {tiersOpen ? <Text className="text-xs text-muted-foreground">{t("settings.engine.invitationGroupsHint")}</Text> : null}
+          {tiersOpen ? (
+            <TiersEditor
+              groups={groups}
               engine={engine}
               pair={pair}
-              onChange={(next) => save({ engine: next })}
-              onMethodChange={(method) => save({ engine: setTimingMethod(engine, method, groups.length) })}
+              // Rule 20: editable with the engine off, so a coach can set it up before turning it on.
+              // A groups-only edit leaves `engine` as it is (the same object), so it is not sent.
+              onChange={(next) =>
+                save(next.engine === engine ? { invitationGroups: next.groups } : { invitationGroups: next.groups, engine: next.engine })
+              }
             />
-          </View>
-        ) : null}
-
-        {newEngine ? (
-          <View className="gap-3 border-t border-border pt-4">
-            <Pressable
-              testID="settings-tiers-header"
-              accessibilityRole="button"
-              accessibilityState={{ expanded: tiersOpen }}
-              onPress={() => setTiersOpen((open) => !open)}
-              className="flex-row items-center justify-between"
-            >
-              <Text className="text-sm font-medium">{t("settings.engine.invitationGroups")}</Text>
-              <Ionicons name={tiersOpen ? "chevron-up" : "chevron-down"} size={16} color={lightTheme.mutedForeground} />
-            </Pressable>
-            {tiersOpen ? <Text className="text-xs text-muted-foreground">{t("settings.engine.invitationGroupsHint")}</Text> : null}
-            {tiersOpen ? (
-              <TiersEditor
-                groups={groups}
-                engine={engine}
-                pair={pair}
-                // Rule 20: editable with the engine off, so a coach can set it up before turning it on.
-                // A groups-only edit leaves `engine` as it is (the same object), so it is not sent.
-                onChange={(next) =>
-                  save(next.engine === engine ? { invitationGroups: next.groups } : { invitationGroups: next.groups, engine: next.engine })
-                }
-              />
-            ) : null}
-          </View>
-        ) : null}
+          ) : null}
+        </View>
 
         {/* Reminders — PAD-776 part 3, the port of web's Reminders panel (rules 5, 10c-10f). Visible
             whatever the engine state but disabled while it is off, as web's `disabled` does. */}
