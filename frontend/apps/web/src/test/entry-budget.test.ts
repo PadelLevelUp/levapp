@@ -46,6 +46,7 @@ afterEach(() => {
 });
 
 describe("check-entry-budget", () => {
+  // 330 kB is the owner's decision (2026-12-10, PAD-512), not a provisional limit.
   it("[CLIENT-ROUTE-LOADING-6] passes a 326 kB gzip first download (React 19.3's entry) under the 330 kB budget", () => {
     const { code, out } = run(dist(326));
     expect(out).toContain("(budget 330 kB)");

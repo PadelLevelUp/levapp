@@ -13,7 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 // 320 kB since PAD-406: React 19 adds ~15 kB to an entry already at ~288 kB with the PAD-656 site.
-// 330 kB since PAD-512 (provisional, the owner decides 330 or a trim): react-dom 19.3 adds ~10.5 kB.
+// 330 kB since PAD-512 (the owner chose 330 kB over a trim, 2026-12-10): react-dom 19.3 adds ~10.5 kB.
 const ENTRY_BUDGET_GZIP_BYTES = 330 * 1000;
 const CHUNK_LIMIT_RAW_BYTES = 500 * 1000;
 
