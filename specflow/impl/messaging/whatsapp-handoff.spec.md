@@ -27,7 +27,10 @@ coach sends it, from their own WhatsApp.
    - a message that asks something (attendance request, invitation, waiting-list offer): not answered
      (`metadata.responded` is not true) for `const:WHATSAPP_UNANSWERED_ASK_HOURS`, **and still answerable**:
      the class has not started and the invitation or offer has not expired or been withdrawn. A question
-     nobody can answer any more is never offered;
+     nobody can answer any more is never offered. The client decides this from the message alone (its
+     metadata carries the class's start); a message that does not say when its class starts is not
+     offered. Waiting-list offers written before this spec carry no start, so they are never offered;
+     offers written from this spec on carry it (`startsAt`, both engines);
    - the coach's own text: the student has written nothing in the conversation since, for
      `const:WHATSAPP_UNANSWERED_TEXT_HOURS`. Only the coach's latest such message carries the action, so
      a run of unanswered texts does not show a column of buttons.
@@ -145,9 +148,13 @@ coach sends it, from their own WhatsApp.
   carries dialling codes.
 - `players.profile` "Not this spec" says "No invitation by SMS or e-mail": that line is about that spec's
   profile page and does not forbid this.
-- not read in the code: how the web and iOS conversation screens hold the roster (whether the row for the
-  other participant is already loaded there), and the exact metadata field that says an invitation or
-  offer has expired.
+- Read 10 Dec 2026 (agent 1): an invitation of the new engine is answerable while its state is open and
+  now is before `startsAt` (`frontend/packages/config/src/engine-invite-state.ts`); an old-engine
+  invitation and an attendance request carry `responded` and `startsAt`; every kind carries
+  `classDeleted`. A waiting-list offer carries no start on either path
+  (`backend/padel_app/services/engine_outbox.py`, `services/notification_service.py`), and "expired"
+  appears only after the student tries to answer. The web messages page already holds the coach's roster
+  (`MessagesPage.tsx`, `useCoachRoster`); the iOS conversation screen does not and takes the same hook.
 
 ### Acceptance Criteria
 
@@ -162,6 +169,7 @@ test: `frontend/packages/config/src/whatsapp-handoff.test.ts` › `[MESSAGING-WH
 - **When** `const:WHATSAPP_UNANSWERED_ASK_HOURS` have passed since it was sent
 - **Then** the action is on that message
 - **And** it is not there before that time, not once the message is answered, and not once the class has started or the invitation or offer has expired or been withdrawn
+- **And** a message whose metadata does not say when its class starts is not offered
 test: `frontend/packages/config/src/whatsapp-handoff.test.ts` › `[MESSAGING-WHATSAPP-HANDOFF-2] a question is offered after the wait and only while answerable`
 
 #### MESSAGING-WHATSAPP-HANDOFF-3: The coach's own text is offered when the student has written nothing since
@@ -262,8 +270,13 @@ test: `frontend/apps/web/src/pages/ClassLinkPage.test.tsx` › `[MESSAGING-WHATS
 - **And** the association file served by the web lists the path, and a build that predates it opens the web page instead
 test: `frontend/apps/mobile/src/features/messages/class-link.test.tsx` › `[MESSAGING-WHATSAPP-HANDOFF-17] the class link opens the class`; `frontend/apps/web/src/aasa.test.ts` › `[MESSAGING-WHATSAPP-HANDOFF-17] the association file lists the class link path`
 
+#### MESSAGING-WHATSAPP-HANDOFF-18: A waiting-list offer says when its class starts
+- **Given** a waiting-list offer written by either engine
+- **Then** its metadata carries the class occurrence's start (`startsAt`), and every other field of the metadata is what it was before this spec
+test: `backend/padel_app/tests/test_pad972_whatsapp_handoff.py` › `test_waiting_list_offers_carry_the_class_start`
+
 ### Waves
-1. HANDOFF-6, 9, 1, 2, 3, 4, 5 — the shared decision and link functions and the constants
+1. HANDOFF-6, 9, 1, 2, 3, 4, 5, 18 — the shared decision and link functions and the constants
    (`frontend/packages/config`), the country list included; no screen yet. Until wave 4 lands, criterion
    9's class link is the app's address.
 2. HANDOFF-7, 8, 10, 13 — web (`MessageBubble.tsx`, `MessageActionMenu.tsx`, the phone field reached from
