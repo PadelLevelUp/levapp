@@ -161,10 +161,11 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
   - Push payloads and deep links carry no invitation id in those builds; nothing to do there.
 - **NB4. Test ids, one set on both shells**: `invite-respond-yes-<invitationId>`,
   `invite-respond-no-<invitationId>` and `invite-state-<invitationId>-<state>` (`started` once the class
-  has started), so one E2E reads both. The old engine's ids stay for old-engine bubbles, and the tests
-  that pin them stay on old-engine bubbles: `e2e/notification-engine/coach-answer-reaches-chat.spec.ts`,
-  `e2e/notification-engine/invite-lost-spot-waiting-list.spec.ts`,
-  `MessageBubble.inviteRecordedByCoach.test.tsx`, Maestro `209-coach-answer-reaches-chat.yaml`.
+  has started), so one E2E reads both. The old engine's ids stay for old-engine bubbles
+  (`MessageBubble.inviteRecordedByCoach.test.tsx`, Maestro `209-coach-answer-reaches-chat.yaml`). Since
+  PAD-944 the E2E seed's coach is on the new engine, so `e2e/notification-engine/coach-answer-reaches-chat.spec.ts`
+  and `e2e/notification-engine/invite-lost-spot-waiting-list.spec.ts` read the new-engine bubble (the
+  lost spot's join then comes from the sorry's separate waiting-list offer, NB2).
 
 - **NB7. A refused yes to the sorry's waiting-list offer confirms nothing (2026-12-08; PAD-968).**
   NB2's yes is the engine's `JoinWaitingList` (`engine_entry.sorry_joins_waiting_list`), which the engine
