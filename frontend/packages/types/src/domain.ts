@@ -1046,6 +1046,11 @@ export interface Message {
 export interface Conversation {
   id: string;
   /**
+   * messaging.whatsapp-handoff criterion 20 (PAD-972): more than two participants. `participantId` is only the
+   * first other participant, so a group is known by this flag. Absent from older servers: treat as false.
+   */
+  isGroup?: boolean;
+  /**
    * Null when the other participant is gone (PAD-203 / messaging.conversations
    * rule 10) — a hard-deleted user, or a conversation whose participant row was
    * lost. The conversation is still listed; the server sends no display string

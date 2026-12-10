@@ -8,7 +8,7 @@ import {
   infoEmailEditable,
   infoRequired,
   missingSetup,
-  joinPhoneField,
+  tidyPhoneField,
   splitStoredPhone,
   type InfoDraft,
   type InfoEditSession,
@@ -56,6 +56,9 @@ export function PlayerInfoBlock({
   // messaging.whatsapp-handoff rule 5 (PAD-972): the phone has the country list; the draft's phone changes
   // only when the coach edits it, so a stored number is not rewritten by saving another field.
   const [phoneField, setPhoneField] = useState<PhoneFieldValue>(() => splitStoredPhone(player.phone));
+  // Criterion 21: an edited number that cannot be used is not saved; the field says so and the edit stays open.
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const [phoneInvalid, setPhoneInvalid] = useState(false);
   const [saving, setSaving] = useState(false);
   const levelTriggerRef = useRef<HTMLButtonElement>(null);
   const sideTriggerRef = useRef<HTMLButtonElement>(null);
@@ -71,6 +74,8 @@ export function PlayerInfoBlock({
     if (!editing) return;
     setDraft(infoDraftOf(player));
     setPhoneField(splitStoredPhone(player.phone));
+    setPhoneTouched(false);
+    setPhoneInvalid(false);
     if (session === "complete") {
       const target = missing[0] === "level" && hasLevels ? levelTriggerRef.current : sideTriggerRef.current;
       target?.focus();
@@ -83,6 +88,10 @@ export function PlayerInfoBlock({
   const set = <K extends keyof InfoDraft>(key: K, value: InfoDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
 
   const handleSave = async () => {
+    if (phoneTouched && !tidyPhoneField(phoneField).ok) {
+      setPhoneInvalid(true);
+      return;
+    }
     const updates = infoChanges(player, draft);
     if (Object.keys(updates).length === 0) {
       onCancel();
@@ -150,7 +159,10 @@ export function PlayerInfoBlock({
                 value={phoneField}
                 onChange={(next) => {
                   setPhoneField(next);
-                  set("phone", joinPhoneField(next));
+                  setPhoneTouched(true);
+                  setPhoneInvalid(false);
+                  const tidied = tidyPhoneField(next);
+                  if (tidied.ok) set("phone", tidied.phone);
                 }}
                 testId="player-info-phone"
                 numberTestId="player-info-phone-input"
@@ -162,6 +174,11 @@ export function PlayerInfoBlock({
               <span className="truncate" data-testid="player-info-phone">{player.phone || t("players.noPhone")}</span>
             )}
           </div>
+          {editing && phoneInvalid && (
+            <p className="text-xs text-destructive sm:col-span-2" role="alert" data-testid="player-info-phone-invalid">
+              {t("players.phoneInvalid")}
+            </p>
+          )}
 
           <div className="flex flex-col gap-1 min-w-0">
             {fieldLabel("players.card.levelField", editing && required.level)}

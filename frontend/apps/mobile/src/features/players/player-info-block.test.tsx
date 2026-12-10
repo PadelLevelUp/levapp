@@ -107,4 +107,30 @@ describe("PlayerInfoBlock on iOS (PAD-834)", () => {
     expect(n.queryByTestId("player-info-level-unset")).not.toBeNull();
     expect(n.queryByTestId("player-info-side-unset")).not.toBeNull();
   });
+
+  it("[MESSAGING-WHATSAPP-HANDOFF-21] an unusable number is not saved", async () => {
+    // Unusable: nothing is sent, the field says so, the edit stays open with what was typed.
+    const a = await mount(rui, "edit");
+    await a.n.changeText("player-info-phone-input", "123");
+    await a.n.press("player-info-save");
+    expect(a.onSave).not.toHaveBeenCalled();
+    expect(a.n.queryByTestId("player-info-phone-invalid")).not.toBeNull();
+    expect(a.n.byTestId("player-info-phone-input").props.value).toBe("123");
+    // Its own code typed while Portugal is chosen: saved as typed, no second code in front.
+    await a.n.changeText("player-info-phone-input", "+34 612 345 678");
+    expect(a.n.queryByTestId("player-info-phone-invalid")).toBeNull();
+    await a.n.press("player-info-save");
+    expect(a.onSave).toHaveBeenCalledWith({ phone: "+34 612 345 678" });
+    // A chosen code drops one leading 0; Italy keeps it.
+    const b = await mount(rui, "edit");
+    await b.n.press("option-44");
+    await b.n.changeText("player-info-phone-input", "07911 123456");
+    await b.n.press("player-info-save");
+    expect(b.onSave).toHaveBeenCalledWith({ phone: "+44 7911 123456" });
+    const c = await mount(rui, "edit");
+    await c.n.press("option-39");
+    await c.n.changeText("player-info-phone-input", "06 1234 5678");
+    await c.n.press("player-info-save");
+    expect(c.onSave).toHaveBeenCalledWith({ phone: "+39 06 1234 5678" });
+  });
 });

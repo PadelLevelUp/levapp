@@ -44,7 +44,7 @@ import type { EngineAlertClassRoute } from "../engine-message";
 import { inviteState } from "../invite-state";
 import { reminderState } from "../reminder-state";
 import { waitingListOfferState } from "../waiting-list-state";
-import { formatMessageTime } from "../utils";
+import { formatMessageTime, formatOpenedAt } from "../utils";
 import { EngineAlertLink } from "./engine-alert-link";
 import type { ContextMenuAnchor } from "./message-context-menu";
 
@@ -571,7 +571,7 @@ function MessageBubbleImpl({
                   own ? "text-primary-foreground opacity-70" : "text-muted-foreground"
                 )}
               >
-                {t("messages.whatsapp.opened", { time: formatMessageTime(message.whatsappOpenedAt) })}
+                {t("messages.whatsapp.opened", { time: formatOpenedAt(message.whatsappOpenedAt) })}
               </Text>
             ) : null}
           </View>

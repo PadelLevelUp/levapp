@@ -16,9 +16,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   buildWhatsappLink,
-  joinPhoneField,
   openThenRecord,
   splitStoredPhone,
+  tidyPhoneField,
   toWhatsappNumber,
   whatsappHandoffLink,
   whatsappHandoffOffered,
@@ -30,6 +30,7 @@ import { queryKeys } from "@levelup/hooks";
 import type { CoachPlayer, Conversation, Message } from "@/types";
 import { editPlayer } from "@/api/players";
 import { recordWhatsappOpened } from "@/api/messages";
+import { usePublicWebOrigin } from "@/lib/publicWebLink";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PhoneWithCountryField } from "@/components/players/PhoneWithCountryField";
@@ -67,6 +68,8 @@ export function WhatsappHandoffProvider({
   conversation, roster, isCoach, children, now = () => new Date(), onRecorded,
 }: ProviderProps) {
   const { t } = useTranslation();
+  // Criterion 22: the links start with the server's public web origin (null while it is read: no action yet).
+  const webOrigin = usePublicWebOrigin();
   const [phoneOpen, setPhoneOpen] = useState(false);
   const student = useMemo(
     () =>
@@ -81,38 +84,50 @@ export function WhatsappHandoffProvider({
     (message: Message) =>
       whatsappHandoffOffered(message, {
         viewerIsCoach: isCoach,
+        // Criterion 20: the payload's own word on a group; participantId is only the first other participant.
+        isGroup: conversation.isGroup === true,
         participantId: conversation.participantId,
         student,
         messages: messages ?? [],
         now: now(),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `now` is a clock, not a dependency
-    [isCoach, conversation.participantId, student, messages],
+    [isCoach, conversation.isGroup, conversation.participantId, student, messages],
   );
 
   const send = useCallback(
     (message: Message) => {
-      if (!student) return;
+      if (!student || !webOrigin) return;
       const digits = toWhatsappNumber(student.phone);
       if (!digits) {
         setPhoneOpen(true);
         return;
       }
-      const link = whatsappHandoffLink(message, student);
+      const link = whatsappHandoffLink(message, student, webOrigin);
       const text = whatsappHandoffText(message.content ?? "", t(INTRO_KEY[link.kind]), link.url);
-      // `noopener` makes window.open return null even when the tab opened: only a throw is a failed open.
+      // Criterion 19: opened without `noopener` so a blocked tab reads as null (not opened, not recorded); the
+      // new tab's link back to this page is cut by hand instead.
       void openThenRecord(
-        () => window.open(buildWhatsappLink(digits, text), "_blank", "noopener,noreferrer"),
+        () => {
+          const tab = window.open(buildWhatsappLink(digits, text), "_blank");
+          if (!tab) throw new Error("blocked");
+          tab.opener = null;
+        },
         async () => {
           const { whatsappOpenedAt } = await recordWhatsappOpened(message.id);
           onRecorded?.(String(message.id), whatsappOpenedAt);
         },
-      );
+      ).then((opened) => {
+        if (!opened) toast.error(t("messages.whatsapp.openFailed"));
+      });
     },
-    [student, t, onRecorded],
+    [student, webOrigin, t, onRecorded],
   );
 
-  const value = useMemo<Handoff | null>(() => (isCoach && student ? { offered, send } : null), [isCoach, student, offered, send]);
+  const value = useMemo<Handoff | null>(
+    () => (isCoach && student && webOrigin ? { offered, send } : null),
+    [isCoach, student, webOrigin, offered, send],
+  );
 
   return (
     <HandoffContext.Provider value={value}>
@@ -150,13 +165,15 @@ function StudentPhoneDialog({
     setLastOpen(open);
     if (open) setValue(splitStoredPhone(student.phone));
   }
-  const phone = joinPhoneField(value);
-  const usable = toWhatsappNumber(phone) !== null;
+  // Rule 5 / criterion 21: what is saved goes through the shared tidying; an unusable number is not saved.
+  const tidied = tidyPhoneField(value);
+  const usable = tidied.ok && tidied.phone !== "";
 
   const save = async () => {
     setSaving(true);
     try {
-      await editPlayer(student, { userId: student.userId, phone });
+      if (!tidied.ok) return;
+      await editPlayer(student, { userId: student.userId, phone: tidied.phone });
       await queryClient.invalidateQueries({ queryKey: queryKeys.coachRoster });
       toast.success(t("messages.whatsapp.saved"));
       onOpenChange(false);

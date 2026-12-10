@@ -97,12 +97,15 @@ vi.mock("@/components/ui/select", async () => {
 });
 const playersApi = vi.hoisted(() => ({ getCoachPlayers: vi.fn(), editPlayer: vi.fn() }));
 vi.mock("@levelup/api/src/resources/players", async (orig) => ({ ...(await orig<object>()), ...playersApi }));
+// Criterion 22: the server names the public web origin; the links start with it.
+vi.mock("@levelup/api/src/resources/publicWebOrigin", () => ({ getPublicWebOrigin: async () => "https://levapp.app" }));
 const messagesApi = vi.hoisted(() => ({ recordWhatsappOpened: vi.fn() }));
 vi.mock("@levelup/api/src/resources/messages", async (orig) => ({ ...(await orig<object>()), ...messagesApi }));
 
 import { MessageBubble } from "./components/message-bubble";
 import { MessageContextMenu } from "./components/message-context-menu";
 import { WhatsappHandoffProvider } from "./whatsapp-handoff";
+import { formatOpenedAt } from "./utils";
 
 const COACH = 10;
 const STUDENT = "20";
@@ -135,12 +138,12 @@ function MenuOn({ message }: { message: Message | null }) {
   ) : null;
 }
 
-async function mount(opts: { isCoach?: boolean; menuOn?: Message | null; messages?: Message[]; client?: QueryClient } = {}) {
+async function mount(opts: { isCoach?: boolean; menuOn?: Message | null; messages?: Message[]; client?: QueryClient; isGroup?: boolean } = {}) {
   const { isCoach = true, menuOn = null, messages = [fresh, asked] } = opts;
   const client = opts.client ?? new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } } });
   const n = await renderNative(
     <QueryClientProvider client={client}>
-      <WhatsappHandoffProvider isCoach={isCoach} conversationId="7" participantId={STUDENT} participantName="Aluno" messages={messages} now={() => NOW}>
+      <WhatsappHandoffProvider isCoach={isCoach} conversationId="7" isGroup={opts.isGroup} participantId={STUDENT} participantName="Aluno" messages={messages} now={() => NOW}>
         {messages.map((m) => (
           <MessageBubble key={m.id} message={m} own={Number(m.senderId) === COACH} userId={COACH} participantName="Aluno" />
         ))}
@@ -182,7 +185,7 @@ describe("the WhatsApp action on iOS", () => {
     expect(n.queryByTestId("message-whatsapp")).toBeNull();
     // The screen mounts the provider around the thread and hands the menu the pressed message.
     const screen = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../app/conversation/[id].tsx"), "utf8");
-    expect(screen).toMatch(/<WhatsappHandoffProvider\s+isCoach=\{isCoach\}\s+conversationId=\{conversationId\}\s+participantId=\{participantId\}/);
+    expect(screen).toMatch(/<WhatsappHandoffProvider\s+isCoach=\{isCoach\}\s+conversationId=\{conversationId\}\s+isGroup=\{conversation\?\.isGroup === true\}\s+fallbackOrigin=\{WEB_APP_URL\}\s+participantId=\{participantId\}/);
     expect(screen).toMatch(/<MessageContextMenu[\s\S]{0,1200}message=\{contextMenu\.message\}/);
   });
 
@@ -312,6 +315,22 @@ describe("the record of opening on iOS", () => {
     act(() => n.root.unmount());
     n = await mount({ isCoach: false });
     expect(n.queryByTestId("message-whatsapp-opened-1")).toBeNull();
+    // An opening on another day than today shows its date with the time; today's, the time alone.
+    const today = new Date(2027, 0, 20, 18, 0);
+    expect(formatOpenedAt(new Date(2027, 0, 20, 9, 5).toISOString(), today)).toBe("09:05");
+    expect(formatOpenedAt(new Date(2027, 0, 18, 9, 5).toISOString(), today)).toBe("18/01 09:05");
+  });
+
+  it("[MESSAGING-WHATSAPP-HANDOFF-20] a group conversation shows no action", async () => {
+    rosterRow.phone = "912 345 678";
+    // The first other participant is this coach's student, but the payload says the conversation is a group.
+    let n = await mount({ menuOn: asked, isGroup: true });
+    expect(n.queryByTestId("message-whatsapp-mark-1")).toBeNull();
+    expect(n.queryByTestId("message-whatsapp")).toBeNull();
+    // The same thread one-to-one carries it (the control).
+    act(() => n.root.unmount());
+    n = await mount({ menuOn: asked, isGroup: false });
+    expect(n.queryByTestId("message-whatsapp-mark-1")).not.toBeNull();
   });
 
   it("[MESSAGING-WHATSAPP-HANDOFF-19] a failed open or a saved number alone records nothing", async () => {

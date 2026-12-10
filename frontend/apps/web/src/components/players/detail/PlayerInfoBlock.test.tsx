@@ -235,4 +235,39 @@ describe("PlayerInfoBlock (PAD-834)", () => {
     fireEvent.click(within(block()).getByText("I1", { exact: false }).closest("button")!);
     expect(screen.getByTestId("player-info-save")).not.toBeDisabled();
   });
+
+  it("[MESSAGING-WHATSAPP-HANDOFF-21] an unusable number is not saved", async () => {
+    renderAt("/players/1");
+    await screen.findByRole("heading", { name: "Rui Registered" });
+    fireEvent.click(screen.getByTestId("player-info-edit"));
+    // Unusable: nothing is sent, the field says so, the edit stays open with what was typed.
+    fireEvent.change(screen.getByTestId("player-info-phone-input"), { target: { value: "123" } });
+    fireEvent.click(screen.getByTestId("player-info-save"));
+    expect(await screen.findByTestId("player-info-phone-invalid")).toHaveTextContent("players.phoneInvalid");
+    expect(editPlayer).not.toHaveBeenCalled();
+    expect((screen.getByTestId("player-info-phone-input") as HTMLInputElement).value).toBe("123");
+    // Its own code typed while Portugal is chosen: saved as typed, no second code in front.
+    fireEvent.change(screen.getByTestId("player-info-phone-input"), { target: { value: "+34 612 345 678" } });
+    expect(screen.queryByTestId("player-info-phone-invalid")).toBeNull();
+    fireEvent.click(screen.getByTestId("player-info-save"));
+    await waitFor(() => expect(editPlayer).toHaveBeenCalledTimes(1));
+    expect(sentUpdates().phone).toBe("+34 612 345 678");
+  });
+
+  it("[MESSAGING-WHATSAPP-HANDOFF-21] a chosen code drops one leading 0, and an empty field clears the number", async () => {
+    renderAt("/players/1");
+    await screen.findByRole("heading", { name: "Rui Registered" });
+    fireEvent.click(screen.getByTestId("player-info-edit"));
+    fireEvent.change(screen.getByTestId("player-info-phone-code"), { target: { value: "44" } });
+    fireEvent.change(screen.getByTestId("player-info-phone-input"), { target: { value: "07911 123456" } });
+    fireEvent.click(screen.getByTestId("player-info-save"));
+    await waitFor(() => expect(editPlayer).toHaveBeenCalledTimes(1));
+    expect(sentUpdates().phone).toBe("+44 7911 123456");
+    fireEvent.click(await screen.findByTestId("player-info-edit"));
+    fireEvent.change(screen.getByTestId("player-info-phone-input"), { target: { value: "" } });
+    fireEvent.click(screen.getByTestId("player-info-save"));
+    await waitFor(() => expect(editPlayer).toHaveBeenCalledTimes(2));
+    // Cleared, as the edit clears any text field (infoChanges sends null).
+    expect(sentUpdates().phone).toBeNull();
+  });
 });

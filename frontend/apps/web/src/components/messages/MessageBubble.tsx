@@ -35,6 +35,13 @@ function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+/** messaging.whatsapp-handoff rule 9: the opening's time; on another local day than today, its short date too. */
+export function formatOpenedAt(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (at.toDateString() === now.toDateString()) return formatTime(iso);
+  return `${at.toLocaleDateString([], { day: '2-digit', month: '2-digit' })} ${formatTime(iso)}`;
+}
+
 interface Props {
   message: Message;
   isMine: boolean;
@@ -509,7 +516,7 @@ export function MessageBubble({
               data-testid={`message-whatsapp-opened-${message.id}`}
               className={`text-[10px] mt-0.5 ${isMine ? 'text-right text-primary-foreground/80' : 'text-muted-foreground'}`}
             >
-              {t('messages.whatsapp.opened', { time: formatTime(message.whatsappOpenedAt) })}
+              {t('messages.whatsapp.opened', { time: formatOpenedAt(message.whatsappOpenedAt) })}
             </p>
           )}
         </div>

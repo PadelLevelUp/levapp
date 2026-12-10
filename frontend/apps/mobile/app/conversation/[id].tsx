@@ -59,6 +59,7 @@ import { toast } from "@/components/ui/toast";
 import { busySameHourToast, showBusySameHourToast } from "@/features/calendar/busy-same-hour-toast";
 import { MessageBubble } from "@/features/messages/components/message-bubble";
 import { WhatsappHandoffProvider } from "@/features/messages/whatsapp-handoff";
+import { WEB_APP_URL } from "@/lib/config";
 import { ChatMoreOptionsMenu } from "@/features/messages/components/chat-more-options-menu";
 import {
   MessageContextMenu,
@@ -1578,6 +1579,8 @@ export default function ConversationScreen() {
     <WhatsappHandoffProvider
       isCoach={isCoach}
       conversationId={conversationId}
+      isGroup={conversation?.isGroup === true}
+      fallbackOrigin={WEB_APP_URL}
       participantId={participantId}
       participantName={participantName}
       messages={conversation?.messages}

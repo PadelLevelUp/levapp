@@ -13,7 +13,7 @@ import {
   infoDraftOf,
   infoEmailEditable,
   infoRequired,
-  joinPhoneField,
+  tidyPhoneField,
   splitStoredPhone,
   type InfoDraft,
   type InfoEditSession,
@@ -62,6 +62,9 @@ export function PlayerInfoBlock({
   // messaging.whatsapp-handoff rule 5 (PAD-972): the phone has the country list; the draft's phone changes
   // only when the coach edits it, so a stored number is not rewritten by saving another field.
   const [phoneField, setPhoneField] = React.useState<PhoneFieldValue>(() => splitStoredPhone(player.phone));
+  // Criterion 21: an edited number that cannot be used is not saved; the field says so and the edit stays open.
+  const [phoneTouched, setPhoneTouched] = React.useState(false);
+  const [phoneInvalid, setPhoneInvalid] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const editing = session !== null;
   const hasLevels = levels.length > 0;
@@ -72,6 +75,8 @@ export function PlayerInfoBlock({
     if (editing) {
       setDraft(infoDraftOf(player));
       setPhoneField(splitStoredPhone(player.phone));
+      setPhoneTouched(false);
+      setPhoneInvalid(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
@@ -80,6 +85,10 @@ export function PlayerInfoBlock({
   const canSave = editing && infoCanSave({ session, hasLevels, draft, saving });
 
   const handleSave = async () => {
+    if (phoneTouched && !tidyPhoneField(phoneField).ok) {
+      setPhoneInvalid(true);
+      return;
+    }
     const updates = infoChanges(player, draft);
     if (Object.keys(updates).length === 0) {
       onCancel();
@@ -152,12 +161,20 @@ export function PlayerInfoBlock({
                 value={phoneField}
                 onChange={(next) => {
                   setPhoneField(next);
-                  set("phone", joinPhoneField(next));
+                  setPhoneTouched(true);
+                  setPhoneInvalid(false);
+                  const tidied = tidyPhoneField(next);
+                  if (tidied.ok) set("phone", tidied.phone);
                 }}
                 testID="player-info-phone"
                 numberTestID="player-info-phone-input"
                 numberAccessibilityLabel={t("players.playerPhoneAria")}
               />
+              {phoneInvalid ? (
+                <Text testID="player-info-phone-invalid" accessibilityRole="alert" className="text-xs text-destructive">
+                  {t("players.phoneInvalid")}
+                </Text>
+              ) : null}
             </View>
             <View className="gap-1">
               {fieldLabel("players.card.levelField", required.level)}

@@ -10,7 +10,7 @@ import { COUNTRIES, countryName } from "./countries";
 import {
   PHONE_COUNTRY_CODES,
   PHONE_COUNTRY_ISO,
-  WHATSAPP_APP_URL,
+  STORED_PHONE_MAX_LENGTH,
   WHATSAPP_DEFAULT_COUNTRY_CODE,
   WHATSAPP_UNANSWERED_ASK_HOURS,
   WHATSAPP_UNANSWERED_TEXT_HOURS,
@@ -18,6 +18,7 @@ import {
   joinPhoneField,
   openThenRecord,
   splitStoredPhone,
+  tidyPhoneField,
   toWhatsappNumber,
   whatsappHandoffLink,
   whatsappHandoffOffered,
@@ -254,37 +255,38 @@ describe("messaging.whatsapp-handoff: the phone field's value", () => {
 describe("messaging.whatsapp-handoff: the link", () => {
   const claimed = { userId: STUDENT, pendingRegistration: false, activationToken: null };
   const pending = { userId: STUDENT, pendingRegistration: true, activationToken: "tok-abc" };
-  const classLink = (id: number) => `${WHATSAPP_APP_URL}/c/${id}`;
+  const ORIGIN = "https://levapp.app";
+  const classLink = (id: number) => `${ORIGIN}/c/${id}`;
 
   it("[MESSAGING-WHATSAPP-HANDOFF-9] the link carries the message and the right link for the student's state and the message's kind", () => {
     const ask = reminder(5);
     const text = msg();
     // an unclaimed student: their activation link, whatever the message
     for (const m of [ask, text]) {
-      expect(whatsappHandoffLink(m, pending, classLink)).toEqual({ kind: "activation", url: "https://levapp.app/register/20?t=tok-abc" });
-      expect(whatsappHandoffLink(m, pending)).toEqual({ kind: "activation", url: "https://levapp.app/register/20?t=tok-abc" });
+      expect(whatsappHandoffLink(m, pending, ORIGIN, classLink)).toEqual({ kind: "activation", url: "https://levapp.app/register/20?t=tok-abc" });
+      expect(whatsappHandoffLink(m, pending, ORIGIN)).toEqual({ kind: "activation", url: "https://levapp.app/register/20?t=tok-abc" });
     }
     // a claimed student, a message about a class: the class link when there is one (wave 4) ...
-    const cls = whatsappHandoffLink(ask, claimed, classLink);
+    const cls = whatsappHandoffLink(ask, claimed, ORIGIN, classLink);
     expect(cls).toEqual({ kind: "class", url: "https://levapp.app/c/7" });
     expect(cls.url).not.toMatch(/\?|t=|tok|20|answer|yes|no/);
-    expect(whatsappHandoffLink(engineInvite(5), claimed, classLink).kind).toBe("class");
+    expect(whatsappHandoffLink(engineInvite(5), claimed, ORIGIN, classLink).kind).toBe("class");
     // ... and the app's address until then
-    expect(whatsappHandoffLink(ask, claimed)).toEqual({ kind: "app", url: WHATSAPP_APP_URL });
+    expect(whatsappHandoffLink(ask, claimed, ORIGIN)).toEqual({ kind: "app", url: ORIGIN });
     // any other message: the app's address, with or without a class link
-    expect(whatsappHandoffLink(text, claimed, classLink)).toEqual({ kind: "app", url: WHATSAPP_APP_URL });
+    expect(whatsappHandoffLink(text, claimed, ORIGIN, classLink)).toEqual({ kind: "app", url: ORIGIN });
     const info = msg({ messageType: "added_to_class", isAutomatic: true, metadata: { lessonInstanceId: 7 } });
-    expect(whatsappHandoffLink(info, claimed, classLink).kind).toBe("app");
+    expect(whatsappHandoffLink(info, claimed, ORIGIN, classLink).kind).toBe("app");
     // unclaimed but no token served: never a broken activation link
-    expect(whatsappHandoffLink(text, { ...pending, activationToken: null }).kind).toBe("app");
+    expect(whatsappHandoffLink(text, { ...pending, activationToken: null }, ORIGIN).kind).toBe("app");
 
     // the text: the bubble's text, a blank line, one introduced link line
     const body = "Olá! Vens à aula de amanhã às 18:00?";
-    const link = whatsappHandoffLink(ask, pending);
+    const link = whatsappHandoffLink(ask, pending, ORIGIN);
     const out = whatsappHandoffText(body, "Para responderes, cria a tua conta:", link.url);
     expect(out).toBe(`${body}\n\nPara responderes, cria a tua conta: https://levapp.app/register/20?t=tok-abc`);
     expect(out.match(/https?:\/\//g)).toHaveLength(1);
-    expect(whatsappHandoffText(`${body}\n`, "", WHATSAPP_APP_URL)).toBe(`${body}\n\n${WHATSAPP_APP_URL}`);
+    expect(whatsappHandoffText(`${body}\n`, "", ORIGIN)).toBe(`${body}\n\n${ORIGIN}`);
 
     // wa.me: the number of criterion 6 and the text as one parameter
     const wa = buildWhatsappLink(toWhatsappNumber("912 345 678")!, out);
@@ -312,5 +314,49 @@ describe("messaging.whatsapp-handoff: the record of opening", () => {
     expect(order).toEqual(["open", "record", "open", "record"]);
     // A failed record does not undo the opening.
     await expect(openThenRecord(() => undefined, () => Promise.reject(new Error("offline")))).resolves.toBe(true);
+  });
+});
+
+describe("messaging.whatsapp-handoff: the phone field saves through one function", () => {
+  it("[MESSAGING-WHATSAPP-HANDOFF-21] the field's number is tidied and an unusable one is refused", () => {
+    // A number typed with its own code is saved as typed: the chosen code is not put in front again.
+    expect(tidyPhoneField({ code: "351", number: "+34 612 345 678" })).toEqual({ ok: true, phone: "+34 612 345 678" });
+    expect(tidyPhoneField({ code: "351", number: "0034 612 345 678" })).toEqual({ ok: true, phone: "0034 612 345 678" });
+    // One leading 0 goes when a code is chosen, except Italy's.
+    expect(tidyPhoneField({ code: "44", number: "07911 123456" })).toEqual({ ok: true, phone: "+44 7911 123456" });
+    expect(tidyPhoneField({ code: "39", number: "06 1234 5678" })).toEqual({ ok: true, phone: "+39 06 1234 5678" });
+    expect(tidyPhoneField({ code: "351", number: "912 345 678" })).toEqual({ ok: true, phone: "+351 912 345 678" });
+    // No code chosen: as typed, when usable.
+    expect(tidyPhoneField({ code: null, number: "+86 131 2345 6789" })).toEqual({ ok: true, phone: "+86 131 2345 6789" });
+    // Unusable: refused, never saved.
+    for (const v of [{ code: "351" as const, number: "12" }, { code: null, number: "12345" }, { code: "44" as const, number: "+44 12" }]) {
+      expect(tidyPhoneField(v)).toEqual({ ok: false });
+    }
+    // Empty clears.
+    expect(tidyPhoneField({ code: "351", number: "   " })).toEqual({ ok: true, phone: "" });
+    // Never longer than the stored phone allows: a long but usable number is saved compact.
+    const long = tidyPhoneField({ code: null, number: "+351 - 912 - 345 - 678 - 99" });
+    expect(long).toEqual({ ok: true, phone: "+35191234567899" });
+    for (const v of [
+      { code: "351" as const, number: "912 345 678" }, { code: null, number: "+1 (202) 555 0123 4567" },
+      { code: "353" as const, number: "0 87 123 4567 890" },
+    ]) {
+      const out = tidyPhoneField(v);
+      if (out.ok) expect(out.phone.length).toBeLessThanOrEqual(STORED_PHONE_MAX_LENGTH);
+    }
+  });
+});
+
+describe("messaging.whatsapp-handoff: the links' address", () => {
+  it("[MESSAGING-WHATSAPP-HANDOFF-22] links start with the given web origin", () => {
+    const pending = { userId: STUDENT, pendingRegistration: true, activationToken: "tok" };
+    const claimed = { userId: STUDENT, pendingRegistration: false, activationToken: null };
+    const staging = "https://staging.levapp.app/";
+    expect(whatsappHandoffLink(msg(), pending, staging).url).toBe("https://staging.levapp.app/register/20?t=tok");
+    expect(whatsappHandoffLink(msg(), claimed, staging).url).toBe("https://staging.levapp.app");
+    expect(whatsappHandoffLink(msg(), claimed, "https://levapp.app").url).toBe("https://levapp.app");
+    // The shared module holds no address of its own.
+    const source = readFileSync(fileURLToPath(new URL("./whatsapp-handoff.ts", import.meta.url)), "utf8");
+    expect(source).not.toMatch(/https?:\/\/(www\.)?levapp\.app/);
   });
 });

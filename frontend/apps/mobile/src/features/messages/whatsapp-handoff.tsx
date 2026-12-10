@@ -19,9 +19,9 @@ import { Keyboard, Linking, Pressable, ScrollView, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import {
   buildWhatsappLink,
-  joinPhoneField,
   openThenRecord,
   splitStoredPhone,
+  tidyPhoneField,
   toWhatsappNumber,
   whatsappHandoffLink,
   whatsappHandoffOffered,
@@ -31,7 +31,8 @@ import {
 } from "@levelup/config";
 import { messagesApi } from "@levelup/api";
 import { useCoachRoster } from "@levelup/hooks";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getPublicWebOrigin } from "@levelup/api/src/resources/publicWebOrigin";
 import type { CoachPlayer, Message } from "@levelup/types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -95,6 +96,13 @@ interface ProviderProps {
   isCoach: boolean;
   /** The cached conversation (`queryKeys.conversation`) the recorded opening is written into. */
   conversationId: string;
+  /** Criterion 20: the payload says the conversation is a group (participantId is only the first other one). */
+  isGroup?: boolean;
+  /**
+   * Criterion 22: the links start with the server's public web origin (`GET /public-web-origin`); this is used
+   * only when the server names none or cannot be read (the screen passes the build's web address).
+   */
+  fallbackOrigin?: string;
   participantId: string | number | null | undefined;
   participantName: string;
   messages: readonly Message[] | undefined;
@@ -104,10 +112,16 @@ interface ProviderProps {
 }
 
 export function WhatsappHandoffProvider({
-  isCoach, conversationId, participantId, participantName, messages, children, now = () => new Date(),
+  isCoach, conversationId, isGroup = false, fallbackOrigin, participantId, participantName, messages, children,
+  now = () => new Date(),
 }: ProviderProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const origin = useQuery({
+    queryKey: ["public-web-origin"], queryFn: getPublicWebOrigin, staleTime: Infinity, gcTime: Infinity, retry: 1,
+    enabled: isCoach,
+  });
+  const webOrigin = origin.isPending ? null : (origin.data ?? fallbackOrigin ?? null);
   const { data: roster } = useCoachRoster({ enabled: isCoach });
   const [phoneOpen, setPhoneOpen] = React.useState(false);
   const student = React.useMemo(
@@ -117,20 +131,22 @@ export function WhatsappHandoffProvider({
 
   const offered = React.useCallback(
     (message: Message) =>
-      whatsappHandoffOffered(message, { viewerIsCoach: isCoach, participantId: participantId ?? null, student, messages: messages ?? [], now: now() }),
+      whatsappHandoffOffered(message, {
+        viewerIsCoach: isCoach, isGroup, participantId: participantId ?? null, student, messages: messages ?? [], now: now(),
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `now` is a clock, not a dependency
-    [isCoach, participantId, student, messages],
+    [isCoach, isGroup, participantId, student, messages],
   );
 
   const send = React.useCallback(
     (message: Message) => {
-      if (!student) return;
+      if (!student || !webOrigin) return;
       const digits = toWhatsappNumber(student.phone);
       if (!digits) {
         setPhoneOpen(true);
         return;
       }
-      const link = whatsappHandoffLink(message, student);
+      const link = whatsappHandoffLink(message, student, webOrigin);
       const text = whatsappHandoffText(message.content ?? "", t(INTRO_KEY[link.kind]), link.url);
       void openThenRecord(
         () => Linking.openURL(buildWhatsappLink(digits, text)),
@@ -142,13 +158,13 @@ export function WhatsappHandoffProvider({
         if (!opened) toast.error(t("messages.whatsapp.openFailed"));
       });
     },
-    [student, t, queryClient, conversationId],
+    [student, webOrigin, t, queryClient, conversationId],
   );
 
   const [store] = React.useState(() => new HandoffStore());
   React.useLayoutEffect(() => {
-    store.set(isCoach && student ? { offered, send } : null);
-  }, [store, isCoach, student, offered, send]);
+    store.set(isCoach && student && webOrigin ? { offered, send } : null);
+  }, [store, isCoach, student, webOrigin, offered, send]);
 
   return (
     <HandoffContext.Provider value={store}>
@@ -181,14 +197,16 @@ function StudentPhoneDialog({
     setLastOpen(open);
     if (open) setValue(splitStoredPhone(student.phone));
   }
-  const phone = joinPhoneField(value);
-  const usable = toWhatsappNumber(phone) !== null;
+  // Rule 5 / criterion 21: what is saved goes through the shared tidying; an unusable number is not saved.
+  const tidied = tidyPhoneField(value);
+  const usable = tidied.ok && tidied.phone !== "";
   const saving = editPlayer.isPending;
 
   const save = async () => {
     Keyboard.dismiss();
+    if (!tidied.ok) return;
     try {
-      await editPlayer.mutateAsync({ player: student, updates: { userId: student.userId, phone } });
+      await editPlayer.mutateAsync({ player: student, updates: { userId: student.userId, phone: tidied.phone } });
       toast.success(t("messages.whatsapp.saved"));
       onOpenChange(false);
     } catch {

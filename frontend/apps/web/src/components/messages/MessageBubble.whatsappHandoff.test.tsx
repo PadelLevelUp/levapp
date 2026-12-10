@@ -20,13 +20,15 @@ const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(
 vi.mock("sonner", () => ({ toast }));
 const players = vi.hoisted(() => ({ editPlayer: vi.fn() }));
 vi.mock("@/api/players", async (orig) => ({ ...(await orig<Record<string, unknown>>()), editPlayer: players.editPlayer }));
+// Criterion 22: the server names the public web origin; the links start with it.
+vi.mock("@levelup/api/src/resources/publicWebOrigin", () => ({ getPublicWebOrigin: async () => "https://levapp.app" }));
 const messagesApi = vi.hoisted(() => ({ recordWhatsappOpened: vi.fn() }));
 vi.mock("@/api/messages", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   recordWhatsappOpened: messagesApi.recordWhatsappOpened,
 }));
 
-import { MessageBubble } from "./MessageBubble";
+import { MessageBubble, formatOpenedAt } from "./MessageBubble";
 import { WhatsappHandoffProvider } from "./WhatsappHandoff";
 
 const COACH = 10;
@@ -43,7 +45,8 @@ let rosterRow: CoachPlayer;
 let open: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   rosterRow = { id: "5", playerId: "5", userId: STUDENT, name: "Aluno", phone: undefined } as unknown as CoachPlayer;
-  open = vi.spyOn(window, "open").mockReturnValue(null);
+  // A tab that opened (a blocked one is null: see criterion 19's test).
+  open = vi.spyOn(window, "open").mockImplementation(() => ({ opener: window }) as unknown as Window);
   messagesApi.recordWhatsappOpened.mockImplementation(async (id: string) => ({ messageId: Number(id), whatsappOpenedAt: "2027-01-20T12:05:00Z" }));
   players.editPlayer.mockImplementation(async (_p: CoachPlayer, updates: { phone: string }) => {
     rosterRow = { ...rosterRow, phone: updates.phone };
@@ -56,7 +59,7 @@ afterEach(() => {
   open.mockRestore();
 });
 
-function Thread({ messages: initial, isCoach }: { messages: Message[]; isCoach: boolean }) {
+function Thread({ messages: initial, isCoach, isGroup }: { messages: Message[]; isCoach: boolean; isGroup?: boolean }) {
   // The messages page's roster: the coach-players query (MessagesPage useCoachRoster).
   const { data: roster } = useQuery({ queryKey: queryKeys.coachRoster, queryFn: async () => [rosterRow] });
   // The page's own copy of the thread, as MessagesPage keeps it; a recorded opening lands on it.
@@ -64,7 +67,7 @@ function Thread({ messages: initial, isCoach }: { messages: Message[]; isCoach: 
   const onRecorded = React.useCallback((id: string, at: string) => {
     setMessages((prev) => prev.map((m) => (String(m.id) === id ? { ...m, whatsappOpenedAt: at } : m)));
   }, []);
-  const conversation = { id: 7, participantId: STUDENT, participantName: "Aluno", messages } as unknown as Conversation;
+  const conversation = { id: 7, participantId: STUDENT, participantName: "Aluno", messages, isGroup } as unknown as Conversation;
   return (
     <WhatsappHandoffProvider conversation={conversation} roster={roster} isCoach={isCoach} now={() => NOW} onRecorded={onRecorded}>
       {messages.map((m) => (
@@ -75,16 +78,17 @@ function Thread({ messages: initial, isCoach }: { messages: Message[]; isCoach: 
   );
 }
 
-async function mount(messages: Message[] = [fresh, asked], isCoach = true) {
+async function mount(messages: Message[] = [fresh, asked], isCoach = true, isGroup?: boolean) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <MemoryRouter>
       <QueryClientProvider client={client}>
-        <Thread messages={messages} isCoach={isCoach} />
+        <Thread messages={messages} isCoach={isCoach} isGroup={isGroup} />
       </QueryClientProvider>
     </MemoryRouter>,
   );
   await waitFor(() => expect(client.getQueryData(queryKeys.coachRoster)).toBeDefined());
+  await waitFor(() => expect(client.getQueryData(["public-web-origin"])).toBeDefined());
 }
 
 const menuItem = (id: string) => {
@@ -93,7 +97,9 @@ const menuItem = (id: string) => {
 };
 const waOpened = () => {
   expect(open).toHaveBeenCalledTimes(1);
-  const [url, target] = open.mock.calls[0] as [string, string];
+  const [url, target, features] = open.mock.calls[0] as [string, string, string | undefined];
+  // Criterion 19: no feature string, so a blocked tab reads as null; the opener is cut by hand instead.
+  expect(features).toBeUndefined();
   return { url: new URL(url), target };
 };
 
@@ -235,9 +241,26 @@ describe("the record of opening on web", () => {
     cleanup();
     await mount([fresh, asked], false);
     expect(screen.queryByTestId("message-whatsapp-opened-1")).toBeNull();
+    // An opening on another day than today shows its short date with the time; today's, the time alone.
+    const today = new Date(2027, 0, 20, 18, 0);
+    expect(formatOpenedAt(new Date(2027, 0, 20, 9, 5).toISOString(), today)).not.toMatch(/\d{2}[/.-]\d{2}/);
+    expect(formatOpenedAt(new Date(2027, 0, 18, 9, 5).toISOString(), today)).toMatch(/18[/.-]01|01[/.-]18/);
   });
 
-  it("[MESSAGING-WHATSAPP-HANDOFF-19] a failed open or a saved number alone records nothing", async () => {
+  it("[MESSAGING-WHATSAPP-HANDOFF-20] a group conversation shows no action", async () => {
+    rosterRow.phone = "912 345 678";
+    // The first other participant is this coach's student, but the conversation is a group.
+    await mount([fresh, asked], true, true);
+    expect(screen.queryByTestId("message-whatsapp-1")).toBeNull();
+    expect(menuItem("1")).toBeNull();
+    // The same thread one-to-one carries it (the control).
+    fireEvent.keyDown(document, { key: "Escape" });
+    cleanup();
+    await mount([fresh, asked], true, false);
+    expect(await screen.findByTestId("message-whatsapp-1")).toBeInTheDocument();
+  });
+
+  it("[MESSAGING-WHATSAPP-HANDOFF-19] a blocked tab records nothing", async () => {
     // The phone saved from the action: no opening, no record.
     await mount();
     fireEvent.click(await screen.findByTestId("message-whatsapp-1"));
@@ -246,14 +269,22 @@ describe("the record of opening on web", () => {
     fireEvent.click(within(dialog).getByTestId("whatsapp-phone-save"));
     await waitFor(() => expect(screen.queryByTestId("whatsapp-phone-dialog")).toBeNull());
     expect(messagesApi.recordWhatsappOpened).not.toHaveBeenCalled();
-    // The browser refuses to open: no record either.
+    // The browser blocks the new tab (window.open answers null): not recorded, and the coach is told.
     cleanup();
-    open.mockImplementation(() => { throw new Error("blocked"); });
+    open.mockReturnValue(null);
     rosterRow.phone = "912 345 678";
     await mount();
     fireEvent.click(await screen.findByTestId("message-whatsapp-1"));
-    await act(async () => undefined);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("messages.whatsapp.openFailed"));
     expect(messagesApi.recordWhatsappOpened).not.toHaveBeenCalled();
     expect(screen.queryByTestId("message-whatsapp-opened-1")).toBeNull();
+    // A tab that opened has its link back to this page cut.
+    cleanup();
+    const tab = { opener: window } as unknown as Window;
+    open.mockReturnValue(tab);
+    await mount();
+    fireEvent.click(await screen.findByTestId("message-whatsapp-1"));
+    await waitFor(() => expect(messagesApi.recordWhatsappOpened).toHaveBeenCalledWith("1"));
+    expect(tab.opener).toBeNull();
   });
 });

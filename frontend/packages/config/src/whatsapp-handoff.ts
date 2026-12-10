@@ -27,8 +27,8 @@ export const PHONE_COUNTRY_ISO: Record<PhoneCountryCode, string> = {
   "32": "BE", "41": "CH", "352": "LU", "55": "BR", "244": "AO", "258": "MZ", "238": "CV", "1": "US",
 };
 
-/** The app's address: the link line of a message that is not about a class (rule 10). */
-export const WHATSAPP_APP_URL = "https://levapp.app";
+/** The stored phone's length (`users.phone`, String(20)): nothing the field saves is longer (criterion 21). */
+export const STORED_PHONE_MAX_LENGTH = 20;
 
 // ── The number (criterion 6) ──────────────────────────────────────────────────────────────────────
 
@@ -112,6 +112,30 @@ export function joinPhoneField({ code, number }: PhoneFieldValue): string {
   const typed = number.trim();
   if (!typed) return "";
   return code ? `+${code} ${typed}` : typed;
+}
+
+/** What the phone field saves (rule 5, criterion 21), or `ok: false` when it must not save. */
+export type TidiedPhone = { ok: true; phone: string } | { ok: false };
+
+/**
+ * The one function both apps' phone fields save through (the handoff dialog and the coach's edit of the student):
+ * - empty clears the number (`""`);
+ * - a number typed with its own code (`+` or `00`) is kept as typed; the chosen code is not added in front;
+ * - with a code chosen, one `0` in front of the national number is dropped, except for Italy (`39`);
+ * - what {@link toWhatsappNumber} reads as unusable is refused;
+ * - longer than the stored phone allows, it is saved compact (`+<digits>`, at most 16 characters).
+ */
+export function tidyPhoneField({ code, number }: PhoneFieldValue): TidiedPhone {
+  const typed = number.trim();
+  if (!typed) return { ok: true, phone: "" };
+  let phone: string;
+  if (INTERNATIONAL_PREFIX.test(typed.replace(/^\(\s*/, ""))) phone = typed;
+  else if (code) phone = `+${code} ${code === "39" ? typed : typed.replace(/^0(?!0)/, "")}`;
+  else phone = typed;
+  const digits = toWhatsappNumber(phone);
+  if (!digits) return { ok: false };
+  if (phone.length > STORED_PHONE_MAX_LENGTH) phone = `+${digits}`;
+  return { ok: true, phone };
 }
 
 // ── Whether a message offers the action (criteria 1-5) ───────────────────────────────────────────
@@ -242,22 +266,25 @@ export type HandoffLinkKind = "activation" | "class" | "app";
  * The one link the text ends with (rule 10): an unclaimed student's activation link; otherwise the class
  * link for a message that asks about a class, and the app's address for anything else. `classLink` turns
  * an occurrence id into its link; until the class link exists (wave 4) callers pass none and a class
- * message gets the app's address.
+ * message gets the app's address. `webOrigin` is the server's public web origin (`GET /public-web-origin`).
  */
 export function whatsappHandoffLink(
   message: HandoffMessage,
   student: HandoffLinkStudent,
+  webOrigin: string,
   classLink?: (lessonInstanceId: number) => string,
 ): { kind: HandoffLinkKind; url: string } {
+  // Criterion 22: every link starts with the public web origin the server names; the client holds none.
+  const origin = webOrigin.trim().replace(/\/+$/, "");
   if (student.pendingRegistration && student.activationToken) {
     const id = encodeURIComponent(String(student.userId));
-    return { kind: "activation", url: `${WHATSAPP_APP_URL}/register/${id}?t=${encodeURIComponent(student.activationToken)}` };
+    return { kind: "activation", url: `${origin}/register/${id}?t=${encodeURIComponent(student.activationToken)}` };
   }
   const occurrence = message.metadata?.lessonInstanceId;
   if (classLink && kindOf(message) === "ask" && typeof occurrence === "number") {
     return { kind: "class", url: classLink(occurrence) };
   }
-  return { kind: "app", url: WHATSAPP_APP_URL };
+  return { kind: "app", url: origin };
 }
 
 /** The text WhatsApp opens with: the bubble's text, a blank line, then the introduced link (rule 7). */
