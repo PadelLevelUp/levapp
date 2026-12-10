@@ -87,7 +87,7 @@ def test_a_coachs_own_level_still_renders(app):
     with app.app_context():
         coach, player, inst = _class_with_level(app)
         stored = {key: f"Olá {{name}}, aula de {{level}} ({key})." for key in _KEYS}
-        config = NotificationConfig(engine_version="old", coach_id=coach.id, message_templates=dict(stored))
+        config = NotificationConfig(coach_id=coach.id, message_templates=dict(stored))
         db.session.add(config); db.session.commit()
         for key in _KEYS:
             text = _render(config.get_message_templates("pt"), key, player, inst, "pt")

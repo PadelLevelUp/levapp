@@ -102,7 +102,7 @@ def _seed(*, cap, mode="automatic", tag="a", recurring=False, invite_hours=24):
             db.session.add(Presence(player_id=p.id, lesson_instance_id=inst.id, invited=True,
                                     enrolment_source="roster"))
             db.session.add(Association_PlayerLesson(player_id=p.id, lesson_id=lesson.id))
-    cfg = NotificationConfig(engine_version="old", 
+    cfg = NotificationConfig(engine_version="old",   # exercises the old engine's vacancies; goes with PAD-944 wave 3b
         coach_id=coach.id, auto_notify_enabled=True, invitation_mode=mode,
         invitation_groups=[{"id": "1", "rules": []}],
         restrictions={"maxSimultaneous": {"enabled": True, "value": 5},

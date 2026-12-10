@@ -83,7 +83,7 @@ def _seed(*, enrolled: int, candidates: int, max_players: int, quiet: bool = Fal
     for s in students:
         db.session.add(Presence(player_id=s.id, lesson_instance_id=instance.id, invited=True,
                                 confirmed=False, enrolment_source="coach"))
-    db.session.add(NotificationConfig(engine_version="old", 
+    db.session.add(NotificationConfig(
         coach_id=coach.id, auto_notify_enabled=True,
         invitation_groups=[{"id": str(i + 1), "rules": []} for i in range(groups)],
         invitation_mode="semi_automatic" if semi else "automatic",

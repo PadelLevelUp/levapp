@@ -53,7 +53,7 @@ def world(app):
         bruno = Coach(user_id=user("Bruno", "bruno-258").id, approval_status="approved")
         db.session.add_all([ana, bruno]); db.session.flush()
         for c in (ana, bruno):
-            db.session.add(NotificationConfig(engine_version="old", coach_id=c.id, auto_notify_enabled=True))
+            db.session.add(NotificationConfig(coach_id=c.id, auto_notify_enabled=True))
         rui = Player(user_id=user("Rui", "rui-258").id)       # enrolled, Ana's roster
         sara = Player(user_id=user("Sara", "sara-258").id)     # Ana's roster, not enrolled
         zed = Player(user_id=user("Zed", "zed-258").id)        # nobody's roster

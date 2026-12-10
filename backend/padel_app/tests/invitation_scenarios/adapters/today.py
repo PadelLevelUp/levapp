@@ -116,7 +116,7 @@ class TodayAdapter:
         db.session.flush()
         self.club_id = club.id
 
-        self.config = NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True)
+        self.config = NotificationConfig(coach_id=coach.id, auto_notify_enabled=True)
         db.session.add(self.config)
         gaps += self._apply_settings(sc.settings)
 

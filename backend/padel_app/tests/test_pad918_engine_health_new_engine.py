@@ -18,7 +18,7 @@ def _on_new(coach_id):
 
     config = NotificationConfig.query.filter_by(coach_id=coach_id).first()
     if config is None:
-        config = NotificationConfig(engine_version="old", coach_id=coach_id)
+        config = NotificationConfig(coach_id=coach_id)
         db.session.add(config)
     config.auto_notify_enabled, config.engine_version, config.engine_switched_at = True, "new", NOW
     db.session.commit()

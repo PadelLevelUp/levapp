@@ -68,7 +68,7 @@ def _seed(quiet: bool):
     db.session.add(instance)
     db.session.flush()
     db.session.add(Association_CoachLessonInstance(coach_id=coach.id, lesson_instance_id=instance.id))
-    db.session.add(NotificationConfig(engine_version="old", 
+    db.session.add(NotificationConfig(
         coach_id=coach.id, auto_notify_enabled=True, invitation_groups=[{"id": "1", "rules": []}],
         restrictions={"quietHours": {"enabled": quiet},
                       "maxSimultaneous": {"enabled": True, "value": 3},

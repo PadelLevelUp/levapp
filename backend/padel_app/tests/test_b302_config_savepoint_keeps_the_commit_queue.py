@@ -45,7 +45,7 @@ def test_the_conflict_path_neither_runs_nor_drops_the_queue(app, monkeypatch):
 
     with app.app_context():
         coach_id = _coach("conf")
-        existing = NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=False)
+        existing = NotificationConfig(coach_id=coach_id, auto_notify_enabled=False)
         db.session.add(existing)
         db.session.commit()
         existing_id = existing.id

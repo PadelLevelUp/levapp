@@ -25,7 +25,7 @@ def _world(app, monkeypatch, players=4, capacity=2):
     pin_clock(monkeypatch, NOW)
     store, (session,), (_, *students) = _seed(app, players=players, capacity=capacity, side="right")
     coach_id = store.coach_of(session)
-    db.session.add(NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True))
+    db.session.add(NotificationConfig(coach_id=coach_id, auto_notify_enabled=True))
     db.session.commit()
     with store.unit((session,)):
         store.apply([_invited(store, session, s) for s in students])

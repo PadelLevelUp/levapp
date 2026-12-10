@@ -93,7 +93,7 @@ def _seed(*, mode: str, invitation_start: dict, reminder_hours: int | None, tag:
     db.session.add(Association_CoachLesson(coach_id=coach.id, lesson_id=lesson.id))
     db.session.add(Association_PlayerLesson(player_id=enrolled.id, lesson_id=lesson.id))
 
-    cfg = NotificationConfig(engine_version="old", 
+    cfg = NotificationConfig(engine_version="old",   # exercises the old engine's vacancies; goes with PAD-944 wave 3b
         coach_id=coach.id, auto_notify_enabled=True, invitation_mode=mode,
         invitation_groups=[{"id": "1", "rules": []}],
         restrictions={"quietHours": {"enabled": False},

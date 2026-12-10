@@ -60,7 +60,7 @@ def _custom_spot_filled(coach_id):
 
     config = NotificationConfig.query.filter_by(coach_id=coach_id).first()
     if config is None:
-        config = NotificationConfig(engine_version="old", coach_id=coach_id)
+        config = NotificationConfig(coach_id=coach_id)
         db.session.add(config)
     templates = dict(config.message_templates or {})
     templates["spot_filled"] = SORRY

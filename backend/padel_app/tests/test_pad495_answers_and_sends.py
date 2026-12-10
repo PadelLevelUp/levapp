@@ -222,7 +222,7 @@ def test_item_11_the_server_keeps_max_inactive_time_at_15_minutes_or_more(app):
     from padel_app.models.notification_config import NotificationConfig
 
     with app.app_context():
-        cfg = NotificationConfig(engine_version="old", coach_id=1)
+        cfg = NotificationConfig(coach_id=1)
         cfg.restrictions = {"maxInactiveTime": {"enabled": True, "value": 5}}
         assert cfg.get_restrictions()["maxInactiveTime"] == {"enabled": True, "value": 15}
         cfg.restrictions = {"maxInactiveTime": {"enabled": True, "value": 45}}

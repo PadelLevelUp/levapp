@@ -67,7 +67,7 @@ def _coach(n, *, first_invite=None, reminder_hours=24):
         db.session.add(Association_CoachPlayer(coach_id=coach.id, player_id=p.id, level_id=level.id,
                                                 side="left" if k % 2 else "right"))
         pids.append(p.id)
-    config = NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True)
+    config = NotificationConfig(coach_id=coach.id, auto_notify_enabled=True)
     config.invitation_start_timing = first_invite or {"type": "hours_before", "value": 48}
     config.reminder_type, config.reminder_value = "hours_before", reminder_hours
     config.engine_version, config.engine_switched_at = "new", NOW - timedelta(days=1)

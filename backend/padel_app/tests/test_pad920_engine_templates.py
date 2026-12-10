@@ -78,7 +78,7 @@ def test_a_coachs_text_wins_and_sorry_uses_waiting_list_offer(app):
     from padel_app.models.notification_config import NotificationConfig
 
     store, (a,), (_, x, y) = _seed(app)
-    config = NotificationConfig(engine_version="old", coach_id=store.coach_of(a), message_templates={
+    config = NotificationConfig(coach_id=store.coach_of(a), message_templates={
         "waiting_list_added": "Entraste, {name}!", "side_moved": "   ", "waiting_list_offer": "Sem vaga, {name}."})
     db.session.add(config)
     db.session.commit()

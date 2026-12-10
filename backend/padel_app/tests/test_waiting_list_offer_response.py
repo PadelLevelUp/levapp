@@ -72,7 +72,7 @@ def _seed(app_suffix):
     db.session.flush()
     db.session.add(Association_CoachLessonInstance(
         coach_id=coach.id, lesson_instance_id=instance.id))
-    db.session.add(NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True))
+    db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True))
     db.session.commit()
 
     return {

@@ -124,7 +124,7 @@ def _create_instance(coach, level, enrolled_players=(), start_offset_hours=48, m
 
 def _seed_config(coach_id, auto_notify=True, mode="semi_automatic"):
     from padel_app.models.notification_config import NotificationConfig
-    cfg = NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=auto_notify,
+    cfg = NotificationConfig(coach_id=coach_id, auto_notify_enabled=auto_notify,
                              invitation_mode=mode)
     db.session.add(cfg)
     db.session.commit()

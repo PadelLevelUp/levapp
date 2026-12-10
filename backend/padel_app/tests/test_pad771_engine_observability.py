@@ -40,7 +40,7 @@ def _seed_empty_round():
     _create_coach_player(coach, enrolled, level=class_level)
     _create_coach_player(coach, elsewhere, level=other_level)
     instance = _create_instance(coach, class_level, enrolled_players=(enrolled,), max_players=2)
-    db.session.add(NotificationConfig(engine_version="old", 
+    db.session.add(NotificationConfig(
         coach_id=coach.id, auto_notify_enabled=True,
         invitation_groups=[{"id": "1", "rules": LEVEL_RULE}, {"id": "2", "rules": LEVEL_RULE}],
     ))
@@ -109,7 +109,7 @@ def _coach_with_config(**columns):
     from padel_app.models.notification_config import NotificationConfig
 
     coach = _create_coach(_create_user("Coach", f"coach-771-cfg-{len(columns)}-{id(columns)}"))
-    db.session.add(NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True, **columns))
+    db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True, **columns))
     db.session.commit()
     return coach
 

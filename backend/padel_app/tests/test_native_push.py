@@ -365,7 +365,7 @@ def test_class_reminder_pushes_expo_with_message_payload(app):
         db.session.add(player)
         db.session.flush()
 
-        NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True).create()
+        NotificationConfig(coach_id=coach.id, auto_notify_enabled=True).create()
 
         club = Club(name="Club", description="", location="City")
         db.session.add(club)

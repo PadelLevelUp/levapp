@@ -28,7 +28,7 @@ def _setup(tag):
     _enrol(coach, level, instance, f"p581{tag}-l0", "left")
     _enrol(coach, level, instance, f"p581{tag}-r0", "right")
     if NotificationConfig.query.filter_by(coach_id=coach.id).first() is None:
-        db.session.add(NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True))
+        db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True))
     db.session.commit()
     spots = {v.side: v for v in _create_structural_vacancies(instance, coach.id)}
     db.session.commit()

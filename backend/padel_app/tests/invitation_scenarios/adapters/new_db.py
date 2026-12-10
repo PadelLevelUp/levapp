@@ -102,7 +102,7 @@ class NewDbAdapter(NewAdapter):
         db.session.add(club)
         db.session.flush()
         t.club_id = club.id
-        t.config = NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True)
+        t.config = NotificationConfig(coach_id=coach.id, auto_notify_enabled=True)
         db.session.add(t.config)
 
     def _create_person(self, pid: str) -> None:

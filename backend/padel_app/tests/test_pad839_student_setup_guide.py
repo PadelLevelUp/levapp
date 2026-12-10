@@ -312,7 +312,7 @@ def _class_on(app, coach_id, player_id, start):
         db.session.add(level)
         db.session.flush()
         db.session.add(Association_CoachPlayer(coach_id=coach_id, player_id=player_id, level_id=level.id, side="right"))
-        db.session.add(NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True))
+        db.session.add(NotificationConfig(coach_id=coach_id, auto_notify_enabled=True))
     club = Club(name="Club 839", description="", location="City")
     db.session.add(club)
     db.session.flush()

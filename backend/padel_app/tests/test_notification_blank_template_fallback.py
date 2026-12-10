@@ -185,7 +185,7 @@ class TestBlankTemplateResolution:
         )
 
         with app.app_context():
-            config = NotificationConfig(engine_version="old", 
+            config = NotificationConfig(
                 coach_id=1,
                 auto_notify_enabled=False,
                 message_templates={"reminder_declined": blank},
@@ -205,7 +205,7 @@ class TestBlankTemplateResolution:
         )
 
         with app.app_context():
-            config = NotificationConfig(engine_version="old", 
+            config = NotificationConfig(
                 coach_id=1,
                 auto_notify_enabled=False,
                 message_templates={k: "" for k in ALL_TEMPLATE_KEYS},
@@ -223,7 +223,7 @@ class TestBlankTemplateResolution:
         from padel_app.models.notification_config import NotificationConfig
 
         with app.app_context():
-            config = NotificationConfig(engine_version="old", 
+            config = NotificationConfig(
                 coach_id=1,
                 auto_notify_enabled=False,
                 message_templates={
@@ -265,7 +265,7 @@ class TestBlankTemplateResolution:
         )
 
         with app.app_context():
-            config = NotificationConfig(engine_version="old", 
+            config = NotificationConfig(
                 coach_id=1, auto_notify_enabled=False, message_templates="not-a-dict",
             )
             resolved = config.get_message_templates("pt")
@@ -276,7 +276,7 @@ class TestBlankTemplateResolution:
         from padel_app.models.notification_config import NotificationConfig
 
         with app.app_context():
-            config = NotificationConfig(engine_version="old", 
+            config = NotificationConfig(
                 coach_id=1,
                 auto_notify_enabled=False,
                 message_templates={"my_own_key": "hello"},

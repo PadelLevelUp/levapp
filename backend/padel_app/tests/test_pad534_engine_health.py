@@ -292,7 +292,7 @@ def test_per_coach_settings_are_readable_and_not_writable(app, client):
     with app.app_context():
         coach_id = _seed_engine()
         from padel_app.models import NotificationConfig
-        db.session.add(NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True,
+        db.session.add(NotificationConfig(coach_id=coach_id, auto_notify_enabled=True,
                                           invitation_mode="semi_automatic"))
         db.session.commit()
     listed = client.get("/admin/api/engine-health/coaches?q=mar", headers=headers).get_json()["coaches"]

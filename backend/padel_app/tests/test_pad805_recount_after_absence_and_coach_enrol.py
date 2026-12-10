@@ -28,7 +28,7 @@ def _class(tag, going):
     instance.notifications_enabled = True
     cps = {name: _enrol(coach, level, instance, f"p805{tag}-{name}", side) for name, side in going}
     if NotificationConfig.query.filter_by(coach_id=coach.id).first() is None:
-        db.session.add(NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True))
+        db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True))
     db.session.commit()
     return coach, level, instance, cps
 

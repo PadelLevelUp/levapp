@@ -185,7 +185,7 @@ def test_no_computable_instant_fails_closed(app, world, monkeypatch):
     from padel_app.models.notification_config import NotificationConfig
 
     with app.app_context():
-        db.session.add(NotificationConfig(engine_version="old", coach_id=ids["coach_id"], reminder_type="bogus"))
+        db.session.add(NotificationConfig(coach_id=ids["coach_id"], reminder_type="bogus"))
         db.session.commit()
     assert _payload(app, iid, ids["student_id"])["pendingConfirmation"] is False
 

@@ -47,7 +47,7 @@ def test_a_fresh_config_reads_the_old_defaults_from_typed_columns(app):
     )
 
     with app.app_context():
-        cfg = NotificationConfig(engine_version="old", coach_id=_coach_id(app))
+        cfg = NotificationConfig(coach_id=_coach_id(app))
         db.session.add(cfg)
         db.session.commit()
         db.session.refresh(cfg)
@@ -74,7 +74,7 @@ def test_the_dict_properties_decompose_into_columns_and_compose_back(app):
     from padel_app.models.notification_config import NotificationConfig
 
     with app.app_context():
-        cfg = NotificationConfig(engine_version="old", 
+        cfg = NotificationConfig(
             coach_id=_coach_id(app),
             restrictions={
                 "maxSimultaneous": {"enabled": True, "value": 5},
@@ -141,7 +141,7 @@ def test_empty_invitation_groups_mean_the_built_in_groups(app):
     from padel_app.services.notification_service import invitation_waves
 
     with app.app_context():
-        cfg = NotificationConfig(engine_version="old", coach_id=1, invitation_groups=[])
+        cfg = NotificationConfig(coach_id=1, invitation_groups=[])
         assert cfg.get_invitation_groups() == DEFAULT_INVITATION_GROUPS
         waves = invitation_waves(cfg)
         assert [w[1] for w in waves] == ["group", "group", "group"]
@@ -314,7 +314,7 @@ def test_the_restrictions_setter_reads_loose_booleans_too(app):
     from padel_app.models.notification_config import NotificationConfig
 
     with app.app_context():
-        cfg = NotificationConfig(engine_version="old", coach_id=1, restrictions={
+        cfg = NotificationConfig(coach_id=1, restrictions={
             "maxSimultaneous": {"enabled": "false", "value": 3},
             "quietHours": {"enabled": 1},
         })
@@ -327,7 +327,7 @@ def test_a_none_reminder_timing_reads_back_as_none_and_schedules_nothing(app):
     from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
 
     with app.app_context():
-        cfg = NotificationConfig(engine_version="old", coach_id=1)
+        cfg = NotificationConfig(coach_id=1)
         cfg.reminder_type = "none"
         assert cfg.get_reminder_timing() == {"type": "none"}
         assert cfg.reminder_timing["firstReminder"] == {"type": "none"}
@@ -345,7 +345,7 @@ def test_a_flat_reminder_timing_with_counts_keeps_its_counts(app):
     from padel_app.models.notification_config import NotificationConfig
 
     with app.app_context():
-        cfg = NotificationConfig(engine_version="old", coach_id=1)
+        cfg = NotificationConfig(coach_id=1)
         cfg.reminder_timing = {"type": "hours_before", "value": 48, "reminderCount": 2, "hoursBetweenReminders": 1,
                                "invitationStart": {"type": "hours_before", "value": 3}}
         assert cfg.get_reminder_timing() == {"type": "hours_before", "value": 48}

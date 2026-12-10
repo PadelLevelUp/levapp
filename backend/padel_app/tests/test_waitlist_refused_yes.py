@@ -29,7 +29,7 @@ def test_a_refused_yes_to_the_offer_confirms_nothing_and_says_why(app, client, m
         pin_clock(monkeypatch, NOW)
         store, (session,), (regular, unlinked, _) = _seed(app, players=3, capacity=4)
         coach_id = store.coach_of(session)
-        db.session.add(NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True))
+        db.session.add(NotificationConfig(coach_id=coach_id, auto_notify_enabled=True))
         # The engine refuses a student the coach no longer has as `ineligible` (answers rule 12).
         Association_CoachPlayer.query.filter_by(coach_id=coach_id, player_id=int(unlinked)).delete()
         db.session.commit()
