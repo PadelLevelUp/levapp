@@ -34,13 +34,12 @@ def _events(session):
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-81")
 def test_the_old_engine_never_acts_on_a_new_engine_session(app):
     """An open old-engine vacancy left on an occurrence that now has an engine session row: the old tick
-    (``process_invitation_batches``) and an old approval job firing for it send, open and close nothing
-    for that occurrence. (PAD-944 wave 6: the switch adopts every not-started occurrence, so a switched
+    (``process_invitation_batches``) sends, opens and closes nothing for that occurrence (PAD-944 3b: the old
+    approval job is gone with its code). (PAD-944 wave 6: the switch adopts every not-started occurrence, so a switched
     coach has no old-engine occurrence left to compare with.)"""
     from padel_app.models.vacancy import Vacancy
     from padel_app.services.engine_switch import engine_for, switch_coach
     from padel_app.services.notification_service import process_invitation_batches
-    from padel_app.services.replacement_approval_service import create_vacancy_approval_prompt
 
     store, coach_id, opened, not_opened = _classes(app)
     switch_coach(coach_id, now=NOW)
@@ -50,7 +49,6 @@ def test_the_old_engine_never_acts_on_a_new_engine_session(app):
 
     process_invitation_batches(now=NOW)
     process_invitation_batches(now=LATER - timedelta(hours=12))      # its window is open by now
-    assert create_vacancy_approval_prompt(pending.id, coach_id) is None
 
     for vacancy in (leftover, pending):
         db.session.refresh(vacancy)
@@ -138,7 +136,7 @@ def test_no_old_engine_job_is_armed_for_a_new_engine_session(app, live_scheduler
     leftover = _vacancy(not_opened, coach_id, approval_status="pending")   # left over, with its jobs
     live_scheduler._scheduler.add_job(func=print, id=live_scheduler.past_due_job_id(int(not_opened)),
                                       trigger="date", run_date=LATER)
-    live_scheduler._scheduler.add_job(func=print, id=live_scheduler.approval_now_job_id(int(not_opened), leftover.id),
+    live_scheduler._scheduler.add_job(func=print, id=f"approval_now_{int(not_opened)}_{leftover.id}",
                                       trigger="date", run_date=LATER)
     live_scheduler._scheduler.add_job(func=print, id=f"decline_next_{leftover.id}_1",
                                       trigger="date", run_date=LATER)
@@ -147,8 +145,6 @@ def test_no_old_engine_job_is_armed_for_a_new_engine_session(app, live_scheduler
     for session in (opened, not_opened):
         live_scheduler.schedule_instance_jobs(int(session), coach_id, now=NOW)   # the derivation, per occurrence
     assert _jobs(live_scheduler, not_opened) == [] and _jobs(live_scheduler, opened) == []
-    assert live_scheduler.arm_invitations_now(int(not_opened), coach_id) is False
-    assert live_scheduler.arm_approval_now(int(not_opened), coach_id, leftover.id) is False
     assert _jobs(live_scheduler, not_opened) == []
 
 

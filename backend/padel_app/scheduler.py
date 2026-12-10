@@ -318,12 +318,6 @@ def _on_new_engine(instance) -> bool:
     return instance is not None and engine_for(instance) == "new"
 
 
-def _instance_on_new_engine(instance_id: int) -> bool:
-    from padel_app.models import LessonInstance
-
-    return _on_new_engine(LessonInstance.query.get(instance_id))
-
-
 def _drop_old_instance_jobs(instance) -> None:
     """Remove every old-engine job of one occurrence (rule 18, CONFIG-78): its reminder and invitation
     start, its past-due pass, its asks and follow-ups, its invite-now, and the decline and approval jobs
@@ -388,93 +382,9 @@ def _run_trigger_invitations(instance_id: int, coach_id: int) -> None:
             app.logger.error("trigger_invitations(%s) failed: %s", instance_id, exc)
 
 
-def invite_now_job_id(instance_id: int) -> str:
-    return f"invite_now_{instance_id}"
-
-
-def approval_now_job_id(instance_id: int, vacancy_id: int) -> str:
-    return f"approval_now_{instance_id}_{vacancy_id}"
-
-
 # PAD-944 wave 2b: the three "now" arms below and their runners stay for their callers in
 # notification_service (approval, decline, invitations) and frontend_api (the attendance sheet), all
 # old-engine paths that wave 3b removes; each already refuses a new-engine session.
-
-
-def _arm_now(func, args, job_id: str) -> bool:
-    """PAD-733: run ``func(*args)`` on the scheduler that runs the jobs, as soon as it wakes, not in
-    the request that asked. With ``WORKER_SPLIT`` off that is this process's own scheduler thread;
-    with it on, this process only writes the shared store and the worker picks the job up within
-    ``WORKER_WAKE_SECONDS``. Returns False when no scheduler exists here (tests, CLI): the caller
-    then sends inline, as before. One id per target, so a repeated ask replaces the armed job.
-    The run time is the real wall clock, not ``utcnow_naive``: it is the scheduler's clock that
-    decides when a job is due (a pinned test clock would make the job look hours late, missed)."""
-    if _scheduler is None:
-        return False
-    from padel_app.tools.unit_of_work import active
-
-    if active():
-        # PAD-772b: inside a unit of work the caller's writes are not durable yet and the job reads with its
-        # own session, so it would find nothing and never retry (a vacancy's approval prompt was lost that
-        # way). The job is armed once the unit has really committed; a rollback drops it.
-        from padel_app.tools.after_commit import on_commit
-
-        on_commit(lambda: _add_one_shot(func, args, job_id))
-        return True
-    _add_one_shot(func, args, job_id)
-    return True
-
-
-def _add_one_shot(func, args, job_id: str) -> None:
-    """The scheduler job of ``_arm_now``: due at once, replacing a job armed under the same id."""
-    from apscheduler.triggers.date import DateTrigger
-
-    when = datetime.now(timezone.utc)
-    _scheduler.add_job(
-        func=func,
-        args=args,
-        trigger=DateTrigger(run_date=when, timezone="UTC"),
-        id=job_id,
-        replace_existing=True,
-        misfire_grace_time=300,
-    )
-
-
-def arm_invitations_now(instance_id: int, coach_id: int) -> bool:
-    """PAD-733 (invitations rule 1b): a decline or an attendance sheet that opens a spot inside the
-    invitation window starts its invitations from here, after the request's commit, instead of
-    fanning out inside the request. ``trigger_invitations`` starts only a never-started vacancy,
-    under its claim lock, so this job, the 2-minute sweep and ``invite_start`` never double-send. Rule 18
-    (CONFIG-78): nothing is armed for a new-engine session."""
-    if _instance_on_new_engine(instance_id):
-        return False
-    return _arm_now(_run_trigger_invitations, [instance_id, coach_id], invite_now_job_id(instance_id))
-
-
-def arm_approval_now(instance_id: int, coach_id: int, vacancy_id: int) -> bool:
-    """PAD-733 (invitations rule 1b): in semi-automatic mode a student's decline asks for the coach's
-    approval prompt from here. Building its queue ranks the coach's whole roster once per wave, which is
-    seconds of work on a large roster; the student's answer does not wait on it. PAD-764: one job per
-    vacancy, asking for that vacancy alone. With one id per class, a second decline while the first
-    job ran re-armed the same id and APScheduler skipped it (max_instances 1): no prompt, ever. Rule 18
-    (CONFIG-78): nothing is armed for a new-engine session."""
-    if _instance_on_new_engine(instance_id):
-        return False
-    return _arm_now(
-        _run_create_vacancy_approval_prompt, [vacancy_id, coach_id], approval_now_job_id(instance_id, vacancy_id)
-    )
-
-
-def _run_create_vacancy_approval_prompt(vacancy_id: int, coach_id: int) -> None:
-    app = _app
-    if app is None:
-        return
-    with app.app_context():
-        from padel_app.services.replacement_approval_service import create_vacancy_approval_prompt
-        try:
-            create_vacancy_approval_prompt(vacancy_id, coach_id)
-        except Exception as exc:
-            app.logger.error("create_vacancy_approval_prompt(%s) failed: %s", vacancy_id, exc)
 
 
 def _run_engine_tick() -> None:
@@ -1061,9 +971,3 @@ def cancel_instance_jobs(instance_id: int) -> None:
         except Exception:
             pass  # job may not exist — that's fine
 
-
-def reschedule_all_future_jobs(coach_id: int) -> None:
-    """PAD-944 wave 2b: nothing. A settings save used to re-derive the coach's old-engine jobs (PAD-478,
-    ``notifications.config`` rules 10a-10e); no old-engine job is derived any more. Kept only for
-    ``notification_service.update_config``'s call, which wave 3b removes with this function."""
-    return None

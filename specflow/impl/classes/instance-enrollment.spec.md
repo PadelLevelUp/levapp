@@ -369,7 +369,7 @@ three separate fields on it. Decision record:
 - **And** without the override the same cancellation is the same 2 / 2 tie and asks **left**, Ana's
   usual side: the override changed the answer
 
-#### CLASSES-INSTANCE-ENROLLMENT-21: A change re-counts the open spots (rule 13, PAD-551) — retired by PAD-944 wave 3b (proved only on the old engine's path, which is deleted; `notifications.config` rule 18)
+#### CLASSES-INSTANCE-ENROLLMENT-21: A change re-counts the open spots (rule 13, PAD-551) — retired by PAD-944 wave 3b (its only test drove the old engine's code, which is gone)
 - **Given** a class with one open freed spot asking left and a live round-1 invitation to a left
   student
 - **When** the coach sets a going player's side to left for this occurrence so that left is no

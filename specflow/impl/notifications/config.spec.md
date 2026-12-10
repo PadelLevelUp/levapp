@@ -455,6 +455,22 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
       - The coach setting a student's side for the class (`classes.instance-enrollment` rule 13): on a class
         that has ended, `OCCURRENCE_ENDED` as today; otherwise the side is written and nothing is re-counted
         or withdrawn (no engine is told).
+      - Enrolling a student, the attendance sheet marking an absent student present again, clearing an
+        absence, and a class edit: the presence is written and nothing else; no old vacancy is opened, closed
+        or reconciled and no pending join request is moved. A coach's add to one occurrence still tells the
+        student (PAD-330), whatever the engine.
+      - The student's answer to an attendance request (`POST /notify/respond_reminder`): `{"action": "expired"}`
+        and the bubble settles, as for a class that is over; "may confirm" is false and "come back" none.
+      - The student cancelling their attendance: 409 "Class has already started", as today for a started
+        class.
+      - The student's answer to the sorry's waiting-list offer (`POST /notify/respond_waiting_list`):
+        `{"action": "expired"}` and the offer settles as expired, as for a class that is over. On a new-engine
+        session a "no" still settles the offer and answers `declined`.
+      - The coach putting a student on the class's waiting list for one occurrence: 409 `class_closed`, the
+        engine's own answer for a session that has started (invitations rule 20), so both agree. Taking a row
+        off the list is unchanged (the row is deactivated, on any class).
+      - A configuration save: no old pending approval is released, no old open spot re-timed and no old job
+        rescheduled; `rescheduleFailed` is never set. A coach on `new` is re-planned as before.
     - **The old engine never acts on a new-engine session** (one with an engine session row): its tick
       (`process_invitation_batches` and its helpers) and its jobs skip it at every entry.
     - **The old engine's two global jobs are retired (PAD-944 wave 2a).** With every coach drained, no
@@ -1120,8 +1136,8 @@ test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_the_tick_materi
 
 #### NOTIFICATIONS-CONFIG-81: The old engine's tick and jobs never act on a new-engine session (rule 18)
 Given an open old-engine vacancy on an occurrence that has an engine session row (left over from before the
-switch), when `process_invitation_batches` runs and an old start, decline or approval job fires for it,
-then nothing is sent, opened or closed for that occurrence.
+switch), when `process_invitation_batches` runs, then nothing is sent, opened or closed for that occurrence
+(the old start, decline and approval jobs are gone with their code, PAD-944 wave 3b).
 test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_the_old_engine_never_acts_on_a_new_engine_session`
 
 #### NOTIFICATIONS-CONFIG-82: A switched coach's calendar reads the engines of its classes in one query (rule 18)
@@ -1236,6 +1252,22 @@ accepts that student's pending request, and the coach sets another student's sid
 and the accept are refused `class_closed` (the pending request stays as it was, or is superseded as for a
 closed class), and the side is written with no vacancy, invitation or engine row created.
 test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_join_requests_and_the_coachs_side_give_the_neutral_answer`
+
+#### NOTIFICATIONS-CONFIG-98: Enrolment and the attendance sheet write only the presence for a class with no engine session (rule 18)
+Given a class that has not started and has no engine session row, with an open old vacancy left for an absent
+student, when the coach adds another student to that occurrence and the sheet marks the absent student present
+again, then both presences are written, the added student gets the "added to a class" message, and the old
+vacancy is neither closed nor reconciled; no engine session row is created.
+test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_enrolment_and_the_sheet_write_only_the_presence`
+
+#### NOTIFICATIONS-CONFIG-99: The student's answers and the waiting list give the neutral answer for a class with no engine session (rule 18)
+Given a class that has not started and has no engine session row, with its regular reminded and another
+student offered its waiting list, when the regular answers the attendance request "yes", the regular cancels,
+the other student answers the offer "yes", and the coach puts a third student on the class's waiting list,
+then the answer is `expired`, the cancel 409, the offer `expired`, and the coach's add 409 `class_closed`;
+"may confirm" reads false and "come back" none; no waiting-list row, vacancy, invitation or engine session
+is written.
+test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_the_students_answers_and_the_waiting_list_give_the_neutral_answer`
 ### Decided
 - **Occurrences no engine runs after PAD-944 wave 2a; the drain (rule 18): no class drains any more (the lead,
   10 Dec 2026, PAD-944 wave 6; the owner can reverse it).** The drain was the swap plan's and the coordinator's

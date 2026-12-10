@@ -212,34 +212,7 @@ def enrol(player_id, instance, source, *, invited=True, confirmed=False, validat
         presence.confirmed = True
         record_response(presence, "confirmed", recorded_by="system")
     elif (created or returning) and not new_engine:
-        # PAD-271 (notifications.invitations rule 13): a spot was taken, so a
-        # vacancy the capacity no longer supports closes in the same unit of
-        # work. PAD-316: a returning player also reclaims their OWN vacancy,
-        # whose premise — that they left — is void, and which capacity alone
-        # would not close while the class has spare room.
-        from padel_app.services.notification_service import (
-            _close_vacancy, _open_vacancy_for, _publish_retired, _recount_open_spots, reconcile_vacancies,
-            vacancy_for_joiner,
-        )
-
-        retired = []
-        if returning:
-            own = _open_vacancy_for(instance.id, player_id)
-            if own is not None:
-                retired = _close_vacancy(own, player_id)
-        _publish_retired(retired)  # PAD-499: queued now, sent by the next commit (this enrolment's)
-        # PAD-805 (invitations rules 2d and 13): the coach's hand on one occurrence closes the spot
-        # of the student's side when capacity closes one, as an accepted join request does
-        # (PAD-715), and re-counts the spots left open with the student going, in this same one
-        # commit. Spots are locked only with SKIP LOCKED, so a "yes" deciding on one never waits.
-        coach = primary_coach(instance) if source == "coach" else None
-        preferred = vacancy_for_joiner(instance, coach.id, player_id) if coach is not None else None
-        reconcile_vacancies(
-            instance, filled_by_player_id=player_id, preferred_id=preferred.id if preferred else None,
-        )
-        if coach is not None:
-            _publish_retired(_recount_open_spots(instance, coach.id))
-
+        # PAD-944 3b (notifications.config rule 18): no old vacancy is closed or reconciled any more.
         # PAD-330: the coach's own hand on ONE occurrence — an instance-level add
         # or putting back someone who had cancelled — tells the student. Only
         # `coach`: `roster` is materialisation, which would send one message per
@@ -254,17 +227,6 @@ def enrol(player_id, instance, source, *, invited=True, confirmed=False, validat
             )
     commit_or_flush()
     db.session.expire(instance, ["presences"])
-    from padel_app.services.engine_switch import engine_for
-
-    if source == "coach" and (created or returning) and engine_for(instance) != "new":
-        # PAD-805 (join-requests rule 20): a pending request whose side just lost its last spot
-        # waits on that side's list, as on the fill path, which also runs it after the enrolment's
-        # commit (it commits its own move). An occurrence created under `unit_of_work` has no
-        # request yet, so it returns before any commit there. A new-engine session runs it once the
-        # engine placed the student (join-requests NJ4, engine_entry.coach_added).
-        from padel_app.services.class_join_request_service import move_side_requests_to_waiting_list
-
-        move_side_requests_to_waiting_list(instance, filled_by_player_id=player_id)
     return presence
 
 
@@ -957,23 +919,6 @@ def add_presences(lesson_instance, payload):
             presence_obj.justification = None
         presence_obj.save()
 
-        # PAD-316: the coach reversing their own absent mark is a return too.
-        # Marking someone absent frees their spot and the engine opens a vacancy
-        # for it; marking them present again restored the count but left that
-        # vacancy standing, so the engine went on offering a seat the class no
-        # longer had. Capacity alone will not close it while the class has spare
-        # room — the vacancy names a player who is no longer absent, and that is
-        # what makes it stale, not the arithmetic.
-        if was_absent and presence_obj.status != "absent":
-            from padel_app.services.notification_service import (
-                _close_vacancy, _open_vacancy_for, _publish_retired, reconcile_vacancies,
-            )
-
-            own = _open_vacancy_for(lesson_instance.id, player_id)
-            retired = _close_vacancy(own, player_id) if own is not None else []
-            _publish_retired(retired)  # PAD-499: queued now, sent by the next commit
-            reconcile_vacancies(lesson_instance, filled_by_player_id=player_id)
-
         created_presences.append(presence_obj)
 
     return created_presences
@@ -987,9 +932,7 @@ def _clear_presence(lesson_instance, presence_obj):
     """PAD-567: reset one row to the never-answered shape and undo what a mark did.
 
     - An absence gave the seat up: the row holds it again (`effective_filled_spots`
-      counts it), her own open vacancy closes and its live invitations are retired,
-      then the class's vacancies are reconciled — the path `add_presences` runs for
-      absent → present.
+      counts it). (PAD-944 3b: no old vacancy is closed or reconciled any more.)
     - A cleared row is validated no more, so a validated class comes back to the
       backlog by construction (rule 18 reads the rows).
     - She is reminder-eligible again (`notifications.reminders` rule 23 reads `status`
@@ -997,7 +940,6 @@ def _clear_presence(lesson_instance, presence_obj):
       itself sends her nothing and arms nothing (owner decision 2026-10-10; the PAD-567
       late ask that re-armed the chain was removed).
     """
-    was_absent = presence_obj.status == "absent"
     presence_obj.status = None
     presence_obj.justification = None
     presence_obj.validated = False
@@ -1006,15 +948,6 @@ def _clear_presence(lesson_instance, presence_obj):
     presence_obj.recorded_by = None
     presence_obj.confirmed = False
     presence_obj.save()
-    if was_absent:
-        from padel_app.services.notification_service import (
-            _close_vacancy, _open_vacancy_for, _publish_retired, reconcile_vacancies,
-        )
-        own = _open_vacancy_for(lesson_instance.id, presence_obj.player_id)
-        retired = _close_vacancy(own, presence_obj.player_id) if own is not None else []
-        _publish_retired(retired)  # PAD-499: queued now, sent by the next commit
-        reconcile_vacancies(lesson_instance, filled_by_player_id=presence_obj.player_id)
-        db.session.commit()
 
 
 def create_lesson_helper(data, *, notify_students=True):
@@ -1803,7 +1736,6 @@ def edit_class_service(data):
     except (TypeError, ValueError):
         lesson_id = None
     _lesson = Lesson.query.get(lesson_id) if lesson_id else None
-    lesson_cap_before = (_lesson.max_players or 0) if _lesson else 0
     free_before = {inst.id: _free_places(inst) for inst in _future_occurrences([lesson_id])}
 
     from padel_app.services.engine_store import deferred_plans
@@ -1828,8 +1760,6 @@ def edit_class_service(data):
     # PAD-928: the edit is written, so the students it took off are told (best-effort, per student).
     _send_removal_notices(owed)
 
-    from padel_app.services.notification_service import vacancies_after_class_edit
-
     db.session.expire_all()
     seen = set()
     candidates = _future_occurrences([lesson_id, _edited_lesson_id(result, _lesson)])
@@ -1846,15 +1776,7 @@ def edit_class_service(data):
             if not _instance_is_over(inst, None):
                 deferred.add(str(inst.id))
             continue
-        before = free_before.get(inst.id)
-        if before is None:
-            # Materialised by this edit: before it, the occurrence had the lesson's capacity.
-            before = lesson_cap_before - inst.effective_filled_spots
-        try:
-            vacancies_after_class_edit(inst, place_freed=_free_places(inst) > before)
-        except Exception:  # noqa: BLE001 — the edit is committed; the tick reconciles later
-            db.session.rollback()
-            _log_exception("PAD-552: vacancies after the edit of instance %s failed", inst.id)
+        # PAD-944 3b (notifications.config rule 18): a date with no engine session is left as it is.
     _replan_once(deferred)
     return result, status
 

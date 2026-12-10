@@ -135,9 +135,6 @@ def save_config():
     # PAD-672 (rule 3a): the switch to semi-automatic turned automatic acceptance off.
     if getattr(config, "auto_accept_turned_off", False):
         payload["notice"] = "auto_accept_off"
-    # PAD-478 (notifications.config rule 10c): saved, but the jobs were not re-armed.
-    if getattr(config, "reschedule_failed", False):
-        payload["rescheduleFailed"] = True
     # PAD-478 (rule 10f) as PAD-944 wave 3a leaves it (CONFIG-92): nothing is past due on the new engine;
     # the empty list keeps the shape App Store builds 35-39 read.
     if "reminderTiming" in data:

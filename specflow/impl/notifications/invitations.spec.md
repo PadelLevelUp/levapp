@@ -1236,7 +1236,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **And** when the other student declines too, the vacancy advances to Round 2 instead of
   re-inviting either of them
 
-#### NOTIFICATIONS-INVITATIONS-38: The widest round is capped at the eligibility bar — retired by PAD-944 wave 3b (proved only on the old engine's path, which is deleted; `notifications.config` rule 18)
+#### NOTIFICATIONS-INVITATIONS-38: The widest round is capped at the eligibility bar — retired by PAD-944 wave 3b (its only test drove the old engine's code, which is gone)
 - **Given** a coach whose eligibility is `[{level, within_n_of_class, value: 1}]`
 - **And** a vacancy whose earlier rounds have all been exhausted
 - **When** the engine advances to the round whose `invitation_groups` entry has no rules

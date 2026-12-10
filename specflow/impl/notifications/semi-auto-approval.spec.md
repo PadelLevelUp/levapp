@@ -314,13 +314,13 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **Then** every vacancy answers "stale", nothing is sent, and the vacancy stays "pending"; a yes on
   bundle B sends
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-17: The class shows every pending prompt, oldest spot first (rule 12, PAD-765) — retired by PAD-944 wave 3b (proved only on the old engine's path, which is deleted; `notifications.config` rule 18)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-17: The class shows every pending prompt, oldest spot first (rule 12, PAD-765) — retired by PAD-944 wave 3b (its only test drove the old engine's code, which is gone)
 - **Given** semi-automatic mode and a class where case 7 declined on 14 Oct and case 8 on 21 Oct,
   each prompt in its own bundle, neither answered
 - **When** the coach opens the class (web or iOS)
 - **Then** the class shows two approval cards, case 7's bundle first, then case 8's
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-18: The list is the class as it is now (rule 12b, PAD-765) — retired by PAD-944 wave 3b (proved only on the old engine's path, which is deleted; `notifications.config` rule 18)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-18: The list is the class as it is now (rule 12b, PAD-765) — retired by PAD-944 wave 3b (its only test drove the old engine's code, which is gone)
 - **Given** a pending prompt whose stored queue lists case 9
 - **When** the coach adds case 9 to the class and opens it
 - **Then** case 9 is not in the queue the class view shows
