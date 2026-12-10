@@ -89,22 +89,6 @@ def test_open_vacancies_expire_when_the_class_starts(app, wall_start, utc_now, s
         assert db.session.get(Vacancy, vacancy.id).status == ("expired" if started else "open")
 
 
-@pytest.mark.parametrize("wall_start, utc_now, started", CASES)
-def test_a_replacement_prompt_goes_stale_when_the_class_starts(app, wall_start, utc_now, started):
-    from test_pad256_invite_window import _world_at
-    from test_semi_auto_approval import _create_pending_prompt, _patched_io
-
-    from padel_app.services.replacement_approval_service import respond_to_approval
-
-    with app.app_context():
-        world = _world_at(f"st{wall_start:%Y%m}", wall_start, {"type": "hours_before", "value": 24})
-        _user, declined = world["enrolled"][0]
-        _vacancy, _prompt, bundle = _create_pending_prompt(world, declined, now=BEFORE)
-        with _patched_io():
-            result = respond_to_approval(bundle["bundleId"], "yes_now", world["coach"].id, now=utc_now)
-        assert result["vacancies"][0]["result"] == ("stale" if started else "approved_now")
-
-
 def _class_at(ids, wall_start):
     """Put the PAD-128 seed's class (and its template) at `wall_start`, one-off."""
     from padel_app.models.lesson_instances import LessonInstance

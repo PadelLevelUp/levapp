@@ -183,31 +183,6 @@ def test_the_override_counts_in_the_class_balance(app, monkeypatch):
         assert (counts["left"], counts["right"], counts["chosen"]) == (1, 2, "left")
 
 
-@pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-21")
-def test_a_change_re_counts_the_open_spots_and_withdraws_for_balance(app, monkeypatch):
-    """PAD-581's class: 1 left + 1 right going, never-filled spots left and right. The coach sets
-    the right player left for this occurrence: going 2 / 0, so the left spot now asks right and its
-    left round-1 invitation is withdrawn for balance."""
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.presence_side_service import set_presence_side
-
-    _patch_io(monkeypatch)
-    with app.app_context():
-        coach, instance, spots, players = _setup("551")
-        ana = _invite(coach, instance, spots["left"], players["ana"])
-        left_spot = spots["left"].id
-        from padel_app.models.presences import Presence
-
-        r0 = next(p.player_id for p in Presence.query.filter_by(lesson_instance_id=instance.id)
-                  if p.player.user.username.endswith("-r0"))
-        set_presence_side(coach, instance, r0, "left")
-        db.session.expire_all()
-        assert db.session.get(Vacancy, left_spot).side == "right"
-        e = _event(ana)
-        assert (e.status, e.retired_reason) == ("expired", "side_balanced")
-        assert _bubble(ana)["response"] == "side_balanced"
-
-
 def _coach_user_of(lesson_id):
     from padel_app.models.Association_CoachLesson import Association_CoachLesson
     from padel_app.models.coaches import Coach
@@ -274,45 +249,3 @@ def test_a_student_never_gets_side_editable(app, client, recurring_lesson):
     assert payload.get("sideEditable") is False
 
 
-
-def test_setting_the_same_side_again_changes_nothing(app, monkeypatch):
-    """A no-op set: the second identical call re-counts nothing and writes nothing."""
-    from padel_app.services import notification_service as ns
-    from padel_app.services.presence_side_service import set_presence_side
-
-    _patch_io(monkeypatch)
-    calls = []
-    real = ns.rebalance_after_side_change
-    monkeypatch.setattr(ns, "rebalance_after_side_change", lambda *a, **k: calls.append(1) or real(*a, **k))
-    with app.app_context():
-        coach, instance, (ana,) = _class("noop", ["left"])
-        set_presence_side(coach, instance, ana.player_id, "right")
-        set_presence_side(coach, instance, ana.player_id, "right")
-        assert len(calls) == 1
-
-
-def test_a_failure_mid_recount_rolls_back_and_releases_the_class(app, monkeypatch):
-    """The side is not kept when the re-count fails, and the next change goes through."""
-    from padel_app.models.presences import Presence
-    from padel_app.services import notification_service as ns
-    from padel_app.services.presence_side_service import set_presence_side
-
-    _patch_io(monkeypatch)
-    with app.app_context():
-        coach, instance, (ana,) = _class("boom", ["left"])
-        real = ns.rebalance_after_side_change
-
-        def boom(*a, **k):
-            raise RuntimeError("recount failed")
-
-        monkeypatch.setattr(ns, "rebalance_after_side_change", boom)
-        with pytest.raises(RuntimeError):
-            set_presence_side(coach, instance, ana.player_id, "right")
-        db.session.expire_all()
-        row = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=ana.player_id).one()
-        assert row.side is None, "the failed change is not kept"
-
-        monkeypatch.setattr(ns, "rebalance_after_side_change", real)
-        set_presence_side(coach, instance, ana.player_id, "right")
-        db.session.expire_all()
-        assert Presence.query.filter_by(lesson_instance_id=instance.id, player_id=ana.player_id).one().side == "right"

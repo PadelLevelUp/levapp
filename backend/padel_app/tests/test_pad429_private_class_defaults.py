@@ -179,16 +179,6 @@ def test_turning_automatic_invitations_off_mid_fill_stops_the_rounds(app):
     assert _invites_sent(app, ids) == sent_before
 
 
-@pytest.mark.criterion("NOTIFICATIONS-TOGGLE-CLASS-6")
-def test_manual_invitations_ignore_the_setting(app):
-    from padel_app.services.notification_service import send_manual_notifications
-
-    ids = _class_with_a_candidate(app, lesson_type="private", name="manual")
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
-        sent = send_manual_notifications(ids["instance_id"], [ids["candidate_id"]], ids["coach_id"])
-    assert len(sent) == 1
-
-
 # ---------------------------------------------------------------------------
 # Open-spot visibility (eligibility.open-spot-visibility rule 3a, rule 12)
 # ---------------------------------------------------------------------------

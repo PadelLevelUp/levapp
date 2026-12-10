@@ -152,6 +152,9 @@ def test_spot_filled_renders_placeholders_for_a_superseded_request(app):
     with app.app_context():
         _add_player_to_instance(invited, db.session.get(LessonInstance, ids["instance_id"]))
         db.session.commit()
+        from padel_app.services.engine_entry import coach_added
+
+        coach_added(db.session.get(LessonInstance, ids["instance_id"]), [invited], fill=True)   # the engine's fill
 
     replies = [
         text for from_player, text, meta in _messages_for(app, ids, asker)
