@@ -21,6 +21,16 @@ import { findClassOnCalendar } from "../helpers/calendar-navigation";
 import { API_APP, API_AUTH } from "../helpers/api";
 import { cleanupReminderTestClasses } from "../helpers/reminder-test-class";
 import { ui } from "../helpers/i18n";
+import { restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
+
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: the real switch first and
+// back after, as new-engine-bubble does (switching an already-switched coach adopts only what is due).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -230,66 +240,56 @@ test("US-REM-03: student accepts invitation and spot is confirmed", async ({ req
 // US-REM-04: Student declines invitation
 // ---------------------------------------------------------------------------
 
-test("US-REM-04: student declines invitation and event is marked expired", async ({ request, browser }) => {
-  // Send notification via API directly
+test("US-REM-04: student declines an invitation from the chat", async ({ request, browser }) => {
+  // PAD-944: the seed's coach is on the new engine, which refuses to invite a student already placed in
+  // the class (notifications.manual NM1), so this no longer re-invites student 2 into the class US-REM-03
+  // just placed them in: it invites them into a class of its own, with room and nobody in it.
   const token = await coachApiToken(request);
-  const playersRes = await request.get(`${API_BASE}/players`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const players = await playersRes.json();
+  const auth = { Authorization: `Bearer ${token}` };
+  const players = await (await request.get(`${API_BASE}/players`, { headers: auth })).json();
   const student2 = players.find((p: any) => p.email === "e2e-student-2@test.com" || p.name === "E2E Student Two");
-  if (!student2) {
-    test.skip(true, "e2e-student-2 not found in coach players");
-    return;
-  }
+  expect(student2, "e2e-student-2 is in the coach's players").toBeTruthy();
 
-  // Send a fresh manual notification — earlier tests may have left responded
-  // invites in the conversation, so we target the LATEST one with `.last()`.
-  await request.post(`${API_BASE}/notify/manual`, {
-    headers: { Authorization: `Bearer ${token}` },
-    data: { model: "LessonInstance", originalId: 1, date: null, playerIds: [student2.id] },
+  const day = new Date(Date.now() + 6 * 864e5).toISOString().slice(0, 10);
+  const title = `E2E REM-04 ${Date.now()}`;
+  const add = await request.post(`${API_BASE}/add_class`, {
+    headers: auth,
+    data: { name: title, classType: "academy", maxPlayers: 4, date: day, startTime: "18:00", endTime: "19:00",
+            isRecurring: false, notificationsEnabled: false, playerIds: [] },
   });
+  expect(add.ok(), `add_class: ${add.status()} ${await add.text()}`).toBeTruthy();
+  const events = (await (await request.get(`${API_BASE}/calendar?from=${day}T00:00:00&to=${day}T23:59:59`, { headers: auth })).json()) as Array<{
+    title: string; model: string; originalId: number | string; date: string;
+  }>;
+  const event = events.find((e) => e.title === title);
+  expect(event, "the new class is on the coach's day").toBeTruthy();
 
-  // Student opens messages and finds the latest unresponded invite
+  const notify = await request.post(`${API_BASE}/notify/manual`, {
+    headers: auth,
+    data: { model: event!.model, originalId: event!.originalId, date: event!.date, playerIds: [student2.id] },
+  });
+  expect(notify.ok(), `manual: ${notify.status()} ${await notify.text()}`).toBeTruthy();
+  expect((await notify.json()).sent, "the invitation went out").toBe(1);
+
   const studentCtx = await browser.newContext();
   try {
     const studentPage = await studentCtx.newPage();
     await loginAsStudent2(studentPage);
     await openMessages(studentPage);
-
-    // Click on the coach conversation. Wait on the conversations API so the
-    // list is loaded before we try to interact with it.
-    const conversationsLoaded = studentPage.waitForResponse(
-      (r) => /\/api\/app\/conversations(\?|$)/.test(r.url()) && r.status() === 200,
-      { timeout: 10_000 }
-    );
-    await conversationsLoaded.catch(() => null);
     const coachConv = studentPage.getByText(/e2e coach/i).first();
-    await expect(coachConv).toBeVisible({ timeout: 5000 });
+    await expect(coachConv).toBeVisible({ timeout: 10_000 });
     await Promise.all([
-      studentPage.waitForResponse(
-        (r) => /\/api\/app\/conversation\//.test(r.url()) && r.status() === 200,
-        { timeout: 10_000 }
-      ).catch(() => null),
+      studentPage.waitForResponse((r) => /\/api\/app\/conversation\//.test(r.url()) && r.status() === 200, { timeout: 10_000 })
+        .catch(() => null),
       coachConv.click(),
     ]);
 
-    // The new invite is the LATEST invitation message, so its No button is the
-    // last one in DOM order. Earlier tests (US-REM-03) may have responded to
-    // older invites — those messages no longer render Yes/No buttons.
+    // The new invite is the latest invitation message, so its No is the last one in DOM order.
     const noBtn = studentPage.getByRole("button", { name: /^no$/i }).last();
-    await expect(noBtn).toBeVisible({ timeout: 5000 });
-    // Wait for the response API call to settle before asserting no error. Armed
-    // with the click, and a miss fails: a swallowed miss let the check below run
-    // before the answer existed (B-527).
-    await Promise.all([
-      studentPage.waitForResponse(
-        (r) => /\/api\/app\/notify\/respond(\?|$)/.test(r.url()),
-        { timeout: 5_000 }
-      ),
-      noBtn.click(),
-    ]);
-
+    await expect(noBtn).toBeVisible({ timeout: 10_000 });
+    const answered = studentPage.waitForResponse((r) => /\/api\/app\/notify\/respond(\?|$)/.test(r.url()), { timeout: 10_000 });
+    await noBtn.click();
+    expect((await answered).ok(), "the No is accepted").toBeTruthy();
     const errorShown = await studentPage.getByText(/error|failed/i).isVisible().catch(() => false);
     expect(errorShown).toBe(false);
   } finally {

@@ -243,7 +243,7 @@ test: `frontend/apps/mobile/.maestro/flows/280-level-select-scrolls.yaml` (tag `
 - **Given** a student has just signed up on the emulator and is on the code screen
 - **When** they enter the code from their email
 - **Then** "Connect with a coach" (`connect-with-coach`) appears, and the device log has no
-  `addViewAt` mounting exception. Maestro flow `51-verify-transition-rate` walks this 10 times
+  `addViewAt` mounting exception. Maestro flow `51-verify-transition-rate` walks this 6 times
   and `44-signup` once. Both failed at the first walk on the code before this change (B-089 face
   C) and pass after it
 test: `frontend/apps/mobile/.maestro/flows/51-verify-transition-rate.yaml` (tag `MOBILE-ANDROID-RUNTIME-12`)

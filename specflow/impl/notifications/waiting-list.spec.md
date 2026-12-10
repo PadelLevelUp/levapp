@@ -716,6 +716,18 @@ test: `backend/padel_app/tests/test_pad844_standing_list_bar.py` › `test_a_sta
 - **Then** on a new-engine session the student holds the coach's-list tier for the spot; on an old-engine session they are not in group 0 (rule 4a)
 test: `backend/padel_app/tests/test_pad844_standing_list_bar.py` › `test_a_coach_add_for_one_class_skips_the_bar_on_the_new_engine_only`
 
+#### NOTIFICATIONS-WAITING-LIST-48: On a new-engine class the coach's add publishes waiting_list_changed (rule 18)
+- **Given** a new-engine class, and a student on the coach's roster who is not in it
+- **When** the coach adds the student to that class's list, and then adds them again
+- **Then** the first add answers `added` and publishes one `waiting_list_changed` for the class to the student's user and the coach's user, as the old path does; the second answers `already_on_list` and publishes nothing
+test: `backend/padel_app/tests/test_waiting_list_engine_gaps.py` › `test_the_coachs_add_on_a_new_engine_class_tells_the_views`
+
+#### NOTIFICATIONS-WAITING-LIST-49: On a new-engine class the coach's "both" is stored as both (rule 18a)
+- **Given** a new-engine class and a student on the coach's roster
+- **When** the coach adds the student to that class's list with `side` `both`, and another with `left`
+- **Then** the rows store `both` and `left`, the engine reads the first as no side (any spot) and the second as left, and the class's list serves each row's side (so the "Ambos" chip shows)
+test: `backend/padel_app/tests/test_waiting_list_engine_gaps.py` › `test_the_coachs_both_is_stored_as_both`
+
 ### Notes
 - **[DEC 2026-09-04, PAD-124]** Wire `waiting_list_offer` as a third actionable message type in
   both web and mobile `MessageBubble`s, calling the existing `POST /api/app/notify/respond_waiting_list`.

@@ -306,7 +306,8 @@ def create_join_request_service(player, model, original_id, date_str, *, note=No
 
     if engine_for(instance) == "new":
         # PAD-918 (new-engine section NJ1): the engine answers the rest.
-        return _join_new_engine(player, instance, coach_id, requested_side(side, cp)[0], note, now)
+        named, check_side = requested_side(side, cp)
+        return _join_new_engine(player, instance, coach_id, named, note, now, check_side=check_side)
     if not passes_eligibility(cp, instance, coach_id, effective_eligibility(instance, coach_id, config)):
         _refuse("ineligible", "You do not meet this class's eligibility bar")
     side, check_side = requested_side(side, cp)
@@ -347,11 +348,13 @@ _ENGINE_SIDE = {"left": "L", "right": "R"}
 _APP_SIDE = {"L": "left", "R": "right"}
 
 
-def _join_new_engine(player, instance, coach_id, side, note, now):
+def _join_new_engine(player, instance, coach_id, side, note, now, *, check_side=False):
     """New-engine section NJ1 (CLASSES-JOIN-REQUESTS-36, 38): with direct join on (never for a
     semi-automatic coach, the mapping's rule 19), the request is the engine's ``DirectJoin``: placed at
     once (the request accepted), refused with a 409 for a hard reason (nothing written), or, for a soft
-    one (``ineligible``), left waiting for the coach with no reason given. Direct join off: it waits."""
+    one (``ineligible``), left waiting for the coach with no reason given. Direct join off: it waits, except
+    rule 20's side (CLASSES-JOIN-REQUESTS-60): a ``join-side`` client's left/right request whose side has no
+    open spot while another side has one is refused ``side_full``, read from NJ3's open spots, placing nobody."""
     from padel_app.invitation_engine import effects as fx
     from padel_app.invitation_engine import requests as rq
     from padel_app.services.engine_entry import handle
@@ -377,6 +380,12 @@ def _join_new_engine(player, instance, coach_id, side, note, now):
             db.session.commit()
             _publish_join_request_decided(row)
             return row, True
+    elif check_side and side in ("left", "right"):
+        from padel_app.services.engine_entry import open_sides
+
+        opened = open_sides(instance)
+        if opened and side not in opened:
+            _refuse("side_full", "No spot of that side is open", sides=sorted(opened), requestedSide=side)
     row = ClassJoinRequest(lesson_instance_id=instance.id, player_id=player.id, coach_id=coach_id,
                            status="pending", created_at=now, note=note, side=side)
     db.session.add(row)

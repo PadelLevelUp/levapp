@@ -36,6 +36,20 @@ Plan which exercises will be used in a specific class instance.
 
 9. The confirm body names the class and a list of numeric exercise ids: a body with no class, or with an id that is not a number, is 400. The list replaces the plan: an empty list clears it, and an id sent twice is stored once.
 
+10. **Whoever may read the class sees its plan, read-only (10 Dec 2026).** The class payload
+    (`POST /api/app/class_instance`) carries `plannedExercises`: one entry per planned exercise, in the
+    same order as `plannedExerciseIds`, with only what the coach's planned list shows: `id`, `name`,
+    `type`, `customType` and `difficulty`. It reaches every viewer the class is readable by
+    (`classes.detail-visibility` rules 3 and 5), the student included. Nothing else of the exercise
+    (description, diagram, notes, levels) and nothing of the coach's library or groups is in it.
+    Both shells render the planned list from it: a student sees the list read-only, with no add,
+    search or edit, and their sheet never calls `GET /exercises` or `GET /exercise-groups`, which stay
+    coach-only (`require_coach`). A coach's planning (rules 3-4) is unchanged. Why: a student's sheet
+    always read "Planeamento (0)" on web, because the list was built by looking each id up in the
+    coach-only library (403 for a student), and iOS showed no planning to a student at all, although
+    detail-visibility rule 3 lists planned exercises among what a student sees. Found on promotion
+    2's walk, 10 Dec 2026.
+
 ### Acceptance Criteria
 
 #### TRAINING-LESSON-PLANNING-1: Plan training for class
@@ -99,3 +113,24 @@ test: `backend/padel_app/tests/test_frontend_api_authz.py` › `test_confirm_tra
 - **When** A confirms training for that lesson and date
 - **Then** the answer is 200 and a LessonInstance row exists for that lesson and date
 - **And** the plan on it holds that exercise
+
+#### TRAINING-LESSON-PLANNING-11: The class payload carries the planned exercises' display fields, and nothing else of the library (rule 10)
+- **Given** a class whose coach planned exercise A, a student enrolled in it, and an exercise B of the same coach that is not planned
+- **When** the student and the coach each read the class (`POST /api/app/class_instance`)
+- **Then** both payloads carry `plannedExercises` with exactly A, as `id`, `name`, `type`, `customType` and `difficulty`
+- **And** no description, diagram, notes or levels of A, and nothing of B, is in either payload
+test: `backend/padel_app/tests/test_student_planned_exercises.py` › `[TRAINING-LESSON-PLANNING-11]`
+
+#### TRAINING-LESSON-PLANNING-12: A student's class sheet lists the planned exercises read-only, without the coach's library (rule 10)
+- **Given** a class with one planned exercise, opened by an enrolled student
+- **When** the sheet renders, on web and on iOS
+- **Then** it reads "Planeamento (1)" with the exercise's name, and offers no add or edit
+- **And** the student's sheet makes no request to `/exercises` or `/exercise-groups`, while the coach's sheet still plans as before
+test: `frontend/apps/web/src/components/calendar/ClassPlanningSection.student.test.tsx` › `[TRAINING-LESSON-PLANNING-12]`, `frontend/apps/mobile/src/features/calendar/planning-section-student.test.tsx` › `[TRAINING-LESSON-PLANNING-12]`
+
+#### TRAINING-LESSON-PLANNING-13: The iOS planning list names each exercise's type and difficulty in the user's language, as the web does (rule 3)
+- **Given** a planned exercise of type `attack` and difficulty 2, on iOS in Portuguese
+- **When** the class screen's planning list renders it
+- **Then** its badges read "Ataque" and "Básico" (`training.exerciseType.*`, `training.difficulty.*`, the keys the web uses), never the English "Attack" and "Basic"
+- **And** a type or difficulty with no key shows its raw value
+test: `frontend/apps/mobile/src/features/calendar/planning-section-badges.test.tsx` › `[TRAINING-LESSON-PLANNING-13]`

@@ -30,7 +30,7 @@ const payload = (extra: Record<string, unknown>) => ({
   participants: [me], presences: [{ playerId: "1", status: "present", attendanceState: "coming" }], ...extra,
 });
 
-async function sheet(instance: Record<string, unknown>, canManage = false) {
+async function sheet(instance: Record<string, unknown>, canManage = false, ready = /class-open-spots/) {
   api.getApprovalState.mockReset().mockResolvedValue({ state: "none" });
   api.getClassInstance.mockReset().mockResolvedValue(instance);
   render(
@@ -41,7 +41,8 @@ async function sheet(instance: Record<string, unknown>, canManage = false) {
     </QueryClientProvider>
   );
   await waitFor(() => expect(screen.getByTestId("class-detail-title")).toBeTruthy());
-  await waitFor(() => expect(screen.getByTestId("class-open-spots")).toBeTruthy());
+  // A full class has no open-spots line: wait for what the caller expects instead.
+  await waitFor(() => expect(ready.source === "class-open-spots" ? screen.getByTestId("class-open-spots") : (document.body.textContent ?? "").match(ready)).toBeTruthy());
   return document.body.textContent ?? "";
 }
 
@@ -58,3 +59,21 @@ describe("a student's sheet count equals the card's", () => {
     expect(text).toMatch(/1\/4/);
   });
 });
+
+/** calendar.event-detail rule 30: the empty line only when the list is empty and the count is 0. */
+describe("a student who is not in the class", () => {
+  const outsider = (participantCount: number) =>
+    payload({ participants: [], presences: [], participantCount, maxPlayers: 16 });
+
+  it("[CALENDAR-EVENT-DETAIL-51] reads the class's count without a 'no participants' line under it", async () => {
+    const text = await sheet(outsider(16), false, /16\/16/);
+    expect(text).toMatch(/16\/16/);
+    expect(screen.queryByTestId("participants-empty")).toBeNull();
+  });
+
+  it("[CALENDAR-EVENT-DETAIL-51] an empty class still says it has no participants", async () => {
+    await sheet(outsider(0), false, /0\/16/);
+    expect(screen.getByTestId("participants-empty")).toBeTruthy();
+  });
+});
+
