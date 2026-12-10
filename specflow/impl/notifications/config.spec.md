@@ -1136,8 +1136,8 @@ test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_the_tick_materi
 
 #### NOTIFICATIONS-CONFIG-81: The old engine's tick and jobs never act on a new-engine session (rule 18)
 Given an open old-engine vacancy on an occurrence that has an engine session row (left over from before the
-switch), when `process_invitation_batches` runs and an old start, decline or approval job fires for it,
-then nothing is sent, opened or closed for that occurrence.
+switch), when `process_invitation_batches` runs, then nothing is sent, opened or closed for that occurrence
+(the old start, decline and approval jobs are gone with their code, PAD-944 wave 3b).
 test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_the_old_engine_never_acts_on_a_new_engine_session`
 
 #### NOTIFICATIONS-CONFIG-82: A switched coach's calendar reads the engines of its classes in one query (rule 18)
