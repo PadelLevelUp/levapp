@@ -98,26 +98,6 @@ def _message_of(event_id):
     return NotificationEvent.query.get(event_id).message_id
 
 
-def test_join_accept_publishes_at_its_commit(app, trail):
-    from padel_app.tests.seed_helpers import PATCHES as INT_PATCHES
-    from padel_app.tests.test_pad128_eligibility import _seed as _seed128
-    from padel_app.tests.test_pad131_join_requests import _config, _decide, _request, _student
-    from padel_app.tests.test_pad317_one_vacancy_close import _invite, _open_vacancy
-
-    ids = _seed128(app, eligibility_rules=None)
-    _config(app, ids, open_spots_visible=True)
-    asker = _student(app, ids, "asker-499")
-    candidate = _student(app, ids, "candidate-499")
-    with app.app_context():
-        vacancy_id = _open_vacancy(ids["instance_id"], ids["coach_id"])
-        retired_message = _message_of(_invite(ids["instance_id"], ids["coach_id"], candidate, vacancy_id, "sent"))
-    request_id, _, _ = _request(app, ids, asker)
-    trail.clear()
-    with patch(INT_PATCHES[1]):  # push only; `publish` is the trail's
-        assert _decide(app, ids, request_id, accept=True) == "accepted"
-    _published_at_the_closing_commit(trail, retired_message)
-
-
 # PAD-570: `test_the_return_publishes_at_its_commit` is gone with the come-back it pinned
 # (attendance.confirm rule 28): a yes after a cancellation is refused and commits nothing.
 

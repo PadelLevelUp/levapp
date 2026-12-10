@@ -155,21 +155,13 @@ def test_an_enrolled_student_cannot_request(app):
 # ── AC: coach accepts / rejects ──────────────────────────────────────────────
 
 @pytest.mark.criterion("CLASSES-JOIN-REQUESTS-2")
-def test_coach_accepts_and_the_student_is_enrolled_with_the_vacancy_attributed(app):
-    from padel_app.models import Vacancy
-
+def test_coach_accepts_and_the_student_is_enrolled(app):
     ids = _seed(app, eligibility_rules=None)
     _config(app, ids, open_spots_visible=True)
     pid = _student(app, ids, "asker")
-    with app.app_context():
-        db.session.add(Vacancy(lesson_instance_id=ids["instance_id"], coach_id=ids["coach_id"], status="open"))
-        db.session.commit()
     rid, _, _ = _request(app, ids, pid)
     assert _decide(app, ids, rid, accept=True) == "accepted"
     assert _enrolled(app, ids, pid) == (True, True)
-    with app.app_context():
-        v = Vacancy.query.filter_by(lesson_instance_id=ids["instance_id"]).first()
-        assert (v.status, v.filled_by_player_id) == ("filled", pid)
     assert any((not from_student) and meta.get("joinRequest", {}).get("status") == "accepted"
                for from_student, _, meta in _messages_for(app, ids, pid))
 

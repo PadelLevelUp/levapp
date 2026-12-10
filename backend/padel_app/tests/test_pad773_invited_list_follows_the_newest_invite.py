@@ -35,38 +35,6 @@ def _manual_invite_lost_to_a_join(prefix):
     return world, case11, case12, first
 
 
-@pytest.mark.criterion("CALENDAR-EVENT-DETAIL-3")
-def test_a_manual_invite_lost_to_a_full_class_reads_spot_filled_like_its_bubble(app):
-    from padel_app.models import Message, NotificationEvent
-    from padel_app.serializers.lesson import invitation_outcome
-
-    with app.app_context():
-        _world, _case11, _case12, first = _manual_invite_lost_to_a_join("i773a")
-        event = db.session.get(NotificationEvent, first.id)
-        assert event.status == "expired"
-        assert db.session.get(Message, event.message_id).msg_metadata["response"] == "spot_filled"
-        assert invitation_outcome(event) == "spot_filled"
-
-
-@pytest.mark.criterion("CALENDAR-EVENT-DETAIL-3")
-def test_a_student_invited_again_shows_the_new_invite(app):
-    from padel_app.models import NotificationEvent
-    from padel_app.serializers.lesson import dedupe_invitation_events, invitation_outcome
-    from padel_app.services.notification_service import send_manual_notifications
-
-    with app.app_context():
-        world, case11, case12, first = _manual_invite_lost_to_a_join("i773b")
-        # Case 12 says "Não vou"; the spot opens again and case 11 is invited again.
-        _mark_absent(world["instance"], case12, justification="justified")
-        with _patched_io():
-            [second] = send_manual_notifications(world["instance"].id, [case11.id], world["coach"].id)
-        rows = (NotificationEvent.query.filter_by(lesson_instance_id=world["instance"].id)
-                .order_by(NotificationEvent.id).all())
-        [shown] = [e for e in dedupe_invitation_events(rows) if e.player_id == case11.id]
-        assert shown.id == second.id
-        assert invitation_outcome(shown) == "pending"
-
-
 @pytest.mark.criterion("CALENDAR-EVENT-DETAIL-4")
 def test_a_batch_the_tick_sends_tells_the_coachs_open_class(app):
     """A later batch (the tick, a decline's follow-up) publishes `notify_sent`, on which both

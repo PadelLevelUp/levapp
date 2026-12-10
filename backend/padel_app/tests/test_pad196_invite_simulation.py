@@ -265,6 +265,11 @@ def test_routes_happy_path(app, client):
         jo = _add_student(ids["coach_id"], "jo", L["5"], "left")
         _enrol(alice, ids["instance_id"])
         db.session.commit()
+        from padel_app.models import EngineSession
+
+        # The not_planned case (N7): a class with no engine session, which _seed now adopts (PAD-944 wave 3b).
+        EngineSession.query.filter_by(lesson_instance_id=ids["instance_id"]).delete()
+        db.session.commit()
 
     headers = _auth_header(app, ids["coach_user_id"])
     res = client.post("/api/app/notify/invite_simulation",

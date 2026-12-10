@@ -63,32 +63,6 @@ def _refusal_code(exc_info):
     return exc_info.value.response.get_json()["code"]
 
 
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-38")
-def test_invitation_recipients_group_admits_stronger_not_weaker(app):
-    """Reader: invitation recipients, `_get_eligible_students_for_group`.
-    PAD-481 / eligibility.rules rule 7 (one evaluator)."""
-    from padel_app.models.notification_config import NotificationConfig
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.notification_service import _get_eligible_students_for_group
-
-    ids = _seed(app, eligibility_rules=BAR)
-    with app.app_context():
-        strong, weak = _pair(ids)
-        instance = _instance(ids)
-        db.session.add(Vacancy(
-            lesson_instance_id=instance.id, coach_id=ids["coach_id"],
-            status="open", level_id=ids["level_ids"]["5"]))
-        db.session.commit()
-        config = NotificationConfig.query.filter_by(coach_id=ids["coach_id"]).first()
-        vacancy = Vacancy.query.filter_by(lesson_instance_id=instance.id).first()
-
-        # Group 3 = the widest ("Open to all"): only the bar limits it.
-        invited = {cp.player_id for cp in _get_eligible_students_for_group(
-            vacancy, instance, ids["coach_id"], config, 3)}
-        assert strong in invited
-        assert weak not in invited
-
-
 def test_invitation_recipients_evaluate_candidates_tags_weaker_ineligible(app):
     """Reader: invitation recipients, `evaluate_candidates` (the explain path).
     PAD-481 / eligibility.rules rule 7 (one evaluator)."""

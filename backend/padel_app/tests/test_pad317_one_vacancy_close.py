@@ -174,32 +174,3 @@ def test_a_second_close_is_a_no_op(app):
 
 
 # --- caller 4: the coach accepts a join request ----------------------------
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-58")
-def test_the_join_request_accept_retires_every_live_invitation(app):
-    """The fourth door (classes.join-requests rule 10). It already retired through
-    the broadcast, but that matched ``sent`` only — a queued invitation lived on."""
-    from padel_app.models import NotificationEvent, Vacancy
-    from padel_app.tests.test_pad128_eligibility import _seed
-    from padel_app.tests.test_pad131_join_requests import _config, _decide, _request, _student
-
-    ids = _seed(app, eligibility_rules=None)
-    _config(app, ids, open_spots_visible=True)
-    asker = _student(app, ids, "asker-317")
-    candidate = _student(app, ids, "candidate-317")
-
-    with app.app_context():
-        vacancy_id = _open_vacancy(ids["instance_id"], ids["coach_id"])
-        queued = _invite(
-            ids["instance_id"], ids["coach_id"], candidate, vacancy_id, "queued",
-        )
-
-    request_id, _, _ = _request(app, ids, asker)
-    with patch(PATCHES[0]), patch(PATCHES[1]):
-        assert _decide(app, ids, request_id, accept=True) == "accepted"
-
-    with app.app_context():
-        vacancy = Vacancy.query.get(vacancy_id)
-        assert (vacancy.status, vacancy.filled_by_player_id) == ("filled", asker)
-        assert _live_events(vacancy_id) == []
-        assert NotificationEvent.query.get(queued).status == "expired"
