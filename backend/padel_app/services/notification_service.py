@@ -1404,22 +1404,6 @@ def _compare(value, op: str, threshold) -> bool:
     return value >= threshold
 
 
-def _ladder_distance(coach_id: int, level_id_a, level_id_b) -> int | None:
-    """Steps between two levels in the coach's ladder, or ``None`` — PAD-128.
-
-    Positional, never the raw ``display_order`` values, for all the reasons in
-    ``level_ladder.py`` (PAD-70). ``None`` when either level is absent from this
-    coach's ladder, which callers must read as "does not pass a level rule"
-    (eligibility.rules rule 6).
-    """
-    ladder = get_level_ladder(coach_id)
-    index_a = ladder_index(ladder, level_id_a)
-    index_b = ladder_index(ladder, level_id_b)
-    if index_a is None or index_b is None:
-        return None
-    return abs(index_a - index_b)
-
-
 def _group_rule_failures(
     rules: list,
     cp: Association_CoachPlayer,
@@ -2209,84 +2193,6 @@ def ordered_invite_rounds(
 # ---------------------------------------------------------------------------
 # Restriction checks
 # ---------------------------------------------------------------------------
-
-def next_ask_time(instance, player_id, *, config=None, now=None):
-    """When this student should be asked whether they are coming, or ``None``.
-
-    PAD-331. Reminder passes are a CHAIN: ``_maybe_rearm_reminder`` schedules the
-    next one only while the current pass reports ``more_due``. With the default
-    ``reminderCount`` of 1 the first pass reports ``False`` — everyone has had
-    their reminder — so the chain ends after one pass and the occurrence's job is
-    spent. Anyone who joins the class after that is never asked: a fresh add, a
-    coach re-add (PAD-318), or any other late arrival, with no cancellation
-    anywhere in the story. Removing the cap that skipped them is necessary and
-    not sufficient; something has to ASK.
-
-    ``None`` means nothing to do, for four honest reasons: the class is over or
-    cancelled, they have already answered, a reminder is still live and
-    unanswered (asking again is the noise PAD-49 and PAD-94 removed), or the
-    earliest permitted moment falls at/after the class start.
-
-    Otherwise: now, if sending is permitted now; else the next permitted instant.
-    It deliberately does NOT fall back to the occurrence's configured fire time —
-    that time is usually in the past for exactly the cases this fixes, and
-    deferring to it would reinstate the bug on the path hardest to test.
-    """
-    from padel_app.services import reminder_attempt_service as attempts
-
-    _now = now or utcnow_naive()
-    if instance is None or _instance_is_over(instance, _now):
-        return None
-
-    presence = Presence.query.filter_by(
-        lesson_instance_id=instance.id, player_id=player_id
-    ).first()
-    # PAD-546 (reminders rule 23): a coach's mark either way means nothing to ask.
-    if presence is None or presence.confirmed or presence.status is not None:
-        return None
-    if attempts.pending_attempts(instance.id, player_id):
-        return None
-    # PAD-622 (rule 23): an answer they gave stands even after a cleared mark; the pass would skip them.
-    if attempts.has_answered(instance.id, player_id):
-        return None
-
-    from padel_app.services.lesson_service import primary_coach
-
-    coach = primary_coach(instance)
-    if coach is None:
-        return None
-    # A plain read, never `get_or_create_config`: this runs inside every
-    # enrolment, which must not CREATE a coach's settings as a side effect —
-    # the PAD-330 lesson (`notify_student_added_to_class`). An unsaved row
-    # answers with the defaults the reminder pass would create and use.
-    _config = (
-        config
-        or NotificationConfig.query.filter_by(coach_id=coach.id).first()
-        or NotificationConfig(coach_id=coach.id)
-    )
-    restrictions = _config.get_restrictions()
-
-    # The ordinary reminder has not fired yet: it will ask them at the coach's
-    # configured moment, which is the whole point of configuring it. Arming here
-    # would ask a student the instant they are added — three weeks early for a
-    # class three weeks out, and exactly the noise the timing exists to avoid.
-    # This gap is only for students who join AFTER that pass has come and gone.
-    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
-
-    fire = _fire_time_utc(instance.start_datetime, _config.get_reminder_timing())
-    if fire is not None and fire > _now:
-        return None
-
-    when = _now
-    if not _check_restrictions(instance, coach.id, restrictions, now=when):
-        when = _next_quiet_hours_end(when, restrictions)
-        if when is None or not _check_restrictions(instance, coach.id, restrictions, now=when):
-            return None
-
-    if instance.start_datetime is not None and when >= wall_to_utc_naive(instance.start_datetime):
-        return None
-    return when
-
 
 _QUIET_BOUND = re.compile(r"^([01]\d|2[0-3]):(00|30)$")
 
@@ -4670,25 +4576,6 @@ def _on_new_engine(instance: LessonInstance) -> bool:
     from padel_app.services.engine_switch import engine_for
 
     return engine_for(instance) == "new"
-
-
-def _trigger_vacancy_for_player(
-    instance: LessonInstance,
-    coach_id: int,
-    player_id: int,
-) -> None:
-    """Create a vacancy for a player who declined and immediately trigger invitations."""
-    if _on_new_engine(instance):
-        return
-    # Avoid duplicate vacancies for the same departing player
-    existing = Vacancy.query.filter_by(
-        lesson_instance_id=instance.id,
-        original_player_id=player_id,
-        status="open",
-    ).first()
-    if not existing:
-        _create_vacancy_for_absent_player(instance, coach_id, player_id)
-    trigger_invitations(instance, coach_id)
 
 
 def _ensure_vacancy_for_player(
