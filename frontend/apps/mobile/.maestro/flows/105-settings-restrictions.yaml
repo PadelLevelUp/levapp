@@ -23,10 +23,15 @@ onFlowComplete:
     timeout: 15000
 - tapOn:
     id: "settings-nav-notifications"
-- extendedWaitUntil:
-    visible:
+# iOS (PAD-512 suite, 10 Dec): the restrictions sit below Auto-invite, reminders, eligibility and
+# open spots, off screen; Maestro on iOS lists only what is on screen, so an in-place wait never
+# sees the header. Scroll to it, centred.
+- scrollUntilVisible:
+    element:
       id: "settings-restrictions-header"
-    timeout: 15000
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
 - tapOn:
     id: "settings-restrictions-header"
 
@@ -125,6 +130,9 @@ onFlowComplete:
     element:
       id: "settings-back"
     direction: UP
+    # iOS, RN 0.88 (PAD-512, 10 Dec): the scroll stopped with the row under the header and the tap
+    # hit the header's back button (left Settings), as in flow 309. Centre it.
+    centerElement: true
 - tapOn:
     id: "settings-back"
 - extendedWaitUntil:
@@ -133,10 +141,15 @@ onFlowComplete:
     timeout: 10000
 - tapOn:
     id: "settings-nav-notifications"
-- extendedWaitUntil:
-    visible:
+# iOS (PAD-512 suite, 10 Dec): the restrictions sit below Auto-invite, reminders, eligibility and
+# open spots, off screen; Maestro on iOS lists only what is on screen, so an in-place wait never
+# sees the header. Scroll to it, centred.
+- scrollUntilVisible:
+    element:
       id: "settings-restrictions-header"
-    timeout: 15000
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
 - tapOn:
     id: "settings-restrictions-header"
 - scrollUntilVisible:
