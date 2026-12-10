@@ -710,7 +710,7 @@ test: `backend/padel_app/tests/test_pad920_engine_invitee_outcomes.py` › `test
 - **And** a student who was not invited gets `invitations: []`, while the class's coach still gets both rows
 test: `backend/padel_app/tests/test_student_sees_only_own_invitation.py` › `test_a_student_sees_only_their_own_engine_invitation`
 
-#### CALENDAR-EVENT-DETAIL-51: A student's own invitation row carries no tierSource or groupNumber (new-engine section ND4)
+#### CALENDAR-EVENT-DETAIL-53: A student's own invitation row carries no tierSource or groupNumber (new-engine section ND4)
 - **Given** a new-engine session where the coach invited a student by hand
 - **When** that student reads the class instance
 - **Then** their own row has no `tierSource` and no `groupNumber` key, while the coach's view of the same row has both keys
