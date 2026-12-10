@@ -2236,22 +2236,6 @@ def _in_quiet_window(local, restrictions) -> bool:
     return start <= m < end if start < end else (m >= start or m < end)
 
 
-def _next_quiet_hours_end(now, restrictions=None):
-    """The next instant quiet hours allow: the window's end on the club's clock (rule 6a).
-
-    Computed on the club's clock and handed back as the UTC instant everything else compares.
-    Outside the window it is ``now``.
-    """
-    local = now.replace(tzinfo=timezone.utc).astimezone(CLUB_TZ)
-    if not _in_quiet_window(local, restrictions):
-        return now
-    _, end_min = _quiet_window(restrictions)
-    end = local.replace(hour=end_min // 60, minute=end_min % 60, second=0, microsecond=0)
-    if end <= local:
-        end = end + timedelta(days=1)
-    return end.astimezone(timezone.utc).replace(tzinfo=None)
-
-
 def _held_only_by_quiet_hours(instance, coach_id, restrictions, *, now) -> bool:
     """B-200 (notifications.config rule 6d): the check refuses, and quiet hours are the ONLY
     reason — every other restriction would let the batch go."""

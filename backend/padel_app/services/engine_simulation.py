@@ -3,8 +3,9 @@
 For a session the new engine runs (an ``engine_sessions`` row; ``notifications.config`` rule 18) the
 "Understand invites" tutorial and its "why not this student" answer come from the engine's own dry run
 (``planner.evaluate``, engine-tiers rules 11-12, TIERS-9) on a hypothetical snapshot: the session as the
-store reads it, with the departing student no longer going. Nothing is written. Old-engine sessions keep
-``invite_simulation_service`` as it is (notifications.invite-simulation, new-engine section).
+store reads it, with the departing student no longer going. Nothing is written. A class with no engine
+session answers ``not_planned`` (notifications.invite-simulation N7); the old engine's simulation went in
+PAD-944 wave 3b.
 
 Public API
 ----------
