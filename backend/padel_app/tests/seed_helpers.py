@@ -147,3 +147,17 @@ def _new_engine_class(tag, lefts):
     db.session.commit()
     assert Vacancy.query.filter_by(lesson_instance_id=instance.id).count() == 0
     return coach, level, instance
+
+
+def _on_engine(instance, coach_id):
+    """Give a not-started class its engine session, as the switch's adoption does (PAD-944 wave 3b: a class
+    with no session answers the old engine's neutral "closed" since the old tails went, and every prod class
+    has one since wave 6). Its going roster regulars are placed; students added later reach the engine the
+    way the app adds them."""
+    from padel_app.services.engine_store import TableStore
+    from padel_app.services.engine_switch import _adopt
+    from padel_app.utils.dates import utcnow_naive
+
+    now = utcnow_naive()
+    _adopt(TableStore(clock=lambda: now), instance, coach_id, now)
+    db.session.commit()
