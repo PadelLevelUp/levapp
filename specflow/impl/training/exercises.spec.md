@@ -88,3 +88,11 @@ test: `frontend/packages/validation/src/index.test.ts` › `parses valid input` 
 - **And** they edit an exercise of theirs through `PUT /api/app/exercises/<id>` with the type `smash`, or with difficulty 0
 - **Then** each refused request answers 400 and writes nothing
 - **And** the valid exercise is created with 201
+
+#### TRAINING-EXERCISES-9: The iOS exercise library's cards name the type and difficulty in the user's language, as the web does (rules 1, 2, 3)
+- **Given** a coach's exercise of type `attack` and difficulty 2, and one of type `custom` with the custom type "Bandeja", on iOS in Portuguese
+- **When** the Exercises tab lists them
+- **Then** the first card's badges read "Ataque" and "2 · Básico" (`training.exerciseType.*`, `training.difficulty.*`, the keys the web uses), never "Attack" or "Basic"
+- **And** the custom exercise's type badge reads "Bandeja"; a type or difficulty with no key shows its raw value
+- **And** the tab's type and difficulty filters read the same keys
+test: `frontend/apps/mobile/src/features/training/exercises-tab-labels.test.tsx` › `[TRAINING-EXERCISES-9]`
