@@ -439,6 +439,9 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
       naming code that is gone; a missing id is not an error. The functions they called stay until
       PAD-944 wave 3b, called by nothing on a schedule. Precondition for a deploy: no coach on `old`
       (all six drained on prod, read 9 Dec 2026).
+    - **A row written without an engine is on `new` (PAD-944).** `notification_configs.engine_version`
+      defaults to `new`, in the model and in the database (migration `2fd357010352`), so a raw insert, an
+      import or a fixture never lands a coach on the retired engine. No existing row changes.
     - **A switched coach's calendar reads engines in one batch:** the store answers "which of these
       occurrences are new-engine" for many ids in one query, not one lookup per class.
     - **No old jobs for a new-engine session.** No old-engine job is armed for a new-engine session,
@@ -1151,6 +1154,12 @@ could not restore, and the recurring jobs registered are the others only (`engin
 `read_push_receipts` and the daily `prune_delivery_incidents`, `retention_sweep`, `finance_gcp_import`).
 test: `backend/padel_app/tests/test_pad944_old_global_jobs_retired.py` › `test_a_boot_that_runs_the_jobs_removes_the_old_global_jobs`
 
+
+#### NOTIFICATIONS-CONFIG-90: A configuration row written without an engine is on the new engine (rule 18)
+Given a `notification_configs` row inserted with no `engine_version` (a raw SQL insert naming only the coach),
+when it is read back, then its `engine_version` is `new`; and a `NotificationConfig` built in code without
+one is `new` too.
+test: `backend/padel_app/tests/test_pad944_engine_version_default.py` › `test_a_row_written_without_an_engine_is_on_the_new_engine`
 ### Decided
 - **A students'-list member skipped by the same-day restriction (rule 6e; PAD-958): rule 6e stands (the owner,
   9 Dec 2026).** The waiting list is not a bypass of the same-day restriction; nothing is built, and the
