@@ -666,16 +666,16 @@ def test_routes_happy_path(app, client):
                       json=_route_body(ids, alice), headers=headers)
     assert res.status_code == 200, res.data
     body = res.get_json()
-    assert body["spot"]["side"] == "left"
-    assert body["spot"]["levelCode"] == "5"
-    assert body["spot"]["levelSource"] == "player"
-    assert str(jo) in _queue_ids(body)
-    assert "evaluatedAt" in body and "gates" in body
+    # PAD-944 wave 3a (invite-simulation N7): the routes answer from the new engine only; this class has no
+    # engine session, so it is not planned: the engine's shape, no spot types, the not_planned gate.
+    assert (body["engine"], body["spotTypes"]) == ("new", [])
+    assert body["gates"] == [{"code": "not_planned", "blocked": True}]
+    assert "evaluatedAt" in body
 
     res = client.post("/api/app/notify/invite_simulation/explain",
                       json=_route_body(ids, alice, playerId=jo), headers=headers)
     assert res.status_code == 200, res.data
-    assert res.get_json()["stage"] == "invited"
+    assert res.get_json()["spotTypes"] == []
 
     # A departing player who is not enrolled is a 400, not a silent answer.
     res = client.post("/api/app/notify/invite_simulation",
