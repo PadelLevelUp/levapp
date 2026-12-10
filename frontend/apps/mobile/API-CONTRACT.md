@@ -51,7 +51,7 @@ Lessons / classes:
 | POST | `/api/app/add_class` | JWT | `{title, type, date, start_time, end_time, max_players, color, ...}` | serialize_calendar_event |
 | POST | `/api/app/edit_class` | None | `{id, model, date, ...}` | varies |
 | POST | `/api/app/remove_class` | None | `{id, model, occDate?, scope?}` | varies |
-| POST | `/api/app/class_instance/presences/confirm` | JWT | `{classInstance: id, presences: [...]}` | `{presences, notifiedPlayers, invitationsQueued, approvalBundle}` (PAD-733: with `invitationsQueued` the invitations go out from the scheduler and `notifiedPlayers` is empty) |
+| POST | `/api/app/class_instance/presences/confirm` | JWT | `{classInstance: id, presences: [...]}` | `{presences, notifiedPlayers, invitationsQueued}` (PAD-733: with `invitationsQueued` the invitations go out from the scheduler and `notifiedPlayers` is empty; PAD-944 wave 3b step 4: the sheet no longer returns `approvalBundle`) |
 | POST | `/api/app/class_instance/training/confirm` | JWT | `{classInstance: id, exerciseIds: string[]}` | `{plannedExerciseIds}` |
 
 Calendar blocks / events:
@@ -123,7 +123,7 @@ Exercises / training (all JWT):
 
 ### `/api/app/notify` — Notification engine (all JWT)
 
-Coach-only: `GET/POST /config`, `POST /toggle_class {model?, originalId*}`, `POST /manual {originalId*, playerIds*, model?, date?}`, `POST /send_reminders`, `GET /groups?originalId*`, `GET /activity`, `GET /waiting_list/<instance_id>`, `POST /coach_respond {notificationEventId*, action*: "yes"|"no"}`, `POST /approval/respond {bundleId*, action*: "yes_now"|"yes_at_window"|"dismiss"}`, `GET/POST /standing_waiting_list`, `DELETE /standing_waiting_list/<entry_id>`.
+Coach-only: `GET/POST /config`, `POST /toggle_class {model?, originalId*}`, `POST /manual {originalId*, playerIds*, model?, date?}`, `POST /send_reminders`, `GET /groups?originalId*`, `GET /activity`, `GET /waiting_list/<instance_id>`, `POST /coach_respond {notificationEventId*, action*: "yes"|"no"}`, `POST /approval/respond {bundleId*, action*: "yes_now"|"dismiss"}` (PAD-944 wave 5 step 3: `yes_at_window` is gone; an old bundle answers every spot "stale"), `GET/POST /standing_waiting_list`, `DELETE /standing_waiting_list/<entry_id>`.
 Any role: `POST /respond {notificationEventId*, action*}`, `POST /respond_reminder {lessonInstanceId*, action*}`, `POST /cancel_attendance {lessonInstanceId*}` (409 if past deadline; a second one on a row already `not_coming` answers `{action: "declined", proactive: false, duplicate: true}` and changes nothing, attendance.confirm rule 31), `POST /respond_waiting_list {lessonInstanceId*, action*}`, `POST /process_rounds`.
 
 ### `/api/notifications` — Push subscriptions (Web Push)
