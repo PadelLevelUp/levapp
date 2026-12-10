@@ -400,7 +400,7 @@ export default function NewEventScreen() {
             ) : null}
             <Text>
               {addEvent.isPending
-                ? "Creating…"
+                ? t("calendar.addClass.creating")
                 : t("calendar.addEvent.createEvent")}
             </Text>
           </Button>

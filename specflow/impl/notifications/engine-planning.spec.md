@@ -31,6 +31,16 @@ Stated as observable records; storage is the engine package's (PAD-902).
    const:ENGINE_RUN_EVERY in the background. It plans no
    invitation during quiet hours (D14), before `first_invite_at` or after `last_invite_at`
    (`notifications.engine-timeline` rules 1, 3, 6).
+1a. **A coach's class edit is one run per date (class-edit defect, 9 Dec 2026).** One class edit
+   (`POST /app/edit_class`, any scope) may add, remove or exclude students on several dates and change the
+   class itself. The requests it sends the engine on the way (`CoachAdded`, `CoachExcludes`, a same-hour close
+   on another session) apply their own effects at once, but none of them plans: each session they reach is
+   planned once, after the whole edit is written, together with every new-engine date the edit reached
+   (`lesson_service.edit_class_service`; the store's `plans` defers inside the edit, `engine_store.deferred_plans`).
+   Each date is planned in its own call, so one that fails leaves the others planned (with their outbox and
+   `classes.join-requests` NJ5), and an edit that raises still plans what its requests already wrote.
+   A request outside an edit plans as rule 1 says. On prod, an edit planned each date two or three times, each a
+   full plan, inside the coach's request (the case of 4 Dec 2026: nine dates, 87 s after the app gave up).
 2. **An invitation is for a student and a session (D1).** Never for a spot. One per student per
    session; reopening a sorry invitation from the waiting list (`notifications.engine-answers` rule 4)
    changes its offer, never adds a second.
@@ -447,6 +457,26 @@ Given a student told sorry who joined the students' list and who also passes a l
 spot of their type opens after the reminder hour, then they are a candidate of the students' list's tier
 and of no later tier.
 test: `backend/padel_app/tests/test_invitation_engine_planning.py` › `test_a_sorry_student_on_the_list_is_a_candidate_of_that_lists_tier_only`
+
+#### NOTIFICATIONS-ENGINE-PLANNING-49: A class edit plans each date it reached once (rule 1a)
+- **Given** a weekly new-engine class with eight materialised future dates and its regular on all of them
+- **When** the coach sends one "this and future" edit from the second date that removes the regular, adds another student and changes the start time
+- **Then** the planner runs exactly once for each of the class's eight future dates (the seven the edit changed, and the one before its boundary, which the edit re-plans as before), and for no other session
+- **And** after the edit each of those dates holds the same invitations, presences and exclusions as when every request planned on its own
+test: `backend/padel_app/tests/test_class_edit_plans_each_date_once.py` › `test_a_series_edit_plans_each_date_once`
+
+#### NOTIFICATIONS-ENGINE-PLANNING-50: A failing date or a failing edit leaves the rest planned (rule 1a)
+- **Given** the same class and edit as PLANNING-49
+- **When** the re-plan of one reached date raises
+- **Then** every other date the edit reached is planned once, and the edit still answers
+- **And** when the edit itself raises after its requests were applied, each date those requests reached is still planned once before the error goes up
+test: `backend/padel_app/tests/test_class_edit_plans_each_date_once.py` › `test_one_failing_date_leaves_the_others_planned` (+1 more)
+
+#### NOTIFICATIONS-ENGINE-PLANNING-51: An edit plans only its own class's dates (rule 1a)
+- **Given** two coaches' weekly new-engine classes, where one date of the first has the same id as the second's lesson
+- **When** the first coach edits that date alone (`scope: "single"`)
+- **Then** none of the second class's dates is planned
+test: `backend/padel_app/tests/test_class_edit_plans_each_date_once.py` › `test_a_single_date_edit_plans_no_other_class`
 
 ### Waves
 Cross-spec order: `notifications/_overview.md`, "Engine waves".

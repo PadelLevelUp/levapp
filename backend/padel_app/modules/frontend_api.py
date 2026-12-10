@@ -54,6 +54,7 @@ from padel_app.helpers.calendar_helpers import (
 from padel_app.helpers.dashboard_services import build_dashboard_payload
 
 from padel_app.services.lesson_service import (
+    EndBeforeStartError,
     get_or_materialize_instance,
     add_class_service,
     confirm_presences_service,
@@ -390,6 +391,13 @@ def _json_http_error(exc):
     Flask's default HTML error page would hide them.
     """
     return jsonify({"error": exc.description}), exc.code
+
+
+@bp.errorhandler(EndBeforeStartError)
+def _json_end_before_start(exc):
+    """classes.create rule 8e: add_class (and every path through add_class_service) refuses an end at or
+    before the start with the code the web form's refusal reads."""
+    return jsonify(EndBeforeStartError.body), 400
 
 
 @bp.errorhandler(NotNullableFieldError)

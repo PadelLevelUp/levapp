@@ -3,6 +3,15 @@ import { loginAsStudent } from "../helpers/auth";
 import { openDashboard } from "../helpers/navigation";
 import { GREETING_KEYS, uiIn } from "../helpers/i18n";
 
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: the real switch first and
+// back after, as new-engine-bubble does (switching an already-switched coach adopts only what is due).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
+
 /**
  * PAD-202 — the student dashboard speaks the coach home's design language.
  *
@@ -175,6 +184,7 @@ test.describe("PAD-202: student dashboard home", () => {
  * the unread badge are all driven by a genuine reminder message.
  */
 import { API_ROOT } from "../helpers/api";
+import { engineTick, restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
 import { deleteNewCleanupRows, cleanupRowIds, removeClassesOnDay } from "../helpers/cleanup";
 import {
   COACH_PASSWORD,
@@ -347,28 +357,52 @@ test.describe("PAD-236: chat-born asks reach the student's queue", () => {
     const coachJwt = await token(request, COACH_USERNAME, COACH_PASSWORD);
     const studentJwt = await token(request, STUDENT_USERNAME, STUDENT_PASSWORD);
 
-    // The seeded class the student is enrolled in — a materialised instance.
-    const { rows } = await studentDashboard(request, studentJwt);
-    const seeded = rows.find((r) => r.title === SEEDED_CLASS && typeof r.lessonInstanceId === "number");
-    expect(seeded, "seeded class row with an instance id").toBeTruthy();
+    // PAD-944: the seed's coach is on the new engine, where the offer comes from a real lost spot: a Yes
+    // into a full class is "sorry", and the engine's next run sends the waiting-list offer (engine-answers
+    // rule 4; engine_outbox sorry -> waiting_list_offer). A class of two with a left-sider going leaves one
+    // right place; a right-side filler and this (right-side) student are invited, the coach records the
+    // filler's yes, then the student's late yes is sorry.
+    const coachAuth = { Authorization: `Bearer ${coachJwt}` };
+    const studentAuth = { Authorization: `Bearer ${studentJwt}` };
+    const roster = (await (await request.get(`${API_ROOT}/app/coach_players`, { headers: coachAuth })).json()) as
+      Array<{ playerId: number; name: string; levelId: number | null }>;
+    const named = (name: string) => roster.find((p) => p.name === name)!;
+    const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+    const offerClass = `E2E PAD-236 Offer ${Date.now()}`;
+    const add = await request.post(`${API_ROOT}/app/add_class`, {
+      headers: coachAuth,
+      data: { name: offerClass, classType: "academy", maxPlayers: 2, levelId: named("E2E Student Two").levelId, date: day,
+              startTime: "17:00", endTime: "18:00", playerIds: [named("E2E Student Two").playerId], isRecurring: false,
+              notificationsEnabled: true },
+    });
+    expect(add.ok(), `add_class: ${add.status()}`).toBeTruthy();
+    const made = await add.json();
+    const ref = { model: made.model ?? "Lesson", originalId: made.originalId, date: day };
+    const notify = await request.post(`${API_ROOT}/app/notify/manual`, {
+      headers: coachAuth, data: { ...ref, playerIds: [named("Filler Player 16").playerId, named("E2E Student").playerId] },
+    });
+    expect((await notify.json()).sent, "both invited").toBe(2);
+    const detail = await (await request.post(
+      `${API_ROOT}/app/class_instance?model=${ref.model}&id=${ref.originalId}&date=${day}`, { headers: coachAuth })).json();
+    const invitations = detail.invitations as Array<{ id: number; invitationId: number; playerId: string }>;
+    const winner = invitations.find((i) => i.playerId === String(named("Filler Player 16").playerId))!;
+    const mine = invitations.find((i) => i.playerId === String(named("E2E Student").playerId))!;
+    expect((await request.post(`${API_ROOT}/app/notify/coach_respond`, {
+      headers: coachAuth, data: { invitationId: winner.invitationId, action: "yes" } })).ok()).toBeTruthy();
+    const late = await request.post(`${API_ROOT}/app/notify/respond`, {
+      headers: studentAuth, data: { invitationId: mine.invitationId, action: "yes" } });
+    expect((await late.json()).action, "the late yes into a full class").toBe("sorry");
+    engineTick();
 
-    // PAD-341: the offer's Yes leaves a waiting-list entry on the seeded academy
-    // class, which every later spec reading that class inherits.
-    const entriesBefore = await cleanupRowIds(request, { Authorization: `Bearer ${coachJwt}` }, "waitinglistentry");
+    const entriesBefore = await cleanupRowIds(request, coachAuth, "waitinglistentry");
     try {
-      const offered = await request.post(`${API_ROOT}/app/notify/debug/offer_waiting_list`, {
-        headers: { Authorization: `Bearer ${coachJwt}` },
-        data: { lessonInstanceId: seeded!.lessonInstanceId, username: STUDENT_USERNAME },
-      });
-      expect(offered.ok(), `debug endpoint ${offered.status()} — is E2E_DEBUG_ENDPOINTS set?`).toBeTruthy();
-
       await page.setViewportSize({ width: 1280, height: 900 });
       await loginAsStudent(page);
       await loadDashboard(page);
 
       const card = page.getByTestId("dashboard-queue-waiting-list-offer").first();
       await expect(card).toBeVisible({ timeout: 10_000 });
-      await expect(card).toContainText(SEEDED_CLASS);
+      await expect(card).toContainText(offerClass);
       const eyebrow = page.getByTestId("student-dashboard").getByText(/NEEDS YOU · \d+/);
       const before = Number((await eyebrow.textContent())?.match(/\d+/)?.[0] ?? "0");
 
@@ -390,7 +424,8 @@ test.describe("PAD-236: chat-born asks reach the student's queue", () => {
       const kinds = (blocks.find((b) => b.type === "needs_you")?.data.items ?? []).map((i) => i.kind);
       expect(kinds).not.toContain("waiting_list_offer");
     } finally {
-      await deleteNewCleanupRows(request, { Authorization: `Bearer ${coachJwt}` }, "waitinglistentry", entriesBefore);
+      await deleteNewCleanupRows(request, coachAuth, "waitinglistentry", entriesBefore);
+      await removeClassesOnDay(request, coachAuth, day, (e: { title: string }) => e.title === offerClass);
     }
   });
 

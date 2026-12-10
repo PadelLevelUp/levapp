@@ -1,4 +1,5 @@
 import type { CloneTemplate } from "@levelup/types";
+import { endBeforeStartToast } from "./endBeforeStart";
 import { useState, useEffect, useMemo } from 'react';
 import type { Court } from '@/types';
 import { listCurrentClubCourts } from '@/api/courts';
@@ -313,7 +314,7 @@ export function AddClassSheet({
     // PAD-508 (rule 8b): a typed end at or before the start is flagged, never sent.
     if (isHhMm(startTime) && isHhMm(endTime) && !endsAfterStart(startTime, endTime)) {
       setErrors({ ...newErrors, time: true });
-      toast({ variant: 'destructive', title: t('calendar.addClass.missingFieldsTitle'), description: t('calendar.addClass.endBeforeStart') });
+      toast(endBeforeStartToast(t));
       return;
     }
     if (isRecurring && selectedDays.length === 0) newErrors.days = true;
@@ -548,7 +549,7 @@ export function AddClassSheet({
                   usualMinutes={usualMinutes}
                   onRefused={() => {
                     setErrors((er) => ({ ...er, time: true }));
-                    toast({ variant: 'destructive', title: t('calendar.addClass.missingFieldsTitle'), description: t('calendar.addClass.endBeforeStart') });
+                    toast(endBeforeStartToast(t));
                   }}
                 />
               </div>

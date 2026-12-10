@@ -135,6 +135,36 @@ test: `frontend/apps/mobile/src/lib/native-locale.test.ts` › `maps the app's t
 - **And** every role label exists in both, every key the attendance, absences and class-detail screens use resolves in both, and their interpolated subtitles keep their placeholders
 test: `backend/padel_app/tests/test_profile_update.py` › `test_patch_me_rejects_unsupported_language` (+5 more)
 
+#### SETTINGS-LANGUAGE-12: The iOS new-event button reads "A criar…" while it saves (rule 7)
+- **Given** a coach on iOS in Portuguese creating a calendar event
+- **When** the save is pending
+- **Then** the button reads `calendar.addClass.creating` ("A criar…"), never the English "Creating…"
+test: `frontend/apps/mobile/src/features/calendar/event-new-creating-label.test.tsx` › `[SETTINGS-LANGUAGE-12]`
+
+#### SETTINGS-LANGUAGE-13: The iOS edited-message marker is in the user's language, as on the web (rule 7)
+- **Given** an edited message in a conversation, on iOS in Portuguese
+- **When** its bubble renders
+- **Then** after the time it reads "· editada" (`messages.edited`), never "· edited"
+test: `frontend/apps/mobile/src/features/messages/components/message-bubble-edited.test.tsx` › `[SETTINGS-LANGUAGE-13]`
+
+#### SETTINGS-LANGUAGE-14: The iOS birth-date field's placeholder names the format in the user's language (rule 7)
+- **Given** the birth-date field on iOS (signup, coach and student invites, register, legal catch-up, profile)
+- **When** it renders in English
+- **Then** its placeholder reads "DD/MM/YYYY" (`auth.signup.birthDatePlaceholder`; Portuguese "DD/MM/AAAA"), and the typed format and its parsing are unchanged
+test: `frontend/apps/mobile/src/features/auth/birth-date-placeholder.test.ts` › `[SETTINGS-LANGUAGE-14]`, `frontend/apps/mobile/src/features/settings/profile-section.test.tsx` › `[SETTINGS-LANGUAGE-14]`
+
+#### SETTINGS-LANGUAGE-15: The board's feeder caption is in the user's language, on web and iOS (rule 7)
+- **Given** a feeder piece on the tactical board, in English
+- **When** the board renders it full size
+- **Then** its caption reads "FEEDER" (`training.board.tools.feeder`, upper-cased; Portuguese "ALIMENTADOR"), on web and on iOS
+test: `frontend/apps/web/src/components/training/board/CourtSurface.feeder.test.tsx` › `[SETTINGS-LANGUAGE-15]`, `frontend/apps/mobile/src/features/training/board/court-surface-feeder.test.tsx` › `[SETTINGS-LANGUAGE-15]`
+
+#### SETTINGS-LANGUAGE-16: VoiceOver reads a player's level chip as words in the user's language (rule 7)
+- **Given** the class's player selector on iOS, a student at the class's level, one at another level and one with none
+- **When** a screen reader reads each level chip
+- **Then** it hears the level and whether it is the class's level (`calendar.playerSelector.levelChip*`), never a code such as "level-same"; the chip's state for tests is carried by a testID
+test: `frontend/apps/mobile/src/features/calendar/player-selector.test.tsx` › `[SETTINGS-LANGUAGE-16]`
+
 ### Notes
 - Source: ticket PAD-39
 - Supersedes the PAD-38 tactical PT-weekday patch: locale-aware formatting is the root-cause fix.

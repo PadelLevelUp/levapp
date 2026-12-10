@@ -7,7 +7,16 @@
 # so class-edit-save commits directly with no scope-dialog step; the
 # scope-dialog taps below are defensive (`when: visible`) in case that ever
 # changes.
+#
+# Android (nightly run 48345317851, 9 Dec 2026): the revert tapped the field's centre, which on
+# Android puts the caret where the finger lands. The old rename "E2E Academy Class Edited" ran
+# past the centre, so eraseText left its last letter, the revert failed unsaved, and 16, 21, 31
+# and 32 then could not find the class. The rename is now "E2E Academy Edit", shorter than the
+# seeded name, so the caret lands at the end of either; and onFlowComplete puts the name back
+# through the API whatever happened (class-edit-restore.js).
 appId: com.padellevelup.app
+onFlowComplete:
+  - runScript: ../scripts/class-edit-restore.js
 ---
 - runFlow: ../subflows/login-coach.yaml
 - runFlow: ../subflows/goto-seeded-monday.yaml
@@ -30,8 +39,8 @@ appId: com.padellevelup.app
 - tapOn:
     id: "class-edit-name"
 - eraseText: 40
-- inputText: "E2E Academy Class Edited"
-- assertVisible: "E2E Academy Class Edited"
+- inputText: "E2E Academy Edit"
+- assertVisible: "E2E Academy Edit"
 
 # Dismiss the keyboard: this ScrollView has no keyboardDismissMode="on-drag"
 # (unlike class/new.tsx), so it falls back to the RN default
@@ -57,7 +66,7 @@ appId: com.padellevelup.app
           id: "class-scope-single"
 - extendedWaitUntil:
     visible:
-      text: "E2E Academy Class Edited"
+      text: "E2E Academy Edit"
     timeout: 15000
 
 # ── Back on the calendar: the rename is visible ──
@@ -67,11 +76,11 @@ appId: com.padellevelup.app
     visible:
       id: "screen-calendar"
     timeout: 15000
-- assertVisible: "E2E Academy Class Edited"
+- assertVisible: "E2E Academy Edit"
 
 # ── Revert the name so downstream/rerun flows keep matching the seeded
 #    "E2E Academy Class" text ──
-- tapOn: "E2E Academy Class Edited"
+- tapOn: "E2E Academy Edit"
 - scrollUntilVisible:
     element:
       id: "class-edit"
@@ -117,4 +126,4 @@ appId: com.padellevelup.app
       id: "screen-calendar"
     timeout: 15000
 - assertVisible: "E2E Academy Class"
-- assertNotVisible: "E2E Academy Class Edited"
+- assertNotVisible: "E2E Academy Edit"

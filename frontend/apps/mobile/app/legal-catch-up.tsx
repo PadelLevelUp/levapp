@@ -87,7 +87,7 @@ export default function LegalCatchUpScreen() {
                   setErrors((prev) => ({ ...prev, birthDate: undefined }));
                 }}
                 keyboardType="number-pad"
-                placeholder="DD/MM/AAAA"
+                placeholder={t("auth.signup.birthDatePlaceholder")}
                 editable={!saving}
               />
               <Text className="text-xs text-muted-foreground">{t("auth.legalCatchUp.birthDateHint")}</Text>

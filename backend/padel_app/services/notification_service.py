@@ -7059,7 +7059,13 @@ def add_to_class_waiting_list(
         # PAD-918: the coach's list of a new-engine session is the engine's (waiting-list rule 18).
         from padel_app.services.engine_entry import coach_adds_to_waiting_list
 
-        return coach_adds_to_waiting_list(instance, player_id, side)
+        result = coach_adds_to_waiting_list(instance, player_id, side)
+        if result["action"] == "added":
+            # Rule 18 (WAITING-LIST-48): the coach's class views get waiting_list_changed, as on the old path.
+            row = db.session.get(WaitingListEntry, result["entryId"]) if result.get("entryId") else None
+            if row is not None:
+                _publish_waiting_list_changed(row)
+        return result
 
     row = WaitingListEntry.query.filter_by(lesson_instance_id=instance.id, player_id=player_id).first()
     if row is not None and row.is_active:

@@ -245,6 +245,9 @@ def _invite_items(*, player_id: int, now: datetime) -> List[Dict[str, Any]]:
     from padel_app.helpers.dashboard.confirmation import askable_instances
 
     rows = askable_instances(player_id, now, limit=QUEUE_INVITE_LIMIT)
+    from padel_app.services.engine_readers import prime_engine_ids
+
+    prime_engine_ids(i.id for i in rows)                    # DASHBOARD-BLOCKS-10: one batch, no per-class read
 
     out: List[Dict[str, Any]] = []
     for instance in rows:
@@ -321,6 +324,9 @@ def _vacancy_invite_items(*, player_id: int, now: datetime) -> List[Dict[str, An
     messages = (
         {int(m.id): m for m in Message.query.filter(Message.id.in_(message_ids)).all()} if message_ids else {}
     )
+    from padel_app.services.engine_readers import prime_engine_ids
+
+    prime_engine_ids(i.id for _, i in newest)               # DASHBOARD-BLOCKS-10
     out: List[Dict[str, Any]] = []
     for event, instance in newest:
         message = messages.get(int(event.message_id)) if event.message_id else None
@@ -356,6 +362,9 @@ def _engine_invite_items(*, player_id: int, now: datetime, skip: set) -> List[Di
         .order_by(LessonInstance.start_datetime.asc())
         .all()
     )
+    from padel_app.services.engine_readers import prime_engine_ids
+
+    prime_engine_ids(i.id for _, i in rows)                 # DASHBOARD-BLOCKS-10
     out: List[Dict[str, Any]] = []
     for row, instance in rows:
         if instance.id in skip:
@@ -410,6 +419,9 @@ def _waiting_list_offer_items(*, player_id: int, user_id: int, now: datetime) ->
         if wanted
         else {}
     )
+    from padel_app.services.engine_readers import prime_engine_ids
+
+    prime_engine_ids(instances)                             # DASHBOARD-BLOCKS-10
     out: List[Dict[str, Any]] = []
     for message, instance_id in candidates:
         instance = instances.get(instance_id)

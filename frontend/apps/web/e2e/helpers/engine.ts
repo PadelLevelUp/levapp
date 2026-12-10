@@ -44,3 +44,6 @@ export const restoreOldEngine = (username: string) => run<{ sessionsRemoved: num
 /** Test-only (PAD-935): the coach's "Later" on one needs-you item undone; the app has no route for it. */
 export const unsnoozeNeedsYouItem = (username: string, itemId: string) =>
   run<{ snoozesRemoved: number }>("unsnooze", username, itemId);
+
+/** One engine run (engine_runner.run_tick): plans and sends the outbox, e.g. a sorry's waiting-list offer. */
+export const engineTick = () => run<{ sent: number }>("tick");

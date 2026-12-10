@@ -41,6 +41,7 @@
     "goBack": "Go back",
     "done": "Done",
     "refreshFailed": "Couldn't refresh",
-    "refreshFailedBody": "Check your connection and pull the list down to try again."
+    "refreshFailedBody": "Check your connection and pull the list down to try again.",
+    "listNotRefreshed": "The list was not refreshed: reload the page."
   }
 }
