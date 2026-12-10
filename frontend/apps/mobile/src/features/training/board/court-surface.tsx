@@ -18,6 +18,7 @@ import {
 } from "@levelup/config";
 import type { CourtDiagramV2, Piece, PieceColor, Point } from "@levelup/types";
 import * as React from "react";
+import { useTranslation } from "react-i18next";
 import Svg, {
   Circle,
   Defs,
@@ -243,6 +244,7 @@ export function CourtSurface({
 }
 
 function PieceShape({ piece, compact, at }: { piece: Piece; compact: boolean; at: Point }) {
+  const { t } = useTranslation();
   switch (piece.kind) {
     case "player": {
       const fill = piece.team === "A" ? COURT_COLORS.teamA : COURT_COLORS.teamB;
@@ -263,7 +265,8 @@ function PieceShape({ piece, compact, at }: { piece: Piece; compact: boolean; at
           <Path d={`M${at.x - 6},${at.y - 3} h12 l-1.5,9 h-9 z M${at.x - 3},${at.y - 3} v-1.5 a3,3 0 0 1 6,0 v1.5`} fill="none" stroke="#fff" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
           {!compact ? (
             <SvgText x={at.x} y={at.y + 26} textAnchor="middle" fontSize={8} fontFamily={CAPTION_FONT} letterSpacing={0.5} fill="rgba(255,255,255,0.7)">
-              ALIMENTADOR
+              {/* SETTINGS-LANGUAGE-15: the feeder's name in the user's language, upper-cased as drawn. */}
+              {t("training.board.tools.feeder").toUpperCase()}
             </SvgText>
           ) : null}
         </>

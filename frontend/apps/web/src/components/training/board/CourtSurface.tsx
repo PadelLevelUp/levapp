@@ -1,4 +1,5 @@
 import { forwardRef } from "react";
+import { useTranslation } from "react-i18next";
 import type { CourtDiagramV2, Piece, PieceColor, Point } from "@/types/training";
 import {
   BOUNDARY_INSET,
@@ -248,6 +249,7 @@ export const CourtSurface = forwardRef<SVGSVGElement, CourtSurfaceProps>(functio
 });
 
 function PieceShape({ piece, compact }: { piece: Piece; compact: boolean }) {
+  const { t } = useTranslation();
   switch (piece.kind) {
     case "player": {
       const fill = piece.team === "A" ? COURT_COLORS.teamA : COURT_COLORS.teamB;
@@ -269,7 +271,8 @@ function PieceShape({ piece, compact }: { piece: Piece; compact: boolean }) {
           <path d="M-6,-3 h12 l-1.5,9 h-9 z M-3,-3 v-1.5 a3,3 0 0 1 6,0 v1.5" fill="none" stroke="#fff" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
           {!compact ? (
             <text y={26} textAnchor="middle" fontSize={8} fontWeight={600} letterSpacing={0.5} fill="rgba(255,255,255,0.7)" style={{ pointerEvents: "none" }}>
-              ALIMENTADOR
+              {/* SETTINGS-LANGUAGE-15: the feeder's name in the user's language, upper-cased as drawn. */}
+              {t("training.board.tools.feeder").toUpperCase()}
             </text>
           ) : null}
         </>
