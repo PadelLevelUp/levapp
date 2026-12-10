@@ -92,7 +92,10 @@ async function sayNoByApi(
   expect(res.ok(), `cancel_attendance: ${res.status()} ${await res.text()}`).toBeTruthy();
 }
 
-test("US-PAD-684: with a spot, 'Afinal vou' puts the student back on coming", async ({ page, request }) => {
+// PAD-944 (fixme until the odd-capacity job is on staging and merged in): this spec's class has one place, and
+// on the engine a one-place class has side quota 0 (capacity // 2), so nobody can take its place. The owner chose
+// odd capacities on 10 Dec 2026 ('the odd place counts for either side'); that job makes it placeable.
+test.fixme("US-PAD-684: with a spot, 'Afinal vou' puts the student back on coming", async ({ page, request }) => {
   test.setTimeout(180_000);
   const coachAuth = await bearer(request, COACH_USERNAME, COACH_PASSWORD);
   const studentAuth = await bearer(request, STUDENT_USERNAME, STUDENT_PASSWORD);
