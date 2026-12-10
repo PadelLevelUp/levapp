@@ -449,6 +449,12 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
         (an old bundle): 404 when no such bundle exists, else every spot answers `stale` and nothing is
         written or sent (on prod every old prompt was decided before 26 Oct 2026, so they read `stale`
         today too).
+      - A student's join request (`POST /class-join-requests`) and the coach accepting one: `class_closed`, as
+        for a class that has started (classes.join-requests rule 14); a rejection is unchanged. A pending
+        request's side warning on such a class is none.
+      - The coach setting a student's side for the class (`classes.instance-enrollment` rule 13): on a class
+        that has ended, `OCCURRENCE_ENDED` as today; otherwise the side is written and nothing is re-counted
+        or withdrawn (no engine is told).
     - **The old engine never acts on a new-engine session** (one with an engine session row): its tick
       (`process_invitation_batches` and its helpers) and its jobs skip it at every entry.
     - **The old engine's two global jobs are retired (PAD-944 wave 2a).** With every coach drained, no
@@ -1223,6 +1229,13 @@ answers the old bundle "yes now", then the suggestions are `{"state": "none"}` w
 the recompute answers 409, and the answer lists the bundle's spot as `stale`; no vacancy, prompt,
 invitation or message changes.
 test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_suggestions_and_old_approval_messages_give_the_neutral_answer`
+
+#### NOTIFICATIONS-CONFIG-97: Join requests and the coach's side give the neutral answer for a class with no engine session (rule 18)
+Given a class that has not started and has no engine session row, when a student asks to join it, the coach
+accepts that student's pending request, and the coach sets another student's side for it, then the request
+and the accept are refused `class_closed` (the pending request stays as it was, or is superseded as for a
+closed class), and the side is written with no vacancy, invitation or engine row created.
+test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_join_requests_and_the_coachs_side_give_the_neutral_answer`
 ### Decided
 - **Occurrences no engine runs after PAD-944 wave 2a; the drain (rule 18): no class drains any more (the lead,
   10 Dec 2026, PAD-944 wave 6; the owner can reverse it).** The drain was the swap plan's and the coordinator's
@@ -1240,6 +1253,12 @@ test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_s
   right place opened at 10:34:22, and the coach invited him by hand at 16:34.
 
 ### Open questions
+- **Does an invitation the old engine withdrew for side balance, before the switch, still count (PAD-944 wave
+  3b; the lead, 10 Dec 2026, for the owner).** `academy_class_service._withdrawn_for_balance` reads old
+  invitations retired `side_balanced` (invitations rule 2d) to let such a student join the class's waiting
+  list while it has places. Nothing has written such a row since 26 Nov 2026 (the last old invitation), and
+  the rows before stay. Kept as it is (the lead: make-up balances are seen by coaches and students and
+  history rows count); the owner to say whether those pre-switch rows should still count.
 - **For the owner at PAD-944's release: rule 10f (his, 2 Oct 2026) now has nothing to ask about.** Since wave 3a
   nothing is past due (every class is the new engine's), so the timing save's past-due dialog is never shown;
   confirm the dialog may go from the web and iOS clients in wave 5. (The lead's request, 10 Dec 2026; the
