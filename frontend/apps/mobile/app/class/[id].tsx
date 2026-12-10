@@ -36,8 +36,6 @@ import {
   joinRequestStatusKey,
   sideLongKeyOf,
   hasRecordedAttendance,
-  mergeSuggestionBundles,
-  suggestionBundles,
   JOIN_REFUSAL_CODES,
   joinRefusalKey,
   joinRefusalOf,
@@ -56,7 +54,6 @@ import {
 } from "@levelup/hooks";
 import type {
   Court,
-  ApprovalBundle,
   ClassInstance,
   ClassInvitation,
   PresenceStatus,
@@ -301,14 +298,8 @@ export default function ClassDetailScreen() {
     setFeedbackText(text);
     setFeedbackKind(text ? kind : null);
   };
-  // PAD-168: semi-automatic mode returns the vacancies awaiting approval from
-  // the presence-confirm call; it is only ever set by that response.
-  // PAD-765 (semi-auto-approval rule 12): every pending bundle of the class, oldest spot first.
-  const [approvalBundles, setApprovalBundles] = React.useState<ApprovalBundle[]>([]);
-  // PAD-770: the bundles the coach answered here; their card stays through a re-read until closed.
-  const answeredBundleIdsRef = React.useRef<Set<string>>(new Set());
-  // PAD-545 / PAD-542 (semi-auto-approval rule 12): the class's suggestion state, read on open so
-  // a pending list survives leaving the screen, and an ignored one offers a fresh computation.
+  // PAD-545 / PAD-542 (semi-auto-approval rule 12): the class's approval state, read on open so
+  // a pending request survives leaving the screen, and an ignored one offers a fresh computation.
   const [suggestionsIgnored, setSuggestionsIgnored] = React.useState(false);
   const [semiAutomatic, setSemiAutomatic] = React.useState(false);
   const [recomputing, setRecomputing] = React.useState(false);
@@ -333,15 +324,11 @@ export default function ClassDetailScreen() {
           // N1: one card per pending request; an approved group's card stays until the class is
           // closed (PAD-770); a dismissed group offers the recompute.
           dispatchEngineApproval({ type: "read", state: s });
-          // No old-engine card beside a new-engine one.
-          setApprovalBundles([]);
           setSuggestionsIgnored(s.dismissedGroups.length > 0);
           return;
         }
-        // PAD-770 (rule 12b): a spot that filled or a student who joined since drops out here.
+        // No engine session: no card.
         dispatchEngineApproval({ type: "reset" });
-        setApprovalBundles((prev) => mergeSuggestionBundles(prev, suggestionBundles(s), answeredBundleIdsRef.current));
-        setSuggestionsIgnored(s.state === "dismissed");
       })
       .catch(() => undefined);
     return () => {
@@ -358,10 +345,6 @@ export default function ClassDetailScreen() {
       // N3: the dismissed groups reopen; the fresh requests replace their cards.
       if (isEngineApproval(s)) {
         dispatchEngineApproval({ type: "recomputed", state: s });
-        setApprovalBundles([]);
-      } else if (s.state === "pending" && s.bundle) {
-        dispatchEngineApproval({ type: "reset" });
-        setApprovalBundles(suggestionBundles(s));
       }
       setSuggestionsIgnored(false);
     } catch {
@@ -976,24 +959,12 @@ export default function ClassDetailScreen() {
 
     setFeedback(null);
     try {
-      const { approvalBundle: bundle } = await confirmPresences.mutateAsync({
+      await confirmPresences.mutateAsync({
         classInstance: instance,
         presences: payload,
       });
-      // PAD-168: in semi-automatic mode the absences opened vacancies that
-      // wait on the coach's approval. Web surfaces the bundle here (see
-      // ClassDetailSheet's handleSaveAttendance); iOS dropped it, so the
-      // invitations sat unapproved with nothing on screen saying so.
-      if (bundle) {
-        setApprovalBundles((prev) => [...prev.filter((b) => b.bundleId !== bundle.bundleId), bundle]);
-      }
       setIsMarking(false);
-      setFeedback(
-        bundle
-          ? t("calendar.detail.approvalNeededDescription")
-          : t("calendar.detail.attendanceSavedTitle"),
-        bundle ? "attendance-approval-needed" : "attendance-saved"
-      );
+      setFeedback(t("calendar.detail.attendanceSavedTitle"), "attendance-saved");
     } catch {
       setFeedback(t("calendar.detail.failedSaveAttendance"), "attendance-failed");
     }
@@ -1807,8 +1778,8 @@ export default function ClassDetailScreen() {
             ) : null}
           </View>
 
-          {/* Replacement approval (semi-automatic mode, PAD-168) — mirrors
-              web's ClassDetailSheet, which renders the same card between the
+          {/* Replacement approval (semi-automatic mode) — mirrors web's
+              ClassDetailSheet, which renders the same card between the
               attendance block and the Invited list. */}
           {isCoach && !isEditing && confirmPresences.isPending && semiAutomatic ? (
             // PAD-542: the confirm computes the suggestions; say so while it runs.
@@ -1820,29 +1791,6 @@ export default function ClassDetailScreen() {
                   {t("notificationsUi.replacementApproval.preparing")}
                 </Text>
               </View>
-            </>
-          ) : null}
-
-          {isCoach && !isEditing && approvalBundles.length > 0 ? (
-            <>
-              <Separator />
-              {/* PAD-765 (rule 12): one card per pending bundle, oldest spot first. */}
-              {approvalBundles.map((approvalBundle) => (
-                <ReplacementApprovalCard
-                  key={approvalBundle.bundleId}
-                  bundle={approvalBundle}
-                  allowDismiss
-                  onResult={(action) => {
-                    // PAD-545: an ignored list leaves the class; a fresh one can be asked for.
-                    if (action === "dismiss") {
-                      setApprovalBundles((prev) => prev.filter((b) => b.bundleId !== approvalBundle.bundleId));
-                      setSuggestionsIgnored(true);
-                    } else {
-                      answeredBundleIdsRef.current.add(approvalBundle.bundleId);
-                    }
-                  }}
-                />
-              ))}
             </>
           ) : null}
 
@@ -1866,7 +1814,7 @@ export default function ClassDetailScreen() {
             </>
           ) : null}
 
-          {isCoach && !isEditing && approvalBundles.length === 0 && (suggestionsIgnored || engineApproval.dismissed) ? (
+          {isCoach && !isEditing && (suggestionsIgnored || engineApproval.dismissed) ? (
             <>
               <Separator />
               <Button

@@ -59,7 +59,7 @@ beforeEach(() => {
   api.getApprovalState.mockReset().mockResolvedValue({ state: "none" });
   api.getNotificationGroups.mockReset().mockResolvedValue([]);
   api.confirmClassPresences.mockReset().mockResolvedValue({
-    presences: [], notifiedPlayers: [], invitationsQueued: false, approvalBundle: null,
+    presences: [], notifiedPlayers: [], invitationsQueued: false,
   });
   api.getClassInstance.mockReset().mockResolvedValue({
     id: 7, date: "2027-07-13", startTime: "19:30", endTime: "21:00", status: "scheduled",

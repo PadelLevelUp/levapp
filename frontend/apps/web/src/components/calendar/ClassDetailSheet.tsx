@@ -37,7 +37,6 @@ import { ClassCapacityBar } from "./ClassCapacityBar";
 import { ClassPlanningSection } from "./ClassPlanningSection";
 
 import type {
-  ApprovalBundle,
   CalendarEvent,
   ClassInstance,
   ClassInvitation,
@@ -74,7 +73,7 @@ import {
   getApprovalState,
   recomputeApprovalState,
 } from "@/api/notificationEngine";
-import { isEngineApproval, joinRefusalKey, waitingListSideChoice, INVITATION_OUTCOME_KEY, INVITATION_OUTCOME_TONE, inviteeActionsFor, inviteeNotes, inviteeTierText, isNewEngineInvitee, engineInvitationId, pendingInviteCount, outcomeAfterCoachAction, outcomeAfterResponse, statusForOutcome, mergeSuggestionBundles, suggestionBundles } from "@levelup/config";
+import { isEngineApproval, joinRefusalKey, waitingListSideChoice, INVITATION_OUTCOME_KEY, INVITATION_OUTCOME_TONE, inviteeActionsFor, inviteeNotes, inviteeTierText, isNewEngineInvitee, engineInvitationId, pendingInviteCount, outcomeAfterCoachAction, outcomeAfterResponse, statusForOutcome } from "@levelup/config";
 import { confirmClassPresences, setPresenceSide } from "@/api/presences";
 import { confirmClassTraining } from "@/api/training";
 import { subscribeAppEvents } from "@/api/events";
@@ -306,12 +305,8 @@ export function ClassDetailSheet({
   // reset effect below must not fold the invited section the coach is working in.
   const keepInvitationsOpenRef = useRef(false);
   const [invitationsOpen, setInvitationsOpen] = useState(false);
-  // PAD-765 (semi-auto-approval rule 12): every pending bundle of the class, oldest spot first.
-  const [approvalBundles, setApprovalBundles] = useState<ApprovalBundle[]>([]);
-  // PAD-770: the bundles the coach answered here; their card stays through a re-read until closed.
-  const answeredBundleIdsRef = useRef<Set<string>>(new Set());
-  // PAD-545 / PAD-542 (semi-auto-approval rule 12): the class's suggestion state, read on open so
-  // a pending list survives a reload, and an ignored one offers "Suggest automatic invitations".
+  // PAD-545 / PAD-542 (semi-auto-approval rule 12): the class's approval state, read on open so
+  // a pending request survives a reload, and an ignored one offers "Suggest automatic invitations".
   const [suggestionsIgnored, setSuggestionsIgnored] = useState(false);
   // PAD-920 (semi-auto-approval N1): a new-engine session's approval state is its pending request.
   // Across re-reads, an approved card stays and a dismissed one reads "Ignorado" (criterion 45).
@@ -337,9 +332,6 @@ export function ClassDetailSheet({
           setSuggestionsIgnored((s as EngineApprovalState).dismissedGroups.length > 0);
           return;
         }
-        // PAD-770 (rule 12b): a spot that filled or a student who joined since drops out here.
-        setApprovalBundles((prev) => mergeSuggestionBundles(prev, suggestionBundles(s), answeredBundleIdsRef.current));
-        setSuggestionsIgnored(s.state === "dismissed");
       })
       .catch(() => undefined);
     return () => {
@@ -359,9 +351,6 @@ export function ClassDetailSheet({
       if (isEngineApproval(s)) {
         // N3: a dismissed session is reopened and re-planned; its fresh request shows here.
         dispatchEngineApproval({ type: "recomputed", state: s as EngineApprovalState });
-        setSuggestionsIgnored(false);
-      } else if (s.state === "pending" && s.bundle) {
-        setApprovalBundles(suggestionBundles(s));
         setSuggestionsIgnored(false);
       } else {
         setSuggestionsIgnored(false);
@@ -513,9 +502,7 @@ export function ClassDetailSheet({
     setLocalInvitations(classInstance.invitations ?? []);
     setInvitationsOpen(keepInvitationsOpenRef.current);
     keepInvitationsOpenRef.current = false;
-    setApprovalBundles([]);
     dispatchEngineApproval({ type: "reset" });
-    answeredBundleIdsRef.current = new Set();
     setPlannedExerciseIds(classInstance.plannedExerciseIds ?? []);
     setIsPlanningMode(false);
     setCancelAttendanceOpen(false);
@@ -1126,21 +1113,13 @@ export function ClassDetailSheet({
         presences: updatedPresences,
         notifiedPlayers,
         invitationsQueued,
-        approvalBundle: bundle,
       } = await confirmClassPresences(classInstance, payload);
 
       setClassInstance((prev) =>
         prev ? { ...prev, presences: updatedPresences } : prev
       );
 
-      if (bundle) {
-        // Semi-automatic mode: invitations await coach approval
-        setApprovalBundles((prev) => [...prev.filter((b) => b.bundleId !== bundle.bundleId), bundle]);
-        toast({
-          title: t("calendar.detail.attendanceSavedTitle"),
-          description: t("calendar.detail.approvalNeededDescription"),
-        });
-      } else if (notifiedPlayers.length > 0 && event && updatedPresences.length > 0) {
+      if (notifiedPlayers.length > 0 && event && updatedPresences.length > 0) {
         // Fetch by the actual LessonInstance ID from presences (works even for
         // recurring lessons that were just materialized during confirmation)
         const instanceId = Number(updatedPresences[0].lessonInstanceId);
@@ -2068,29 +2047,6 @@ export function ClassDetailSheet({
             </>
           )}
 
-          {canManage && !isEditing && approvalBundles.length > 0 && (
-            <>
-              <Separator />
-              {/* PAD-765 (rule 12): one card per pending bundle, oldest spot first. */}
-              {approvalBundles.map((approvalBundle) => (
-                <ReplacementApprovalCard
-                  key={approvalBundle.bundleId}
-                  bundle={approvalBundle}
-                  allowDismiss
-                  onResult={(action) => {
-                    // PAD-545: an ignored list leaves the class; the coach can ask for a fresh one.
-                    if (action === "dismiss") {
-                      setApprovalBundles((prev) => prev.filter((b) => b.bundleId !== approvalBundle.bundleId));
-                      setSuggestionsIgnored(true);
-                    } else {
-                      answeredBundleIdsRef.current.add(approvalBundle.bundleId);
-                    }
-                  }}
-                />
-              ))}
-            </>
-          )}
-
           {canManage && !isEditing && engineApproval.cards.length > 0 && (
             <>
               <Separator />
@@ -2109,7 +2065,7 @@ export function ClassDetailSheet({
             </>
           )}
 
-          {canManage && !isEditing && approvalBundles.length === 0 && suggestionsIgnored && (
+          {canManage && !isEditing && suggestionsIgnored && (
             <>
               <Separator />
               <Button

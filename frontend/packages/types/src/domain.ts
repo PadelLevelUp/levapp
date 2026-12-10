@@ -1611,26 +1611,7 @@ export interface NotificationConfig {
 
 // ── Replacement approval (semi-automatic mode) ─────────────────────────────
 
-export type ApprovalAction = "yes_now" | "yes_at_window" | "dismiss";
-
-export type ApprovalVacancyResult =
-  | "approved_now"
-  | "approved_at_window"
-  | "dismissed"
-  | "stale";
-
-export interface ApprovalQueuePlayer {
-  /** Player id as serialized by the backend (string) */
-  id: string;
-  name: string;
-  levelCode?: string | null;
-  levelId?: string | null;
-  roundNumber?: number;
-  groupIndex?: number;
-  groupLabel?: string;
-  /** PAD-446: a waiting-list student, asked first (round 0). */
-  fromWaitingList?: boolean;
-}
+export type ApprovalAction = "yes_now" | "dismiss";
 
 // ---------------------------------------------------------------------------
 // PAD-196 — notifications.invite-simulation ("Understand invites" tutorial)
@@ -1858,61 +1839,6 @@ export interface InviteSimulationRequest {
   originalId: number | string;
   date: string | null;
   departingPlayerId: string | number;
-}
-
-export interface ApprovalVacancyInfo {
-  vacancyId: number;
-  /** null for a spot the class never filled (PAD-574: an open spot, not a decline). */
-  declinedPlayerId: number | null;
-  declinedPlayerName: string | null;
-  /** PAD-574 (semi-auto-approval rule 4): true for a never-filled spot. Absent on older payloads: read `declinedPlayerId == null`. */
-  openSpot?: boolean;
-  /** PAD-574: the side the spot asks for first (rule 7a's group label). */
-  side?: PlayerSide | null;
-  queue: ApprovalQueuePlayer[];
-  /**
-   * PAD-661 (semi-auto-approval rule 4b): why the queue is empty — the roster counted by the first
-   * engine stage that dropped each student, in engine order. Present only when `queue` is empty;
-   * absent on older payloads.
-   */
-  emptyQueueReasons?: ApprovalEmptyQueueReason[];
-  waitingListPlayerId?: number;
-  waitingListPlayerName?: string;
-  /**
-   * PAD-765 (semi-auto-approval rule 11): set on the Assistant message when the spot filled or
-   * expired before the coach decided. The cards count it as stale; absent while it still asks.
-   */
-  resolved?: "filled" | "expired";
-}
-
-/** PAD-661: one line of "why nobody is suggested"; `stage` is a `CANDIDATE_STAGES` key. */
-export interface ApprovalEmptyQueueReason {
-  stage: string;
-  count: number;
-}
-
-/** PAD-545 / PAD-542 (semi-auto-approval rule 12): a class's suggestion state for its coach. */
-export interface ApprovalSuggestionState {
-  state: "pending" | "dismissed" | "none";
-  /** The first of `bundles`; older servers send only this one (the newest). */
-  bundle?: ApprovalBundle;
-  /**
-   * PAD-765 (rule 12): every pending bundle of the class, oldest spot first, each listing only its
-   * spots still open and pending, with the queue computed when read. Read via `suggestionBundles`.
-   */
-  bundles?: ApprovalBundle[];
-  /** The coach's engine is semi-automatic: the class view shows "preparing suggestions" then. */
-  semiAutomatic?: boolean;
-}
-
-export interface ApprovalBundle {
-  bundleId: string;
-  lessonInstanceId: number;
-  /** ISO datetime when the invitation window opens; null if already open/unknown */
-  windowOpenAt: string | null;
-  responded: boolean;
-  response?: ApprovalAction;
-  vacancies: ApprovalVacancyInfo[];
 }
 
 export interface StandingWaitingListEntry {

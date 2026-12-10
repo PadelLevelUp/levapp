@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { motion, useMotionValue, useTransform, PanInfo } from 'framer-motion';
 import { Check, CheckCheck, ChevronRight, Clock, AlertCircle, Reply, X, AlertTriangle, MinusCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { ApprovalBundle, EligibilityCheckEntry, Message, MessageStatus } from '@/types';
+import type { EligibilityCheckEntry, Message, MessageStatus } from '@/types';
 import type { EngineApprovalMeta } from '@levelup/types';
 import { MessageActionMenu } from './MessageActionMenu';
 import { ReportMessageDialog } from './ReportMessageDialog';
@@ -100,10 +100,6 @@ export function MessageBubble({
   // notifications.invitations rule 9 (PAD-563): an answer the coach recorded says so. Mirrors
   // iOS's invite-state.ts `byCoach`.
   const answeredByCoach = alreadyResponded && message.metadata?.answeredBy === "coach";
-
-  const approvalBundle = isReplacementApproval
-    ? (message.metadata as unknown as ApprovalBundle | undefined)
-    : undefined;
 
   // classes.class-requests rule 6 (PAD-281, B-077) and rule 10a (PAD-461): the
   // coach's proposal AND the student's very first request are both questions
@@ -455,7 +451,10 @@ export function MessageBubble({
           )}
 
           <p className="text-[15px] leading-relaxed whitespace-pre-wrap break-words">
-            {message.content}
+            {/* PAD-944: an old approval request with no stored text reads as a neutral line. */}
+            {isReplacementApproval && !isEngineApproval(message.metadata) && !message.content?.trim()
+              ? t('notificationsUi.replacementApproval.oldRequest')
+              : message.content}
           </p>
 
           {/* messaging.conversation-detail rule 16 (PAD-492): the time's size and colour. */}
@@ -577,16 +576,11 @@ export function MessageBubble({
           </div>
         )}
 
-        {/* Replacement approval prompt (semi-automatic mode) */}
-        {approvalBundle?.bundleId && approvalBundle.vacancies?.length > 0 && (
-          <div className="mt-1.5 ml-1">
-            <ReplacementApprovalCard bundle={approvalBundle} readOnly={isMine} queueAsOf={message.timestamp} />
-          </div>
-        )}
+        {/* PAD-944: an old replacement_approval message (a bundleId, no engine request) shows its stored text only. */}
         {/* PAD-920 (semi-auto-approval N4–N5): a new-engine request; the chat's card offers "Sim" only. */}
         {isReplacementApproval && isEngineApproval(message.metadata) && Array.isArray(message.metadata.spotTypes) && (
           <div className="mt-1.5 ml-1">
-            <ReplacementApprovalCard bundle={message.metadata as EngineApprovalMeta} readOnly={isMine} queueAsOf={message.timestamp} />
+            <ReplacementApprovalCard bundle={message.metadata as EngineApprovalMeta} readOnly={isMine} />
           </div>
         )}
 

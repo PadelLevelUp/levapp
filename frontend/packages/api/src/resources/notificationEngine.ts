@@ -8,9 +8,6 @@ import type {
 } from "@levelup/types";
 import type {
   PlayerSide,
-  ApprovalAction,
-  ApprovalSuggestionState,
-  ApprovalVacancyResult,
   ClassWaitingListScopeRequest,
   CoachClassWaitingListRow,
   EligibilityCheckEntry,
@@ -217,31 +214,6 @@ export async function withdrawInvitation(
   notificationEventId: number
 ): Promise<{ action: "withdrawn" | "confirmed" | "accepted" | "declined" | "spot_filled" | "expired" | "pending" }> {
   const res = await getApi().delete(`/app/notify/invitations/${notificationEventId}`);
-  return res.data;
-}
-
-export async function respondToApproval(
-  bundleId: string,
-  action: ApprovalAction
-): Promise<{
-  action: ApprovalAction;
-  /** PAD-545: the bundle was replaced by a recompute; every vacancy answers "stale". */
-  superseded?: boolean;
-  vacancies: { vacancyId: number; result: ApprovalVacancyResult }[];
-}> {
-  const res = await getApi().post("/app/notify/approval/respond", { bundleId, action });
-  return res.data;
-}
-
-/** PAD-545 (semi-auto-approval rule 12): the class's suggestion state, for its coach. */
-export async function getApprovalSuggestions(instanceId: number): Promise<ApprovalSuggestionState> {
-  const res = await getApi().get(`/app/notify/approval/instance/${instanceId}`);
-  return res.data;
-}
-
-/** PAD-545: recompute the class's suggestions from its state now; sends nothing. */
-export async function recomputeApprovalSuggestions(instanceId: number): Promise<ApprovalSuggestionState> {
-  const res = await getApi().post(`/app/notify/approval/instance/${instanceId}/recompute`);
   return res.data;
 }
 
@@ -452,14 +424,17 @@ export async function withdrawEngineInvitation(invitationId: number): Promise<{ 
   return res.data;
 }
 
+/** What a class's approval state answers: the engine's state, or `{state: "none"}` for a class with no engine session. */
+export type ClassApprovalState = EngineApprovalState | { state: "none"; semiAutomatic?: boolean };
+
 /** A class's approval state; a new-engine session answers `{engine: "new", ...}` (semi-auto-approval N1). */
-export async function getApprovalState(instanceId: number): Promise<ApprovalSuggestionState | EngineApprovalState> {
+export async function getApprovalState(instanceId: number): Promise<ClassApprovalState> {
   const res = await getApi().get(`/app/notify/approval/instance/${instanceId}`);
   return res.data;
 }
 
 /** Recompute from the class; a dismissed new-engine session is reopened and re-planned (N3). */
-export async function recomputeApprovalState(instanceId: number): Promise<ApprovalSuggestionState | EngineApprovalState> {
+export async function recomputeApprovalState(instanceId: number): Promise<ClassApprovalState> {
   const res = await getApi().post(`/app/notify/approval/instance/${instanceId}/recompute`);
   return res.data;
 }

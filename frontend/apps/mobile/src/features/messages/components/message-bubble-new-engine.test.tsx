@@ -37,7 +37,10 @@ vi.mock("react-native-reanimated", async () => {
     runOnJS: (f: (...a: unknown[]) => unknown) => f,
   };
 });
-vi.mock("@/features/notifications/replacement-approval-card", () => ({ ReplacementApprovalCard: () => null }));
+vi.mock("@/features/notifications/replacement-approval-card", async () => {
+  const { View } = await import("react-native");
+  return { ReplacementApprovalCard: () => React.createElement(View, { testID: "replacement-approval-card" }) };
+});
 
 import { MessageBubble } from "./message-bubble";
 import { applyEngineAnswer, engineRefusalPatch } from "../engine-message";
@@ -235,5 +238,41 @@ describe("the iOS new-engine invitation bubble (PAD-920)", () => {
     await sorry.press("message-waiting-list-yes");
     expect(onWaitingList).toHaveBeenCalledWith("yes");
     sorry.root.unmount();
+  });
+});
+
+describe("PAD-944 wave 5: an old replacement_approval message", () => {
+  const oldApproval = (content: string): Message =>
+    ({
+      id: "77",
+      conversationId: "5",
+      senderId: "2",
+      content,
+      type: "text",
+      createdAt: "2026-11-12T08:00:00Z",
+      status: "sent",
+      messageType: "replacement_approval",
+      // The old shape: a bundleId and its vacancies, no engine request id.
+      metadata: { bundleId: "b-old", lessonInstanceId: 3, windowOpenAt: null, responded: false, vacancies: [{ vacancyId: 1, declinedPlayerId: 9, declinedPlayerName: "Rui", queue: [] }] },
+    }) as unknown as Message;
+
+  beforeEach(() => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  });
+
+  it("[NOTIFICATIONS-SEMI-AUTO-APPROVAL-46] shows its stored text only: no card and no approval buttons", async () => {
+    const r = await mount(oldApproval("Aprovar convites para as vagas de quinta?"), false);
+    expect(r.queryByTestId("replacement-approval-card")).toBeNull();
+    expect(r.queryByTestId("approval-yes")).toBeNull();
+    expect(r.queryByTestId("approval-dismiss")).toBeNull();
+    expect(texts(r.root.root)).toContain("Aprovar convites para as vagas de quinta?");
+    r.root.unmount();
+  });
+
+  it("[NOTIFICATIONS-SEMI-AUTO-APPROVAL-46] a blank stored text reads as the neutral old-request line", async () => {
+    const r = await mount(oldApproval("  "), false);
+    expect(r.queryByTestId("replacement-approval-card")).toBeNull();
+    expect(texts(r.root.root)).toContain("notificationsUi.replacementApproval.oldRequest");
+    r.root.unmount();
   });
 });

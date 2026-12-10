@@ -2,7 +2,16 @@
  * PAD-446 (notifications.waiting-list rule 4, invitations rule 8a): the waiting list is invitation
  * group 0 — asked first, never placed. Shared by web and iOS.
  */
-import type { ApprovalQueuePlayer, InviteSimulation, InviteSimulationWaitingListEntry } from "@levelup/types";
+import type { InviteSimulation, InviteSimulationWaitingListEntry } from "@levelup/types";
+
+/** The position fields of a queue entry that `queueBadgeLabel` reads (PAD-944: the old bundle type is gone). */
+interface QueuePosition {
+  roundNumber?: number;
+  groupIndex?: number;
+  groupLabel?: string;
+  /** PAD-446: a waiting-list student, asked first (round 0). */
+  fromWaitingList?: boolean;
+}
 
 /**
  * The students the "Understand invites" rehearsal shows as asked first (settings.tutorials rule
@@ -24,7 +33,7 @@ export type QueueBadge = { text: string } | { key: string; params?: Record<strin
  * `groupLabel` is server-authored text and therefore carries no key.
  */
 export function queueBadgeLabel(
-  player: Pick<ApprovalQueuePlayer, "roundNumber" | "groupIndex" | "groupLabel" | "fromWaitingList">
+  player: QueuePosition
 ): QueueBadge | null {
   if (player.fromWaitingList) return { key: "notificationsUi.replacementApproval.waitingList" };
   if (player.groupLabel) return { text: player.groupLabel };
