@@ -42,8 +42,9 @@ coach sends it, from their own WhatsApp.
    The client reads `phone` from the roster row of that student (`CoachPlayer.phone`, by `userId`). The
    conversation payload never carries a phone number: students' conversations use the same payload. The
    number is made international by one shared function: spaces, dots, dashes and brackets are dropped;
-   `+` or `00` in front means it already has a country code, which must be one of
-   `const:PHONE_COUNTRY_CODES`; 9 digits starting with 9 and no code get
+   `+` or `00` in front means it already has a country code and the number is kept as written,
+   whether or not that code is in `const:PHONE_COUNTRY_CODES` (the list limits what the coach can
+   choose, not what a stored number may be); 9 digits starting with 9 and no code get
    `const:WHATSAPP_DEFAULT_COUNTRY_CODE` in front (the numbers stored before this spec); anything else is
    unusable. Where the coach types the student's number for this action (rule 6), the field has a list of
    country codes (`const:PHONE_COUNTRY_CODES`, each with its country's name, the default
@@ -192,7 +193,7 @@ test: `frontend/packages/config/src/whatsapp-handoff.test.ts` › `[MESSAGING-WH
 
 #### MESSAGING-WHATSAPP-HANDOFF-6: One function turns the stored number into the number WhatsApp needs, the same on web and iOS
 - **Given** a stored phone
-- **Then** separators are dropped; a number with `+` or `00` keeps its country code when that code is in `const:PHONE_COUNTRY_CODES`; 9 digits starting with 9 and no code get `const:WHATSAPP_DEFAULT_COUNTRY_CODE`; anything else, and an empty value, is unusable
+- **Then** separators are dropped; a number with `+` or `00` keeps its own country code, listed in `const:PHONE_COUNTRY_CODES` or not; 9 digits starting with 9 and no code get `const:WHATSAPP_DEFAULT_COUNTRY_CODE`; anything else, and an empty value, is unusable
 - **And** web and iOS call the same function, so the same student never gets two different numbers
 test: `frontend/packages/config/src/whatsapp-handoff.test.ts` › `[MESSAGING-WHATSAPP-HANDOFF-6] one normaliser, listed country codes, default for a 9-digit mobile, unusable otherwise`
 
@@ -241,6 +242,7 @@ test: `backend/padel_app/tests/test_pad972_whatsapp_handoff.py` › `test_record
 - **When** the coach picks a code, types the number and saves
 - **Then** the number is stored with that code in front, and criterion 6's function reads it as usable with that code
 - **And** a stored number that already has a listed code opens with that code chosen and the rest in the number box
+- **And** a stored number with a code that is not listed opens whole in the number box with no code chosen, and saving it unchanged keeps it as it was
 test: `frontend/apps/web/src/components/messages/MessageBubble.whatsappHandoff.test.tsx` › `[MESSAGING-WHATSAPP-HANDOFF-13] the phone field offers the country list and saves with the code`; `frontend/apps/mobile/src/features/messages/whatsapp-handoff.test.tsx` › `[MESSAGING-WHATSAPP-HANDOFF-13] the phone field offers the country list and saves with the code`
 
 #### MESSAGING-WHATSAPP-HANDOFF-14: The class link shows the class and its answer controls to the student it is about, and nothing to anyone else
