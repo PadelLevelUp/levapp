@@ -190,6 +190,9 @@ describe("PlayerInfoBlock (PAD-834)", () => {
     expect(screen.getByTestId("player-edit")).not.toBeDisabled();
 
     fireEvent.click(screen.getByTestId("player-info-edit"));
+    // messaging.whatsapp-handoff rule 5: the country list and the number take the whole row while editing,
+    // so the chosen country is not cut off beside the e-mail.
+    expect(screen.getByTestId("player-info-phone-row").className).toMatch(/sm:col-span-2/);
     fireEvent.change(screen.getByTestId("player-info-phone-input"), { target: { value: "913000000" } });
     fireEvent.click(screen.getByTestId("player-info-save"));
     await waitFor(() => expect(editPlayer).toHaveBeenCalledTimes(1));

@@ -142,7 +142,8 @@ export function PlayerInfoBlock({
             )}
           </div>
 
-          <div className="flex items-center gap-2 min-w-0">
+          {/* messaging.whatsapp-handoff rule 5: editing, the country list and the number take the whole row. */}
+          <div data-testid="player-info-phone-row" className={`flex items-center gap-2 min-w-0 ${editing ? "sm:col-span-2" : ""}`}>
             <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
             {editing ? (
               <PhoneWithCountryField
