@@ -98,6 +98,7 @@
       "timeStart": "Start time",
       "timeEnd": "End time",
       "endBeforeStart": "The end time must be after the start time.",
+      "endBeforeStartTitle": "End time before start",
       "chooseStart": "Choose the start time",
       "cloneStartHint": "Choose the start time to create the class."
     },

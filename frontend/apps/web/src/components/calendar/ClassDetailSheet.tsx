@@ -1,4 +1,5 @@
 import { format } from "date-fns";
+import { endBeforeStartToast } from "./endBeforeStart";
 import { dateFnsLocale } from "@/lib/dateLocale";
 import { joinClassWaitingList } from "@/api/academyClasses";
 import {
@@ -889,11 +890,7 @@ export function ClassDetailSheet({
     }
     // PAD-508 (classes.edit rule 7b): a typed end at or before the start is never sent.
     if (draft && !endsAfterStart(draft.startTime, draft.endTime)) {
-      toast({
-        variant: "destructive",
-        title: t("calendar.addClass.missingFieldsTitle"),
-        description: t("calendar.addClass.endBeforeStart"),
-      });
+      toast(endBeforeStartToast(t));
       return;
     }
     // PAD-99: warn (non-blocking) when the edited date/time overlaps another
@@ -1448,11 +1445,7 @@ export function ClassDetailSheet({
                     onChange={(endTime) => setDraft((d) => (d ? { ...d, endTime } : d))}
                     // PAD-559 (rule 8c): an end typed at or before the start is refused in the field.
                     onRefused={() =>
-                      toast({
-                        variant: "destructive",
-                        title: t("calendar.addClass.missingFieldsTitle"),
-                        description: t("calendar.addClass.endBeforeStart"),
-                      })
+                      toast(endBeforeStartToast(t))
                     }
                   />
                 </div>
