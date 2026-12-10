@@ -447,6 +447,10 @@ Each with the recommended answer; the owner decides.
    buttons show on Chrome and Edge only". So ticket 4 is built in the same wave, after the phone part
    (ticket 3). The card's browser list predates the Firefox read in Today (Firefox 152+ shows buttons
    too); rule 12 shows them wherever the browser can, which the card's "only" does not forbid.
+   **Confirmed (10 Dec 2026, 21:53 UTC, the orchestrator through the lead): "Chrome and Edge only" was not
+   literal.** Any browser that supports notification actions shows the buttons; the worker does not read the
+   user agent. Owed before this is called done: a hand check on staging of a real notification button on
+   Chrome, Edge and Firefox.
    The question as it was put: Chrome, Edge and Firefox (152+) show buttons, two at most in Chrome and
    Edge; Safari (Mac and iPhone) does not. Recommended: in, as ticket 4, after the phones.
 7. **Another stream (ios-build-40) lists PAD-936 in its lane.** Recommended: this spec is the reference;
