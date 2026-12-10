@@ -808,7 +808,7 @@ with app.app_context(), unit_of_work():
             _enrol(v_instance, enrolled, invited=True, confirmed=answered, status=None, validated=False)
 
     # ── Notification config ───────────────────────────────────────────────────
-    notification_config = NotificationConfig(
+    notification_config = NotificationConfig(engine_version="old", 
         coach_id=coach.id,
         auto_notify_enabled=True,
     )

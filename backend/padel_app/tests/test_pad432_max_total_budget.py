@@ -52,7 +52,7 @@ def _seed(suffix, n_players, n_vacancies=2):
         db.session.flush()
         vacancies.append(v)
 
-    cfg = NotificationConfig(
+    cfg = NotificationConfig(engine_version="old", 
         coach_id=coach.id,
         auto_notify_enabled=True,
         invitation_groups=[{"id": "1", "rules": []}],  # empty rules: admits the whole roster

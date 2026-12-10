@@ -38,7 +38,7 @@ def _seed(app, groups, suffix):
     _create_coach_player(coach, player, level=other_level)
     # Inside the default 24 h window: the sweep holds a spot before its window (rule 11a, B-702).
     instance = _create_instance(coach, class_level, max_players=1, start_offset_hours=12)
-    cfg = NotificationConfig(coach_id=coach.id, auto_notify_enabled=True, invitation_groups=groups)
+    cfg = NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True, invitation_groups=groups)
     db.session.add(cfg)
     db.session.commit()
     return coach, instance

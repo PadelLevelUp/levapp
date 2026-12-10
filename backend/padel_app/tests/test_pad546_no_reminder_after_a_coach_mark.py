@@ -60,7 +60,7 @@ def _seed(reminder_count=1):
         db.session.add(Presence(player_id=p.id, lesson_instance_id=inst.id, invited=True,
                                 enrolment_source="roster"))
         ids[name] = (p.id, u.id)
-    cfg = NotificationConfig(coach_id=coach.id, auto_notify_enabled=True)
+    cfg = NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True)
     db.session.add(cfg)
     db.session.flush()
     cfg.reminder_timing = {"reminderCount": reminder_count, "hoursBetweenReminders": 6}

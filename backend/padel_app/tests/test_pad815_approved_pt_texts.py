@@ -55,7 +55,7 @@ def test_the_approved_pt_texts_are_the_built_ins_and_a_stored_text_is_kept(app):
 
     stored = {"reminder": OLD_PT_REMINDER}
     with app.app_context():
-        config = NotificationConfig(message_templates=copy.deepcopy(stored))
+        config = NotificationConfig(engine_version="old", message_templates=copy.deepcopy(stored))
         templates = config.get_message_templates("pt")
         assert templates["reminder"] == OLD_PT_REMINDER
         assert templates["reminder_declined"] == APPROVED_PT["reminder_declined"]

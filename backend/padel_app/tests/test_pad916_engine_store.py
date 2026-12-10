@@ -183,7 +183,7 @@ def test_a_no_is_the_students_answer_and_its_lateness_is_the_notice(app):
     from padel_app.services.presence_response import presence_late_cancellation
 
     store, (a,), (reg, x, auto, gone, unasked) = _seed(app, players=5)
-    config = NotificationConfig(coach_id=store.coach_of(a), cancellation_deadline_hours=24)
+    config = NotificationConfig(engine_version="old", coach_id=store.coach_of(a), cancellation_deadline_hours=24)
     db.session.add(config)
     db.session.commit()
     settings = EngineSettings(absence_cutoff_before=timedelta(hours=24))   # the mapping's value (PAD-917)
@@ -264,7 +264,7 @@ def test_app_gates_build_the_pool(app):
         app, starts=(START, START + timedelta(hours=2)), players=6)
     coach_id = store.coach_of(a)
     Association_CoachPlayer.query.filter_by(coach_id=coach_id, player_id=int(ineligible)).one().level_id = None
-    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=True,
+    config = NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True,
                                 eligibility_rules=[{"attribute": "level", "operation": "within_n_above_class",
                                                     "value": 0}])
     config.restrictions = {"excludedPlayers": {"enabled": True, "playerIds": [excluded]},
@@ -385,7 +385,7 @@ def test_a_class_with_no_level_applies_no_level_rule_of_the_bar(app):
         store.apply([fx.Placed(past, NOW - timedelta(days=8), s, "L", "invitation") for s in (x, no_level, low)])
     for s, status in ((x, "present"), (no_level, "present"), (low, "absent")):          # attendance 100 %, 100 %, 0 %
         Presence.query.filter_by(lesson_instance_id=int(past), player_id=int(s)).one().status = status
-    db.session.add(NotificationConfig(coach_id=coach_id, auto_notify_enabled=True, eligibility_rules=[
+    db.session.add(NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True, eligibility_rules=[
         {"attribute": "level", "operation": "within_n_above_class", "value": 0},
         {"attribute": "attendance_rate", "operation": "greater_than_or_equal", "value": 50}]))
     inst = db.session.get(LessonInstance, int(a))

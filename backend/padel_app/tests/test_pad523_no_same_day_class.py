@@ -89,7 +89,7 @@ def _seed(*, restriction_on: "bool | None", other_start=None, other_status="sche
                                 enrolment_source="roster", status=presence_status,
                                 response=presence_response))
     flag = {} if restriction_on is None else {"no_same_day_class_enabled": restriction_on}
-    db.session.add(NotificationConfig(
+    db.session.add(NotificationConfig(engine_version="old", 
         coach_id=coach.id, auto_notify_enabled=True, invitation_groups=[{"id": "1", "rules": []}],
         **flag,
         restrictions={"maxSimultaneous": {"enabled": True, "value": 5},

@@ -91,7 +91,7 @@ def _seed(*, invite_hours: int, reminder_hours: int | None, tag: str):
     db.session.add(Association_CoachLesson(coach_id=coach.id, lesson_id=lesson.id))
     db.session.add(Association_PlayerLesson(player_id=enrolled.id, lesson_id=lesson.id))
 
-    cfg = NotificationConfig(
+    cfg = NotificationConfig(engine_version="old", 
         coach_id=coach.id, auto_notify_enabled=True,
         invitation_groups=[{"id": "1", "rules": []}],
         restrictions={"quietHours": {"enabled": False},

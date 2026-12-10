@@ -22,7 +22,7 @@ def test_a_save_without_the_key_keeps_a_stored_off(app):
     from padel_app.models.notification_config import NotificationConfig
 
     with app.app_context():
-        cfg = NotificationConfig(no_same_day_class_enabled=False)
+        cfg = NotificationConfig(engine_version="old", no_same_day_class_enabled=False)
         cfg.restrictions = {"maxTotal": {"enabled": True, "value": 4}}
         assert cfg.no_same_day_class_enabled is False
         assert cfg.restrictions["noSameDayClass"] == {"enabled": False}

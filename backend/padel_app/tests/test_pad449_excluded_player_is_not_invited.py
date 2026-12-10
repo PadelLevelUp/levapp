@@ -73,7 +73,7 @@ def _seed():
     db.session.add(instance)
     db.session.flush()
     db.session.add(Association_CoachLessonInstance(coach_id=coach.id, lesson_instance_id=instance.id))
-    db.session.add(NotificationConfig(
+    db.session.add(NotificationConfig(engine_version="old", 
         coach_id=coach.id,
         auto_notify_enabled=True,
         invitation_groups=[{"id": "1", "rules": []}],

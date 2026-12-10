@@ -28,7 +28,7 @@ def test_sessions_turned_off_are_not_listed(app):
     store, (a, b, c), _ = _seed(app, starts=(START, START + timedelta(hours=1), START + timedelta(hours=2)))
     coach_id = store.coach_of(a)
     assert store.sessions() == ()                                   # no config: the coach's switch is off
-    db.session.add(NotificationConfig(coach_id=coach_id, auto_notify_enabled=True))
+    db.session.add(NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True))
     db.session.commit()
     assert store.sessions() == (a, b, c)
     db.session.get(LessonInstance, int(b)).auto_invites = False
@@ -47,7 +47,7 @@ def test_sessions_turned_off_are_not_listed(app):
 def _config(**columns):
     from padel_app.models.notification_config import NotificationConfig
 
-    return NotificationConfig(coach_id=1, auto_notify_enabled=True, **columns)
+    return NotificationConfig(engine_version="old", coach_id=1, auto_notify_enabled=True, **columns)
 
 
 def _settings(config):
@@ -183,7 +183,7 @@ def test_settings_for_reads_the_session_s_coach_config_at_every_call(app):
     assert settings_for(a).invites_per_spot == 3
     assert NotificationConfig.query.filter_by(coach_id=coach_id).count() == 0
 
-    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=True)
+    config = NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True)
     config.restrictions = {"maxSimultaneous": {"enabled": True, "value": 5}}
     db.session.add(config)
     db.session.commit()
@@ -357,7 +357,7 @@ def test_the_engine_object_round_trips_and_maps(app):
 
     # An untouched coach reads the defaults.
     from padel_app.models.notification_config import NotificationConfig
-    assert NotificationConfig(coach_id=1).get_engine_settings() == {
+    assert NotificationConfig(engine_version="old", coach_id=1).get_engine_settings() == {
         "maxAtATime": None,
         "timing": {"method": "fixed", "betweenRoundsMinutes": None, "betweenGroupsMinutes": None, "perTier": []},
         "autoEntryBeforeAttendanceRequest": False, "waitingListSideChoice": False}
@@ -405,7 +405,7 @@ def _coach_on_second(app):
     coach = Coach(user_id=user.id)
     db.session.add(coach)
     db.session.flush()
-    db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True))
+    db.session.add(NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True))
     db.session.commit()
     return coach.id, None
 

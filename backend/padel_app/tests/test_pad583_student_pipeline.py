@@ -303,8 +303,8 @@ def test_batched_reminder_configs_match_the_per_instance_path(app):
             coaches.append(c)
         first, second, bare = coaches
         # Non-default reminder values on the configs that exist; `bare` has no row at all.
-        db.session.add(NotificationConfig(coach_id=first.id, reminder_type="hours_before", reminder_value=60))
-        db.session.add(NotificationConfig(coach_id=second.id, reminder_type="hours_before", reminder_value=24))
+        db.session.add(NotificationConfig(engine_version="old", coach_id=first.id, reminder_type="hours_before", reminder_value=60))
+        db.session.add(NotificationConfig(engine_version="old", coach_id=second.id, reminder_type="hours_before", reminder_value=24))
         club = Club.query.first() or Club(name="P583 Cfg Club", description="d", location="l")
         db.session.add(club)
         db.session.flush()

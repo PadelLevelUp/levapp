@@ -211,7 +211,7 @@ def _instance_with_roster(app, *, tag, participants, with_config=True):
     players = [_make_player(app, f"{tag}{n}")[0] for n in range(participants)]
     with app.app_context():
         if with_config:
-            db.session.add(NotificationConfig(coach_id=coach_id, reminder_type="hours_before", reminder_value=24))
+            db.session.add(NotificationConfig(engine_version="old", coach_id=coach_id, reminder_type="hours_before", reminder_value=24))
         lesson = Lesson(title=f"{tag} class", start_datetime=INSTANCE_START,
                         end_datetime=INSTANCE_START + timedelta(hours=1), is_recurring=False,
                         type="academy", max_players=16, status="active", club_id=club_id)

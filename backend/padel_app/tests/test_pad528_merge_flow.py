@@ -179,7 +179,7 @@ def test_soft_references_follow_the_merge(app, world):
 
     pid, cid = world["ph_player"], world["st_player"]
     with app.app_context():
-        cfg = NotificationConfig(coach_id=world["coach"], auto_notify_enabled=True,
+        cfg = NotificationConfig(engine_version="old", coach_id=world["coach"], auto_notify_enabled=True,
                                  restrictions={"excludedPlayers": {"enabled": True, "playerIds": [str(pid), str(cid)]}})
         db.session.add(cfg)
         when = datetime(2026, 11, 1, 10, 0)

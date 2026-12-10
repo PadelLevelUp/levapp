@@ -24,7 +24,7 @@ def _class(app, monkeypatch, *, direct_join=True, mode="automatic", players=5):
     pin_clock(monkeypatch, NOW)
     store, (session, other), pids = _seed(app, starts=(START, START), players=players, capacity=2, side="right")
     coach_id = store.coach_of(session)
-    db.session.add(NotificationConfig(coach_id=coach_id, auto_notify_enabled=True, open_spots_visible=True,
+    db.session.add(NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True, open_spots_visible=True,
                                       auto_accept_join_requests=direct_join, invitation_mode=mode))
     db.session.commit()
     return store, session, other, pids

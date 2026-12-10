@@ -289,7 +289,7 @@ def test_clearing_an_absence_in_semi_auto_recomputes_the_suggestions(client, app
     from padel_app.models.notification_config import NotificationConfig
 
     with app.app_context():
-        db.session.add(NotificationConfig(coach_id=ids["coach_id"], auto_notify_enabled=True,
+        db.session.add(NotificationConfig(engine_version="old", coach_id=ids["coach_id"], auto_notify_enabled=True,
                                           invitation_mode="semi_automatic"))
         db.session.commit()
     assert _post(client, app, ids, iid, [{"playerId": ids["student_id"], "status": "absent",
@@ -309,7 +309,7 @@ def test_clearing_a_present_row_in_semi_auto_recomputes_nothing(client, app, wor
     from padel_app.models.notification_config import NotificationConfig
 
     with app.app_context():
-        db.session.add(NotificationConfig(coach_id=ids["coach_id"], auto_notify_enabled=True,
+        db.session.add(NotificationConfig(engine_version="old", coach_id=ids["coach_id"], auto_notify_enabled=True,
                                           invitation_mode="semi_automatic"))
         db.session.commit()
     assert _post(client, app, ids, iid, [{"playerId": ids["student_id"], "status": "present"}]).status_code == 200

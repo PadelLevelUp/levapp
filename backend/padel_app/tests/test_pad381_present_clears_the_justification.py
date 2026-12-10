@@ -75,7 +75,7 @@ def world(app):
         ana = Coach(user_id=user("Ana", "ana-381").id, approval_status="approved")
         db.session.add(ana)
         db.session.flush()
-        db.session.add(NotificationConfig(coach_id=ana.id, auto_notify_enabled=False))
+        db.session.add(NotificationConfig(engine_version="old", coach_id=ana.id, auto_notify_enabled=False))
         rui = Player(user_id=user("Rui", "rui-381").id)
         db.session.add(rui)
         db.session.flush()

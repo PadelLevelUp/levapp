@@ -106,7 +106,7 @@ def test_a_student_out_of_the_pool_is_explained_by_the_apps_gate(app):
     coach_id = store.coach_of(a)
     with store.unit((a,)):
         store.exclude(a, session_out)
-    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=True, eligibility_rules=[
+    config = NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True, eligibility_rules=[
         {"attribute": "level", "operation": "within_n_above_class", "value": 0}])
     config.restrictions = {"excludedPlayers": {"enabled": True, "playerIds": [listed_out]},
                            "noSameDayClass": {"enabled": False}}
@@ -143,7 +143,7 @@ def test_the_gates_are_the_dry_runs_may_plan(app):
         return [g["code"] for g in gates(now) if g["blocked"]]
 
     assert codes(PLAN_AT) == ["auto_notify_disabled"]
-    config = NotificationConfig(coach_id=store.coach_of(a), auto_notify_enabled=True)
+    config = NotificationConfig(engine_version="old", coach_id=store.coach_of(a), auto_notify_enabled=True)
     config.restrictions = {"minTimeBeforeClass": {"enabled": True, "value": 120},
                            "quietHours": {"enabled": True, "start": "00:00", "end": "07:00"}}
     db.session.add(config)
@@ -194,7 +194,7 @@ def _semi_session(app, players=4):
     from padel_app.services.engine_approval import _engine
 
     store, (a,), ids = _seed(app, players=players)
-    db.session.add(NotificationConfig(coach_id=store.coach_of(a), auto_notify_enabled=True))
+    db.session.add(NotificationConfig(engine_version="old", coach_id=store.coach_of(a), auto_notify_enabled=True))
     db.session.commit()
     _engine(PLAN_AT).plan(a, PLAN_AT)
     return store, a, ids

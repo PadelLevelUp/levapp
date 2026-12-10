@@ -46,7 +46,7 @@ def _coach_and_class(suffix, *, n_spots, max_total=None, groups, bar=None, max_s
     restrictions = {"maxSimultaneous": {"enabled": True, "value": max_sim}}
     if max_total is not None:
         restrictions["maxTotal"] = {"enabled": True, "value": max_total}
-    db.session.add(NotificationConfig(
+    db.session.add(NotificationConfig(engine_version="old", 
         coach_id=coach.id, auto_notify_enabled=True, invitation_groups=groups,
         eligibility_rules=bar or [], restrictions=restrictions,
     ))

@@ -112,7 +112,7 @@ def _seed(roster_size: int, *, blocked_every: int = 5):
                 recurrence_end=(start + timedelta(weeks=8)).date(),
                 blocks_auto_invitations=True,
             ))
-    db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True))
+    db.session.add(NotificationConfig(engine_version="old", coach_id=coach.id, auto_notify_enabled=True))
     vacancy = Vacancy(lesson_instance_id=instance.id, coach_id=coach.id, status="open",
                       level_id=levels[0].id, side="left",
                       current_round_number=1, current_batch_number=0)

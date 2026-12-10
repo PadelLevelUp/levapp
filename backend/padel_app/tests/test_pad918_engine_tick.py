@@ -24,7 +24,7 @@ def test_the_tick_plans_each_session_and_goes_on_past_a_failure(app):
     from padel_app.services.engine_runner import SESSION_FAILED, tick_sessions
 
     store, (failing, fine), _ = _seed(app, starts=(START, START + timedelta(hours=2)))
-    db.session.add(NotificationConfig(coach_id=store.coach_of(failing), auto_notify_enabled=True))
+    db.session.add(NotificationConfig(engine_version="old", coach_id=store.coach_of(failing), auto_notify_enabled=True))
     db.session.commit()
     real = engine_store.settings_for
 

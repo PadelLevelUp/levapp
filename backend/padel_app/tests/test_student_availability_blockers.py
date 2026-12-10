@@ -117,7 +117,7 @@ def _create_vacancy(instance, coach, level, side=None):
 
 def _config(coach_id):
     from padel_app.models.notification_config import NotificationConfig
-    cfg = NotificationConfig(coach_id=coach_id, auto_notify_enabled=True)
+    cfg = NotificationConfig(engine_version="old", coach_id=coach_id, auto_notify_enabled=True)
     db.session.add(cfg)
     db.session.commit()
     return cfg

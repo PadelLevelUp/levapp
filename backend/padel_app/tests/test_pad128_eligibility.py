@@ -91,7 +91,7 @@ def _seed(app, *, levels=("4", "5", "5-"), eligibility_rules=None, max_players=4
         db.session.add(Association_CoachLessonInstance(
             coach_id=coach.id, lesson_instance_id=instance.id))
 
-        config = NotificationConfig(
+        config = NotificationConfig(engine_version="old", 
             coach_id=coach.id,
             auto_notify_enabled=True,
             eligibility_rules=eligibility_rules,

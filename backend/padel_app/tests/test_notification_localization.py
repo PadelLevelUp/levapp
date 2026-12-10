@@ -99,7 +99,7 @@ def _seed_pt_reminder_template(app, coach_id):
     from padel_app.models.notification_config import NotificationConfig
 
     with app.app_context():
-        NotificationConfig(
+        NotificationConfig(engine_version="old", 
             coach_id=coach_id,
             auto_notify_enabled=False,
             message_templates={

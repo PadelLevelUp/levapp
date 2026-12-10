@@ -345,7 +345,7 @@ def test_a_stored_copy_of_the_earlier_default_reads_as_the_new_one(app):
     pt, en = DEFAULT_MESSAGE_TEMPLATES_PT["class_cancelled"], DEFAULT_MESSAGE_TEMPLATES["class_cancelled"]
     for stored, read in ((BEFORE_PT, pt), (BEFORE_EN, en), (BEFORE_PT + " ", BEFORE_PT + " "), ("Cancelada.", "Cancelada.")):
         for locale in ("pt", "en"):
-            config = NotificationConfig(message_templates={"class_cancelled": stored})
+            config = NotificationConfig(engine_version="old", message_templates={"class_cancelled": stored})
             assert config.get_message_templates(locale)["class_cancelled"] == read
             assert config.message_templates == {"class_cancelled": stored}
 

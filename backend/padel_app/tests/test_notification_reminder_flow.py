@@ -443,7 +443,7 @@ def _config_with_repeat(app, coach_id, *, count, hours):
     from padel_app.models.notification_config import NotificationConfig
 
     with app.app_context():
-        NotificationConfig(
+        NotificationConfig(engine_version="old", 
             coach_id=coach_id,
             auto_notify_enabled=False,
             reminder_timing={
@@ -1105,7 +1105,7 @@ class TestRespondToReminder:
 
         with app.app_context():
             # Enable auto-notify so trigger_invitations can proceed
-            NotificationConfig(coach_id=ids["coach_id"], auto_notify_enabled=True).create()
+            NotificationConfig(engine_version="old", coach_id=ids["coach_id"], auto_notify_enabled=True).create()
 
             p = _presence(instance_id, ids["student_id"], invited=True, confirmed=False)
 

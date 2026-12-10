@@ -286,7 +286,7 @@ class TestRepeatReminderSettings:
     @staticmethod
     def _cfg(app, reminder_timing):
         with app.app_context():
-            return NotificationConfig(coach_id=1, reminder_timing=reminder_timing)
+            return NotificationConfig(engine_version="old", coach_id=1, reminder_timing=reminder_timing)
 
     def test_reminder_count_default_when_unset(self, app):
         assert self._cfg(app, None).get_reminder_count() == 1
