@@ -775,7 +775,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **And** two follow-ups of one class become one; quiet hours do not defer it
 - **And** the startup pass leaves it at 19:00
 
-#### NOTIFICATIONS-CONFIG-21: A failed reschedule is reported (PAD-478)
+#### NOTIFICATIONS-CONFIG-21: A failed reschedule is reported (PAD-478) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
 - **Given** a scheduler whose job store cannot be reached (since PAD-944 wave 2b the reschedule derives nothing, so only a reschedule that raises reaches this)
 - **When** the coach saves a new `reminderTiming`
 - **Then** the response is 200 with the saved configuration and `rescheduleFailed: true`, and the failure is logged with the coach

@@ -161,6 +161,14 @@ def _seed(app, *, now):
                     confirmed=True,
                 )
             )
+        from padel_app.models.notification_config import NotificationConfig
+        from padel_app.services.engine_store import TableStore
+        from padel_app.services.engine_switch import _adopt
+        db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True))
+        db.session.commit()
+        for inst in LessonInstance.query.filter(LessonInstance.start_datetime > now).all():
+            # PAD-944 3b: on the engine
+            assert _adopt(TableStore(clock=lambda: now), inst, coach.id, now)
         db.session.commit()
 
         return student.id, student_user.id, soon.id

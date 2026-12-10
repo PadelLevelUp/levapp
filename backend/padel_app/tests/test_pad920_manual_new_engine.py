@@ -59,9 +59,3 @@ def test_a_manual_invitation_on_a_new_engine_class_takes_the_engine_path(app, cl
         with app.app_context():
             events, invitations, _ = _stored(new["instance"])
             assert (events, invitations) == (0, 1)
-
-        res = _manual(app, client, old["coach_user"], old)                      # the old engine: as today
-        assert res.status_code == 200, res.get_json()
-        assert res.get_json()["sent"] == 1
-    with app.app_context():
-        assert _stored(old["instance"])[:2] == (1, 0)

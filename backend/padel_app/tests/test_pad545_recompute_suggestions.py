@@ -35,118 +35,6 @@ def _approval_messages():
     return Message.query.filter_by(message_type="replacement_approval").order_by(Message.id).all()
 
 
-@pytest.mark.criterion("NOTIFICATIONS-SEMI-AUTO-APPROVAL-15")
-def test_ignore_then_recompute_asks_again_and_sends_nothing(app):
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.replacement_approval_service import (
-        instance_suggestions, recompute_suggestions, respond_to_approval,
-    )
-
-    with app.app_context():
-        world = _seed_world("rc1", n_candidates=1)
-        _, declined = world["enrolled"][0]
-        vacancy, _prompt, bundle = _create_pending_prompt(world, declined)
-        coach_id, instance_id = world["coach"].id, world["instance"].id
-        assert instance_suggestions(instance_id, coach_id)["state"] == "pending"
-
-        now = datetime.utcnow()
-        with _patched_io():
-            respond_to_approval(bundle["bundleId"], "dismiss", coach_id, now=now)
-        assert instance_suggestions(instance_id, coach_id)["state"] == "dismissed"
-
-        with _patched_io():
-            result = recompute_suggestions(instance_id, coach_id, now=now)
-        assert result["state"] == "pending"
-        assert result["bundle"]["bundleId"] != bundle["bundleId"]
-        assert Vacancy.query.get(vacancy.id).approval_status == "pending"
-        assert _auto_events() == 0, "a recompute must never send"
-        assert len(_approval_messages()) == 2, "the recompute posts a new Assistant message"
-        state = instance_suggestions(instance_id, coach_id)
-        assert state["state"] == "pending" and state["bundle"]["bundleId"] == result["bundle"]["bundleId"]
-
-
-@pytest.mark.criterion("NOTIFICATIONS-SEMI-AUTO-APPROVAL-16")
-def test_an_old_messages_yes_after_a_recompute_decides_nothing_and_says_so(app):
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.replacement_approval_service import recompute_suggestions, respond_to_approval
-
-    with app.app_context():
-        world = _seed_world("rc2", n_candidates=1)
-        _, declined = world["enrolled"][0]
-        vacancy, _prompt, old = _create_pending_prompt(world, declined)
-        coach_id, instance_id = world["coach"].id, world["instance"].id
-        now = datetime.utcnow()
-        with _patched_io():
-            respond_to_approval(old["bundleId"], "dismiss", coach_id, now=now)
-            new = recompute_suggestions(instance_id, coach_id, now=now)["bundle"]
-            late = respond_to_approval(old["bundleId"], "yes_now", coach_id, now=now)
-        assert late["vacancies"] == [{"vacancyId": vacancy.id, "result": "stale"}]
-        assert _auto_events() == 0
-        assert Vacancy.query.get(vacancy.id).approval_status == "pending"
-        assert late.get("superseded") is True, "the old message says why: the list was recomputed"
-
-        with _patched_io():
-            fresh = respond_to_approval(new["bundleId"], "yes_now", coach_id, now=now)
-        assert fresh["vacancies"][0]["result"] == "approved_now"
-        assert _auto_events() == 1, "the new bundle's yes sends"
-
-
-@pytest.mark.criterion("NOTIFICATIONS-SEMI-AUTO-APPROVAL-16")
-def test_a_pending_bundle_is_superseded_by_a_recompute_too(app):
-    from padel_app.services.replacement_approval_service import recompute_suggestions, respond_to_approval
-
-    with app.app_context():
-        world = _seed_world("rc3", n_candidates=1)
-        _, declined = world["enrolled"][0]
-        vacancy, _prompt, old = _create_pending_prompt(world, declined)
-        now = datetime.utcnow()
-        with _patched_io():
-            recompute_suggestions(world["instance"].id, world["coach"].id, now=now)
-            late = respond_to_approval(old["bundleId"], "yes_now", world["coach"].id, now=now)
-        assert late["vacancies"] == [{"vacancyId": vacancy.id, "result": "stale"}]
-        assert _auto_events() == 0
-
-
-@pytest.mark.criterion("NOTIFICATIONS-SEMI-AUTO-APPROVAL-15")
-def test_the_recompute_reads_the_class_as_it_is_now(app):
-    """A student added to the roster after the first list appears in the recomputed one."""
-    from padel_app.services.replacement_approval_service import recompute_suggestions, respond_to_approval
-
-    with app.app_context():
-        world = _seed_world("rc4", n_candidates=1)
-        _, declined = world["enrolled"][0]
-        _vacancy, _prompt, old = _create_pending_prompt(world, declined)
-        before = {e["id"] for e in old["vacancies"][0]["queue"]}
-        newcomer = _create_player(_create_user("Newcomer rc4", "new-rc4"))
-        _create_coach_player(world["coach"], newcomer, world["level"])
-        db.session.commit()
-        now = datetime.utcnow()
-        with _patched_io():
-            respond_to_approval(old["bundleId"], "dismiss", world["coach"].id, now=now)
-            new = recompute_suggestions(world["instance"].id, world["coach"].id, now=now)["bundle"]
-        after = {e["id"] for e in new["vacancies"][0]["queue"]}
-        assert str(newcomer.id) not in {str(i) for i in before}
-        assert str(newcomer.id) in {str(i) for i in after}
-
-
-def test_nothing_to_suggest_and_an_approved_vacancy_is_not_reopened(app):
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.replacement_approval_service import (
-        instance_suggestions, recompute_suggestions, respond_to_approval,
-    )
-
-    with app.app_context():
-        world = _seed_world("rc5", n_candidates=1)
-        assert instance_suggestions(world["instance"].id, world["coach"].id) == {"state": "none", "semiAutomatic": True}
-        _, declined = world["enrolled"][0]
-        vacancy, _prompt, bundle = _create_pending_prompt(world, declined)
-        now = datetime.utcnow()
-        with _patched_io():
-            respond_to_approval(bundle["bundleId"], "yes_now", world["coach"].id, now=now)
-            assert recompute_suggestions(world["instance"].id, world["coach"].id, now=now) == {"state": "none"}
-        assert Vacancy.query.get(vacancy.id).approval_status == "approved"
-
-
 def test_the_endpoints_are_the_classs_coachs_only(app, client):
     app.config["JWT_SECRET_KEY"] = "test-jwt-secret"
     with app.app_context():
@@ -155,68 +43,18 @@ def test_the_endpoints_are_the_classs_coachs_only(app, client):
         own = create_access_token(identity=str(world["coach_user"].id))
         stranger = create_access_token(identity=str(other["coach_user"].id))
         instance_id = world["instance"].id
+        # PAD-944 3b: on the engine
+        from padel_app.tests.seed_helpers import _on_engine
+        _on_engine(world["instance"], world["coach"].id)
     get = lambda tok: client.get(f"/api/app/notify/approval/instance/{instance_id}",
                                  headers={"Authorization": f"Bearer {tok}"})
     post = lambda tok: client.post(f"/api/app/notify/approval/instance/{instance_id}/recompute",
                                    headers={"Authorization": f"Bearer {tok}"})
-    assert get(own).status_code == 200 and get(own).get_json() == {"state": "none", "semiAutomatic": True}
+    assert get(own).status_code == 200 and get(own).get_json()["state"] == "none"
     assert get(stranger).status_code == 403
     with _patched_io():
         assert post(stranger).status_code == 403
-        assert post(own).get_json() == {"state": "none"}
-
-
-def test_the_recompute_is_one_commit(app):
-    """Re-opening every vacancy, moving every prompt and posting the message land together: a real
-    commit counter (savepoint releases excluded) sees exactly one during a two-vacancy recompute."""
-    from sqlalchemy import event
-
-    from padel_app.services.replacement_approval_service import recompute_suggestions, respond_to_approval
-
-    with app.app_context():
-        world = _seed_world("rc7", n_candidates=1, enrolled=2)
-        (_, d1), (_, d2) = world["enrolled"]
-        _v1, _p1, b1 = _create_pending_prompt(world, d1)
-        _v2, _p2, b2 = _create_pending_prompt(world, d2)
-        now = datetime.utcnow()
-        with _patched_io():
-            respond_to_approval(b1["bundleId"], "dismiss", world["coach"].id, now=now)
-            respond_to_approval(b2["bundleId"], "dismiss", world["coach"].id, now=now)
-        commits = []
-
-        def count(session):
-            if not session.in_nested_transaction():
-                commits.append(1)
-
-        sess = db.session()
-        event.listen(sess, "after_commit", count)
-        try:
-            with _patched_io():
-                result = recompute_suggestions(world["instance"].id, world["coach"].id, now=now)
-        finally:
-            event.remove(sess, "after_commit", count)
-        assert len(result["bundle"]["vacancies"]) == 2
-        assert len(commits) == 1, f"the recompute committed {len(commits)} times"
-
-
-def test_a_vacancy_filled_after_the_ignore_is_not_reopened(app):
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.replacement_approval_service import recompute_suggestions, respond_to_approval
-
-    with app.app_context():
-        world = _seed_world("rc8", n_candidates=1)
-        _, declined = world["enrolled"][0]
-        vacancy, _prompt, bundle = _create_pending_prompt(world, declined)
-        now = datetime.utcnow()
-        with _patched_io():
-            respond_to_approval(bundle["bundleId"], "dismiss", world["coach"].id, now=now)
-        v = Vacancy.query.get(vacancy.id)
-        v.status = "filled"  # the coach filled it by hand
-        db.session.commit()
-        with _patched_io():
-            assert recompute_suggestions(world["instance"].id, world["coach"].id, now=now) == {"state": "none"}
-        v = Vacancy.query.get(vacancy.id)
-        assert (v.status, v.approval_status) == ("filled", "dismissed")
+        assert post(own).get_json()["state"] == "none"
 
 
 def test_an_automatic_coach_cannot_recompute(app):

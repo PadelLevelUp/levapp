@@ -75,14 +75,19 @@ def _shape(row):
 def test_clear_writes_the_never_answered_shape(app, world, monkeypatch):
     ids, iid = world
     pin_clock(monkeypatch, _fire() - timedelta(days=1))
+    from padel_app.models import LessonInstance
     from padel_app.services.notification_service import respond_to_reminder
+    from padel_app.tests.seed_helpers import _on_engine
 
     with app.app_context():
+        # PAD-944 3b: on the engine (a class with no session answers a No "expired"). Not in `world`: the
+        # reminder-pass test below needs the old pass.
+        _on_engine(db.session.get(LessonInstance, iid), ids["coach_id"])
         # the state came from the student's own answer AND the coach's mark
         respond_to_reminder(iid, "no", ids["student_user_id"])
     _mark(app, iid, ids["student_id"], status="present")
     before = _shape(_row(app, iid, ids["student_id"]))
-    assert before[0] == "present" and before[2] is True and before[3] == "declined"
+    assert before[0] == "present" and before[2] is True and before[3] == "proactive_decline"  # a No before any ask (engine)
 
     _mark(app, iid, ids["student_id"], clear=True)
     row = _row(app, iid, ids["student_id"])
@@ -117,39 +122,6 @@ def test_clearing_a_validated_row_brings_a_past_class_back_to_the_backlog(app, w
 
 
 # ── capacity ────────────────────────────────────────────────────────────────────────────
-
-
-def test_clearing_an_absence_reopens_the_seat_and_closes_her_vacancy(app, world, monkeypatch):
-    ids, iid = world
-    pin_clock(monkeypatch, _fire() - timedelta(days=1))
-    from padel_app.models import LessonInstance, NotificationEvent, Vacancy
-    from padel_app.services.lesson_service import enrol
-    from padel_app.services.notification_service import _ensure_vacancy_for_player, _open_vacancy_for
-    from padel_app.tests.test_pad259_readers import _second_student
-
-    with app.app_context():
-        bea, _ = _second_student(app, ids["coach_id"], "bea")
-    _mark(app, iid, ids["student_id"], status="absent", justification="justified")
-    with app.app_context():
-        inst = db.session.get(LessonInstance, iid)
-        assert inst.effective_filled_spots == 0
-        vacancy = _ensure_vacancy_for_player(inst, ids["coach_id"], ids["student_id"])
-        assert vacancy is not None and vacancy.status == "open"
-        db.session.add(NotificationEvent(
-            coach_id=ids["coach_id"], lesson_instance_id=iid, player_id=bea, type="auto",
-            round_number=1, status="sent", vacancy_id=vacancy.id,
-        ))
-        db.session.commit()
-
-    _mark(app, iid, ids["student_id"], clear=True)
-    with app.app_context():
-        inst = db.session.get(LessonInstance, iid)
-        assert inst.effective_filled_spots == 1, "she holds her seat again"
-        assert _open_vacancy_for(iid, ids["student_id"]) is None, "her vacancy is closed"
-        assert Vacancy.query.filter_by(lesson_instance_id=iid, status="open").count() == 0
-        assert NotificationEvent.query.filter_by(lesson_instance_id=iid, player_id=bea).one().status != "sent", (
-            "Bea's invitation for that seat is retired"
-        )
 
 
 def test_the_freed_spot_was_taken_the_server_allows_the_clear(app, world, monkeypatch):

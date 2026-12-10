@@ -73,10 +73,16 @@ def test_an_on_class_still_gets_its_reminder(app):
 @pytest.mark.criterion("NOTIFICATIONS-TOGGLE-CLASS-7")
 def test_a_manual_invitation_on_the_off_class_still_goes_out(app):
     """Rule 3b (PAD-732): the switch governs the engine's sends, not the coach's invitation."""
-    from padel_app.services.notification_service import send_manual_notifications
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.services.engine_entry import coach_invites
 
     ids = _a_class(app, "pad736-manual", on=False)
     with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
-        sent = send_manual_notifications(ids["instance_id"], [ids["candidate_id"]], ids["coach_id"])
-        assert len(sent) == 1
+        from padel_app.tests.seed_helpers import _on_engine
+        inst = db.session.get(LessonInstance, ids["instance_id"])
+        # PAD-944 3b: on the engine
+        _on_engine(inst, ids["coach_id"])
+        # PAD-944 3b: on the engine
+        sent, refused = coach_invites(inst, [ids["candidate_id"]])
+        assert len(sent) == 1, refused
     assert _remind(app, ids, scheduled=True)["sent"] == 0

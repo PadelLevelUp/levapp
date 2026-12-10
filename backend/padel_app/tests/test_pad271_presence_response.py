@@ -30,6 +30,9 @@ def _world(app):
         _create_coach_player(coach, alice, level)
         instance = _create_instance(coach, level, enrolled_players=[alice], max_players=2)
         _seed_notification_config(coach.id)
+        # PAD-944 3b: on the engine
+        from padel_app.tests.seed_helpers import _on_engine
+        _on_engine(instance, coach.id)
         return {"coach_id": coach.id, "instance_id": instance.id, "alice": alice.id,
                 "alice_user": alice.user_id}
 
@@ -58,6 +61,11 @@ def test_a_reminder_no_writes_response_declined(app):
 
     ids = _world(app)
     with app.app_context():
+        # PAD-944 3b: on the engine, a No after a sent attendance request is `declined` (none sent: `proactive_decline`)
+        from padel_app.models.reminder_attempts import ReminderAttempt
+        db.session.add(ReminderAttempt(lesson_instance_id=ids["instance_id"], player_id=ids["alice"], number=1,
+                                       sent_at=datetime.utcnow() - timedelta(minutes=5)))
+        db.session.commit()
         with patch(PATCHES[0]), patch(PATCHES[1]):
             respond_to_reminder(ids["instance_id"], "no", ids["alice_user"])
         p = _presence(ids)

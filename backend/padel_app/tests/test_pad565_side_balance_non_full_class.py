@@ -102,36 +102,6 @@ def test_the_coach_absent_mark_and_tick_path_lands_in_the_same_place(app):
         assert _open_sides(instance.id) == Counter({"right": 6, "left": 3})
 
 
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-100")
-def test_the_reminder_no_path_lands_in_the_same_place(app):
-    """``_free_spot_for_declining_player`` (reminder "no" and cancellation) → ``_ensure_vacancy_for_player``
-    → the same side (OLD-RED). The engine is left off so nothing is sent; the vacancy row is the
-    evidence."""
-    from padel_app.models.players import Player
-    from padel_app.models.presences import Presence
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.notification_service import (
-        _create_structural_vacancies,
-        _free_spot_for_declining_player,
-        get_or_create_config,
-    )
-
-    with app.app_context():
-        coach, instance, pids = _ticket_class("b565-no")
-        _create_structural_vacancies(instance, coach.id)
-        config = get_or_create_config(coach.id)
-        config.auto_notify_enabled = False
-        db.session.commit()
-        presence = Presence.query.filter_by(player_id=pids[0], lesson_instance_id=instance.id).one()
-        player = Player.query.get(pids[0])
-        _free_spot_for_declining_player(
-            instance, presence, player, coach, None, player.user_id, config, {}
-        )
-        leaver = Vacancy.query.filter_by(lesson_instance_id=instance.id, original_player_id=pids[0]).one()
-        assert presence.status == "absent"
-        assert leaver.side == "right"
-
-
 def test_two_left_leavers_with_the_never_filled_spots_open_balance_across_each_other(app):
     """Rule 2c counts the other freed spots (and only those): 5 / 2 → right, then 4 / 2 + that
     right spot = 4 / 3 → right again, so the class heads for 4 / 4. Counting the never-filled

@@ -37,7 +37,7 @@ def test_capacity_counts_presences_and_a_decline_frees_the_spot(app):
     from padel_app.models import LessonInstance
     from padel_app.services.class_join_request_service import _is_enrolled, _is_full
     from padel_app.services.lesson_service import enrol
-    from padel_app.services.notification_service import respond_to_reminder, send_class_reminders
+    from padel_app.services.notification_service import respond_to_reminder
 
     ids = _seed_coach_and_student(app)
     instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=48)
@@ -54,9 +54,11 @@ def test_capacity_counts_presences_and_a_decline_frees_the_spot(app):
         assert instance.effective_filled_spots == 2
         assert _is_full(instance) is True
         assert _is_enrolled(instance, carol) is True
+        # PAD-944 3b: on the engine
+        from padel_app.tests.seed_helpers import _on_engine
+        _on_engine(instance, ids["coach_id"])
 
         with patch(PATCHES[0]), patch(PATCHES[1]):
-            send_class_reminders(instance_id, now=datetime.utcnow())
             respond_to_reminder(instance_id, "no", carol_uid)
         instance = db.session.get(LessonInstance, instance_id)
         assert instance.effective_filled_spots == 1

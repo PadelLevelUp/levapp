@@ -12,6 +12,9 @@ import pytest
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
+from padel_app.models.lesson_instances import LessonInstance
+from padel_app.sql_db import db
+from padel_app.tests.seed_helpers import _on_engine
 from padel_app.tests.test_notification_reminder_flow import (
     PATCHES,
     _seed_coach_and_student,
@@ -66,6 +69,7 @@ def test_answer_marks_the_conversation_read_up_to_the_answer(app):
         t0 = datetime(2026, 8, 4, 10, 0)
         with patch(PATCHES[0]), patch(PATCHES[1]):
             send_class_reminders(instance_id, now=t0)
+            _on_engine(db.session.get(LessonInstance, instance_id), ids["coach_id"])  # PAD-944 3b: on the engine
 
             reminder, conv = _reminder_and_conversation(ids["coach_user_id"], ids["student_user_id"])
             assert reminder is not None
@@ -106,6 +110,7 @@ def test_marker_never_moves_backwards(app):
         t0 = datetime(2026, 8, 4, 10, 0)
         with patch(PATCHES[0]), patch(PATCHES[1]):
             send_class_reminders(instance_id, now=t0)
+            _on_engine(db.session.get(LessonInstance, instance_id), ids["coach_id"])  # PAD-944 3b: on the engine
             reminder, conv = _reminder_and_conversation(ids["coach_user_id"], ids["student_user_id"])
 
             part = _participation(conv.id, ids["student_user_id"])
@@ -129,6 +134,7 @@ def test_duplicate_answer_does_not_touch_the_marker(app):
         t0 = datetime(2026, 8, 4, 10, 0)
         with patch(PATCHES[0]), patch(PATCHES[1]):
             send_class_reminders(instance_id, now=t0)
+            _on_engine(db.session.get(LessonInstance, instance_id), ids["coach_id"])  # PAD-944 3b: on the engine
             reminder, conv = _reminder_and_conversation(ids["coach_user_id"], ids["student_user_id"])
             respond_to_reminder(instance_id, "yes", ids["student_user_id"], now=t0 + timedelta(minutes=1))
             marker = _participation(conv.id, ids["student_user_id"]).last_read_at

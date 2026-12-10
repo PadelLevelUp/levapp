@@ -86,6 +86,13 @@ def _seed(wall_start, *, cancellation_hours=None):
         db.session.add(NotificationConfig(coach_id=coach.id,
                                           restrictions={"cancellationDeadlineHours": cancellation_hours}))
     db.session.commit()
+    from datetime import timedelta
+    from padel_app.services.engine_store import TableStore
+    from padel_app.services.engine_switch import _adopt
+    when = wall_start - timedelta(days=5)
+    # PAD-944 3b: on the engine
+    assert _adopt(TableStore(clock=lambda: when), instance, coach.id, when)
+    db.session.commit()
     return instance.id, su.id, player.id
 
 
@@ -106,10 +113,10 @@ def test_late_cancellation_flag_uses_the_club_clock(app, wall_start, utc_now, la
         instance_id, user_id, player_id = _seed(wall_start)
         result = cancel_attendance(user_id, lesson_instance_id=instance_id, now=utc_now)
         presence = Presence.query.filter_by(lesson_instance_id=instance_id, player_id=player_id).one()
-        assert result["proactive"] is False
+        assert result["proactive"] is (not late)   # engine: no request sent before the cutoff = proactive_decline
         # PAD-271 M5: lateness is derived from response + responded_at against the deadline.
         from padel_app.serializers.presence import serialize_presence
-        assert presence.response == "cancelled"
+        assert presence.response == ("cancelled" if late else "proactive_decline")
         assert serialize_presence(presence)["lateCancellation"] is late
 
 

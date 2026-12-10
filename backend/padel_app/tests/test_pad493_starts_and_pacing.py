@@ -77,28 +77,6 @@ def test_the_invitation_start_job(app, monkeypatch, repeat):
 
 # ── a decline after the start opens a second spot: that one starts, the first is untouched ───
 
-@pytest.mark.parametrize("repeat", [False, True])
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-59")
-def test_a_decline_after_the_start(app, monkeypatch, repeat):
-    from padel_app.services.notification_service import respond_to_reminder
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        # 8 others: the second spot invites three who hold no offer for the first (rule 18).
-        instance_id, _, enrolled, _ = _seed(enrolled=2, candidates=8, max_players=2)
-        respond_to_reminder(instance_id, "no", enrolled[0], now=NOW)
-        first = _state(instance_id)
-        assert first[0] == [(1, "open", 1, 1)] and len(first[1]) == 3
-        if repeat:
-            later = pin_clock(monkeypatch, NOW + timedelta(minutes=5))
-            respond_to_reminder(instance_id, "no", enrolled[1], now=later)
-            vacancies, events = _state(instance_id)
-            assert vacancies == [(1, "open", 1, 1), (2, "open", 1, 1)]   # the new spot started
-            assert [e for e in events if e[0] == 1] == first[1]         # the first spot gained nothing
-            assert len([e for e in events if e[0] == 2]) == 3
-
-
 # ── a spot held by quiet hours: created at night, started once the window ends ───────────────
 
 @pytest.mark.parametrize("repeat", [False, True])
@@ -140,30 +118,6 @@ def _approve_pending(coach_id, vacancy_id, now):
 
     prompt = ReplacementApprovalPrompt.query.filter_by(vacancy_id=vacancy_id).one()
     return respond_to_approval(prompt.bundle_id, "yes_now", coach_id, now=now)
-
-
-@pytest.mark.parametrize("repeat", [False, True])
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-59")
-def test_a_semi_automatic_approval(app, monkeypatch, repeat):
-    from padel_app.services.notification_service import respond_to_reminder
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io(), patch("padel_app.services.replacement_approval_service.publish"):
-        instance_id, coach_id, enrolled, _ = _seed(enrolled=2, candidates=8, max_players=2, semi=True)
-        respond_to_reminder(instance_id, "no", enrolled[0], now=NOW)
-        assert _state(instance_id) == ([(1, "open", 1, 0)], [])      # pending approval, nothing sent
-        _approve_pending(coach_id, 1, NOW + timedelta(minutes=1))
-        first = _state(instance_id)
-        assert first[0] == [(1, "open", 1, 1)] and len(first[1]) == 3
-        if repeat:
-            later = pin_clock(monkeypatch, NOW + timedelta(minutes=5))
-            respond_to_reminder(instance_id, "no", enrolled[1], now=later)
-            _approve_pending(coach_id, 2, later + timedelta(minutes=1))
-            vacancies, events = _state(instance_id)
-            assert vacancies == [(1, "open", 1, 1), (2, "open", 1, 1)]
-            assert [e for e in events if e[0] == 1] == first[1]
-            assert len([e for e in events if e[0] == 2]) == 3
 
 
 # ── pacing: only the tick sends a later batch, and only after maxInactiveTime ────────────────

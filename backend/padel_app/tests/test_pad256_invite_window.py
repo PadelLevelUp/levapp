@@ -87,39 +87,3 @@ def _world_at(prefix, wall_start, invitation_timing):
     db.session.commit()
     return world
 
-
-@pytest.mark.parametrize("wall_start, window_wall", [
-    (at(SUMMER, 10), "2027-07-12T18:00:00"),
-    (at(WINTER, 10), "2027-01-11T18:00:00"),
-])
-def test_window_open_at_is_sent_on_the_club_wall_clock(app, wall_start, window_wall):
-    from test_semi_auto_approval import _create_pending_prompt
-
-    with app.app_context():
-        world = _world_at(f"woa{wall_start:%Y%m}", wall_start,
-                          {"type": "days_before_at_time", "days": 1, "time": "18:00"})
-        _user, declined = world["enrolled"][0]
-        _vacancy, _prompt, bundle = _create_pending_prompt(world, declined, now=BEFORE)
-        assert bundle["windowOpenAt"] == window_wall
-
-
-@pytest.mark.parametrize("wall_start, not_before_utc", [
-    # 24 h before a 10:00 July class (09:00 UTC) is 09:00 UTC the day before.
-    (at(SUMMER, 10), datetime(2027, 7, 12, 9, 0)),
-    (at(WINTER, 10), datetime(2027, 1, 11, 10, 0)),
-])
-def test_yes_at_window_stores_the_utc_instant(app, wall_start, not_before_utc):
-    from test_semi_auto_approval import _create_pending_prompt, _patched_io
-
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.replacement_approval_service import respond_to_approval
-
-    with app.app_context():
-        world = _world_at(f"yaw{wall_start:%Y%m}", wall_start, {"type": "hours_before", "value": 24})
-        _user, declined = world["enrolled"][0]
-        vacancy, _prompt, bundle = _create_pending_prompt(world, declined, now=BEFORE)
-        with _patched_io():
-            result = respond_to_approval(bundle["bundleId"], "yes_at_window", world["coach"].id, now=BEFORE)
-        assert result["vacancies"][0]["result"] == "approved_at_window"
-        assert Vacancy.query.get(vacancy.id).invite_not_before == not_before_utc
-

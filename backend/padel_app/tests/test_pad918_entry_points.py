@@ -121,8 +121,8 @@ def test_a_config_save_replans_the_coachs_sessions_at_once(new_class):
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-50")
 def test_a_class_edit_replans_the_session_at_once(new_class):
     """engine-planning rule 1: an edit is a run for that session."""
-    from padel_app.services.notification_service import vacancies_after_class_edit
+    from padel_app.services.engine_entry import replan   # PAD-944 3b: the app's entry (what the class edit calls)
 
     store, session, _ = new_class
-    vacancies_after_class_edit(_instance(session), place_freed=True, now=NOW)
+    replan([session], NOW)
     assert _invited(session) > 0 and _no_old_vacancy(session)

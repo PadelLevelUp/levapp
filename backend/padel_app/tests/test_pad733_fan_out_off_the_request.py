@@ -86,91 +86,7 @@ def _enrolled_player(instance_id):
 
 # --- cancel_attendance -----------------------------------------------------------------------
 
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-102")
-def test_a_cancellation_answers_before_the_first_invitation_and_the_job_sends_once(app, client, live_scheduler, monkeypatch):
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context():
-        instance_id, coach_id, (student_user,), _ = _seed(enrolled=1, candidates=3, max_players=1)
-
-    with _io():
-        res = client.post("/api/app/notify/cancel_attendance", json={"lessonInstanceId": instance_id},
-                          headers=_token(app, student_user))
-        assert res.status_code == 200, res.get_json()
-        assert res.get_json()["action"] == "declined"
-
-        with app.app_context():
-            assert _invited(instance_id) == [], "the answer went out before any invitation"
-        (job,) = _armed(live_scheduler, "invite_now_")
-        assert job.id == f"invite_now_{instance_id}"
-
-        _run(app, job)
-        with app.app_context():
-            sent = _invited(instance_id)
-        assert len(sent) == 3, "the job sends the first batch (maxSimultaneous 3)"
-
-        _run(app, job)  # a second run (the sweep, a re-armed start) starts nothing
-        with app.app_context():
-            assert _invited(instance_id) == sent
-
-
 # --- presences/confirm -----------------------------------------------------------------------
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-102")
-def test_an_attendance_sheet_answers_before_the_first_invitation_and_the_job_sends_once(app, client, live_scheduler, monkeypatch):
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context():
-        instance_id, coach_id, _, _ = _seed(enrolled=1, candidates=3, max_players=1)
-        absent = _enrolled_player(instance_id)
-
-    with _io():
-        res = _confirm_absent(client, app, instance_id, coach_id, absent)
-        assert res.status_code == 200, res.get_json()
-        body = res.get_json()
-        assert body["notifiedPlayers"] == []
-        assert body["invitationsQueued"] is True
-
-        with app.app_context():
-            assert _invited(instance_id) == []
-        (job,) = _armed(live_scheduler, "invite_now_")
-
-        _run(app, job)
-        with app.app_context():
-            sent = _invited(instance_id)
-        assert len(sent) == 3
-
-        _run(app, job)
-        with app.app_context():
-            assert _invited(instance_id) == sent
-
-        # The coach saves the same sheet again: the job is re-armed and starts nothing new.
-        assert _confirm_absent(client, app, instance_id, coach_id, absent).status_code == 200
-        (again,) = _armed(live_scheduler, "invite_now_")
-        _run(app, again)
-        with app.app_context():
-            assert _invited(instance_id) == sent
-
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-106")
-def test_without_a_scheduler_the_sheet_still_invites_inline(app, client, monkeypatch):
-    """CLI and the rest of the suite: no scheduler in the process, the old inline path."""
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context():
-        instance_id, coach_id, _, _ = _seed(enrolled=1, candidates=3, max_players=1)
-        absent = _enrolled_player(instance_id)
-
-    with _io():
-        body = _confirm_absent(client, app, instance_id, coach_id, absent).get_json()
-    assert body["invitationsQueued"] is False
-    assert len(body["notifiedPlayers"]) == 3
-    with app.app_context():
-        assert len(_invited(instance_id)) == 3
-
 
 # --- notify/respond --------------------------------------------------------------------------
 
@@ -198,30 +114,6 @@ def running_scheduler(app):
         sched._app, sched._scheduler = previous
 
 
-def test_with_the_worker_off_the_apis_own_scheduler_sends_the_invitations(app, client, running_scheduler, monkeypatch):
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context():
-        instance_id, coach_id, (student_user,), _ = _seed(enrolled=1, candidates=3, max_players=1)
-
-    with _io():
-        res = client.post("/api/app/notify/cancel_attendance", json={"lessonInstanceId": instance_id},
-                          headers=_token(app, student_user))
-        assert res.status_code == 200, res.get_json()
-
-        deadline = time.monotonic() + 15
-        sent = []
-        while time.monotonic() < deadline:
-            with app.app_context():
-                sent = _invited(instance_id)
-            if len(sent) == 3 and not running_scheduler._scheduler.get_jobs():
-                break
-            time.sleep(0.2)
-    assert len(sent) == 3, f"the scheduler thread sent the first batch: {sent}"
-    assert running_scheduler._scheduler.get_jobs() == [], "the one-shot job ran and is gone"
-
-
 # --- semi-automatic: the coach's approval prompt -------------------------------------------------
 
 def _approval_state(instance_id):
@@ -236,57 +128,3 @@ def _approval_state(instance_id):
                 if (m.msg_metadata or {}).get("lessonInstanceId") == instance_id]
     return [v.approval_status for v in vacancies], len(prompts), len(messages)
 
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-104")
-def test_a_semi_automatic_cancellation_answers_before_the_coachs_approval_prompt(app, client, live_scheduler, monkeypatch):
-    from padel_app.services import replacement_approval_service as approvals
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context():
-        instance_id, _coach_id, (student_user,), _ = _seed(enrolled=1, candidates=3, max_players=1, semi=True)
-
-    queue_builds = []
-    real_queue = approvals.compute_full_invite_queue
-    monkeypatch.setattr(approvals, "compute_full_invite_queue",
-                        lambda *a, **k: queue_builds.append(1) or real_queue(*a, **k))
-    with _io():
-        res = client.post("/api/app/notify/cancel_attendance", json={"lessonInstanceId": instance_id},
-                          headers=_token(app, student_user))
-        assert res.status_code == 200, res.get_json()
-        assert res.get_json()["action"] == "declined"
-
-        assert queue_builds == [], "the request no longer ranks the roster for the prompt"
-        with app.app_context():
-            assert _approval_state(instance_id) == (["pending"], 0, 0)
-            assert _invited(instance_id) == []
-            from padel_app.models import Vacancy
-            vacancy_id = Vacancy.query.filter_by(lesson_instance_id=instance_id).one().id
-        (job,) = _armed(live_scheduler, "approval_now_")
-        assert job.id == f"approval_now_{instance_id}_{vacancy_id}", "one job per vacancy (PAD-764)"
-
-        _run(app, job)
-        assert queue_builds == [1], "the job builds the queue"
-        with app.app_context():
-            assert _approval_state(instance_id) == (["pending"], 1, 1)
-
-        _run(app, job)  # a second run (a re-armed decline) asks nothing more
-        with app.app_context():
-            assert _approval_state(instance_id) == (["pending"], 1, 1)
-            assert _invited(instance_id) == [], "approval asked; nobody invited before the coach answers"
-
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-104")
-def test_without_a_scheduler_the_semi_automatic_cancellation_still_asks_inline(app, client, monkeypatch):
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context():
-        instance_id, _coach_id, (student_user,), _ = _seed(enrolled=1, candidates=3, max_players=1, semi=True)
-
-    with _io():
-        res = client.post("/api/app/notify/cancel_attendance", json={"lessonInstanceId": instance_id},
-                          headers=_token(app, student_user))
-        assert res.status_code == 200, res.get_json()
-        with app.app_context():
-            assert _approval_state(instance_id) == (["pending"], 1, 1)

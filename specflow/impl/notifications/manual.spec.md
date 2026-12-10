@@ -143,7 +143,7 @@ Coaches manually select players to notify about a class, bypassing the automatic
 
 ### Acceptance Criteria
 
-#### NOTIFICATIONS-MANUAL-1: A student holding a live invitation is not invited twice (rule 9, PAD-620)
+#### NOTIFICATIONS-MANUAL-1: A student holding a live invitation is not invited twice (rule 9, PAD-620) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
 - **Given** Ana holds a live invitation for Friday's class (an old-engine class) and Bruno holds none
 - **When** the coach notifies Ana and Bruno by hand
 - **Then** only Bruno gets an invitation (`sent: 1`), Ana still holds exactly one live invitation

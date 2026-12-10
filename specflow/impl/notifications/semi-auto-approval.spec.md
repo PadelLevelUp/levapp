@@ -221,18 +221,18 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **When** the coach switches to `automatic`
 - **Then** `invite_not_before` stays empty and the next tick sends the first batch
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-3: One save that switches the mode and moves the window uses the saved window (rule 1a, PAD-776 part 2)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-3: One save that switches the mode and moves the window uses the saved window (rule 1a, PAD-776 part 2) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
 - **Given** the same spot under "24 hours before"
 - **When** one save sets `automatic` and "6 hours before"
 - **Then** `invite_not_before` is 02:00 UTC tomorrow and the tick at NOW sends nothing
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-4: Prompt created on reminder decline
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-4: Prompt created on reminder decline — retired by PAD-944 wave 3b (its only tests drove the old engine's approval prompts, which are gone)
 - **Given** a coach with auto_notify_enabled=true and invitation_mode="semi_automatic"
 - **When** player Alice declines a reminder for instance 10
 - **Then** a Vacancy is created with approval_status "pending" and no invitations are sent
 - **And** a replacement approval prompt for the vacancy is delivered as a message in the coach's Assistant conversation, showing Alice as the decliner and the full ordered invite queue (all eligible candidates across all rounds/groups, in invite order)
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-5: Bundled card on presence confirmation
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-5: Bundled card on presence confirmation — retired by PAD-944 wave 3b (its only tests drove the old engine's approval prompts, which are gone)
 - **Given** semi-automatic mode and a class instance with players Alice and Bob
 - **When** the coach confirms presences marking both Alice and Bob absent
 - **Then** two Vacancies are created with approval_status "pending"
@@ -240,7 +240,7 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **And** the same bundled prompt is persisted in the Assistant conversation
 - **And** one decision on the card applies to both vacancies
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-6: A never-filled spot says so, a freed spot names the student (rule 4, PAD-574)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-6: A never-filled spot says so, a freed spot names the student (rule 4, PAD-574) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
 - **Given** semi-automatic mode and a class of 4 with Alice and Bob enrolled, so two spots were never filled
 - **When** the coach marks Alice absent and the prompt is built
 - **Then** the bundle has three vacancies: Alice's with `openSpot: false` and her name, and two with `openSpot: true`, `declinedPlayerName` null and each one's `side`
@@ -275,14 +275,14 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **When** the job creates a vacancy
 - **Then** the vacancy gets approval_status "pending", no invitations are sent, and a prompt is delivered in the Assistant conversation
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-11: Coach schedules approval for the invitation window
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-11: Coach schedules approval for the invitation window — retired by PAD-944 wave 3b (its only tests drove the old engine's approval prompts, which are gone)
 - **Given** a pending prompt whose invitation window (per invitation_start_timing) has not yet opened
 - **Then** the conversation's prompt offers **"Yes, right now"** and **"Yes, at {window open time}"** (label showing the concrete window-open datetime); the class's card also offers **"Ignorar"** (rule 8)
 - **When** the coach responds **"Yes, at {window open time}"**
 - **Then** the vacancy becomes approval_status "approved"
 - **And** invitations are sent when the invitation window opens, with eligibility recomputed at send time using the same rules (no one outside the shown list is invited unless their eligibility changed)
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-12: Coach approves immediately
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-12: Coach approves immediately — retired by PAD-944 wave 3b (its only tests drove the old engine's approval prompts, which are gone)
 - **Given** a pending prompt whose invitation window has not yet opened
 - **When** the coach responds **"Yes, right now"**
 - **Then** the vacancy becomes approval_status "approved"
@@ -294,7 +294,7 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **When** the coach responds **"Yes, right now"**
 - **Then** invitations are sent right away
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-14: Coach dismisses
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-14: Coach dismisses — retired by PAD-944 wave 3b (its only tests drove the old engine's approval prompts, which are gone)
 - **Given** a pending prompt for a vacancy
 - **When** the coach presses **"Ignorar"** on the class's card (action `dismiss`, rule 8)
 - **Then** the vacancy gets approval_status "dismissed" but Vacancy.status remains "open"
@@ -302,13 +302,13 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **And** the coach can still send manual notifications for the instance
 - **And** the prompt cannot be re-approved afterwards
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-15: Ignored suggestions are recomputed from the class (rule 12)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-15: Ignored suggestions are recomputed from the class (rule 12) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
 - **Given** a dismissed vacancy, and a student added to the roster since the first list
 - **When** the coach presses "Sugestão de convites automáticos"
 - **Then** the vacancy is "pending" again, a new bundle whose queue includes the new student is
   posted to the Assistant conversation, and no invitation is sent
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-16: An old message's yes after a recompute does nothing and says so (rule 12)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-16: An old message's yes after a recompute does nothing and says so (rule 12) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
 - **Given** a recompute has replaced bundle A with bundle B
 - **When** the coach presses "Sim, agora mesmo" on bundle A's message
 - **Then** every vacancy answers "stale", nothing is sent, and the vacancy stays "pending"; a yes on
@@ -332,7 +332,7 @@ The card's new words (N5) are proposed, for the owner's approval.
   `resolved: "filled"` and shows no buttons, and the class shows only case 8's card
 - **And** the same holds when the spot fills by the coach adding a student, or expires
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-20: The tick resolves prompts the listener never saw (rule 11, PAD-780)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-20: The tick resolves prompts the listener never saw (rule 11, PAD-780) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
 - **Given** a prompt still pending on a vacancy already filled and another on one already expired,
   written without the listener firing
 - **When** the invitation tick runs
@@ -361,7 +361,7 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **When** `process_invitation_batches()` runs
 - **Then** no NotificationEvents or invitation messages are created for those vacancies
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-25: Switching to automatic releases the spots awaiting approval (rule 1a, PAD-766)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-25: Switching to automatic releases the spots awaiting approval (rule 1a, PAD-766) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
 - **Given** a semi-automatic coach's class tomorrow with one open vacancy pending approval, its prompt pending and nobody invited
 - **When** the coach saves `invitationMode: "automatic"`
 - **Then** the vacancy is `not_required` and its prompt `stale` in the same commit as the mode, and the next `process_invitation_batches()` sends the spot's first batch (3 invitations at maxSimultaneous 3)
@@ -371,7 +371,7 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **When** `process_invitation_batches()` runs
 - **Then** the vacancy is `not_required`, its prompt `stale`, and the spot's first batch is sent on that tick
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-27: A dismissed spot stays dismissed (rule 1a, PAD-766)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-27: A dismissed spot stays dismissed (rule 1a, PAD-766) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
 - **Given** the same vacancy dismissed by the coach (vacancy and prompt `dismissed`)
 - **When** the coach saves `invitationMode: "automatic"` and `process_invitation_batches()` runs
 - **Then** the vacancy and its prompt stay `dismissed` and nobody is invited
@@ -386,7 +386,7 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **When** a vacancy is created on any path
 - **Then** it gets approval_status "not_required", no prompt is created, and invitations are sent exactly as before
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-30: The waiting list heads the prompt's queue (PAD-446)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-30: The waiting list heads the prompt's queue (PAD-446) — retired by PAD-944 wave 3b (its only tests drove the old engine's approval prompts, which are gone)
 - **Given** semi-automatic mode and a vacancy for which player Carol is on the class's waiting list
 - **When** the replacement approval prompt is created
 - **Then** Carol is first in the queue, marked `fromWaitingList: true`, and `waiting_list_player_id` is null

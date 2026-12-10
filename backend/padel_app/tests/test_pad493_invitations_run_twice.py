@@ -143,36 +143,4 @@ def test_a_second_trigger_leaves_a_pending_vacancy_alone_and_never_reinvites(app
         assert len(_vacancies(instance_id)) == 1
 
 
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-59")
-def test_two_declines_minutes_apart_leave_the_first_spot_alone(app, monkeypatch):
-    """Two enrolled students decline five minutes apart. The second decline must not advance,
-    expire or re-batch the first spot while its invitations are pending, and no student may hold
-    two live invitations for one spot."""
-    from padel_app.services.notification_service import respond_to_reminder
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
-        instance_id, coach_id, enrolled_user_ids, candidates = _seed(enrolled=2, candidates=5, max_players=2)
-
-        respond_to_reminder(instance_id, "no", enrolled_user_ids[0], now=NOW)
-        first_spot = _vacancies(instance_id)
-        first_events = _live_events(instance_id)
-
-        later = NOW + timedelta(minutes=5)
-        pin_clock(monkeypatch, later)
-        respond_to_reminder(instance_id, "no", enrolled_user_ids[1], now=later)
-        print("PAD-493 declines:", first_spot, first_events, "->", _vacancies(instance_id), _live_events(instance_id))
-
-        vacancy_a = first_spot[0]
-        a_now = next(v for v in _vacancies(instance_id) if v[0] == vacancy_a[0])
-        # (a) the first spot is untouched by the second decline: same status, round and batch
-        assert a_now == vacancy_a
-        # ... and it gained no invitations: the next batch waits for its own interval
-        assert [e for e in _live_events(instance_id) if e[0] == vacancy_a[0]] == [e for e in first_events if e[0] == vacancy_a[0]]
-        # (b) per spot, no student holds two live invitations
-        pairs = _live_events(instance_id)
-        assert len(pairs) == len(set(pairs))
-
-
 # ── F2: a spot is not dropped while someone asked can still say yes (rule 16) ──────────────────

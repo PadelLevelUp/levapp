@@ -157,6 +157,11 @@ def world(app):
             expires_at=datetime.utcnow() + timedelta(days=90),
             is_active=True,
         ))
+        # PAD-944 3b: on the engine. The coach is on the new engine, so the occurrence the route materialises is
+        # adopted at creation and has the session /send_reminders needs (a class without one answers {sent: 0}).
+        from padel_app.models.notification_config import NotificationConfig
+        db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True, engine_version="new",
+                                          engine_switched_at=datetime.utcnow() - timedelta(days=1)))
         db.session.commit()
 
         return {

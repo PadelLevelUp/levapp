@@ -68,8 +68,14 @@ def _manual(app, client, ids):
 def test_a_minute_before_the_start_the_coach_can_still_invite(app, client, monkeypatch):
     from test_semi_auto_approval import _patched_io
 
+    from padel_app.models import EngineInvitation, EngineSession
+
     with app.app_context():
-        ids = _ids(_world("m798a"))
+        world = _world("m798a")
+        ids = _ids(world)
+        # PAD-944 3b: on the engine (a class with no session answers 409 CLASS_STARTED, config rule 18).
+        db.session.add(EngineSession(lesson_instance_id=ids["instance"], coach_id=world["coach"].id))
+        db.session.commit()
     pin_clock(monkeypatch, BEFORE)
     with _patched_io():
         res = _manual(app, client, ids)
@@ -77,7 +83,7 @@ def test_a_minute_before_the_start_the_coach_can_still_invite(app, client, monke
     assert res.status_code == 200, res.get_json()
     assert res.get_json()["sent"] == 1
     with app.app_context():
-        assert _events(ids["instance"]) == 1
+        assert EngineInvitation.query.filter_by(lesson_instance_id=ids["instance"]).count() == 1
 
 
 @pytest.mark.parametrize("utc_now", [AT_START, RUNNING], ids=["at-start", "running"])
@@ -112,20 +118,6 @@ def test_another_coach_is_still_refused_as_not_their_class(app, client, monkeypa
     res = _manual(app, client, ids)
 
     assert res.status_code == 403
-
-
-def test_the_service_refuses_too(app):
-    """Every caller of `send_manual_notifications`, not only the route, meets the rule."""
-    from test_semi_auto_approval import _patched_io
-
-    from padel_app.services.notification_service import ClassStartedError, send_manual_notifications
-
-    with app.app_context():
-        world = _world("m798s")
-        with _patched_io(), pytest.raises(ClassStartedError):
-            send_manual_notifications(world["instance"].id, [world["candidates"][0][1].id],
-                                      world["coach"].id, now=RUNNING)
-        assert _events(world["instance"].id) == 0
 
 
 # ── invitations rule 20: the engine stops at the start (PAD-68) ───────────

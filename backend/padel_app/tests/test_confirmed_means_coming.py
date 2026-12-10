@@ -125,7 +125,7 @@ def test_confirmed_count_is_who_is_coming(app):
 @pytest.mark.criterion("CALENDAR-VIEW-31")
 def test_a_vou_reaches_the_count(app):
     """The real reminder answer: Vou makes the student confirmed, Não vou takes the spot back."""
-    from padel_app.services.notification_service import respond_to_reminder, send_class_reminders
+    from padel_app.services.notification_service import respond_to_reminder
 
     ids = _seed_class(app, 1)
     (pid, uid), = ids["players"]
@@ -133,7 +133,14 @@ def test_a_vou_reaches_the_count(app):
     assert _counts(app, ids)[2:] == (0, 1)
     with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]), patch(PATCHES[2]), patch(PATCHES[3]):
         now = datetime.utcnow()
-        send_class_reminders(iid, now=now)
+        from padel_app.models.lesson_instances import LessonInstance
+        from padel_app.services.engine_entry import coach_asks_attendance
+        from padel_app.tests.seed_helpers import _on_engine
+        inst = db.session.get(LessonInstance, iid)
+        # PAD-944 3b: on the engine
+        _on_engine(inst, ids["coach_id"])
+        # PAD-944 3b: on the engine
+        coach_asks_attendance(inst, {}, now)
         respond_to_reminder(iid, "yes", uid, now=now)
     assert _counts(app, ids)[2:] == (1, 1)
     with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]), patch(PATCHES[2]), patch(PATCHES[3]):

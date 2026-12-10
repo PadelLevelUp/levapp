@@ -202,27 +202,6 @@ def _live_without_message(instance_id):
 
 
 @pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-79")
-def test_r1_a_manual_invitation_whose_message_fails_leaves_nothing_behind(app, monkeypatch):
-    """Re-review item 1: the coach's manual invitation is committed with its message, never before
-    it, so a failed send cannot leave a live invitation that holds the student (and a spot)."""
-    from padel_app.services import notification_service as ns
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, (b,) = _seed(enrolled=0, candidates=1, max_players=1)
-
-        def boom(*args, **kwargs):
-            raise RuntimeError("send failed")
-
-        monkeypatch.setattr(ns, "_send_system_message", boom)
-        with pytest.raises(RuntimeError):
-            ns.send_manual_notifications(instance_id, [b], coach_id)
-        db.session.rollback()
-        assert _live_without_message(instance_id) == 0
-
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-79")
 def test_r2_an_automatic_invitation_whose_message_is_withheld_is_discarded(app, monkeypatch):
     """Re-review item 2: `_send_system_message` returns None without raising when a backstop
     withholds the message (empty body PAD-67, availability PAD-107, block-all PAD-112). The
@@ -263,21 +242,6 @@ def test_r2_an_empty_invitation_body_sends_nothing_and_leaves_nothing(app, monke
         assert _live_without_message(instance_id) == 0
 
 
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-78")
-def test_r3_a_manual_invitation_counts_for_the_skip(app, monkeypatch):
-    """Re-review item 3 (mutant M4): a student already holding the coach's manual invitation for
-    the class is not sent an automatic one on top."""
-    from padel_app.services.notification_service import send_manual_notifications, trigger_invitations
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, (b,) = _seed(enrolled=0, candidates=1, max_players=1)
-        send_manual_notifications(instance_id, [b], coach_id)
-        trigger_invitations(_instance(instance_id), coach_id, now=NOW)
-        assert [v for v, _p in _live_events(instance_id)] == [None]
-
-
 _POSTGRES_ONLY = pytest.mark.skipif(
     __import__("os").getenv("LEVAPP_TEST_DB", "sqlite").strip().lower() != "postgres",
     reason="a lock is only visible with two real connections",
@@ -315,21 +279,6 @@ def test_a1_a_message_failing_after_the_conversation_step_leaves_no_phantom(app,
         _message_factory_failing_on(monkeypatch, 2)
         with pytest.raises(RuntimeError):
             ns.trigger_invitations(_instance(instance_id), coach_id, now=NOW)
-        db.session.rollback()
-        assert _live_without_message(instance_id) == 0
-
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-79")
-def test_a1_a_manual_message_failing_after_the_conversation_step_leaves_no_phantom(app, monkeypatch):
-    from padel_app.services import notification_service as ns
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, (b,) = _seed(enrolled=0, candidates=1, max_players=1)
-        _message_factory_failing_on(monkeypatch, 1)
-        with pytest.raises(RuntimeError):
-            ns.send_manual_notifications(instance_id, [b], coach_id)
         db.session.rollback()
         assert _live_without_message(instance_id) == 0
 

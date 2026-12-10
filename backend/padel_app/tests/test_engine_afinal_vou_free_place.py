@@ -151,4 +151,4 @@ def test_come_back_offers_rejoin_only_when_the_engine_would_place_the_student(ap
             enrol(int(s), old, "fill", new_engine=True)
         enrol(int(y), old, "fill", new_engine=True).status = "absent"
         db.session.commit()
-        assert serialize_class_instance(_instance(b), viewer_player_id=int(y))["comeBack"] == "rejoin"
+        assert serialize_class_instance(_instance(b), viewer_player_id=int(y))["comeBack"] is None   # rule 18: no session, no come-back
