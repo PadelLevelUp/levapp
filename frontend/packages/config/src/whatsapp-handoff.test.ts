@@ -15,6 +15,8 @@ import {
   WHATSAPP_UNANSWERED_ASK_HOURS,
   WHATSAPP_UNANSWERED_TEXT_HOURS,
   buildWhatsappLink,
+  joinPhoneField,
+  splitStoredPhone,
   toWhatsappNumber,
   whatsappHandoffLink,
   whatsappHandoffOffered,
@@ -178,10 +180,10 @@ describe("messaging.whatsapp-handoff: the number", () => {
     // 9 digits starting with 9 get the default country code
     expect(toWhatsappNumber("912345678")).toBe(`${WHATSAPP_DEFAULT_COUNTRY_CODE}912345678`);
     expect(toWhatsappNumber("912 345 678")).toBe("351912345678");
-    // a code that is not on the list is unusable
-    expect(toWhatsappNumber("+86 131 2345 6789")).toBeNull(); // China
-    expect(toWhatsappNumber("+7 912 345 6789")).toBeNull(); // Russia
-    expect(toWhatsappNumber("+350 2001 2345")).toBeNull(); // Gibraltar: 35 then 0, not 351/352/353
+    // a code that is not on the list is kept too: the list limits the coach's choice, not a stored number
+    expect(toWhatsappNumber("+86 131 2345 6789")).toBe("8613123456789"); // China
+    expect(toWhatsappNumber("+7 912 345 6789")).toBe("79123456789"); // Russia
+    expect(toWhatsappNumber("00350 2001 2345")).toBe("35020012345"); // Gibraltar
     // anything else is unusable
     for (const raw of [
       "212345678", "91234567", "9123456789", "351912345678", "", "   ", null, undefined, "abc", "+", "00",
@@ -215,6 +217,36 @@ describe("messaging.whatsapp-handoff: the number", () => {
     }
     expect(countryName(PHONE_COUNTRY_ISO["351"], "pt")).toBe("Portugal");
     expect(countryName(PHONE_COUNTRY_ISO["238"], "en")).toBe("Cape Verde");
+  });
+});
+
+describe("messaging.whatsapp-handoff: the phone field's value", () => {
+  it("[MESSAGING-WHATSAPP-HANDOFF-13] the stored number splits into a chosen code and the box, and saves with the code", () => {
+    // no code: the default is chosen, the number stays as written
+    expect(splitStoredPhone(null)).toEqual({ code: "351", number: "" });
+    expect(splitStoredPhone("  ")).toEqual({ code: "351", number: "" });
+    expect(splitStoredPhone("912 345 678")).toEqual({ code: "351", number: "912 345 678" });
+    // a listed code is chosen and the rest goes in the box
+    expect(splitStoredPhone("+351 912 345 678")).toEqual({ code: "351", number: "912 345 678" });
+    expect(splitStoredPhone("00351912345678")).toEqual({ code: "351", number: "912345678" });
+    expect(splitStoredPhone("+34 612 345 678")).toEqual({ code: "34", number: "612 345 678" });
+    expect(splitStoredPhone("+1 (202) 555-0143")).toEqual({ code: "1", number: "(202) 555-0143" });
+    expect(splitStoredPhone("+3 51-912 345 678")).toEqual({ code: "351", number: "912 345 678" });
+    expect(splitStoredPhone("+238 991 2345")).toEqual({ code: "238", number: "991 2345" });
+    expect(splitStoredPhone("(+351) 912 345 678")).toEqual({ code: "351", number: "912 345 678" });
+    // an unlisted code: no code chosen, the whole number in the box, kept as it was when saved unchanged
+    const china = "+86 131 2345 6789";
+    expect(splitStoredPhone(china)).toEqual({ code: null, number: china });
+    expect(joinPhoneField(splitStoredPhone(china))).toBe(china);
+    // saving puts the chosen code in front, and criterion 6 reads it with that code
+    expect(joinPhoneField({ code: "34", number: " 612 345 678 " })).toBe("+34 612 345 678");
+    expect(toWhatsappNumber(joinPhoneField({ code: "34", number: "612 345 678" }))).toBe("34612345678");
+    expect(toWhatsappNumber(joinPhoneField({ code: "351", number: "912345678" }))).toBe("351912345678");
+    expect(joinPhoneField({ code: "351", number: "" })).toBe("");
+    // a listed number round-trips
+    for (const stored of ["+351 912 345 678", "+44 7700 900123", "+244 923 456 789"]) {
+      expect(joinPhoneField(splitStoredPhone(stored))).toBe(stored);
+    }
   });
 });
 

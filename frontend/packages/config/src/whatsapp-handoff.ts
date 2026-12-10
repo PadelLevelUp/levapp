@@ -44,8 +44,9 @@ export function listedCountryCode(international: string): PhoneCountryCode | nul
 
 /**
  * The international digits WhatsApp needs (no `+`, no leading `00`), or null when the stored phone is
- * unusable. A `+` or `00` prefix keeps the number's own country code, which must be listed; exactly 9
- * digits starting with 9 get the default code; anything else (including empty) is unusable.
+ * unusable. A `+` or `00` prefix keeps the number's own country code, listed or not (the list limits what
+ * the coach can choose, not what a stored number may be); exactly 9 digits starting with 9 get the default
+ * code; anything else (including empty) is unusable.
  */
 export function toWhatsappNumber(phone: string | null | undefined): string | null {
   if (!phone) return null;
@@ -58,14 +59,59 @@ export function toWhatsappNumber(phone: string | null | undefined): string | nul
 
   if (international !== null) {
     if (!/^\d+$/.test(international)) return null;
+    // a country code never starts with 0 (this also refuses "+00…")
+    if (international.startsWith("0")) return null;
     if (international.length < MIN_INTERNATIONAL_DIGITS || international.length > MAX_INTERNATIONAL_DIGITS) {
       return null;
     }
-    return listedCountryCode(international) ? international : null;
+    return international;
   }
 
   if (/^9\d{8}$/.test(compact)) return `${WHATSAPP_DEFAULT_COUNTRY_CODE}${compact}`;
   return null;
+}
+
+// ── The phone field reached from the action (criterion 13) ───────────────────────────────────────
+
+/** What the phone field opens with: a chosen code (null: none) and what goes in the number box. */
+export interface PhoneFieldValue {
+  code: PhoneCountryCode | null;
+  number: string;
+}
+
+const INTERNATIONAL_PREFIX = /^(\+|00)/;
+
+/**
+ * A stored phone split for the field: a listed code after `+`/`00` is chosen and the rest goes in the
+ * box; a code that is not listed leaves no code chosen and the whole number in the box; a number with no
+ * code (or none at all) gets the default code chosen and stays as written.
+ */
+export function splitStoredPhone(stored: string | null | undefined): PhoneFieldValue {
+  const text = (stored ?? "").trim();
+  const opened = text.replace(/^\(\s*/, ""); // "(+351) 912 …" is written with the code in brackets
+  if (!INTERNATIONAL_PREFIX.test(opened)) return { code: WHATSAPP_DEFAULT_COUNTRY_CODE, number: text };
+  const afterPrefix = opened.replace(INTERNATIONAL_PREFIX, "");
+  const digits = afterPrefix.replace(SEPARATORS, "");
+  const code = listedCountryCode(digits);
+  if (!code) return { code: null, number: text };
+  // Drop the code's digits (and any separators between them) from what was written, then leading separators.
+  let rest = afterPrefix;
+  for (let seen = 0; seen < code.length; ) {
+    if (/\d/.test(rest[0])) seen++;
+    rest = rest.slice(1);
+  }
+  // Separators left between the code and the number go; an opening bracket belongs to the number.
+  return { code, number: rest.replace(/^[\s\-.)]+/, "") };
+}
+
+/**
+ * What the field saves: the chosen code in front of the number (`+34 612 345 678`); with no code chosen,
+ * the number as written, so an unchanged unlisted number is kept as it was. An empty box saves empty.
+ */
+export function joinPhoneField({ code, number }: PhoneFieldValue): string {
+  const typed = number.trim();
+  if (!typed) return "";
+  return code ? `+${code} ${typed}` : typed;
 }
 
 // ── Whether a message offers the action (criteria 1-5) ───────────────────────────────────────────
