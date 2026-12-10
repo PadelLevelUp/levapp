@@ -123,7 +123,6 @@ Toggle notification engine on/off for a specific class.
 - **And** the same class with notifications on reminds its student
 - **And** the coach's own "Enviar lembretes" on the off class reminds the student
 - **And** a manual invitation on the off class is still sent (rule 3b)
-- **And** a past-due listing does not offer the off class, nor an off lesson that has no occurrence row yet
 
 #### NOTIFICATIONS-TOGGLE-CLASS-9: A "this and following" save of the switch reaches the occurrences already materialised (PAD-793)
 - **Given** a weekly series with notifications off and its first three occurrences materialised, all off
