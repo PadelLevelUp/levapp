@@ -1,4 +1,4 @@
-// PAD-504 (flow 144): a full academy class four days out (one spot, taken by a filler), the
+// PAD-504 (flow 144): a full academy class four or more days out (one spot, taken by a filler), the
 // coach's open-spots toggle on, and e2e-student on its waiting list — all through the API (R-040).
 // Exposes: output.api, output.coachTok, output.student, output.instanceId, output.day,
 //          output.title, output.wasVisible (read by the teardown).
@@ -15,9 +15,20 @@ var coach = { "Content-Type": "application/json", Authorization: "Bearer " + out
 var student = { "Content-Type": "application/json", Authorization: "Bearer " + output.student };
 output.wasVisible = !!json(http.get(api + "/api/app/notify/config", { headers: coach }).body).openSpotsVisible;
 http.post(api + "/api/app/notify/config", { headers: coach, body: JSON.stringify({ openSpotsVisible: true }) });
-var d = new Date(); d.setDate(d.getDate() + 4);
-var m = d.getMonth() + 1, dd = d.getDate();
-output.day = d.getFullYear() + "-" + (m < 10 ? "0" + m : "" + m) + "-" + (dd < 10 ? "0" + dd : "" + dd);
+// PAD-944: the first day from +4 on with no class of the student's, as the web spec (pad504). On the new
+// engine (the seed's coach) a student with a class that day is outside the session's pool (the coach's
+// no-same-day-class rule), so their own waiting-list join is refused `ineligible`. Whether that should
+// hold for a student's own join is an open owner question; this flow asserts nothing about it.
+output.day = "";
+for (var n = 4; n <= 14 && !output.day; n++) {
+  var d = new Date(); d.setDate(d.getDate() + n);
+  var m = d.getMonth() + 1, dd = d.getDate();
+  var candidate = d.getFullYear() + "-" + (m < 10 ? "0" + m : "" + m) + "-" + (dd < 10 ? "0" + dd : "" + dd);
+  var own = json(http.get(api + "/api/app/calendar?from=" + candidate + "T00:00:00&to=" + candidate + "T23:59:59", {
+    headers: student,
+  }).body);
+  if (own.length === 0) output.day = candidate;
+}
 var roster = json(http.get(api + "/api/app/coach_players", { headers: coach }).body);
 var players = roster.items ? roster.items : roster;
 var filler = null;
