@@ -38,6 +38,20 @@ def world(app):
     return ids, iid
 
 
+def _engine(app, ids, iid):
+    """PAD-944 3b: on the engine (a class with no session answers "expired"). The coach's automatic switch is
+    on: without it the engine never asks and never offers "Vou" before an ask (engine-store rule 21)."""
+    from padel_app.models import LessonInstance
+    from padel_app.models.notification_config import NotificationConfig
+    from padel_app.tests.seed_helpers import _on_engine
+
+    with app.app_context():
+        if NotificationConfig.query.filter_by(coach_id=ids["coach_id"]).first() is None:
+            db.session.add(NotificationConfig(coach_id=ids["coach_id"], auto_notify_enabled=True))
+            db.session.commit()
+        _on_engine(db.session.get(LessonInstance, iid), ids["coach_id"])
+
+
 def _payload(app, iid, player_id):
     from padel_app.models import LessonInstance
     from padel_app.serializers.lesson import serialize_class_instance
@@ -80,6 +94,7 @@ def _state(app, iid, player_id):
 @pytest.mark.criterion("ATTENDANCE-CONFIRM-27")
 def test_before_the_instant_only_nao_vou_is_offered_and_a_yes_is_refused(app, world, monkeypatch):
     ids, iid = world
+    _engine(app, ids, iid)  # PAD-944 3b: on the engine
     now = pin_clock(monkeypatch, _fire() - timedelta(minutes=1))
     from padel_app.services.notification_service import respond_to_reminder
 
@@ -100,6 +115,7 @@ def test_before_the_instant_only_nao_vou_is_offered_and_a_yes_is_refused(app, wo
 
 def test_a_no_before_the_instant_is_still_a_proactive_decline(app, world, monkeypatch):
     ids, iid = world
+    _engine(app, ids, iid)  # PAD-944 3b: on the engine
     now = pin_clock(monkeypatch, _fire() - timedelta(minutes=1))
     from padel_app.services.notification_service import respond_to_reminder
 
@@ -111,6 +127,7 @@ def test_a_no_before_the_instant_is_still_a_proactive_decline(app, world, monkey
 @pytest.mark.criterion("ATTENDANCE-CONFIRM-28")
 def test_after_the_instant_vou_is_offered_and_recorded(app, world, monkeypatch):
     ids, iid = world
+    _engine(app, ids, iid)  # PAD-944 3b: on the engine
     now = pin_clock(monkeypatch, _fire() + timedelta(minutes=1))
     from padel_app.services.notification_service import respond_to_reminder
 
@@ -131,6 +148,7 @@ def test_after_the_instant_vou_is_offered_and_recorded(app, world, monkeypatch):
 @pytest.mark.criterion("ATTENDANCE-CONFIRM-29")
 def test_a_reminder_the_coach_sent_by_hand_counts_as_asked(app, world, monkeypatch, voided):
     ids, iid = world
+    _engine(app, ids, iid)  # PAD-944 3b: on the engine
     now = pin_clock(monkeypatch, _fire() - timedelta(days=3))
     from padel_app.models.presences import Presence
     from padel_app.services import reminder_attempt_service as attempts
@@ -153,6 +171,7 @@ def test_a_reminder_the_coach_sent_by_hand_counts_as_asked(app, world, monkeypat
 @pytest.mark.criterion("ATTENDANCE-CONFIRM-30")
 def test_a_class_with_reminders_off_never_asks(app, world, monkeypatch):
     ids, iid = world
+    _engine(app, ids, iid)  # PAD-944 3b: on the engine
     now = pin_clock(monkeypatch, _fire() + timedelta(hours=1))
     from padel_app.models import LessonInstance
     from padel_app.services.notification_service import respond_to_reminder
@@ -242,6 +261,7 @@ def test_nao_vou_is_not_final_a_later_yes_with_a_spot_comes_back(app, world, mon
     """PAD-684 (rule 28) superseded PAD-570's "Não vou is final": on a class that has not
     started, a yes after a no answers `confirmed` while there is room (never `already_declined`)."""
     ids, iid = world
+    _engine(app, ids, iid)  # PAD-944 3b: on the engine
     now = pin_clock(monkeypatch, _fire() + timedelta(minutes=1))
     from padel_app.models import LessonInstance
     from padel_app.services.notification_service import cancel_attendance, respond_to_reminder
@@ -265,6 +285,7 @@ def test_nao_vou_is_not_final_a_later_yes_with_a_spot_comes_back(app, world, mon
 @pytest.mark.criterion("ATTENDANCE-CONFIRM-36")
 def test_a_student_the_coach_marked_present_is_never_asked(app, world, monkeypatch):
     ids, iid = world
+    _engine(app, ids, iid)  # PAD-944 3b: on the engine
     now = pin_clock(monkeypatch, _fire() + timedelta(minutes=1))
     from padel_app.models.presences import Presence
     from padel_app.services.notification_service import respond_to_reminder

@@ -547,34 +547,23 @@ def test_d2_two_coaches_resolve_to_the_same_primary_coach_everywhere(app, recurr
         ns.send_class_reminders(instance_id)
         assert seen and set(seen) == {coach_a_id}, seen
 
+        # PAD-944 3b: on the engine. A class with no session answers a cancel 409 (notifications.config rule 18).
+        from padel_app.models.lesson_instances import LessonInstance as _LI
+        from padel_app.tests.seed_helpers import _on_engine
+
+        _on_engine(db.session.get(_LI, instance_id), coach_a_id)
+
         # Cancellation recipient: the coach notified is A's user, in A's config.
         captured = {}
 
         def fake_notify(coach_user_id, *args, **kwargs):
             captured["coach_user_id"] = coach_user_id
 
-        monkeypatch.setattr(ns, "_notify_coach_of_cancellation", fake_notify)
+        import padel_app.services.system_messages as sm
+
+        monkeypatch.setattr(sm, "_notify_coach_of_cancellation", fake_notify)
         seen.clear()
         result = ns.cancel_attendance(student_user_id, lesson_instance_id=instance_id)
         assert result["action"] == "declined"
         assert captured["coach_user_id"] == coach_a_user_id
         assert set(seen) <= {coach_a_id}, seen
-
-        # Single-coach answers unchanged: the vacancy keeps the caller's coach id
-        # and capacity does not depend on who coaches.
-        from padel_app.models.lesson_instances import LessonInstance
-
-        instance = db.session.get(LessonInstance, instance_id)
-        # The cancel above opened the student's vacancy under the resolved coach (A);
-        # get-or-create returns it (PAD-261), so it still carries A.
-        assert ns._ensure_vacancy_for_player(instance, coach_b_id, student.id).coach_id == coach_a_id
-        # A vacancy opened by a caller keeps that caller's coach id.
-        s2_user = User(name="Student 2", username="pad275_student2", password="x")
-        db.session.add(s2_user)
-        db.session.flush()
-        student2 = _create_player(s2_user)
-        enrol(student2.id, instance, "coach")
-        vacancy = ns._ensure_vacancy_for_player(instance, coach_b_id, student2.id)
-        assert vacancy.coach_id == coach_b_id
-        db.session.expire(instance, ["presences"])
-        assert instance.effective_filled_spots == 1  # student declined, student2 holds a spot

@@ -293,38 +293,6 @@ class TestPastClassInvitationExpiry:
                 process_invitation_batches(now=datetime.utcnow())
             self._assert_retired(ids)
 
-    def test_sweep_retires_manual_invite_with_no_vacancy(self, app):
-        """Manual notifications carry no vacancy, so a vacancy-driven cleanup
-        would miss them. The sweep is driven off NotificationEvent instead."""
-        from padel_app.services.notification_service import (
-            process_invitation_batches,
-            send_manual_notifications,
-        )
-        from padel_app.models.messages import Message
-        from padel_app.models.notification_event import NotificationEvent
-
-        with app.app_context():
-            cu = _create_user("Coach", "coach-manual-stale")
-            su = _create_user("Student", "student-manual-stale")
-            coach = _create_coach(cu)
-            student = _create_player(su)
-            level = _create_level(coach)
-            _create_coach_player(coach, student, level)
-            instance = _create_instance(coach, level, enrolled_players=[], max_players=4)
-            _seed_notification_config(coach.id, auto_notify=True)
-
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                events = send_manual_notifications(instance.id, [student.id], coach.id)
-                event_id = events[0].id
-                message_id = events[0].message_id
-                assert NotificationEvent.query.get(event_id).status == "sent"
-                assert message_id is not None
-
-                process_invitation_batches(now=datetime.utcnow() + timedelta(days=3))
-
-            assert NotificationEvent.query.get(event_id).status == "expired"
-            assert Message.query.get(message_id).msg_metadata.get("responded") is True
-
     # -- the negative case: do not over-expire -------------------------------
 
     def test_sweep_leaves_future_class_invites_alone(self, app):

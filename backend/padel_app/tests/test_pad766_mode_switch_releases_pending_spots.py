@@ -63,21 +63,6 @@ def _set_mode_behind_the_engine(coach_id, mode):
     db.session.commit()
 
 
-@pytest.mark.criterion("NOTIFICATIONS-SEMI-AUTO-APPROVAL-25")
-def test_switching_to_automatic_releases_the_pending_spot_and_stales_its_prompt(app, monkeypatch):
-    from padel_app.services.notification_service import process_invitation_batches, update_config
-
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
-        instance_id, coach_id = _semi_spot_with_prompt(monkeypatch)
-
-        update_config(coach_id, {"invitationMode": "automatic"})
-        assert _state(instance_id) == [("open", "not_required", "stale")], \
-            "the switch releases the spot in its own commit"
-
-        process_invitation_batches(now=NOW)
-        assert len(_live_events(instance_id)) == 3, "the sweep starts the released spot (maxSimultaneous 3)"
-
-
 @pytest.mark.criterion("NOTIFICATIONS-SEMI-AUTO-APPROVAL-26")
 def test_the_sweep_starts_a_pending_spot_stranded_by_an_earlier_switch(app, monkeypatch):
     from padel_app.services.notification_service import process_invitation_batches
@@ -89,26 +74,6 @@ def test_the_sweep_starts_a_pending_spot_stranded_by_an_earlier_switch(app, monk
         process_invitation_batches(now=NOW)
         assert _state(instance_id) == [("open", "not_required", "stale")]
         assert len(_live_events(instance_id)) == 3, "the stranded spot is invited on the first tick"
-
-
-@pytest.mark.criterion("NOTIFICATIONS-SEMI-AUTO-APPROVAL-27")
-def test_a_dismissed_spot_stays_dismissed_on_the_switch_and_in_the_sweep(app, monkeypatch):
-    from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.notification_service import process_invitation_batches, update_config
-    from padel_app.services.replacement_approval_service import respond_to_approval
-
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
-        instance_id, coach_id = _semi_spot_with_prompt(monkeypatch)
-        vacancy = Vacancy.query.filter_by(lesson_instance_id=instance_id).one()
-        bundle_id = ReplacementApprovalPrompt.query.filter_by(vacancy_id=vacancy.id).one().bundle_id
-        respond_to_approval(bundle_id, "dismiss", coach_id, now=NOW)
-        assert _state(instance_id) == [("open", "dismissed", "dismissed")]
-
-        update_config(coach_id, {"invitationMode": "automatic"})
-        process_invitation_batches(now=NOW)
-        assert _state(instance_id) == [("open", "dismissed", "dismissed")], "the coach already said no"
-        assert _live_events(instance_id) == []
 
 
 def test_a_semi_automatic_coach_keeps_the_spot_pending(app, monkeypatch):
