@@ -447,32 +447,48 @@ def test_the_payload_says_whether_the_coach_advertises_open_spots(app):
 @pytest.mark.criterion("CLASSES-ACADEMY-CLASS-BOOKING-6")
 def test_a_double_tap_that_races_the_first_insert_is_the_idempotent_200(app, monkeypatch):
     """Cross-review F5 (Session A): two parallel first joins by the same student. The
-    second request finds no row, the first commits one, and the second's insert hits
-    the unique (instance, player) index — which must answer "already on the list",
-    never a 500."""
-    from padel_app.models import WaitingListEntry
-    from padel_app.services import academy_class_service
+    second request finds no row, the first commits one, and the second's join meets that
+    row: it must answer "already on the list", never a 500. PAD-944: the class is on the
+    engine, so the race is on the engine path's first read."""
+    from padel_app.models import waiting_list_entry as wle
 
     ids = _setup(app)
     full = _add_class(app, ids, days=3, title="Full In Three", max_players=1, filled=1)
-    real_lookup = academy_class_service._existing_entry
+    real = wle.WaitingListEntry
     raced = []
 
-    def racing_lookup(instance_id, player_id):
-        found = real_lookup(instance_id, player_id)
-        if raced:  # the other tap happens once; a re-read after it is a plain read
-            return found
-        raced.append(True)
-        # The other tap commits its row on its own connection, after our read.
-        with db.engine.begin() as other:
-            other.execute(WaitingListEntry.__table__.insert().values(
-                lesson_instance_id=instance_id, player_id=player_id, coach_id=ids["coach_id"],
-                is_active=True, joined_at=utcnow_naive(),
-                created_at=utcnow_naive(), updated_at=utcnow_naive(),
-            ))
-        return found
+    class _RacingQuery:
+        """The engine path's first read (engine_entry.student_joins_waiting_list) misses; the other tap then
+        commits its row on its own connection. Every later read is a plain read."""
 
-    monkeypatch.setattr(academy_class_service, "_existing_entry", racing_lookup)
+        def filter_by(self, **kw):
+            found = real.query.filter_by(**kw)
+            if raced:
+                return found
+            raced.append(True)
+
+            class _Missed:
+                def first(self):
+                    with db.engine.begin() as other:
+                        other.execute(real.__table__.insert().values(
+                            lesson_instance_id=kw["lesson_instance_id"], player_id=kw["player_id"],
+                            coach_id=ids["coach_id"], is_active=True, joined_at=utcnow_naive(),
+                            created_at=utcnow_naive(), updated_at=utcnow_naive(),
+                        ))
+                    return None
+
+            return _Missed()
+
+        def __getattr__(self, name):
+            return getattr(real.query, name)
+
+    class _Racing:
+        query = _RacingQuery()
+
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+    monkeypatch.setattr(wle, "WaitingListEntry", _Racing())
     instance_id, active, standing, created = _join(app, ids, model="LessonInstance", original_id=full["instance_id"])
     assert (instance_id, active, created) == (full["instance_id"], True, False)
     assert _count(app, "WaitingListEntry", lesson_instance_id=full["instance_id"], player_id=ids["student_id"]) == 1
