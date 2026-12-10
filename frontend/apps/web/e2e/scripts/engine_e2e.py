@@ -9,7 +9,8 @@ suites call the real code here, against the database the env names (read as seed
                                                          open spot type, then the outbox is sent (the bubbles)
   python engine_e2e.py tick                             engine_runner.run_tick
   python engine_e2e.py restore <coach-username>         a fresh switch (sessions dropped, then the real switch
-                                                         again), for the suites after (PAD-944: the seed's coach
+                                                         again, and the occurrences the engine held assigned
+                                                         back as at creation), for the suites after (PAD-944: the seed's coach
                                                          is on the new engine, as every prod coach is)
   python engine_e2e.py unsnooze <coach-username> <item>  drops the coach's "Later" on one needs-you item
 
@@ -115,6 +116,7 @@ def restore(username: str) -> dict:
     from padel_app.models.notification_config import NotificationConfig
 
     coach_id = _coach_id(username)
+    held = [row.lesson_instance_id for row in EngineSession.query.filter_by(coach_id=coach_id).all()]
     gone = EngineSession.query.filter_by(coach_id=coach_id).delete()
     config = NotificationConfig.query.filter_by(coach_id=coach_id).first()
     if config is not None:
@@ -124,7 +126,18 @@ def restore(username: str) -> dict:
     from padel_app.services.engine_switch import switch_coach
 
     adopted = switch_coach(coach_id)
-    return {"sessionsRemoved": gone, "adopted": adopted}
+    # The switch adopts only what is due (_due_at_switch). An occurrence the engine held before (the seed's
+    # pending-confirm class, assigned at creation, CONFIG-63) goes back to it, as its creation put it there.
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.services.engine_switch import on_occurrence_created
+
+    reassigned = 0
+    for instance_id in held:
+        instance = db.session.get(LessonInstance, instance_id)
+        if instance is not None and on_occurrence_created(instance):
+            reassigned += 1
+    db.session.commit()
+    return {"sessionsRemoved": gone, "adopted": adopted, "reassigned": reassigned}
 
 
 def unsnooze(username: str, item_id: str) -> dict:
