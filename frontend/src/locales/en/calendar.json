@@ -98,6 +98,7 @@
       "timeStart": "Start time",
       "timeEnd": "End time",
       "endBeforeStart": "The end time must be after the start time.",
+      "endBeforeStartTitle": "End time before start",
       "chooseStart": "Choose the start time",
       "cloneStartHint": "Choose the start time to create the class."
     },
@@ -429,7 +430,10 @@
       "noParticipantsSelected": "No participants selected",
       "searchPlaceholder": "Search player…",
       "noPlayersFound": "No players found",
-      "noLevel": "No level"
+      "noLevel": "No level",
+      "levelChip": "Level {{level}}",
+      "levelChipSame": "Level {{level}}, the class's level",
+      "levelChipOther": "Level {{level}}, another level"
     },
     "reschedule": {
       "title": "Reschedule \"{{title}}\"?",

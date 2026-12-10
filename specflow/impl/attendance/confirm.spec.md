@@ -538,8 +538,8 @@ Readings:
 - **Then** the instance for that Monday is materialised with presences for Alice and Bob
 - **And** the response is `{"action": "declined", "proactive": true}` and Alice's
   `late_cancellation` is false
-- **And** one open `Vacancy` exists for Alice with `invite_not_before` equal to that occurrence's
-  `invitationStart`, and no invitation has been sent
+- **And** no invitation has been sent (on the engine, which holds its invitations to `invitationStart`;
+  until PAD-944 wave 3b the old engine's open `Vacancy` with `invite_not_before` said so)
 
 #### ATTENDANCE-CONFIRM-18: The class-detail payload offers the cancel action on a virtual occurrence
 - **Given** the PAD-282 setup above

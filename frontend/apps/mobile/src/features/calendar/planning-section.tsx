@@ -1,12 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme, plannedExerciseRows } from "@levelup/config";
 import { useExerciseGroups, useExercises } from "@levelup/hooks";
-import {
-  DIFFICULTY_OPTIONS,
-  EXERCISE_TYPE_OPTIONS,
-  type Exercise,
-  type PlannedExercise,
-} from "@levelup/types";
+import type { PlannedExercise } from "@levelup/types";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, View } from "react-native";
@@ -21,16 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
-
-function typeLabel(type: Exercise["type"] | string): string {
-  return EXERCISE_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? type;
-}
-function difficultyLabel(difficulty: Exercise["difficulty"] | number): string {
-  return (
-    DIFFICULTY_OPTIONS.find((o) => o.value === difficulty)?.label ??
-    String(difficulty)
-  );
-}
+import { exerciseDifficultyLabel, exerciseTypeLabel } from "@/features/training/exercise-labels";
 
 interface PlanningSectionProps {
   exerciseIds: string[];
@@ -57,6 +43,9 @@ export function PlanningSection({
   canManage = false,
 }: PlanningSectionProps) {
   const { t } = useTranslation();
+  // TRAINING-LESSON-PLANNING-13: the web's keys (ClassPlanningSection.tsx), not the options' English labels.
+  const typeLabel = (type: string) => exerciseTypeLabel(t, type);
+  const difficultyLabel = (difficulty: number) => exerciseDifficultyLabel(t, difficulty);
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [pickerTab, setPickerTab] = React.useState<"exercises" | "groups">(

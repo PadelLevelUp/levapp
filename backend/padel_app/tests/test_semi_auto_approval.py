@@ -186,28 +186,6 @@ def _seed_world(prefix, *, mode="semi_automatic", start_offset_hours=48,
     }
 
 
-def _create_pending_prompt(world, declined_player, *, now=None):
-    """Create the pending vacancy + approval prompt via the reminder-decline path.
-    Returns (vacancy, prompt, bundle_id)."""
-    from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.notification_service import (
-        _ensure_vacancy_for_player,
-    )
-    from padel_app.services.replacement_approval_service import create_approval_prompts
-
-    instance = world["instance"]
-    coach = world["coach"]
-    config = world["config"]
-
-    _mark_absent(instance, declined_player)
-    vacancy = _ensure_vacancy_for_player(instance, coach.id, declined_player.id)
-    with _patched_io():
-        bundle = create_approval_prompts([vacancy], instance, coach.id, config, now=now)
-    prompt = ReplacementApprovalPrompt.query.filter_by(vacancy_id=vacancy.id).first()
-    return vacancy, prompt, bundle
-
-
 # ---------------------------------------------------------------------------
 # Config round-trip
 # ---------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { format } from "date-fns";
+import { endBeforeStartToast } from "./endBeforeStart";
 import { dateFnsLocale } from "@/lib/dateLocale";
 import { joinClassWaitingList } from "@/api/academyClasses";
 import {
@@ -876,11 +877,7 @@ export function ClassDetailSheet({
     }
     // PAD-508 (classes.edit rule 7b): a typed end at or before the start is never sent.
     if (draft && !endsAfterStart(draft.startTime, draft.endTime)) {
-      toast({
-        variant: "destructive",
-        title: t("calendar.addClass.missingFieldsTitle"),
-        description: t("calendar.addClass.endBeforeStart"),
-      });
+      toast(endBeforeStartToast(t));
       return;
     }
     // PAD-99: warn (non-blocking) when the edited date/time overlaps another
@@ -1427,11 +1424,7 @@ export function ClassDetailSheet({
                     onChange={(endTime) => setDraft((d) => (d ? { ...d, endTime } : d))}
                     // PAD-559 (rule 8c): an end typed at or before the start is refused in the field.
                     onRefused={() =>
-                      toast({
-                        variant: "destructive",
-                        title: t("calendar.addClass.missingFieldsTitle"),
-                        description: t("calendar.addClass.endBeforeStart"),
-                      })
+                      toast(endBeforeStartToast(t))
                     }
                   />
                 </div>
@@ -1684,29 +1677,20 @@ export function ClassDetailSheet({
                         const days: number[] = (active as any).recurrenceRule?.daysOfWeek ?? [];
                         const isSelected = days.includes(value);
                         return (
+                          // classes.edit rule 12: the series' days, read-only. A series' weekdays change only by
+                          // moving an occurrence (rule 8); the save never sends a rule (not in EDITABLE_FIELDS).
                           <button
                             key={value}
                             type="button"
+                            disabled
+                            aria-pressed={isSelected}
                             aria-label={t(`availability.days.${value}`)}
                             data-testid={`class-detail-day-${value}`}
-                            onClick={() =>
-                              setDraft((d) => {
-                                if (!d) return d;
-                                const current: number[] = (d as any).recurrenceRule?.daysOfWeek ?? [];
-                                const updated = isSelected
-                                  ? current.filter((x) => x !== value)
-                                  : [...current, value];
-                                return {
-                                  ...d,
-                                  recurrenceRule: { ...(d as any).recurrenceRule, frequency: "weekly", daysOfWeek: updated },
-                                };
-                              })
-                            }
                             className={cn(
-                              "w-8 h-8 rounded-full text-xs font-medium transition-colors",
+                              "w-8 h-8 rounded-full text-xs font-medium cursor-default",
                               isSelected
                                 ? "bg-primary text-primary-foreground"
-                                : "bg-muted hover:bg-muted-foreground/10"
+                                : "bg-muted text-muted-foreground"
                             )}
                           >
                             {t(`availability.dayInitials.${value}`)}

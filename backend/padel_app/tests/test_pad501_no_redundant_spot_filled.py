@@ -48,6 +48,33 @@ def _sorry_messages():
     return [m for m in Message.query.all() if (m.text or "").strip() == SORRY]
 
 
+def test_a_join_request_accept_leaves_the_invitations_open_without_a_message(app):
+    """PAD-501's promise on the engine (PAD-944 wave 3b): accepting a join request into the last place sends
+    nobody a `spot_filled` apology. The other open invitation stays open (engine-planning rule 10, D4: until
+    answered or the class starts); its late yes is answered "sorry" (engine-answers rule 4), not retired."""
+    from padel_app.models import EngineInvitation, LessonInstance
+    from padel_app.services.engine_entry import coach_invites
+    from padel_app.tests.test_pad131_join_requests import _config, _decide, _fill_to_one_spot, _request, _seed, _student
+
+    ids = _seed(app, eligibility_rules=None)
+    _config(app, ids, open_spots_visible=True)
+    _fill_to_one_spot(app, ids)
+    asker = _student(app, ids, "asker")
+    invitee = _student(app, ids, "inv1")
+    with app.app_context():
+        _custom_spot_filled(ids["coach_id"])
+        invited, refused = coach_invites(db.session.get(LessonInstance, ids["instance_id"]), [invitee])
+        db.session.commit()
+        assert invited == [invitee], refused
+    rid, _, _ = _request(app, ids, asker)
+    assert _decide(app, ids, rid, accept=True) == "accepted"
+    with app.app_context():
+        db.session.expire_all()
+        row = EngineInvitation.query.filter_by(lesson_instance_id=ids["instance_id"], player_id=invitee).one()
+        assert (row.answer, row.closed_at, row.sorry_at) == (None, None, None), "still open (D4)"
+        assert _sorry_messages() == []
+
+
 def test_a_yes_after_a_cancellation_sends_nobody_a_message(app):
     """PAD-501's promise stands under PAD-684 (attendance.confirm rule 28): nobody gets a
     `spot_filled` apology. A yes after "Não vou" with the spot still free re-seats the student
@@ -57,11 +84,12 @@ def test_a_yes_after_a_cancellation_sends_nobody_a_message(app):
     from padel_app.tests.test_notification_reminder_flow import PATCHES as REMINDER_PATCHES
     from padel_app.tests.test_pad313_attendance_state import _world
 
-    ids, iid = _world(app, max_players=2)   # PAD-944 3b: on the engine (a class of one has no free side there)
+    ids, iid = _world(app, max_players=2)         # the engine's capacities are even (engine-spots rule 4)
     with app.app_context():
-        from padel_app.models import LessonInstance
+        from padel_app.models.lesson_instances import LessonInstance
         from padel_app.tests.seed_helpers import _on_engine
-        _on_engine(db.session.get(LessonInstance, iid), ids["coach_id"])
+
+        _on_engine(db.session.get(LessonInstance, iid), ids["coach_id"])   # PAD-944 wave 3b: the engine's class
         _custom_spot_filled(ids["coach_id"])
         with patch(REMINDER_PATCHES[0]), patch(REMINDER_PATCHES[1]):
             respond_to_reminder(iid, "yes", ids["student_user_id"])

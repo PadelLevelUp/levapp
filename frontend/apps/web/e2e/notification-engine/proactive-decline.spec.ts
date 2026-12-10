@@ -164,20 +164,21 @@ type OwnClass = { model: string; originalId: string; date: string; day: string }
 /** Creates the own class with e2e-student and one filler; returns its calendar ref (a one-off class is a
  *  Lesson until its occurrence exists; the decline route resolves the ref and materialises it, as
  *  pad672-join-side declines one). */
-async function createOwnClass(request: APIRequestContext, coachT: string): Promise<OwnClass> {
+async function createOwnClass(request: APIRequestContext, coachT: string, withStudentTwo = false): Promise<OwnClass> {
   const auth = { Authorization: `Bearer ${coachT}` };
   const rosterRes = await request.get(`${API_BASE}/coach_players`, { headers: auth });
   const roster = (await rosterRes.json()) as Array<{ playerId: number; name: string; levelId: number | null }>;
   const student = roster.find((p) => p.name === "E2E Student");
   const filler = roster.find((p) => p.name.startsWith("Filler Player"));
-  expect(student && filler, "the seeded student and a filler are on the roster").toBeTruthy();
+  const studentTwo = roster.find((p) => p.name === "E2E Student Two");
+  expect(student && filler && studentTwo, "the seeded students and a filler are on the roster").toBeTruthy();
   const day = inDays(5);
   const added = await request.post(`${API_BASE}/add_class`, {
     headers: auth,
     data: {
       name: OWN_CLASS_TITLE, classType: "academy", date: day, startTime: "18:00", endTime: "19:00",
       isRecurring: false, notificationsEnabled: true, maxPlayers: 4, levelId: student!.levelId,
-      playerIds: [student!.playerId, filler!.playerId],
+      playerIds: [student!.playerId, filler!.playerId, ...(withStudentTwo ? [studentTwo!.playerId] : [])],
     },
   });
   expect(added.ok(), `add_class: ${added.status()} ${await added.text()}`).toBeTruthy();
@@ -203,9 +204,9 @@ async function removeOwnClass(request: APIRequestContext, coachT: string, day: s
 }
 
 /** The student's own view of the class-instance payload. */
-async function studentClassPayload(request: APIRequestContext, studentT: string) {
+async function studentClassPayload(request: APIRequestContext, studentT: string, instanceId: number = INSTANCE_ID) {
   const res = await request.post(
-    `${API_BASE}/class_instance?model=LessonInstance&id=${INSTANCE_ID}`,
+    `${API_BASE}/class_instance?model=LessonInstance&id=${instanceId}`,
     { headers: { Authorization: `Bearer ${studentT}` }, data: {} },
   );
   expect(res.ok(), "class_instance should load for the student").toBe(true);
@@ -292,19 +293,25 @@ test("US-73-02: a student already asked declines non-proactively, even with the 
 // US-73-03: The class payload exposes the derived window
 // ---------------------------------------------------------------------------
 
-test("US-73-03: class payload exposes proactiveDeclineDeadline and canDeclineProactively", async ({
+test("US-73-03: class payload exposes proactiveDeclineDeadline, and canDeclineProactively is the engine's own test", async ({
   request,
 }) => {
   const coachT = await coachToken(request);
   const studentT = await studentToken(request);
   const previous = await setReminderHoursBefore(request, coachT, 1);
+  let own: OwnClass | null = null;
 
   try {
     await resetStudentPresence(request, coachT);
 
     const open = await studentClassPayload(request, studentT);
     expect(open.proactiveDeclineDeadline, "deadline should be an ISO instant").toBeTruthy();
-    expect(open.canDeclineProactively).toBe(true);
+    // PAD-944: on a new-engine class the flag is the engine's own test (attendance.confirm new-engine
+    // readings, ATTENDANCE-CONFIRM-54): before the cancellation cutoff and no attendance request sent to the
+    // student yet, a voided one included. The seeded student was asked (seed.py's PAD-570 attempt), so the
+    // flag is false with the reminder instant still ahead, as US-73-02's decline is recorded non-proactive.
+    // The never-asked side is read on a class of the student's own, below.
+    expect(open.canDeclineProactively, "an already-asked student cannot decline proactively").toBe(false);
 
     // The deadline must track the coach's reminder config, not a constant: at
     // 1h before start it is later than at 5h before start.
@@ -315,11 +322,24 @@ test("US-73-03: class payload exposes proactiveDeclineDeadline and canDeclinePro
     expect(deadlineAt5h).toBeLessThan(deadlineAt1h);
     expect(deadlineAt1h - deadlineAt5h).toBe(4 * 60 * 60 * 1000);
 
-    // Push the reminder instant into the past → the window is reported closed.
+    // A class of the student's own, five days out, never asked about: the flag is true, and stays true with
+    // the reminder instant pushed into the past (the instant alone no longer decides; the cutoff and a sent
+    // request do). Student Two's decline materialises the occurrence, so it is a new-engine session.
+    await setReminderHoursBefore(request, coachT, 1);
+    own = await createOwnClass(request, coachT, true);
+    const declined = await request.post(`${API_BASE}/notify/cancel_attendance`, {
+      headers: { Authorization: `Bearer ${await student2Token(request)}` },
+      data: ownDecline(own),
+    });
+    expect(declined.ok(), `Student Two's decline: ${declined.status()} ${await declined.text()}`).toBe(true);
+    const ownId = await ownInstanceId(request, coachT, own);
+    const neverAsked = await studentClassPayload(request, studentT, ownId);
+    expect(neverAsked.canDeclineProactively, "a never-asked student can decline proactively").toBe(true);
     await setReminderHoursBefore(request, coachT, 10000);
-    const closed = await studentClassPayload(request, studentT);
-    expect(closed.canDeclineProactively).toBe(false);
+    const instantPast = await studentClassPayload(request, studentT, ownId);
+    expect(instantPast.canDeclineProactively, "the reminder instant alone does not close it").toBe(true);
   } finally {
+    if (own) await removeOwnClass(request, coachT, own.day);
     await restoreReminderTiming(request, coachT, previous);
     await resetStudentPresence(request, coachT);
   }

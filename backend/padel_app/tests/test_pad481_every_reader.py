@@ -164,6 +164,8 @@ def test_single_class_open_spot_view_allows_stronger_not_weaker(app):
 def test_join_request_creation_admits_stronger_refuses_weaker(app):
     """Reader: join request creation, `create_join_request_service`.
     PAD-481 / eligibility.rules rule 7 (one evaluator)."""
+    # PAD-944 (M-17441, finding F5): red on purpose. On the engine a join request from a student below the bar
+    # waits for the coach (join-requests NJ1) where rule 1 says 409 ineligible; the owner decides which holds.
     from padel_app.services.class_join_request_service import create_join_request_service
 
     ids = _seed(app, eligibility_rules=BAR)

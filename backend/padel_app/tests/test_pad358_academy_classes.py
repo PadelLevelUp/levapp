@@ -315,6 +315,8 @@ def test_joining_a_virtual_full_occurrence_materialises_it(app):
 
 @pytest.mark.criterion("CLASSES-ACADEMY-CLASS-BOOKING-7")
 def test_an_open_class_has_no_waiting_list(app):
+    # PAD-944 (M-17441, finding F1): red on purpose. The engine accepts a waiting-list join of a class with room
+    # (no has_spots refusal on its path); booking rule 6 says 409 has_spots; the owner decides which holds.
     ids = _setup(app)
     open_class = _add_class(app, ids, days=1, title="Open Tomorrow", max_players=6, filled=1)
     with pytest.raises(HTTPException) as exc:
@@ -357,6 +359,8 @@ def test_leaving_deactivates_only_the_students_own_entry(app):
 # ── Wire contract (rule 9) ───────────────────────────────────────────────────
 
 def test_routes_follow_the_wire_contract(app, client):
+    # PAD-944 (M-17441, finding F1): red on purpose. The engine accepts a waiting-list join of a class with room
+    # (no has_spots refusal on its path); booking rule 6 says 409 has_spots; the owner decides which holds.
     from flask_jwt_extended import create_access_token
     from padel_app.models.players import Player
 

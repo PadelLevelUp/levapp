@@ -55,7 +55,6 @@ def test_a_coachs_accept_or_add_reaches_the_engine_with_its_side(app, monkeypatc
     from padel_app.services.engine_switch import _adopt
     from padel_app.services.presence_side_service import set_presence_side
     from padel_app.tests.test_effective_level_resolution import _create_coach_player
-    from padel_app.tests.test_pad715_join_accept_closes_the_right_side import _class_of_ten
     from padel_app.utils.dates import utcnow_naive
 
     _patch_io(monkeypatch)
@@ -77,7 +76,7 @@ def test_a_coachs_accept_or_add_reaches_the_engine_with_its_side(app, monkeypatc
         # A re-add: the coach added a {left, right} student and set their side for the session to right
         # while the class was on the old engine; the new engine adopts it, the student cancels, the coach
         # adds them again through the class edit.
-        coach, level, instance, _ = _class_of_ten("cas2")
+        coach, level, instance = _new_engine_class("cas2", lefts=4, adopt=False)   # no session yet
         cp = _create_coach_player(coach, level, "pcas2-added")
         cp.side = "both"
         db.session.commit()

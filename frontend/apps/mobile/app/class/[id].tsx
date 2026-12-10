@@ -357,6 +357,8 @@ export default function ClassDetailScreen() {
   // ── Edit mode (coach only) ──
   const [isEditing, setIsEditing] = React.useState(false);
   const [draft, setDraft] = React.useState<ClassInstance | null>(null);
+  // classes.edit rule 7c: the end field's refusal line, as on the new-class screen.
+  const [endTimeError, setEndTimeError] = React.useState<string | undefined>(undefined);
   // classes.edit rule 9 (PAD-474): the picker's students, fetched only while a coach edits.
   const { data: coachPlayers, isLoading: coachPlayersLoading } = useCoachPlayers({ enabled: isCoach });
   // PAD-660: the coach reads join requests and invitees under the nickname they gave the student.
@@ -783,6 +785,7 @@ export default function ClassDetailScreen() {
   const cancelEdit = () => {
     setIsEditing(false);
     setDraft(null);
+    setEndTimeError(undefined);
   };
 
   const saveEdit = () => {
@@ -1366,13 +1369,18 @@ export default function ClassDetailScreen() {
                     <TimePickerInput
                       testID="class-edit-start-time"
                       value={draft.startTime}
-                      onChange={(value) =>
-                        setDraft((d) => (d ? { ...d, startTime: value } : d))
-                      }
+                      onChange={(value) => {
+                        setEndTimeError(undefined);
+                        setDraft((d) => (d ? { ...d, startTime: value } : d));
+                      }}
                     />
+                    {/* classes.edit rule 7c: the new-class screen's guard (rule 8c) and its line. */}
                     <TimePickerInput
                       testID="class-edit-end-time"
                       value={draft.endTime}
+                      from={draft.startTime}
+                      onRefused={() => setEndTimeError(t("classDetail.new.mustBeAfterStart"))}
+                      error={endTimeError}
                       onChange={(value) =>
                         setDraft((d) => (d ? { ...d, endTime: value } : d))
                       }

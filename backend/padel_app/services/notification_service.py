@@ -5497,7 +5497,13 @@ def add_to_class_waiting_list(
         # notifications.config rule 18 (PAD-944 3b, CONFIG-99): the engine's own answer for a started session.
         refuse("class_closed")
     # PAD-918: the coach's list of a new-engine session is the engine's (waiting-list rule 18).
-    return coach_adds_to_waiting_list(instance, player_id, side)
+    result = coach_adds_to_waiting_list(instance, player_id, side)
+    if result["action"] == "added":
+        # Rule 18 (WAITING-LIST-48): the coach's class views get waiting_list_changed, as on the old path.
+        row = db.session.get(WaitingListEntry, result["entryId"]) if result.get("entryId") else None
+        if row is not None:
+            _publish_waiting_list_changed(row)
+    return result
 
 
 def change_class_waiting_list_scope(

@@ -333,7 +333,7 @@ The card's new words (N5) are proposed, for the owner's approval.
 - **When** the coach adds case 9 to the class and opens it
 - **Then** case 9 is not in the queue the class view shows
 
-#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-19: A spot filled by an accepted join request resolves its prompt (rule 11, PAD-765)
+#### NOTIFICATIONS-SEMI-AUTO-APPROVAL-19: A spot filled by an accepted join request resolves its prompt (rule 11, PAD-765) — retired by PAD-944 wave 3b (proved only on the old engine's path, which is deleted; `notifications.config` rule 18)
 - **Given** the two pending prompts above
 - **When** the coach accepts case 9's request to join and it fills case 7's spot
 - **Then** that prompt is `stale` in the same commit, its Assistant message marks the spot

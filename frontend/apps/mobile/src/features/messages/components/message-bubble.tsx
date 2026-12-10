@@ -544,7 +544,7 @@ function MessageBubbleImpl({
                 )}
               >
                 {formatMessageTime(message.timestamp)}
-                {message.edited ? " · edited" : ""}
+                {message.edited ? ` · ${t("messages.edited")}` : ""}
               </Text>
               {own && message.status ? (
                 <StatusIcon status={message.status} />
