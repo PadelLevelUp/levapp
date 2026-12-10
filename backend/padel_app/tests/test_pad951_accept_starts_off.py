@@ -49,15 +49,14 @@ def test_the_others_are_not_asked_while_the_class_is_off(app, live_scheduler, mo
     carla_user = _student_user_id(app, carla)
     rid = _request_for(app, ids, hours_ahead=6, invitees=["carla"])
 
-    _accept(app, ids, rid)
+    lesson_id = _accept(app, ids, rid)
 
-    jobs = _ask_jobs(live_scheduler)
-    assert len(jobs) == 1 and f"_{carla}_" in jobs[0], "the late ask is armed for the invitee"
-    instance_id = int(jobs[0].split("_")[1])
+    assert _ask_jobs(live_scheduler) == []                 # the old late ask is retired (PAD-944 wave 2b)
     assert len(_added_messages(app, carla_user)) == 1, "the invitee is told"
     with app.app_context():
+        instance_id = LessonInstance.query.filter_by(lesson_id=lesson_id).one().id
         assert db.session.get(LessonInstance, instance_id).notifications_enabled is False
         before = Message.query.count()
-        result = send_class_reminders(instance_id, scheduled=True)     # what the armed job runs
+        result = send_class_reminders(instance_id, scheduled=True)     # a reminder pass on the class
         assert result["sent"] == 0 and not result["blocked"]
         assert Message.query.count() == before, "nobody is asked while the class is off"
