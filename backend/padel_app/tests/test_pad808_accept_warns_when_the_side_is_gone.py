@@ -12,7 +12,7 @@ import pytest
 
 from padel_app.sql_db import db
 from padel_app.tests.test_effective_level_resolution import _create_coach_player
-from padel_app.tests.test_pad581_side_rebalance import _patch_io
+from padel_app.tests.seed_helpers import _patch_io
 from padel_app.tests.test_pad715_join_accept_closes_the_right_side import _class_of_ten
 
 

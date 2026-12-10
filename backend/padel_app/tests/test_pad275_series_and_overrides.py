@@ -352,7 +352,7 @@ def _two_levels(coach_id):
     from padel_app.models.coaches import Coach
 
     coach = db.session.get(Coach, coach_id)
-    from padel_app.tests.test_notification_integration import _create_level
+    from padel_app.tests.seed_helpers import _create_level
 
     return _create_level(coach, "Beg", "B1"), _create_level(coach, "Int", "I1")
 
@@ -496,7 +496,7 @@ def test_d2_two_coaches_resolve_to_the_same_primary_coach_everywhere(app, recurr
     from padel_app.models.coaches import Coach
     from padel_app.services import notification_service as ns
     from padel_app.services.lesson_service import coaches_for, enrol, get_or_materialize_instance, primary_coach
-    from padel_app.tests.test_notification_integration import _create_player, _seed_notification_config
+    from padel_app.tests.seed_helpers import _create_player, _seed_notification_config
 
     occ = (first_start + timedelta(weeks=1)).date()
     with app.app_context():

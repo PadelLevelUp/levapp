@@ -13,7 +13,8 @@ from flask_jwt_extended import create_access_token
 from padel_app.sql_db import db
 from padel_app.tests.test_effective_level_resolution import _create_class, _create_coach, _create_level
 from padel_app.tests.test_pad421_balance_structural_sides import _enrol
-from padel_app.tests.test_pad581_side_rebalance import _bubble, _event, _invite, _patch_io, _setup
+from padel_app.tests.test_pad581_side_rebalance import _bubble, _event, _invite, _setup
+from padel_app.tests.seed_helpers import _patch_io
 from padel_app.tests.test_confirm_presences import recurring_lesson  # noqa: F401 — fixture
 
 

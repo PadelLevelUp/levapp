@@ -479,7 +479,7 @@ def test_waiting_list_a_failed_enrolment_changes_nothing_and_the_yes_can_be_give
     spot is still open, Caio's invitation still live and Bea still on the list; her yes then works."""
     from padel_app.models import LessonInstance, NotificationEvent, Vacancy, WaitingListEntry
     from padel_app.services.notification_service import respond_to_notification
-    from padel_app.tests.test_notification_integration import PATCHES as INT_PATCHES
+    from padel_app.tests.seed_helpers import PATCHES as INT_PATCHES
     from padel_app.tests.test_pad317_one_vacancy_close import _invite, _message_is_actionable, _open_vacancy, _world
 
     ids = _world(app)
@@ -515,7 +515,7 @@ def test_join_a_failed_enrolment_changes_nothing_and_the_coach_can_accept_again(
     """The join accept closes the spot (retiring the candidate's invitation) and enrols the asker in
     one commit. If the enrolment raises, the request is still pending and the spot still open."""
     from padel_app.models import ClassJoinRequest, LessonInstance, NotificationEvent, Vacancy
-    from padel_app.tests.test_notification_integration import PATCHES as INT_PATCHES
+    from padel_app.tests.seed_helpers import PATCHES as INT_PATCHES
     from padel_app.tests.test_pad128_eligibility import _seed as _seed128
     from padel_app.tests.test_pad131_join_requests import _config, _decide, _request, _student
     from padel_app.tests.test_pad317_one_vacancy_close import _invite, _message_is_actionable, _open_vacancy
@@ -555,7 +555,7 @@ def test_waiting_list_invitation_rechecks_the_student_under_its_lock(app, monkey
     and hide a missing re-read (final read of #527, F1)."""
     from padel_app.models import LessonInstance, NotificationEvent, Vacancy, WaitingListEntry
     from padel_app.services import notification_service as ns
-    from padel_app.tests.test_notification_integration import PATCHES as INT_PATCHES
+    from padel_app.tests.seed_helpers import PATCHES as INT_PATCHES
     from padel_app.tests.test_pad317_one_vacancy_close import _open_vacancy, _world
 
     ids = _world(app)

@@ -11,7 +11,7 @@ an off class are a separate open question: the reminder path does not read the s
 import pytest
 from unittest.mock import patch
 
-from padel_app.tests.test_notification_integration import PATCHES
+from padel_app.tests.seed_helpers import PATCHES
 from padel_app.tests.test_pad429_private_class_defaults import _class_with_a_candidate, _set
 
 

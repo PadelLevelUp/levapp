@@ -14,7 +14,7 @@ from unittest.mock import patch
 import pytest
 
 from padel_app.sql_db import db
-from padel_app.tests.test_notification_integration import PATCHES
+from padel_app.tests.seed_helpers import PATCHES
 from padel_app.tests.test_pad429_private_class_defaults import _class_with_a_candidate, _set
 from padel_app.tests.test_pad478_ask_before_sending import PAST, _listed, _save, klass  # noqa: F401
 

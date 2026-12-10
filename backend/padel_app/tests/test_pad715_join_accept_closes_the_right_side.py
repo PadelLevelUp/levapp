@@ -12,7 +12,7 @@ import pytest
 from padel_app.sql_db import db
 from padel_app.tests.test_effective_level_resolution import _create_class, _create_coach, _create_coach_player, _create_level
 from padel_app.tests.test_pad421_balance_structural_sides import _enrol
-from padel_app.tests.test_pad581_side_rebalance import _patch_io
+from padel_app.tests.seed_helpers import _patch_io
 
 
 def _class_of_ten(tag):

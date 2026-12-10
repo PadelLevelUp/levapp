@@ -115,7 +115,7 @@ def _message_of(event_id):
 
 def test_coach_accept_publishes_at_its_commit(app, trail):
     from padel_app.services.notification_service import coach_respond_to_notification
-    from padel_app.tests.test_notification_integration import PATCHES as INT_PATCHES
+    from padel_app.tests.seed_helpers import PATCHES as INT_PATCHES
     from padel_app.tests.test_pad317_one_vacancy_close import _invite, _open_vacancy, _world
 
     ids = _world(app)
@@ -133,7 +133,7 @@ def test_waiting_list_yes_publishes_at_its_commit(app, trail):
     """PAD-446: the waiting list is invitation group 0; its door is the student accept."""
     from padel_app.models import NotificationEvent, WaitingListEntry
     from padel_app.services.notification_service import respond_to_notification
-    from padel_app.tests.test_notification_integration import PATCHES as INT_PATCHES
+    from padel_app.tests.seed_helpers import PATCHES as INT_PATCHES
     from padel_app.tests.test_pad317_one_vacancy_close import _invite, _open_vacancy, _world
 
     ids = _world(app)
@@ -152,7 +152,7 @@ def test_waiting_list_yes_publishes_at_its_commit(app, trail):
 
 
 def test_join_accept_publishes_at_its_commit(app, trail):
-    from padel_app.tests.test_notification_integration import PATCHES as INT_PATCHES
+    from padel_app.tests.seed_helpers import PATCHES as INT_PATCHES
     from padel_app.tests.test_pad128_eligibility import _seed as _seed128
     from padel_app.tests.test_pad131_join_requests import _config, _decide, _request, _student
     from padel_app.tests.test_pad317_one_vacancy_close import _invite, _open_vacancy

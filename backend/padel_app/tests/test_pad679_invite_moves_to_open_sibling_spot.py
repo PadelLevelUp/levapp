@@ -13,7 +13,8 @@ import pytest
 from padel_app.sql_db import db
 from padel_app.tests.test_pad493_invitations_run_twice import NOW, _live_events, _seed, _vacancies
 from padel_app.tests.test_pad497_a_no_is_final import _answer, _events, _instance, _io, _tick
-from padel_app.tests.test_pad581_side_rebalance import _bubble, _event, _invite, _patch_io, _setup
+from padel_app.tests.test_pad581_side_rebalance import _bubble, _event, _invite, _setup
+from padel_app.tests.seed_helpers import _patch_io
 
 
 def test_a_yes_on_the_first_spot_moves_the_other_invitations_to_the_second(app, monkeypatch):

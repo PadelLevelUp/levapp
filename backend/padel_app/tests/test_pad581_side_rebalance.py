@@ -13,6 +13,7 @@ from padel_app.sql_db import db
 from padel_app.tests.test_pad499_publish_after_commit import trail  # noqa: F401 — fixture
 from padel_app.tests.test_effective_level_resolution import _create_class, _create_coach, _create_coach_player, _create_level
 from padel_app.tests.test_pad421_balance_structural_sides import _enrol
+from padel_app.tests.seed_helpers import _patch_io  # noqa: F401 — moved there (PAD-944 wave 3b)
 
 
 def _setup(tag):
@@ -92,11 +93,6 @@ def _widened_yes(coach, instance, spots, players, *, by="student"):
     return duarte
 
 
-def _patch_io(monkeypatch):
-    from padel_app.services import notification_service as ns
-
-    monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
-    monkeypatch.setattr(ns, "publish", lambda *a, **kw: None)
 
 
 @pytest.mark.parametrize("by", ["student", "coach"], ids=["student-yes", "coach-recorded-yes"])
