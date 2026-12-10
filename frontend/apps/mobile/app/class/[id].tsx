@@ -2326,17 +2326,20 @@ export default function ClassDetailScreen() {
             formatDate={(iso) => formatDay(iso, locale)}
           />
 
-          {/* Training planning — coach only */}
+          {/* Training planning. training.lesson-planning rule 10: every viewer sees the plan; only the
+              coach edits it and loads the exercise library. */}
+          <Separator />
+          <PlanningSection
+            exerciseIds={plannedExerciseIds}
+            plannedExercises={instance?.plannedExercises}
+            canManage={isCoach}
+            onChange={setPlannedExerciseIds}
+            disabled={!isCoach || isEditing}
+            isEditing={isPlanningMode}
+            onEditStart={startPlanning}
+          />
           {isCoach ? (
             <>
-              <Separator />
-              <PlanningSection
-                exerciseIds={plannedExerciseIds}
-                onChange={setPlannedExerciseIds}
-                disabled={isEditing}
-                isEditing={isPlanningMode}
-                onEditStart={startPlanning}
-              />
               {isPlanningMode ? (
                 <View className="flex-row gap-2">
                   <Button
