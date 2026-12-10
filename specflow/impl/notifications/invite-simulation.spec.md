@@ -119,6 +119,12 @@ Old-engine sessions keep today's code and payloads; `CANDIDATE_STAGES` stays for
   no longer answers. This is the lead's decision (10 Dec 2026; the owner may reverse it). Beside it, the
   store-build survey of 10 Dec: App Store builds 33–39 all call both routes (the tutorial); a build that
   predates the new engine's shape already met it for new-engine classes.
+- **N8. The clients draw only the engine's answer (PAD-944 wave 5).** Since N7 the old answer (rounds,
+  priorities, side reasoning and roster, send status, the make-up count, the waiting-list-first list, the
+  `max_total_reached` gate) never arrives, so web and iOS no longer carry its result body, its helpers in
+  `@levelup/config` or its types; the tutorial shows N2–N6's body exactly as before. Nothing a coach sees
+  changes. (Web's engine body has the "why not this student" lookup; iOS's never had one. That gap predates
+  this wave.)
 ### Rules
 1. `POST /api/app/notify/invite_simulation` with body `{model, originalId, date, departingPlayerId}`
    runs the simulation. `model`/`originalId`/`date` address the class exactly as
@@ -335,7 +341,7 @@ Old-engine sessions keep today's code and payloads; `CANDIDATE_STAGES` stays for
 - **When** the simulation is run
 - **Then** Hugo's `sendStatus` is `"daily_quota"` and he keeps `rank` 1
 
-#### NOTIFICATIONS-INVITE-SIMULATION-15: The make-up tiebreaker shows classes owed, as a count (rule 11, PAD-505)
+#### NOTIFICATIONS-INVITE-SIMULATION-15: The make-up tiebreaker shows classes owed, as a count (rule 11, PAD-505) — retired by PAD-944 wave 5 (the old simulation's result body is gone from both clients; invite-simulation N8)
 - **Given** Ana owes 2 classes (20 % justified misses) and Bruno 1 (50 %), with only the `justified_misses` tiebreaker on
 - **When** the coach simulates a vacancy
 - **Then** Ana is listed before Bruno, Ana's priority entry is `{id: "justified_misses", owed: 2, rate: 0.2}`, and the tutorial reads "2 aulas por repor", not "faltas justificadas 20%"

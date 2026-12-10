@@ -174,7 +174,7 @@ The new-engine tutorial (swap step 8, PAD-920), on web and iOS alike:
 - **And** for a class of 2 + 2 losing a left-side student it reads that left is kept to stay balanced
 - **And** for a class of 3 + 3 losing a student with no set side it reads that the side did not influence the choice
 
-#### SETTINGS-TUTORIALS-5: The side counts read as a projection, next to the roster (rule 4.4, PAD-825)
+#### SETTINGS-TUTORIALS-5: The side counts read as a projection, next to the roster (rule 4.4, PAD-825) — retired by PAD-944 wave 5 (the old simulation's result body is gone from both clients; invite-simulation N8)
 - **Given** a class with 8 left-side and 5 right-side students going, 4 open right spots freed by absences, and a right-side student who cancels (PAD-822's class), on web and on iOS
 - **When** the coach picks that class and student in the tutorial
 - **Then** the side line opens "Contando quem vai e as vagas abertas…" and gives 8 left and 8 right, the projection `spot.sideCounts` carries
