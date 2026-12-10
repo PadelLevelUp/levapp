@@ -50,7 +50,7 @@ import type {
 } from "@/types";
 
 
-import { farCancel, assignedSideOf, blockedNames, classBarRefusal, classTypeChipKey, classEvaluationsAction, diffParticipants, endsAfterStart, errorStatusOf, firstAndLastName, isHhMm, joinRequestAcceptedAtOnce, joinRequestStatusKey, needsPrivateLessonWarning, REFUSAL_GROUPS, REFUSAL_NOTICE_KEYS, shouldReportSent, sideLongKeyOf, sideWordKey, splitBlockedByCause } from "@levelup/config";
+import { farCancel, assignedSideOf, classBarRefusal, classTypeChipKey, classEvaluationsAction, diffParticipants, endsAfterStart, errorStatusOf, firstAndLastName, isHhMm, joinRequestAcceptedAtOnce, joinRequestStatusKey, needsPrivateLessonWarning, sideLongKeyOf, sideWordKey } from "@levelup/config";
 import { useCancelReason, useClassEvaluations, useCoachDisplayName } from "@levelup/hooks";
 import type { CancelReason } from "@levelup/api/src/resources/classes";
 import { ClassEvaluationsAction } from "@/components/evaluations/ClassEvaluationsAction";
@@ -83,6 +83,11 @@ import { ParticipantGroups, type ParticipantRow } from "./ParticipantGroups";
 import { ParticipantPopup } from "./ParticipantPopup";
 import { useAuth } from "@/auth/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+// class-reminders-manual MANUAL-8: the reminders report is one sonner toast holding every line; useToast keeps
+// one toast (TOAST_LIMIT 1), so a four-outcome report showed one line.
+import { toast as notice } from "sonner";
+import { reminderReport } from "./reminders-report";
+import { showSendReport } from "./send-report";
 import { ManualNotificationModal } from "./ManualNotificationModal";
 import { Badge } from "@/components/ui/badge";
 import { ClassWaitingListSection } from "./ClassWaitingListSection";
@@ -2341,60 +2346,11 @@ export function ClassDetailSheet({
                               String(event.originalId),
                               event.date
                             );
-                            // Each cause a student is skipped for is told apart
-                            // (one shared split, class-reminders-manual rule 7),
-                            // instead of one undifferentiated list.
-                            const split = splitBlockedByCause(blocked);
-                            const { unavailable, optedOut, alreadyConfirmed, notComing, reminderLimit } = split;
-
-                            // PAD-107: name whoever could not be reached because
-                            // they marked themselves unavailable for this slot.
-                            if (unavailable.length > 0) {
-                              toast({
-                                variant: "destructive",
-                                title: t("calendar.unavailable.title"),
-                                description: t("calendar.unavailable.blocked", {
-                                  count: unavailable.length,
-                                  names: blockedNames(unavailable, displayName),
-                                }),
-                              });
-                            }
-                            // PAD-112: a student who blocked all notifications
-                            // is skipped; name them so the short count reads as
-                            // their choice rather than as a failure.
-                            if (optedOut.length > 0) {
-                              toast({
-                                title: t("calendar.notify.blockedByPreference", {
-                                  names: blockedNames(optedOut, displayName),
-                                }),
-                              });
-                            }
-                            // Engine #16 (class-reminders-manual rule 6): on a
-                            // new-engine class every going student not asked is
-                            // named, one line per cause.
-                            const notAsked = [
-                              [alreadyConfirmed, "calendar.notify.remindAlreadyConfirmed"],
-                              [notComing, "calendar.notify.remindNotComing"],
-                              [reminderLimit, "calendar.notify.remindLimitReached"],
-                            ] as const;
-                            for (const [rows, key] of notAsked) {
-                              if (rows.length > 0) {
-                                toast({ title: t(key, { names: blockedNames(rows, displayName) }) });
-                              }
-                            }
-                            // NM4 (PAD-966): any other cause in its own words, never "indisponível".
-                            for (const group of REFUSAL_GROUPS) {
-                              if (split[group].length > 0) {
-                                toast({ title: t(REFUSAL_NOTICE_KEYS[group], { names: blockedNames(split[group], displayName) }) });
-                              }
-                            }
-                            // PAD-107's ordering: no "reminders sent to 0" when
-                            // everyone was skipped — that already got its toast.
-                            if (shouldReportSent(sent, blocked)) {
-                              toast({ title: t("calendar.detail.remindersSent", { count: sent }) });
-                            }
+                            // class-reminders-manual rule 7, MANUAL-8: every line in ONE toast (reminders-report.ts);
+                            // several toasts at once lost all but the front one.
+                            showSendReport(reminderReport({ sent, blocked }, t, displayName));
                           } catch {
-                            toast({ title: t("calendar.detail.failedSendReminders"), variant: "destructive" });
+                            notice.error(t("calendar.detail.failedSendReminders"));
                           } finally {
                             setSendingReminders(false);
                           }

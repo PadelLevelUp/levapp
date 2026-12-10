@@ -69,8 +69,8 @@ describe("a refused manual invitation says why (PAD-966)", () => {
       sent: 0, blocked: [{ playerId: "8", name: "Rui Fine", cause: "no_open_spot" }],
     });
     await send(vi.fn());
-    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("calendar.notify.refusedNoOpenSpot"));
-    expect(toast.error).not.toHaveBeenCalledWith("calendar.unavailable.blocked");
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("calendar.notify.refusedNoOpenSpot", expect.anything()));
+    expect(toast.warning).not.toHaveBeenCalledWith("calendar.unavailable.blocked", expect.anything());
   });
 
   it("[NOTIFICATIONS-MANUAL-17] a real block still reads as unavailable", async () => {
@@ -78,8 +78,9 @@ describe("a refused manual invitation says why (PAD-966)", () => {
       sent: 0, blocked: [{ playerId: "8", name: "Rui Fine", cause: "unavailable" }],
     });
     await send(vi.fn());
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("calendar.unavailable.blocked"));
-    expect(toast.warning).not.toHaveBeenCalled();
+    // MANUAL-22: one toast for the send; a cause makes it a warning, and its line is today's "indisponível" one.
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("calendar.unavailable.blocked", expect.anything()));
+    expect(toast.warning).toHaveBeenCalledTimes(1);
   });
 
   it("[NOTIFICATIONS-MANUAL-18] an unknown cause is neutral", async () => {
@@ -87,8 +88,8 @@ describe("a refused manual invitation says why (PAD-966)", () => {
       sent: 0, blocked: [{ playerId: "8", name: "Rui Fine", cause: "something_new" }],
     });
     await send(vi.fn());
-    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("calendar.notify.refusedOther"));
-    expect(toast.error).not.toHaveBeenCalledWith("calendar.unavailable.blocked");
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("calendar.notify.refusedOther", expect.anything()));
+    expect(toast.warning).not.toHaveBeenCalledWith("calendar.unavailable.blocked", expect.anything());
   });
 
   it("[NOTIFICATIONS-MANUAL-20] web says the class has no open spot on a 409 NO_OPEN_SPOT", async () => {
