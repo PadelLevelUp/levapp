@@ -1136,6 +1136,17 @@ owners raises, then the failure is logged, the session's tick and the outbox sti
 session is usable afterwards.
 test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_failure_of_the_cutover_passs_shared_reads_does_not_stop_the_run`
 
+#### NOTIFICATIONS-CONFIG-102: On web the notice is read with "Settings saved", never replaced by it (rule 3a)
+Given a coach on web Settings → Notifications who has automatic acceptance on, when they switch the
+invitation mode to semi-automatic and press the tab's Save and the save answers `notice: "auto_accept_off"`,
+then the one toast they are left with has the title "Settings saved" (`settings.toast.settingsSavedTitle`)
+and the notice ("Automatic acceptance was switched off: it doesn't work in semi-automatic mode.") as its
+description, and the engine card raises no toast of its own that the saved one would replace (the web
+toaster shows one toast at a time). A save with no notice keeps the usual description
+(`settings.toast.settingsSavedDescription`). When another part of the same Save fails, the "could not save"
+toast names the failed part as before and carries the notice after it.
+test: `frontend/apps/web/src/pages/SettingsPage.engineNotice.test.tsx` › `the notice is the description of the one Settings saved toast` (+2 more)
+
 ### Decided
 - **A students'-list member skipped by the same-day restriction (rule 6e; PAD-958): rule 6e stands (the owner,
   9 Dec 2026).** The waiting list is not a bypass of the same-day restriction; nothing is built, and the

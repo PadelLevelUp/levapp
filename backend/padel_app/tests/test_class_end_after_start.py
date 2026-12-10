@@ -93,3 +93,95 @@ def test_a_valid_edit_and_a_midnight_end_are_saved(app, client, world, updates):
     res = client.post("/api/app/edit_class", json={"event": event, "scope": "future", "updates": updates},
                       headers=_h(app, world["ana"]))
     assert res.status_code in (200, 201), res.get_data(as_text=True)  # a "future" edit that splits answers 201
+
+
+# CLASSES-EDIT-30: the check reads the times of every row the edit writes. An occurrence already moved
+# off the series' times keeps its own start or end when the edit sends only the other one, so the
+# series' times alone do not say what it will store (found 10 Dec 2026, question from the iOS stream).
+MOVED = "2027-03-08"
+
+
+def _edit(app, client, world, event, scope, updates):
+    return client.post("/api/app/edit_class", json={"event": event, "scope": scope, "updates": updates},
+                       headers=_h(app, world["ana"]))
+
+
+def _moved_occurrence(app, client, world, start, end):
+    """The series (Mondays 18:00–19:00) with its 8 March occurrence moved to start–end."""
+    event = _series(app, client, world)
+    res = _edit(app, client, world, {**event, "date": MOVED}, "single", {"startTime": start, "endTime": end})
+    assert res.status_code in (200, 201), res.get_data(as_text=True)
+    assert _occurrence_times(app) == (start, end)
+    return event
+
+
+def _occurrence_times(app):
+    from padel_app.models import Lesson, LessonInstance
+
+    with app.app_context():
+        lesson_ids = [lesson.id for lesson in Lesson.query.filter_by(title="QA series")]
+        inst = next(i for i in LessonInstance.query.filter(LessonInstance.lesson_id.in_(lesson_ids))
+                    if i.start_datetime.date().isoformat() == MOVED)
+        return inst.start_datetime.strftime("%H:%M"), inst.end_datetime.strftime("%H:%M")
+
+
+def _occurrence_event(app, event):
+    from padel_app.models import LessonInstance
+
+    with app.app_context():
+        inst = next(i for i in LessonInstance.query.filter_by(lesson_id=event["originalId"])
+                    if i.start_datetime.date().isoformat() == MOVED)
+        return {"model": "LessonInstance", "originalId": inst.id, "date": MOVED}
+
+
+def _all_times(app):
+    from padel_app.models import Lesson, LessonInstance
+
+    with app.app_context():
+        lesson_ids = [lesson.id for lesson in Lesson.query.filter_by(title="QA series")]
+        rows = list(Lesson.query.filter(Lesson.id.in_(lesson_ids))) + \
+            list(LessonInstance.query.filter(LessonInstance.lesson_id.in_(lesson_ids)))
+        return [(r.start_datetime, r.end_datetime) for r in rows]
+
+
+@pytest.mark.criterion("CLASSES-EDIT-30")
+def test_one_occurrence_named_through_its_series_is_checked_against_its_own_times(app, client, world):
+    # The web sheet can name a materialised occurrence as model "Lesson" (PAD-335 seam).
+    event = _moved_occurrence(app, client, world, "20:00", "21:00")
+    res = _edit(app, client, world, {**event, "date": MOVED}, "single", {"endTime": "19:30"})
+    assert res.status_code == 400, res.get_data(as_text=True)
+    assert res.get_json() == REFUSAL
+    assert _occurrence_times(app) == ("20:00", "21:00")
+
+
+@pytest.mark.criterion("CLASSES-EDIT-30")
+def test_a_future_edit_is_checked_against_each_moved_occurrence_it_reaches(app, client, world):
+    # The series would keep 18:00–18:30, but the occurrence moved to 20:00–21:00 would store 20:00–18:30.
+    event = _moved_occurrence(app, client, world, "20:00", "21:00")
+    res = _edit(app, client, world, event, "future", {"endTime": "18:30"})
+    assert res.status_code == 400, res.get_data(as_text=True)
+    assert res.get_json() == REFUSAL
+    assert _times(app) == ("18:00", "19:00")
+    assert _occurrence_times(app) == ("20:00", "21:00")
+    assert all(end > start for start, end in _all_times(app))
+
+
+@pytest.mark.criterion("CLASSES-EDIT-30")
+def test_a_future_edit_from_a_moved_occurrence_is_checked_against_the_series(app, client, world):
+    # From the occurrence moved to 16:00–17:00, an end of 17:30 is fine for it, but the series would
+    # store 18:00–17:30.
+    event = _moved_occurrence(app, client, world, "16:00", "17:00")
+    res = _edit(app, client, world, _occurrence_event(app, event), "future", {"endTime": "17:30"})
+    assert res.status_code == 400, res.get_data(as_text=True)
+    assert res.get_json() == REFUSAL
+    assert _times(app) == ("18:00", "19:00")
+    assert _occurrence_times(app) == ("16:00", "17:00")
+
+
+@pytest.mark.criterion("CLASSES-EDIT-30")
+def test_a_future_edit_that_keeps_every_row_in_order_is_saved(app, client, world):
+    event = _moved_occurrence(app, client, world, "20:00", "21:00")
+    res = _edit(app, client, world, event, "future", {"endTime": "21:30"})
+    assert res.status_code in (200, 201), res.get_data(as_text=True)
+    assert _occurrence_times(app) == ("20:00", "21:30")
+    assert all(end > start for start, end in _all_times(app))

@@ -77,6 +77,28 @@ approval.**
   invitation (`student`, `coach`, or null while unanswered), as rule 16's old-engine rows do, so a coach-recorded
   answer shows "registado pelo treinador" / "recorded by the coach" on both shells. Before, the engine reader
   sent null for every row.
+- **ND6. The open class follows the engine's invitations live** (rule 16's live row, criterion 4's batch). After the
+  engine's unit commits, each transition of an invitation publishes one `notification_responded` to the class's coaches
+  (the coaches of the occurrence, as `presence_changed` is addressed; never a student), payload
+  `{lessonInstanceId, notificationEventId: -<invitation id>, response}`: the id is the row's `id` in the class payload
+  (`engine_invitees`), so both shells' row match finds it. `response` is `yes` or `no` for an answer (the student's, or
+  one the coach recorded), `sorry` for a yes with no room, `reopened` when the waiting list's turn or the coach's manual
+  invitation reopens it, `closed_same_hour` when a placement at the same hour closes it, and `withdrawn` when the coach
+  withdraws it. A yes that places the student also publishes `presence_changed` (rule 24), so the participants regroup.
+  The shared `outcomeAfterResponse` maps `sorry`, `closed_same_hour` and `reopened` (to `pending`: a reopened invitation
+  counts again) beside the five it already mapped (`yes`, `no`, `spot_filled`, `withdrawn`, `expired`); a `reopened`
+  for the open class re-reads it all the same, since the row's "reopened" note and counting time are not in the event.
+  Both shells match a row's id and the event's the same way (`sameInvitationId`) and patch through one helper
+  (`patchInvitations`); the open class's id is read as web reads it (`liveInstanceIdOf`) on both, and a re-read that
+  lands after the sheet moved to another class leaves that class's list alone. Before (prod from 24 Nov 2026 to this change) the engine published only the chat
+  bubble's `message_edited`, which no class view reads, so an open class kept the row's old outcome until reopened.
+  **Web:** an answer whose row is not shown re-reads the open class only; before, it fetched the event's own class,
+  whatever was open, and showed that class's invitations on the open sheet (dormant while only the old engine
+  published answers). **iOS, as web:** `notify_sent` re-reads and opens the invited list only when its `lessonInstanceId` is the open
+  class's (PAD-773; before, iOS acted on any class's send), and a `notification_responded` for the open class whose row
+  is not on screen re-reads the class (web already does). Both are pure helpers in `@levelup/config`. The iOS half
+  reaches coaches with the next App Store build; installed builds keep today's handling, and an unknown `response`
+  leaves their row as it is.
 
 ### Rules
 1. Class events open `ClassDetailSheet`: participants, attendance, edit, delete, notify buttons
@@ -462,6 +484,26 @@ approval.**
 - **When** the tick sends the next batch of a spot's invitations
 - **Then** the class's invited list shows them without reopening (the batch publishes `notify_sent`)
 
+#### CALENDAR-EVENT-DETAIL-54: An engine invitation's answer reaches the coach's open class (ND6)
+- **Given** a new-engine class whose coach has it open, with invitations out
+- **When** a student answers yes and is placed, another answers no, the coach records an answer, a yes finds no room, one is reopened, one closes at the same hour, and the coach withdraws one
+- **Then** after each commit the class's coach gets one `notification_responded` with the class, the row's id (`-<invitation id>`) and `yes`, `no`, `sorry`, `reopened`, `closed_same_hour` or `withdrawn`
+- **And** the yes that placed the student also publishes `presence_changed`; a student gets neither event; nothing is published when the unit rolls back
+test: `backend/padel_app/tests/test_engine_answer_live_events.py` › `test_an_engine_answer_tells_the_coachs_open_class` (+3 more)
+
+#### CALENDAR-EVENT-DETAIL-55: iOS acts on a send or an answer only for the open class, as web does (ND6, PAD-773)
+- **Given** the coach's iOS class screen open on one class
+- **When** a `notify_sent` arrives for that class and for another, and a `notification_responded` arrives for a row on screen, for that class with no matching row, and for another class
+- **Then** only that class's send re-reads the class and opens the invited list; the row on screen is patched (its id matched as text); that class's unmatched answer, and a reopen, re-read the class; another class's events change nothing
+test: `frontend/apps/mobile/src/features/calendar/class-live-invitations.test.ts` › `an answer for a row on screen patches that row, whatever the id's type, and reads nothing` (+2 more); `frontend/packages/config/src/invitation-outcome.test.ts` › `a send or an answer acts only for the open class` (+3 more); `frontend/apps/mobile/src/features/calendar/class-live-invitations-wiring.test.ts` › `the class screen hands every live event to the tested module` (+1 more)
+
+#### CALENDAR-EVENT-DETAIL-56: On web an engine answer re-reads the open class only, never another's (ND6)
+- **Given** the coach's web class sheet open on one class
+- **When** a `notification_responded` arrives for that class with no row on screen, and one for another class
+- **Then** the first re-reads that class; the second reads nothing and leaves the list as it is (before, web fetched the event's class and showed its invitations on the open sheet)
+- **And** a re-read that lands after the sheet moved to another class leaves that class's list alone
+test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.notifySent.test.tsx` › `an answer in another class reads nothing and leaves this list alone` (+2 more)
+
 #### CALENDAR-EVENT-DETAIL-5: An empty group is not shown (rule 22)
 - **Given** a class whose 3 participants have all answered "Vou"
 - **When** the coach opens it
@@ -647,7 +689,7 @@ test: `frontend/apps/web/src/components/calendar/AttendanceRow.test.tsx` › `is
 #### CALENDAR-EVENT-DETAIL-29: An invitee row follows the live answer and says how it got there (rules 16, 17)
 - **Given** an invitee row on an open class
 - **When** a live `notification_responded` event arrives, and a row's history is shown
-- **Then** `yes`, `no`, `spot_filled` and `withdrawn` move the row to accepted, declined, spot filled and withdrawn; an answer the app does not know leaves the row as it is
+- **Then** `yes`, `no`, `spot_filled` and `withdrawn` move the row to accepted, declined, spot filled and withdrawn, and the engine's `sorry`, `closed_same_hour` and `reopened` (ND6) to sorry, in another class at the same time and pending; an answer the app does not know leaves the row as it is
 - **And** an invitation moved from an earlier spot says so, and an answer the coach recorded says so first
 - **And** the older `status` field follows the outcome: accepted is `confirmed`, pending is `sent`, anything else `expired`
 test: `frontend/packages/config/src/invitation-outcome.test.ts` › `maps a live event's response to the row's outcome` (+3 more)

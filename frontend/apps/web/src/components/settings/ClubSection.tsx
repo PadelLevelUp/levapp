@@ -73,14 +73,18 @@ export function ClubSection({
     }
   }, []);
 
+  // `quiet`: after a decision that worked, a failed reload is said in the decision's own toast
+  // (clubs.join-request CLUBS-JOIN-REQUEST-15), not as "could not load", which would replace it.
   const refreshJoinRequests = useCallback(
-    async (clubId: number) => {
+    async (clubId: number, { quiet = false }: { quiet?: boolean } = {}): Promise<boolean> => {
       try {
         const rows = await listClubJoinRequests(clubId);
         setJoinRequests(rows);
         onJoinRequestCountChange?.(rows.length);
+        return true;
       } catch {
-        toast({ variant: "destructive", title: t("settings.club.joinRequests.loadFailed") });
+        if (!quiet) toast({ variant: "destructive", title: t("settings.club.joinRequests.loadFailed") });
+        return false;
       }
     },
     [onJoinRequestCountChange, t, toast]
@@ -113,14 +117,16 @@ export function ClubSection({
     if (!club) return;
     setDecidingId(req.id);
     try {
+      let done: string;
       if (approve) {
         await approveClubJoinRequest(req.id);
-        toast({ title: t("settings.club.joinRequests.approved", { name: req.coachName }) });
+        done = t("settings.club.joinRequests.approved", { name: req.coachName });
       } else {
         await rejectClubJoinRequest(req.id);
-        toast({ title: t("settings.club.joinRequests.declined", { name: req.coachName }) });
+        done = t("settings.club.joinRequests.declined", { name: req.coachName });
       }
-      await refreshJoinRequests(club.id);
+      const reloaded = await refreshJoinRequests(club.id, { quiet: true });
+      toast({ title: done, description: reloaded ? undefined : t("common.listNotRefreshed") });
     } catch {
       toast({ variant: "destructive", title: t("settings.club.joinRequests.actionFailed") });
     } finally {

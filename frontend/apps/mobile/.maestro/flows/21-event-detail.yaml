@@ -76,21 +76,45 @@ onFlowComplete:
 # different nodes (the title is a child Text), so that pair cannot match one node (nightly 48380938242).
 # On every weekday but Monday the seed's "E2E Upcoming Class" (09:00) is the day's first card, and
 # the collapsed sheet shows one card on Android: open the sheet first, as flow 35 does.
-- swipe:
-    from:
-      id: "calendar-sheet-handle"
-    direction: UP
-    duration: 600
-- extendedWaitUntil:
-    visible:
-      text: ".*Maestro Test Event.*"
-      childOf:
-        id: "calendar-sheet-list"
-    timeout: 10000
-- tapOn:
-    text: ".*Maestro Test Event.*"
-    childOf:
-      id: "calendar-sheet-list"
+# iOS (10 Dec 2026, red on SDK 54 and 58 alike): the calendar reopens in the view the device used
+# last, and in Semana/Mês Maestro does not list the sheet's handle on iOS ("Element not found"), so
+# the swipe above cannot start. Day view needs no sheet: its list (`calendar-day-list`) shows the
+# card directly. iOS picks Day view and taps the card there; Android keeps the sheet.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - swipe:
+          from:
+            id: "calendar-sheet-handle"
+          direction: UP
+          duration: 600
+      - extendedWaitUntil:
+          visible:
+            text: ".*Maestro Test Event.*"
+            childOf:
+              id: "calendar-sheet-list"
+          timeout: 10000
+      - tapOn:
+          text: ".*Maestro Test Event.*"
+          childOf:
+            id: "calendar-sheet-list"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "calendar-view-day"
+      - extendedWaitUntil:
+          visible:
+            text: ".*Maestro Test Event.*"
+            childOf:
+              id: "calendar-day-list"
+          timeout: 10000
+      - tapOn:
+          text: ".*Maestro Test Event.*"
+          childOf:
+            id: "calendar-day-list"
 - extendedWaitUntil:
     visible:
       id: "event-detail"
