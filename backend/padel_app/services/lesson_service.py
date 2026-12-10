@@ -1870,13 +1870,19 @@ def edit_class_service(data):
     from padel_app.services.engine_store import deferred_plans
 
     token = _REMOVAL_NOTICES.set([])
+    deferred: set = set()
+    written = False
     try:
         # engine-planning rule 1a: the engine requests on the way apply their effects; their plans wait for the end.
         with deferred_plans() as deferred:
             result, status = _edit_class_service(data)
         owed = _REMOVAL_NOTICES.get()
+        written = True
     finally:
         _REMOVAL_NOTICES.reset(token)
+        if not written:
+            # The edit raised: what its requests already committed (an add, an exclusion) is still planned here.
+            _replan_once(deferred)
     if status not in (200, 201):
         _replan_once(deferred)
         return result, status
@@ -1915,16 +1921,16 @@ def edit_class_service(data):
 
 
 def _replan_once(sessions) -> None:
-    """engine-planning rule 1a: plan every session the class edit reached or deferred, once, in one call."""
-    if not sessions:
-        return
+    """engine-planning rule 1a: plan every session the class edit reached or deferred, once each. Each date in its own
+    call and try, so one that fails leaves the others planned, with their outbox and NJ5 (``replan``) run."""
     from padel_app.services.engine_entry import replan
 
-    try:
-        replan(sorted(sessions, key=int))
-    except Exception:  # noqa: BLE001 — the edit is committed; the next tick plans
-        db.session.rollback()
-        _log_exception("rule 1a: the class edit's re-plan of %s failed", sorted(sessions))
+    for session in sorted(sessions or (), key=int):
+        try:
+            replan([session])
+        except Exception:  # noqa: BLE001 — the edit is committed; the next tick plans this one
+            db.session.rollback()
+            _log_exception("rule 1a: the class edit's re-plan of session %s failed", session)
 
 
 def _edit_class_service(data):
