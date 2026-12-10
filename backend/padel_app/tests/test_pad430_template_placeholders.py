@@ -123,11 +123,24 @@ def _remind(app, instance_id):
 
 
 def _invite(app, ids):
-    from padel_app.services.notification_service import send_manual_notifications
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.services.engine_entry import coach_invites
+    from padel_app.tests.seed_helpers import _on_engine, _create_coach_player
+    from padel_app.models.coaches import Coach
+    from padel_app.models.players import Player
 
     with app.app_context():
+        inst = db.session.get(LessonInstance, ids["instance_id"])
+        _create_coach_player(db.session.get(Coach, ids["coach_id"]), db.session.get(Player, ids["student_id"]))
+        db.session.commit()
+        when = START - timedelta(days=2)
+        from padel_app.services.engine_store import TableStore
+        from padel_app.services.engine_switch import _adopt
+        # PAD-944 3b: on the engine
+        _adopt(TableStore(clock=lambda: when), inst, ids["coach_id"], when)
+        db.session.commit()
         with patch(PATCHES[0]), patch(PATCHES[1]):
-            send_manual_notifications(ids["instance_id"], [ids["student_id"]], ids["coach_id"])
+            out = coach_invites(inst, [ids["student_id"]], when)
     return _texts(app, "notification_invite")
 
 

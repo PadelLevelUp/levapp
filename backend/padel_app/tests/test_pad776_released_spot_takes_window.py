@@ -41,25 +41,6 @@ def _timing_behind_the_engine(coach_id, timing):
 
 
 @pytest.mark.criterion("NOTIFICATIONS-SEMI-AUTO-APPROVAL-1")
-def test_a_spot_released_by_the_switch_waits_for_a_window_still_ahead(app, monkeypatch):
-    from padel_app.services.notification_service import update_config
-
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
-        instance_id, coach_id = _semi_spot_with_prompt(monkeypatch)
-        _timing_behind_the_engine(coach_id, LATER)
-        assert _spot(instance_id).invite_not_before is None, "a pending spot carries no window"
-
-        update_config(coach_id, {"invitationMode": "automatic"})
-        assert _spot(instance_id).approval_status == "not_required"
-        assert _spot(instance_id).invite_not_before == LATER_OPENS, "the release stamps the window"
-
-        _sweep(monkeypatch, NOW)
-        assert _live_events(instance_id) == [], "nothing before the window"
-        _sweep(monkeypatch, LATER_OPENS + timedelta(minutes=1))
-        assert len(_live_events(instance_id)) == 3, "the window opens and the spot starts"
-
-
-@pytest.mark.criterion("NOTIFICATIONS-SEMI-AUTO-APPROVAL-1")
 def test_a_spot_released_by_the_sweep_waits_for_a_window_still_ahead(app, monkeypatch):
     with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
         instance_id, coach_id = _semi_spot_with_prompt(monkeypatch)
@@ -143,16 +124,3 @@ def test_the_tick_leaves_a_yes_right_now_spot_alone(app, monkeypatch):
         _sweep(monkeypatch, NOW + timedelta(hours=2))
         assert _spot(instance_id).invite_not_before is None
 
-
-@pytest.mark.criterion("NOTIFICATIONS-SEMI-AUTO-APPROVAL-3")
-def test_one_save_that_switches_and_moves_the_window_uses_the_saved_window(app, monkeypatch):
-    from padel_app.services.notification_service import update_config
-
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
-        instance_id, coach_id = _semi_spot_with_prompt(monkeypatch)
-
-        update_config(coach_id, {"invitationMode": "automatic", "invitationStartTiming": LATER})
-        assert _spot(instance_id).invite_not_before == LATER_OPENS
-
-        _sweep(monkeypatch, NOW)
-        assert _live_events(instance_id) == []

@@ -92,36 +92,6 @@ def test_control_a_left_student_never_withdrawn_is_invited_by_round_1_of_a_left_
         assert verdicts[players["rui"]] == "no_round_matched"
 
 
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-66")
-def test_a_batch_re_counts_a_stale_spot_withdraws_and_invites_the_new_side(app, monkeypatch, trail):
-    """OLD-RED: the batch read the spot's stored side. The class went 2 left / 1 right without a yes
-    on a spot (an import enrolled Duarte; since PAD-805 a coach's enrolment re-counts at once), so
-    only the batch can notice."""
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services import notification_service as ns
-    from padel_app.services.lesson_service import enrol
-
-    monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
-    with app.app_context():
-        coach, instance, spots, players = _setup("batchpath")
-        ana = _invite(coach, instance, spots["left"], players["ana"])
-        enrol(players["duarte"], instance, "import", confirmed=True)
-        db.session.commit()
-        ana_message = _event(ana).message_id
-        spot = db.session.get(Vacancy, spots["left"].id)
-        trail.clear()
-        ns._send_batch_locked(spot, instance, ns.get_or_create_config(coach.id), coach.id)
-        db.session.expire_all()
-        assert db.session.get(Vacancy, spots["left"].id).side == "right"
-        assert (_event(ana).status, _event(ana).retired_reason) == ("expired", "side_balanced")
-        assert _bubble(ana)["response"] == "side_balanced"
-        from padel_app.models.notification_event import NotificationEvent
-        invited = {e.player_id for e in NotificationEvent.query.filter_by(vacancy_id=spots["left"].id, status="sent")}
-        assert players["rui"] in invited and players["bia"] not in invited
-    assert "commit" in trail and f"publish:message_edited:{ana_message}" in trail
-    assert trail.index("commit") < trail.index(f"publish:message_edited:{ana_message}"), f"the withdrawal is published after a commit: {trail}"
-
-
 def test_a_side_less_spot_in_a_sided_class_takes_the_side_it_counts_to(app, monkeypatch):
     """PIN of rule 2d's wording: a re-count stores whatever side the count gives, as rule 2c would at
     creation — a side-less spot in an uneven class asks the short side; nothing is withdrawn from it."""

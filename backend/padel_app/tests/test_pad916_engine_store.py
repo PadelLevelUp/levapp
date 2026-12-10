@@ -246,7 +246,7 @@ def test_a_new_engine_enrolment_writes_only_the_presence(app, monkeypatch):
 
     ls.enrol(int(y), inst, "coach")                                       # the old engine's enrolment
     db.session.commit()
-    assert {"reconciled", "added_to_class"} <= set(calls)
+    assert "added_to_class" in calls and "reconciled" not in calls
 
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-53")

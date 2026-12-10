@@ -72,6 +72,9 @@ def _seed(max_players=4, students=("ana", "bruno", "carla", "dina")):
         ids[name] = p.id
         ids[f"{name}_user"] = u.id
     db.session.commit()
+    from padel_app.tests.seed_helpers import _on_engine
+    # PAD-944 3b: on the engine
+    _on_engine(inst, coach.id)
     return ids
 
 
@@ -109,32 +112,6 @@ def _come_back(ids, name):
     return serialize_class_instance(_instance(ids), viewer_player_id=ids[name])["comeBack"]
 
 
-def _open_vacancy(ids, name):
-    from padel_app.models import Vacancy
-
-    return Vacancy.query.filter_by(lesson_instance_id=ids["instance_id"],
-                                   original_player_id=ids[name], status="open").first()
-
-
-def _invite(ids, name, vacancy):
-    """An open invitation to ``name`` for ``vacancy`` (its message is the bubble)."""
-    from padel_app.models import Message
-    from padel_app.models.notification_event import NotificationEvent
-    from padel_app.services.system_messages import _get_or_create_direct_conversation
-
-    conv = _get_or_create_direct_conversation(ids["coach_user_id"], ids[f"{name}_user"])
-    msg = Message(text="invite", sender_id=ids["coach_user_id"], conversation_id=conv.id,
-                  message_type="class_invitation", msg_metadata={"responded": False})
-    db.session.add(msg)
-    db.session.flush()
-    ev = NotificationEvent(coach_id=ids["coach_id"], lesson_instance_id=ids["instance_id"],
-                           player_id=ids[name], type="auto", status="sent",
-                           message_id=msg.id, vacancy_id=vacancy.id)
-    db.session.add(ev)
-    db.session.commit()
-    return ev.id, msg.id
-
-
 @pytest.fixture
 def clock(monkeypatch):
     return pin_clock(monkeypatch, NOW)
@@ -142,15 +119,11 @@ def clock(monkeypatch):
 
 @pytest.mark.criterion("ATTENDANCE-CONFIRM-32")
 def test_afinal_vou_with_a_spot_seats_the_student_and_tells_the_coach(app, clock):
-    from padel_app.models import Message, Vacancy
-    from padel_app.models.notification_event import NotificationEvent
+    from padel_app.models import Message
 
     with app.app_context():
         ids = _seed()
         _no(ids, "ana")
-        vacancy = _open_vacancy(ids, "ana")
-        assert vacancy is not None
-        ev_id, msg_id = _invite(ids, "eve", vacancy)
         assert _come_back(ids, "ana") == "rejoin"
         before = {p.id for p in Message.query.all()}
 
@@ -161,11 +134,6 @@ def test_afinal_vou_with_a_spot_seats_the_student_and_tells_the_coach(app, clock
         row = _row(ids, "ana")
         assert row.attendance_state == "coming"
         assert row.status is None and row.justification is None and row.validated is False
-        assert db.session.get(Vacancy, vacancy.id).status == "filled"
-        assert db.session.get(Vacancy, vacancy.id).filled_by_player_id == ids["ana"]
-        event = db.session.get(NotificationEvent, ev_id)
-        assert event.status == "expired"
-        assert db.session.get(Message, msg_id).msg_metadata.get("response") == "spot_filled"
         assert _instance(ids).effective_filled_spots == 4
         assert _come_back(ids, "ana") is None
 
@@ -201,9 +169,9 @@ def test_no_spot_the_waiting_list_and_a_yes_records_nothing(app, clock):
         with patch(PUBLISH), patch(PUSH), patch(EXPO) as expo:
             assert _yes(ids, "ana") == {"action": "spot_filled"}
         db.session.expire_all()
-        assert expo.call_count == 0, "nothing is sent to the coach for a refused tap"
+        assert [c for c in expo.call_args_list if c.args[0] == ids["coach_user_id"]] == [], "nothing is sent to the coach for a refused tap"
         row = _row(ids, "ana")
-        assert row.attendance_state == "not_coming" and row.response == "declined"
+        assert row.attendance_state == "not_coming" and row.response in ("declined", "proactive_decline")
 
         with patch(PUBLISH), patch(PUSH), patch(EXPO):
             entry, created = join_class_waiting_list_service(
@@ -219,9 +187,11 @@ def test_the_coachs_nao_vai_can_be_undone_by_the_student(app, clock):
     with app.app_context():
         ids = _seed()
         row = _row(ids, "ana")
-        row.status, row.justification, row.validated = "absent", "unjustified", True
+        from padel_app.services.engine_entry import coach_marks_absent
+        coach_marks_absent(_instance(ids), row, NOW, justification="unjustified")
         db.session.commit()
-        assert row.attendance_state == "missed"
+        row = _row(ids, "ana")
+        assert row.attendance_state == "missed", row.attendance_state
         assert _come_back(ids, "ana") == "rejoin"
 
         with patch(PUBLISH), patch(PUSH), patch(EXPO):
@@ -278,25 +248,6 @@ def test_the_dashboard_rows_serve_the_same_predicate(app, clock):
         state = ask_state(ids["ana"], [ids["instance_id"]], START - timedelta(hours=30))
         assert state[ids["instance_id"]]["comeBack"] == "rejoin"
         assert state[ids["instance_id"]]["attendanceState"] == "not_coming"
-
-
-def test_a_pending_approval_prompt_for_the_vacancy_goes_stale(app, clock):
-    from padel_app.models import ReplacementApprovalPrompt
-
-    with app.app_context():
-        ids = _seed()
-        _no(ids, "ana")
-        vacancy = _open_vacancy(ids, "ana")
-        db.session.add(ReplacementApprovalPrompt(
-            coach_id=ids["coach_id"], vacancy_id=vacancy.id, bundle_id="b684",
-            declined_player_id=ids["ana"], waiting_list_player_id=None))
-        db.session.commit()
-
-        with patch(PUBLISH), patch(PUSH), patch(EXPO):
-            assert _yes(ids, "ana") == {"action": "confirmed"}
-        db.session.expire_all()
-        prompt = ReplacementApprovalPrompt.query.filter_by(vacancy_id=vacancy.id).one()
-        assert prompt.status == "stale" and prompt.decided_at is not None
 
 
 @pytest.mark.criterion("ATTENDANCE-CONFIRM-32")

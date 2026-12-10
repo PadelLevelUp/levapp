@@ -74,6 +74,11 @@ def _seed(app_suffix):
         coach_id=coach.id, lesson_instance_id=instance.id))
     db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True))
     db.session.commit()
+    from padel_app.tests.seed_helpers import _on_engine, _create_coach_player
+    _create_coach_player(coach, player)
+    db.session.commit()
+    # PAD-944 3b: on the engine
+    _on_engine(instance, coach.id)
 
     return {
         "coach": coach,
