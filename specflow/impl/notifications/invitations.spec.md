@@ -1437,7 +1437,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **Then** she holds an active row; a student never invited to the class is still refused `has_spots`
 - **And** group 0 asks Ana for a left or side-less spot of that class, never a right one
 
-#### NOTIFICATIONS-INVITATIONS-68: An absence re-counts the class's other open spots at once (rule 2d, PAD-805)
+#### NOTIFICATIONS-INVITATIONS-68: An absence re-counts the class's other open spots at once (rule 2d, PAD-805) — retired by PAD-944 wave 3b (proved only on the old engine's path, which is deleted; `notifications.config` rule 18)
 - **Given** a class of 4 with Ana and Bia (left) going and two never-filled spots, both right,
   Rui (right) invited by round 1 on the first, before the invitation window opens
 - **When** Ana is marked absent and her freed spot is created (right, rule 2c)
@@ -1445,12 +1445,12 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
   moves to the other right spot (rule 18a) instead of waiting for that spot's next batch
 
 #### NOTIFICATIONS-INVITATIONS-69: A coach's enrolment closes the spot of the student's side (rules 13 and 2d, PAD-805)
-- **Given** a class of 4 with Ana (left) and Rui (right) going, a left spot (older) and a right
-  spot open, no invitations
+- **Given** a class of 4 with Ana (left) and Rui (right) going, one place open on each side, no invitations
 - **When** the coach adds Bruno (right) to that occurrence
-- **Then** the right spot is `filled` and the left one stays open
+- **Then** the right side has no open place any more and the left one still has (on the engine its open sides,
+  from who is going; until PAD-944 wave 3b the old engine's right spot was `filled` and its left one stayed open)
 
-#### NOTIFICATIONS-INVITATIONS-70: A coach's enrolment re-counts the spot left open (rule 2d, PAD-805)
+#### NOTIFICATIONS-INVITATIONS-70: A coach's enrolment re-counts the spot left open (rule 2d, PAD-805) — retired by PAD-944 wave 3b (proved only on the old engine's path, which is deleted; `notifications.config` rule 18)
 - **Given** a class of 4 with Ana (left) and Rui (right) going, two right spots open, Tiago (right)
   invited by round 1 on the newer one
 - **When** the coach adds Bruno (right)
