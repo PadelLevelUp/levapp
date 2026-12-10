@@ -1488,7 +1488,8 @@ export interface Tiebreaker {
 
 export interface NotificationRestrictions {
   maxSimultaneous: { enabled: boolean; value: number };
-  maxTotal: { enabled: boolean; value: number };
+  /** PAD-944 wave 5 (notifications.config rule 14): still on the wire, no longer shown; the engine never reads it. */
+  maxTotal?: { enabled: boolean; value: number };
   maxInactiveTime: { enabled: boolean; value: number };
   minTimeBeforeClass: { enabled: boolean; value: number };
   maxInvitesPerStudentPerDay: { enabled: boolean; value: number };

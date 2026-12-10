@@ -10,7 +10,6 @@ describe("RESTRICTION_BOUNDS (PAD-433, notifications.config rule 14)", () => {
   it("pins web's bounds and steps for every stepper", () => {
     expect(RESTRICTION_BOUNDS).toEqual({
       maxSimultaneous: { min: 1, max: 20, step: 1 },
-      maxTotal: { min: 1, max: 50, step: 1 },
       maxInactiveTime: { min: 15, max: 1440, step: 15 },
       minTimeBeforeClass: { min: 5, max: 240, step: 5 },
       maxInvitesPerStudentPerDay: { min: 1, max: 10, step: 1 },
@@ -30,7 +29,6 @@ describe("stepRestriction — a step clamps at the shared bounds (PAD-433)", () 
     expect(stepRestriction("maxSimultaneous", 20, 1)).toBe(20);
     expect(stepRestriction("maxInactiveTime", 15, -1)).toBe(15);
     expect(stepRestriction("cancellationDeadlineHours", 0, -1)).toBe(0);
-    expect(stepRestriction("maxTotal", 50, 1)).toBe(50);
   });
 
   it("[NOTIFICATIONS-CONFIG-34] clamps a stored value that is off the step grid into range", () => {

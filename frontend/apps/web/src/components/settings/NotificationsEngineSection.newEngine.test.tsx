@@ -39,7 +39,6 @@ import { SettingsUnsavedTestHarness } from "@/test/settingsUnsavedTestHarness";
 
 const RESTRICTIONS = {
   maxSimultaneous: { enabled: true, value: 3 },
-  maxTotal: { enabled: false, value: 10 },
   maxInactiveTime: { enabled: true, value: 15 },
   minTimeBeforeClass: { enabled: false, value: 30 },
   maxInvitesPerStudentPerDay: { enabled: false, value: 2 },
