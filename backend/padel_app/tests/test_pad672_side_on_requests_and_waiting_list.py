@@ -15,6 +15,10 @@ from padel_app.tests.test_pad128_eligibility import _add_student, _seed
 from padel_app.tests.test_pad130_open_spots import _config
 from padel_app.tests.test_pad611_student_relations import _instance
 
+# PAD-944: red on purpose until the owner answers (strict: the day it is built the test passes and must be unmarked).
+F1 = "joining the waiting list of a class with room: booking rule 6 says refuse, the engine accepts; owner question of 10 Dec"
+
+
 CAPABLE = {"X-LevApp-Capabilities": "open-spots,student-relations,full-classes,join-side"}
 OLD_CLIENT = {"X-LevApp-Capabilities": "open-spots,student-relations,full-classes"}  # build 32/33
 
@@ -129,6 +133,7 @@ def test_a_capable_client_joins_its_sides_waiting_list_while_the_other_side_has_
         assert (entry.is_active, entry.side, entry.sides) == (True, None, "own")
 
 
+@pytest.mark.xfail(strict=True, reason=F1)  # PAD-944: an open owner question; unmark when answered
 @pytest.mark.parametrize("headers,body", [(OLD_CLIENT, {}), (CAPABLE, {"side": "left"})],
                          ids=["old-client", "capable-own-side-open"])
 @pytest.mark.criterion("CLASSES-ACADEMY-CLASS-BOOKING-7")

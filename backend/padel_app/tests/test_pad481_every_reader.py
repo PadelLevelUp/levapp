@@ -17,6 +17,10 @@ from werkzeug.exceptions import HTTPException
 from padel_app.sql_db import db
 from padel_app.tests.test_pad128_eligibility import _add_student, _seed
 
+# PAD-944: red on purpose until the owner answers (strict: the day it is built the test passes and must be unmarked).
+F5 = "a join request below the bar with direct join off: rule 1 says refuse, NJ1 says it waits; owner question of 10 Dec"
+
+
 BAR = [{"attribute": "level", "operation": "within_n_above_class", "value": 1}]
 
 
@@ -160,6 +164,7 @@ def test_single_class_open_spot_view_allows_stronger_not_weaker(app):
         assert student_may_view_open_spot(_player(weak), instance) is False
 
 
+@pytest.mark.xfail(strict=True, reason=F5)  # PAD-944: an open owner question; unmark when answered
 @pytest.mark.criterion("CLASSES-JOIN-REQUESTS-1")
 def test_join_request_creation_admits_stronger_refuses_weaker(app):
     """Reader: join request creation, `create_join_request_service`.

@@ -15,6 +15,10 @@ from padel_app.sql_db import db
 from padel_app.tests.test_pad128_eligibility import _add_student, _seed
 from padel_app.utils.dates import utcnow_naive, utc_to_wall_naive
 
+# PAD-944: red on purpose until the owner answers (strict: the day it is built the test passes and must be unmarked).
+F1 = "joining the waiting list of a class with room: booking rule 6 says refuse, the engine accepts; owner question of 10 Dec"
+
+
 LEVEL_SAME = [{"attribute": "level", "operation": "same_as_class"}]
 
 
@@ -313,6 +317,7 @@ def test_joining_a_virtual_full_occurrence_materialises_it(app):
 
 # ── AC: the waiting list is only for a full class ────────────────────────────
 
+@pytest.mark.xfail(strict=True, reason=F1)  # PAD-944: an open owner question; unmark when answered
 @pytest.mark.criterion("CLASSES-ACADEMY-CLASS-BOOKING-7")
 def test_an_open_class_has_no_waiting_list(app):
     # PAD-944 (M-17441, finding F1): red on purpose. The engine accepts a waiting-list join of a class with room
@@ -358,6 +363,7 @@ def test_leaving_deactivates_only_the_students_own_entry(app):
 
 # ── Wire contract (rule 9) ───────────────────────────────────────────────────
 
+@pytest.mark.xfail(strict=True, reason=F1)  # PAD-944: an open owner question; unmark when answered
 def test_routes_follow_the_wire_contract(app, client):
     # PAD-944 (M-17441, finding F1): red on purpose. The engine accepts a waiting-list join of a class with room
     # (no has_spots refusal on its path); booking rule 6 says 409 has_spots; the owner decides which holds.
