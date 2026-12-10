@@ -163,8 +163,10 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
   `invite-respond-no-<invitationId>` and `invite-state-<invitationId>-<state>` (`started` once the class
   has started), so one E2E reads both. The old engine's ids stay for old-engine bubbles
   (`MessageBubble.inviteRecordedByCoach.test.tsx`, Maestro `209-coach-answer-reaches-chat.yaml`). Since
-  PAD-944 the E2E seed's coach is on the new engine, so `e2e/notification-engine/coach-answer-reaches-chat.spec.ts`
-  and `e2e/notification-engine/invite-lost-spot-waiting-list.spec.ts` read the new-engine bubble (the
+  PAD-944 `e2e/notification-engine/coach-answer-reaches-chat.spec.ts` and
+  `e2e/notification-engine/invite-lost-spot-waiting-list.spec.ts` switch the E2E coach to the new engine
+  themselves (and restore the seed's state after; the seed's coach is on the new engine, so the switch adopts
+  only what is due) and read the new-engine bubble (the
   lost spot's join then comes from the sorry's separate waiting-list offer, NB2).
 
 - **NB7. A refused yes to the sorry's waiting-list offer confirms nothing (2026-12-08; PAD-968).**

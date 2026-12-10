@@ -121,3 +121,4 @@ export * from "./class-type-chip";
 export * from "./private-lesson-warning";
 export * from "./class-request-invitees";
 export * from "./private-request-summary";
+export * from "./planned-exercises";

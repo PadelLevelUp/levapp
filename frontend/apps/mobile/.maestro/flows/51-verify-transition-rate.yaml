@@ -42,11 +42,15 @@
 # has a parent" moving code cell 0's digit Text, then a blank surface. The tag
 # is gone, so whole-suite runs include it. Walking signup ten times needs the
 # register throttle off (AUTH_RATE_LIMIT_ENABLED=0), which the lane sets.
+# SIX WALKS since 9 Dec 2026: ten walks took 9m38s to 11m06s on the nightlies and 12m08s on
+# run 48380938242, where the lane's 12-minute flow watchdog stopped it and the rest of its shard
+# never ran. As a guard six are enough: every pre-fix build failed at walk 1. To measure a rate
+# again, run it alone with a higher count.
 appId: com.padellevelup.app
 ---
 - evalScript: "${output.api = (typeof API_BASE === 'undefined' ? 'http://localhost:5001' : API_BASE)}"
 - repeat:
-    times: 10
+    times: 6
     commands:
       # PAD-710 (Android lane): the freshly forked app process can be SIGKILLed right after a
       # clearState launch ("failed to attach"), so the login screen never appears. Relaunch cleanly,

@@ -30,6 +30,7 @@ import {
   COACH_USERNAME,
   COACH_PASSWORD,
 } from "../helpers/auth";
+import { restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
 import { openSettings } from "../helpers/navigation";
 import { API_ROOT } from "../helpers/api";
 
@@ -173,19 +174,26 @@ test.describe("PAD-196: Settings › Tutorials › Understand invites", () => {
   }) => {
     // PAD-944: the seed's coach is on the new engine, whose simulation shows the open spot types and, under
     // each, the tiers in order with their students (notifications.invite-simulation, new-engine readings);
-    // the old engine's rounds and first-batch badges are gone with it.
-    await loginAsCoach(page);
-    await openTutorial(page);
-    await pickClassAndPlayer(page);
+    // the old engine's rounds and first-batch badges are gone with it. This test switches the coach itself
+    // and back after (as new-engine-bubble does), so it holds whatever the seed's coach is on; US-196-03 and
+    // -04 still read the old simulation until the lookup fix lands.
+    switchCoachToNewEngine("e2e-coach");
+    try {
+      await loginAsCoach(page);
+      await openTutorial(page);
+      await pickClassAndPlayer(page);
 
-    const results = page.getByTestId("tutorial-results");
-    await expect(results.getByTestId("tutorial-type-header").first()).toBeVisible();
-    await expect(results.locator('[data-testid^="tutorial-tier-"]').first()).toBeVisible();
-    const rows = results.locator('[data-testid^="tutorial-row-"]:not([data-testid$="-stage"])');
-    expect(await rows.count(), "the simulation lists students for the open spot").toBeGreaterThan(0);
-    // The enrolled student (the one who cancels here) is never a candidate row; their name may still
-    // appear elsewhere in the results (the departing player, the roster the spot is read from).
-    await expect(rows.filter({ has: page.getByText(ENROLLED_STUDENT, { exact: true }) })).toHaveCount(0);
+      const results = page.getByTestId("tutorial-results");
+      await expect(results.getByTestId("tutorial-type-header").first()).toBeVisible();
+      await expect(results.locator('[data-testid^="tutorial-tier-"]').first()).toBeVisible();
+      const rows = results.locator('[data-testid^="tutorial-row-"]:not([data-testid$="-stage"])');
+      expect(await rows.count(), "the simulation lists students for the open spot").toBeGreaterThan(0);
+      // The enrolled student (the one who cancels here) is never a candidate row; their name may still
+      // appear elsewhere in the results (the departing player, the roster the spot is read from).
+      await expect(rows.filter({ has: page.getByText(ENROLLED_STUDENT, { exact: true }) })).toHaveCount(0);
+    } finally {
+      restoreOldEngine("e2e-coach");
+    }
   });
 
   test("US-196-03: the lookup explains a student below the bar with the failed rule", async ({

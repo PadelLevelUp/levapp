@@ -51,3 +51,19 @@ def test_a_student_sees_only_their_own_engine_invitation(app, client):
     # Through the route, as the enrolled student (who may open the class): no one's invitation. One route
     # call per test: ``_context`` keeps one app context open, and the route caches the caller on ``g``.
     assert _route_invitees(client, _user_of(regular), s) == []
+
+
+@pytest.mark.criterion("CALENDAR-EVENT-DETAIL-51")
+def test_a_students_own_row_has_no_tier_or_group(app, client):
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.serializers.lesson import serialize_class_instance
+
+    store, (s,), (_, invited) = _seed(app, players=2, side="right", capacity=2)
+    assert _notify(client, store, s, [invited]).status_code == 200
+    instance = db.session.get(LessonInstance, int(s))
+
+    [own] = serialize_class_instance(instance, viewer_player_id=int(invited))["invitations"]
+    assert own["playerId"] == str(invited)
+    assert "tierSource" not in own and "groupNumber" not in own
+    [coach_row] = serialize_class_instance(instance)["invitations"]
+    assert "tierSource" in coach_row and "groupNumber" in coach_row

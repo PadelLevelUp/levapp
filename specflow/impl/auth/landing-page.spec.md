@@ -40,7 +40,8 @@ stored record — the visitor's cookie choice, in localStorage key `levapp.cooki
    share `/?para=jogadores`. Reading: `?para=` first, then the older `?audience=`, which keeps
    accepting the i18n ids (`coaches`, `players`, `others`) and the old Portuguese slugs
    (`treinadores`, `alunos`, `outros`) so links already out there still work; anything else falls
-   back to `coaches`. The visible label for players is "Para alunos"; the URL slug stays `jogadores`.
+   back to `coaches`. An empty `?para=` counts as absent, so `?audience=` is read next; the preload
+   script in `index.html` (rule 22) reads the URL the same way, so it fetches the page that renders. The visible label for players is "Para alunos"; the URL slug stays `jogadores`.
 5. **The pages (the FINAL design's sections, in order; copy verbatim in `site.*`, pt-PT with "tu"):**
    - **Para treinadores:** hero (badge, "Mais turmas cheias. / Menos horas no WhatsApp.", Pedir
      demonstração, Ver como funciona, four ✓ points, store buttons); **Vantagens** (three cards, the
@@ -200,7 +201,13 @@ stored record — the visitor's cookie choice, in localStorage key `levapp.cooki
     live page read under 95, with LCP 3.5 s against FCP 1.1 s and the hero heading as the element, so
     something painted before the hero. When the audience chunk is late (reproduced by delaying it in
     Linux Chromium; that this is PSI's trigger is inferred, not observed), the frame paints first and
-    the hero's heading becomes a second, later largest paint. Switching
+    the hero's heading becomes a second, later largest paint. The wait is capped at 2 s: if the
+    audience chunk has not loaded by then (a stalled or very slow network), `SitePage` is handed over
+    anyway, the frame and its consent banner paint, and the audience page follows behind the placeholder
+    as before; a page that lands after the cap is never swapped in under a mounted site. Why 2 s: with
+    the chunk held back in the Linux probe, the frame painted 0.48 to 0.63 s before the hero, so 2 s is
+    about three times the longest hold seen, while a visitor on a stalled network waits at most 2 s
+    more for the banner than before this rule. Switching
     audience afterwards is unchanged (rule 3). Web only, like the whole site (rule 2): the iOS app has
     no public front page.
 
@@ -445,6 +452,19 @@ test: `frontend/apps/web/src/site/SiteFrame.theme.test.tsx` › `paints <html> l
 - **Then** the URL's audience page chunk has loaded too, and the first render of the site holds that page's hero, not the empty loading placeholder
 - **And** choosing another audience later still keeps the current page on screen until the next one is in (rule 3)
 test: `frontend/apps/web/src/site/SitePage.test.tsx` › `renders the URL's audience page in the first commit, never the loading placeholder` (+2 more)
+
+#### AUTH-LANDING-PAGE-36: A stalled audience chunk holds the site back at most 2 s (rule 22)
+- **Given** a visitor with no session opening `/`, and the audience page's chunk not loading
+- **When** 2 s have passed since the site page started loading
+- **Then** the site frame and its consent banner are rendered, with the loading placeholder where the audience page goes
+- **And** when the audience chunk lands, the audience page replaces the placeholder
+test: `frontend/apps/web/src/site/SitePage.timeout.test.tsx` › `renders the frame and the consent banner after the wait cap when the audience chunk stalls, then the page when it lands`
+
+#### AUTH-LANDING-PAGE-37: An empty ?para= is read as absent, by the page and by the preload alike (rule 4)
+- **Given** a link `/?para=&audience=jogadores`
+- **When** the site reads the audience, and when `index.html`'s preload script picks the chunk to fetch
+- **Then** both pick players
+test: `frontend/apps/web/src/site/audience.test.ts` › `reads an empty ?para= as absent, the same way as the preload script`
 
 ### Open questions
 - Which ruler reads rule 21's 90? — decision (the orchestrator, 2026-12-02, under an assumption):

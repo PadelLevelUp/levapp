@@ -202,6 +202,10 @@ export function EngineLookupVerdict({ verdict, name }: { verdict: EngineExplain;
   return (
     <View className="rounded-lg border border-border p-3" testID="tutorial-verdict">
       <Text className="text-sm font-medium">{t("tutorials.understandInvites.notInvited", { name })}</Text>
+      {/* SETTINGS-TUTORIALS-20: an answer with no open spot type gets the web's fallback line, not the name alone. */}
+      {entries.length === 0 ? (
+        <Text className="text-sm text-muted-foreground">{t("tutorials.engine.other")}</Text>
+      ) : null}
       {entries.map((entry, index) => {
         const type = verdict.spotTypes[index];
         return (

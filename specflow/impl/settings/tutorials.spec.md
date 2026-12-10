@@ -258,6 +258,12 @@ test: `frontend/apps/web/src/components/settings/tutorials/UnderstandInvitesTuto
 - **Then** each entry shows its side word, the left one the failure's sentence and its level, the right one the `waiting` line and `#2`, under the student's name
 test: `frontend/apps/mobile/src/features/settings/understand-invites-lookup-new-engine.test.tsx` › `[SETTINGS-TUTORIALS-19] explains a student on a new-engine class per spot type`
 
+#### SETTINGS-TUTORIALS-20: The iOS lookup on a new-engine answer with no spot type reads "Other reason", as the web does (new-engine section NT5)
+- **Given** a new-engine lookup answer whose `spotTypes` is empty (a class with no open spot)
+- **When** the iOS lookup renders it
+- **Then** under the student's name it shows the `tutorials.engine.other` line (pt "Outro motivo"), the same line the web shows, never the name alone
+test: `frontend/apps/mobile/src/features/settings/understand-invites-lookup-new-engine.test.tsx` › `[SETTINGS-TUTORIALS-20] an answer with no spot type reads the fallback line`
+
 ### Notes
 - The Tutorials section is deliberately a registry so the next tutorial is one row and one
   screen, not a new Settings section.

@@ -3,6 +3,15 @@ import { loginAsStudent } from "../helpers/auth";
 import { openDashboard } from "../helpers/navigation";
 import { GREETING_KEYS, uiIn } from "../helpers/i18n";
 
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: the real switch first and
+// back after, as new-engine-bubble does (switching an already-switched coach adopts only what is due).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
+
 /**
  * PAD-202 — the student dashboard speaks the coach home's design language.
  *
@@ -175,7 +184,7 @@ test.describe("PAD-202: student dashboard home", () => {
  * the unread badge are all driven by a genuine reminder message.
  */
 import { API_ROOT } from "../helpers/api";
-import { engineTick } from "../helpers/engine";
+import { engineTick, restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
 import { deleteNewCleanupRows, cleanupRowIds, removeClassesOnDay } from "../helpers/cleanup";
 import {
   COACH_PASSWORD,

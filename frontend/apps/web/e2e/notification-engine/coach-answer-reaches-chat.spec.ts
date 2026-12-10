@@ -15,6 +15,16 @@ import { openCalendar } from "../helpers/navigation";
 import { findClassOnCalendar } from "../helpers/calendar-navigation";
 import { API_APP, API_AUTH } from "../helpers/api";
 import { removeClassesOnDay } from "../helpers/cleanup";
+import { restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
+
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: the real switch first and
+// back after, as new-engine-bubble does (switching an already-switched coach adopts only what is due).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
 
 const CLASS_TITLE = "E2E Coach Answer Reaches Chat";
 const ENROLLED = "E2E Student";

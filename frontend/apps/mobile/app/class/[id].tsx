@@ -17,6 +17,7 @@ import {
   classEvaluationsAction,
   effectiveFilledSpots,
   viewFilledSpots,
+  showsNoParticipantsLine,
   participantsHeader,
   inviteeActionsFor,
   outcomeAfterCoachAction,
@@ -1727,9 +1728,13 @@ export default function ClassDetailScreen() {
                 onToggle={toggleDraftParticipant}
               />
             ) : participants.length === 0 ? (
-              <Text className="text-sm text-muted-foreground">
-                {t("calendar.detail.noParticipants")}
-              </Text>
+              // calendar.event-detail rule 30: a student outside the class has an empty list but the
+              // class's count in the header; "no participants" only when both agree.
+              showsNoParticipantsLine(participants.length, filled) ? (
+                <Text className="text-sm text-muted-foreground" testID="participants-empty">
+                  {t("calendar.detail.noParticipants")}
+                </Text>
+              ) : null
             ) : coachReadView ? (
               <>
                 <ParticipantGroups
@@ -2321,17 +2326,20 @@ export default function ClassDetailScreen() {
             formatDate={(iso) => formatDay(iso, locale)}
           />
 
-          {/* Training planning — coach only */}
+          {/* Training planning. training.lesson-planning rule 10: every viewer sees the plan; only the
+              coach edits it and loads the exercise library. */}
+          <Separator />
+          <PlanningSection
+            exerciseIds={plannedExerciseIds}
+            plannedExercises={instance?.plannedExercises}
+            canManage={isCoach}
+            onChange={setPlannedExerciseIds}
+            disabled={!isCoach || isEditing}
+            isEditing={isPlanningMode}
+            onEditStart={startPlanning}
+          />
           {isCoach ? (
             <>
-              <Separator />
-              <PlanningSection
-                exerciseIds={plannedExerciseIds}
-                onChange={setPlannedExerciseIds}
-                disabled={isEditing}
-                isEditing={isPlanningMode}
-                onEditStart={startPlanning}
-              />
               {isPlanningMode ? (
                 <View className="flex-row gap-2">
                   <Button

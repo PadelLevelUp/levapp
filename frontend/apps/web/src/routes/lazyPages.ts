@@ -66,24 +66,59 @@ type SiteAudiencePages = {
 const loadedSiteAudiencePages: Partial<SiteAudiencePages> = {};
 
 /**
+ * auth.landing-page rule 22 (PAD-955): how long `SitePage` waits for the URL's audience page before
+ * it is handed to React anyway. With the chunk held back in the Linux probe the frame painted 0.48 to
+ * 0.63 s before the hero, so 2 s is about three times the longest hold seen; on a stalled network the
+ * frame and its consent banner wait at most 2 s more than before the rule.
+ */
+export const SITE_AUDIENCE_WAIT_MS = 2000;
+
+/**
  * auth.landing-page rule 22 (PAD-955): `SitePage`'s chunk is handed to React only once the URL's
  * audience page has loaded too, and `SitePage` renders that page directly (`loadedSiteAudiencePage`)
  * instead of through its lazy wrapper, so the frame and the hero reach the screen in one commit.
- * When the frame painted first, the hero's heading became a second, later largest paint. A failed
- * audience load is left to the lazy wrapper, which reloads once like every page (rule 4 of
- * client.route-loading).
+ * When the frame painted first, the hero's heading became a second, later largest paint.
+ *
+ * The wait is capped at `SITE_AUDIENCE_WAIT_MS`: past it, `SitePage` goes to React and the page
+ * follows through its lazy wrapper behind the placeholder, as before the rule. A page that lands
+ * after the hand-over is not recorded, so a mounted site never swaps the lazy wrapper for the loaded
+ * component (that would remount the page). A failed audience load is left to the lazy wrapper, which
+ * reloads once like every page (rule 4 of client.route-loading).
  */
 async function loadSitePage() {
   const audience = audienceFromParams(new URLSearchParams(window.location.search));
-  const page = loadSiteAudiencePage(audience).catch(() => undefined);
-  const [site] = await Promise.all([import("@/site/SitePage"), page]);
-  return site;
+  let handedOver = false;
+  const page = loadSiteAudiencePage(audience).then(
+    (keep) => {
+      if (!handedOver) keep();
+    },
+    () => undefined,
+  );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cap = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, SITE_AUDIENCE_WAIT_MS);
+  });
+  try {
+    const [site] = await Promise.all([import("@/site/SitePage"), Promise.race([page, cap])]);
+    return site;
+  } finally {
+    handedOver = true;
+    clearTimeout(timer);
+  }
 }
 
-async function loadSiteAudiencePage(audience: Audience): Promise<void> {
-  if (audience === "coaches") loadedSiteAudiencePages.coaches = (await loaders.SiteCoachesPage()).default;
-  else if (audience === "players") loadedSiteAudiencePages.players = (await loaders.SitePlayersPage()).default;
-  else loadedSiteAudiencePages.others = (await loaders.SiteOthersPage()).default;
+/** Loads the audience page; the returned function records it for `SitePage`'s first render. */
+async function loadSiteAudiencePage(audience: Audience): Promise<() => void> {
+  if (audience === "coaches") {
+    const Page = (await loaders.SiteCoachesPage()).default;
+    return () => void (loadedSiteAudiencePages.coaches = Page);
+  }
+  if (audience === "players") {
+    const Page = (await loaders.SitePlayersPage()).default;
+    return () => void (loadedSiteAudiencePages.players = Page);
+  }
+  const Page = (await loaders.SiteOthersPage()).default;
+  return () => void (loadedSiteAudiencePages.others = Page);
 }
 
 /** The audience page already loaded with `SitePage`, to render without suspending; else undefined. */
