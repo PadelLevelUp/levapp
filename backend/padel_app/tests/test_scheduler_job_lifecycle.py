@@ -1,7 +1,7 @@
 """
-Tests for scheduler job lifecycle — verifying that APScheduler jobs are
-correctly scheduled, rescheduled, and cancelled as classes are created,
-edited, and deleted.
+Tests for scheduler job lifecycle. PAD-944 wave 2b: class create/edit/delete no longer arms, moves or
+cancels any job (the tests of that were retired); what stays is that an edit without a coach does not
+crash, the reminder sends and the fire-time maths.
 
 All tests patch schedule_instance_jobs / cancel_instance_jobs so no real
 APScheduler instance is needed.
@@ -84,31 +84,6 @@ def _seed_lesson_with_instance(app, coach_id, club_id, start_offset_hours=48):
 # ---------------------------------------------------------------------------
 
 class TestEditReschedulesJobs:
-    def test_edit_instance_calls_schedule_instance_jobs(self, app):
-        """Editing a LessonInstance must reschedule its APScheduler job."""
-        ids = _seed_coach_and_club(app)
-        obj_ids = _seed_lesson_with_instance(app, ids["coach_id"], ids["club_id"])
-
-        with app.app_context():
-            from padel_app.models.lesson_instances import LessonInstance
-            instance = LessonInstance.query.get(obj_ids["instance_id"])
-            new_start = instance.start_datetime + timedelta(hours=1)
-            payload = {
-                "date": new_start.strftime("%Y-%m-%d"),
-                "start_time": new_start.strftime("%H:%M"),
-                "end_time": (new_start + timedelta(hours=1)).strftime("%H:%M"),
-            }
-
-            with patch("padel_app.scheduler.schedule_instance_jobs") as mock_sched:
-                from padel_app.services.lesson_service import edit_lesson_instance_helper
-                edit_lesson_instance_helper(payload, instance)
-
-            mock_sched.assert_called_once()
-            call_kwargs = mock_sched.call_args
-            # New API: schedule_instance_jobs(instance_id, coach_id) — no app arg
-            assert call_kwargs[0][0] == obj_ids["instance_id"]
-            assert call_kwargs[0][1] == ids["coach_id"]
-
     def test_edit_instance_with_no_coach_does_not_crash(self, app):
         """Editing an instance with no coach association must not raise."""
         from padel_app.models.lessons import Lesson
@@ -143,72 +118,6 @@ class TestEditReschedulesJobs:
             # Should not raise even when schedule_instance_jobs errors
             from padel_app.services.lesson_service import edit_lesson_instance_helper
             edit_lesson_instance_helper(payload, instance)  # no exception
-
-
-# ---------------------------------------------------------------------------
-# Tests: delete cancels jobs
-# ---------------------------------------------------------------------------
-
-class TestDeleteCancelsJobs:
-    def test_delete_future_instances_calls_cancel_for_each(self, app):
-        """delete_future_instances must call cancel_instance_jobs for every instance."""
-        from padel_app.models.lessons import Lesson
-        from padel_app.models.lesson_instances import LessonInstance
-        from padel_app.sql_db import db
-
-        ids = _seed_coach_and_club(app)
-        # Seed BEFORE entering the context: the helper pushes its own (R-007, B-068).
-        obj_ids = _seed_lesson_with_instance(app, ids["coach_id"], ids["club_id"])
-
-        with app.app_context():
-            start = datetime.utcnow() + timedelta(hours=24)
-            lesson = Lesson.query.get(obj_ids["lesson_id"])
-            # Add a second instance to the same lesson
-            inst2 = LessonInstance(
-                lesson_id=lesson.id,
-                start_datetime=start + timedelta(days=7),
-                end_datetime=start + timedelta(days=7, hours=1),
-                max_players=4, status="scheduled",
-            )
-            db.session.add(inst2)
-            db.session.commit()
-
-            cutoff = start - timedelta(hours=1)
-
-            with patch("padel_app.scheduler.cancel_instance_jobs") as mock_cancel:
-                from padel_app.services.lesson_service import delete_future_instances
-                delete_future_instances(lesson, cutoff)
-
-            # cancel_instance_jobs should have been called for every deleted instance
-            assert mock_cancel.call_count >= 1
-
-    def test_remove_class_service_single_instance_cancels_job(self, app):
-        """remove_class_service with scope='single' on a LessonInstance must cancel its job."""
-        ids = _seed_coach_and_club(app)
-        obj_ids = _seed_lesson_with_instance(app, ids["coach_id"], ids["club_id"])
-
-        with app.app_context():
-            from padel_app.models.lesson_instances import LessonInstance
-            instance = LessonInstance.query.get(obj_ids["instance_id"])
-
-            event_data = {
-                "event": {
-                    "model": "LessonInstance",
-                    "originalId": instance.id,
-                    "date": instance.start_datetime.strftime("%Y-%m-%d"),
-                },
-                "scope": "single",
-            }
-
-            with patch("padel_app.scheduler.cancel_instance_jobs") as mock_cancel:
-                from padel_app.services.lesson_service import remove_class_service
-                result, status = remove_class_service(event_data)
-
-            assert status == 200
-            assert result["status"] == "deleted"
-            mock_cancel.assert_called_once()
-            # New API: cancel_instance_jobs(instance_id) — no app arg
-            assert mock_cancel.call_args[0][0] == obj_ids["instance_id"]
 
 
 # ---------------------------------------------------------------------------

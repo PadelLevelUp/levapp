@@ -10,34 +10,20 @@ Architecture
 
 Jobs
 ----
-- ``reminder_lesson_{lesson_id}_{YYYY-MM-DD}`` — DateTrigger — fires _run_reminder_for_lesson_occurrence()
-- ``invite_start_lesson_{lesson_id}_{YYYY-MM-DD}`` — DateTrigger — fires _run_invite_start_for_lesson_occurrence()
-                                                 (PAD-540, invitations rule 1c: a never-filled place of an
-                                                 occurrence not yet materialised)
-- ``reminder_{instance_id}``                   — DateTrigger — fires send_class_reminders() (legacy, for already-materialized instances)
-- ``invite_start_{instance_id}``               — DateTrigger — fires trigger_invitations()
+- ``reminder_{instance_id}`` / ``invite_start_{instance_id}`` — DateTrigger — the old engine's class
+  reminder and invitation start, armed only by ``schedule_instance_jobs`` (the debug reminder route)
+- ``pastdue_*``, ``invite_now_*``, ``decline_next_*``, ``approval_now_*`` — the old engine's one-shot
+  jobs; their callers in notification_service, frontend_api and past_due_service go with PAD-944 waves 3a/3b
 - ``engine_tick``                              — IntervalTrigger (1 min) — the new engine's run (PAD-918)
 - ``read_push_receipts``                       — IntervalTrigger (10 min) — redeems Expo tickets (PAD-745)
 - ``prune_delivery_incidents`` / ``retention_sweep`` / ``finance_gcp_import`` — CronTrigger (daily 03:07 / 03:17 / 04:07 UTC)
 - ``<daily id>_catchup``                       — DateTrigger — one late run of a daily job a boot found missed (B-667)
 
-Retired (PAD-944 wave 2a, notifications.config rule 18): ``process_batches`` (the old engine's 2-minute tick)
-and the daily ``extend_schedule_window``. ``RETIRED_JOB_IDS`` are removed from the store by ``_become_runner``.
-
-Public API (no ``app`` argument needed)
----------------------------------------
-- ``init_scheduler(app, test_config=None)``
-- ``schedule_lesson_reminder_jobs(lesson_id, coach_id, horizon_days=60)``
-- ``cancel_lesson_reminder_jobs(lesson_id, from_date=None)``
-- ``cancel_lesson_occurrence_job(lesson_id, date_str)``
-- ``schedule_instance_jobs(instance_id, coach_id)``
-- ``cancel_instance_jobs(instance_id)``
-- ``reschedule_all_future_jobs(coach_id)``
-
-Convenience hooks for lesson_service (safe no-ops when scheduler is absent)
----------------------------------------------------------------------------
-- ``_maybe_schedule_instance(instance)``
-- ``_maybe_cancel_instance(instance_id)``
+Retired (PAD-944, notifications.config rule 18): wave 2a ``process_batches`` (the old engine's 2-minute
+tick) and the daily ``extend_schedule_window`` (``RETIRED_JOB_IDS``); wave 2b the startup pass that
+re-derived every coach's old jobs, the lesson-date jobs ``reminder_lesson_*`` / ``invite_start_lesson_*``
+with their follow-ups, the late ask ``ask_*`` (``RETIRED_JOB_PREFIXES``) and the class-edit hooks.
+``_become_runner`` removes both from the store before it resumes.
 """
 
 from __future__ import annotations
@@ -45,18 +31,13 @@ from __future__ import annotations
 from padel_app.roles import ROLES, flag_enabled, process_role  # noqa: F401 — re-exported (delivery.worker-role rule 1)
 
 import atexit
-import contextvars
 import os
 import sys
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
-# PAD-134: wall-clock times a coach types into Settings ("send at 18:00") are
-# CLUB-LOCAL, not UTC. PAD-144 moved the constant itself into `utils.dates` so
-# scheduler, student_availability_service and notification_service share ONE
-# definition instead of three drifting copies.
-from padel_app.utils.dates import CLUB_TZ, club_now_naive, utc_to_wall_naive, utcnow_naive, wall_to_utc_naive
+from padel_app.utils.dates import utcnow_naive, wall_to_utc_naive
 
 # ---------------------------------------------------------------------------
 # Module-level singletons
@@ -91,25 +72,11 @@ def _app_ctx():
 
 # ---------------------------------------------------------------------------
 # Timing helpers: moved to utils/fire_time.py (PAD-944 wave 2a); kept here under their old names for
-# the callers that still import them from the scheduler (lesson_service, until wave 2b).
+# ``schedule_instance_jobs`` and the debug reminder route, until both go.
 # ---------------------------------------------------------------------------
 
 from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt  # noqa: E402,F401
 from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc  # noqa: E402,F401
-
-
-def _lesson_primary_coach_id(lesson_id: int) -> int | None:
-    """The lesson's primary coach: the first coach assigned to it (junction id ascending),
-    the same order `lesson_service.coaches_for` uses for an occurrence with no coach row."""
-    from padel_app.models import Association_CoachLesson
-
-    row = (
-        Association_CoachLesson.query
-        .filter_by(lesson_id=lesson_id)
-        .order_by(Association_CoachLesson.id.asc())
-        .first()
-    )
-    return row.coach_id if row is not None else None
 
 
 _RESCHEDULE_LOCKS: dict[int, threading.RLock] = {}
@@ -196,33 +163,6 @@ def _armed_fire_time(job_id: str) -> datetime | None:
     return run_date.astimezone(timezone.utc).replace(tzinfo=None) if run_date.tzinfo else run_date
 
 
-#: PAD-661 (invitations rule 1c, B-501): how far out the catch-up fire of an occurrence's
-#: invite-start job is armed when the derivation finds its window already open and the occurrence
-#: not materialised. Not "now": the save that derives still sends nothing itself (config rule 10a),
-#: and a burst at startup spreads over the scheduler's own thread pool two minutes later.
-INVITE_START_CATCH_UP = timedelta(minutes=2)
-
-
-def _invite_start_fire_time(occ_dt_naive: datetime, config, job_id: str, cutoff: datetime) -> datetime | None:
-    """When the lesson-level invite-start job of an occurrence not yet materialised fires
-    (PAD-540, invitations rule 1c): the configured instant while it is still ahead, None for a
-    timing of ``none`` or an occurrence already started. When the configured instant is already
-    past and the occurrence is still ahead on the club's clock, the window is open and nothing has
-    materialised the occurrence: a past time would make ``_reconcile_date_job`` remove the job and
-    the tick (materialised classes only) would never see it, so the job gets the **catch-up**
-    instead (PAD-661, B-501): ``cutoff + INVITE_START_CATCH_UP``, or the catch-up still pending from
-    an earlier derivation (armed after the cutoff, no later than a fresh one). A job armed for any
-    other time came from an earlier timing and is replaced by the catch-up."""
-    fire_dt = _fire_time_utc(occ_dt_naive, config.get_invitation_start_timing())
-    if fire_dt is None or fire_dt > cutoff or wall_to_utc_naive(occ_dt_naive) <= cutoff:
-        return fire_dt
-    catch_up = cutoff + INVITE_START_CATCH_UP
-    armed_for = _armed_fire_time(job_id)
-    if armed_for is not None and cutoff < armed_for <= catch_up:
-        return armed_for
-    return catch_up
-
-
 def _reconcile_date_job(job_id: str, fire_dt: datetime | None, cutoff: datetime, *, func, args) -> str:
     """Make ``job_id`` the job the saved configuration implies (PAD-478, B-249;
     ``notifications.config`` rule 10a). Returns what it did.
@@ -235,10 +175,7 @@ def _reconcile_date_job(job_id: str, fire_dt: datetime | None, cutoff: datetime,
       to fire or to expire inside its grace time. Removing it would turn a restart that
       lands inside that window into a suppressed reminder.
 
-    Nothing here sends. Every caller (a settings change, a class edit, the startup re-arm,
-    the daily window pass) therefore sends nothing by reconciling. One caller-side exception:
-    an invite-start job of an occurrence whose window is already open is handed the catch-up
-    instant by ``_invite_start_fire_time`` (PAD-661), never its past configured time.
+    Nothing here sends, so its caller (``schedule_instance_jobs``) sends nothing by reconciling.
     """
     from apscheduler.triggers.date import DateTrigger
 
@@ -324,183 +261,12 @@ def _maybe_rearm_reminder(instance, *, func, args, base_job_id, result) -> None:
         )
 
 
-def _run_reminder_for_lesson_occurrence(lesson_id: int, date_str: str) -> None:
-    """Materialize a lesson occurrence (if needed) and send reminders.
-
-    This is the primary reminder runner — works directly from the Lesson
-    template without requiring a LessonInstance to exist beforehand.
-    """
-    app = _app
-    if app is None:
-        return
-    with app.app_context():
-        from datetime import date as _date
-        from padel_app.models import Lesson
-        from padel_app.services.lesson_service import get_or_materialize_instance
-        from padel_app.services.notification_service import send_class_reminders
-        try:
-            app.logger.info(
-                "reminder_for_lesson_occurrence: lesson=%s date=%s — starting",
-                lesson_id, date_str,
-            )
-            lesson = Lesson.query.get(lesson_id)
-            if not lesson:
-                app.logger.warning(
-                    "reminder_for_lesson_occurrence: lesson %s not found — skipping",
-                    lesson_id,
-                )
-                return
-            date = _date.fromisoformat(date_str)
-            if date in lesson.excluded_date_set():
-                # PAD-275 rule 7: the date was removed from the series after
-                # this job was armed; nothing to materialise or remind.
-                app.logger.info(
-                    "reminder_for_lesson_occurrence: lesson=%s date=%s is excluded — skipping",
-                    lesson_id, date_str,
-                )
-                return
-            # PAD-407: this job's own pass asks the whole roster a moment from now, so the
-            # roster enrolments of the materialisation must not each arm an ask pass of
-            # their own (PAD-331) — those passes raced this one and double-sent.
-            with _asks_suppressed():
-                instance = get_or_materialize_instance(lesson, date)
-            if instance.status in ("canceled", "completed"):
-                app.logger.info(
-                    "reminder_for_lesson_occurrence: instance %s status=%s — skipping",
-                    instance.id, instance.status,
-                )
-                return
-            result = send_class_reminders(instance.id, scheduled=True)
-            _maybe_rearm_reminder(
-                instance,
-                func=_run_reminder_for_lesson_occurrence,
-                args=[lesson_id, date_str],
-                base_job_id=f"reminder_lesson_{lesson_id}_{date_str}",
-                result=result,
-            )
-            app.logger.info(
-                "reminder_for_lesson_occurrence: lesson=%s date=%s instance=%s — done",
-                lesson_id, date_str, instance.id,
-            )
-        except Exception as exc:
-            app.logger.error(
-                "reminder_for_lesson_occurrence(%s, %s) failed: %s",
-                lesson_id, date_str, exc,
-            )
-
-
-def _run_invite_start_for_lesson_occurrence(lesson_id: int, date_str: str) -> None:
-    """PAD-540 / B-301 (notifications.invitations rule 1c): the invitation window of an occurrence
-    that is not materialised yet has opened. Materialise it and start its never-filled places.
-
-    The reminder job used to be the only thing that materialised an occurrence, so a window that
-    opened before the reminder (or with reminders off) found no instance, and the instance-level
-    ``invite_start_<id>`` job, derived at materialisation, was already in the past and armed
-    nothing. Materialising here arms the instance's jobs (``_maybe_schedule_instance``) and removes
-    this occurrence's lesson-level pair, so the two start jobs never both fire.
-    ``trigger_invitations`` keeps every gate: the engine switch, automatic invitations per class,
-    semi-automatic approval, the restrictions and the start-once claim.
-    """
-    app = _app
-    if app is None:
-        return
-    with app.app_context():
-        from datetime import date as _date
-        from padel_app.models import Lesson
-        from padel_app.services.lesson_service import get_or_materialize_instance, primary_coach
-        from padel_app.services.notification_service import trigger_invitations
-        try:
-            lesson = Lesson.query.get(lesson_id)
-            if not lesson:
-                return
-            date = _date.fromisoformat(date_str)
-            if date in lesson.excluded_date_set():
-                return
-            # The roster enrolments of this materialisation arm no ask of their own
-            # (`arm_ask_for_student`, PAD-331): with the reminder still ahead they would arm
-            # nothing anyway, and with reminders off they would ask every roster student the
-            # instant the window opened. This job is about the never-filled places only; the
-            # roster is asked by the reminder, as before.
-            with _asks_suppressed():
-                instance = get_or_materialize_instance(lesson, date)
-            if instance.status in ("canceled", "completed"):
-                return
-            coach = primary_coach(instance)
-            if coach is None:
-                return
-            trigger_invitations(instance, coach.id)
-            app.logger.info(
-                "invite_start_for_lesson_occurrence: lesson=%s date=%s instance=%s — done",
-                lesson_id, date_str, instance.id,
-            )
-        except Exception as exc:
-            app.logger.error(
-                "invite_start_for_lesson_occurrence(%s, %s) failed: %s", lesson_id, date_str, exc,
-            )
-
-
-#: PAD-540 (invitations rule 1c): the two per-occurrence job families of a lesson that is not
-#: materialised yet, by id prefix, with the runner each fires. Every routine that cancels, moves
-#: or prunes "the occurrence jobs" of a lesson walks this table, so the pair stays a pair.
-_OCCURRENCE_JOB_FAMILIES = (
-    ("reminder_lesson_", _run_reminder_for_lesson_occurrence),
-    ("invite_start_lesson_", _run_invite_start_for_lesson_occurrence),
-)
-
-
-def _occurrence_job_ids(lesson_id: int, date_str: str) -> list[str]:
-    return [f"{prefix}{lesson_id}_{date_str}" for prefix, _ in _OCCURRENCE_JOB_FAMILIES]
-
-
-_ASKS_SUPPRESSED = contextvars.ContextVar("levapp_asks_suppressed", default=False)
-
-
 @contextmanager
 def _asks_suppressed():
-    """PAD-407: inside this block `arm_ask_for_student` arms nothing. Used only where a
-    reminder pass for the same occurrence runs right after (the occurrence job)."""
-    token = _ASKS_SUPPRESSED.set(True)
-    try:
-        yield
-    finally:
-        _ASKS_SUPPRESSED.reset(token)
-
-
-def arm_ask_for_student(instance, player_id, *, now=None) -> bool:
-    """Make sure a late arrival is actually asked whether they are coming.
-
-    PAD-331 / PAD-318. The reminder chain is spent once a pass reports no more
-    due, so a student who joins afterwards is never asked by anything. This arms
-    one pass at the moment the service says is permitted — now, or the end of
-    quiet hours — and returns whether it armed one.
-
-    It schedules a PASS rather than a bespoke message: `send_class_reminders`
-    already skips everyone who has answered or had their reminders, so the pass
-    reaches exactly the people who still owe an answer and nobody else. One
-    job id per (instance, student, instant) keeps a repeated add idempotent.
-    """
-    if _scheduler is None or _ASKS_SUPPRESSED.get():
-        return False
-    from padel_app.services.engine_switch import engine_for
-
-    if engine_for(instance) == "new":
-        return False            # PAD-918 (CONFIG-78): the engine asks a new-engine session's students
-    from apscheduler.triggers.date import DateTrigger
-    from padel_app.services.notification_service import next_ask_time
-
-    when = next_ask_time(instance, player_id, now=now)
-    if when is None:
-        return False
-
-    _scheduler.add_job(
-        func=_run_send_reminders,
-        args=[instance.id],
-        trigger=DateTrigger(run_date=when, timezone="UTC"),
-        id=f"ask_{instance.id}_{player_id}_{int(when.timestamp())}",
-        replace_existing=True,
-        misfire_grace_time=300,
-    )
-    return True
+    """PAD-407's guard around a materialisation. Since PAD-944 wave 2b nothing arms a late ask
+    (``arm_ask_for_student`` is gone), so it guards nothing; kept only for ``past_due_service``'s call,
+    which wave 3a removes."""
+    yield
 
 
 def run_reminder_pass(instance_id: int) -> dict:
@@ -568,15 +334,11 @@ def _instance_on_new_engine(instance_id: int) -> bool:
 
 def _drop_old_instance_jobs(instance) -> None:
     """Remove every old-engine job of one occurrence (rule 18, CONFIG-78): its reminder and invitation
-    start, its past-due pass, its asks and follow-ups, its invite-now, its lesson-date jobs, and the
-    decline and approval jobs of its vacancies."""
+    start, its past-due pass, its asks and follow-ups, its invite-now, and the decline and approval jobs
+    of its vacancies. (Lesson-date jobs no longer exist: PAD-944 wave 2b removes them at boot.)"""
     if _scheduler is None:
         return
     cancel_instance_jobs(instance.id)
-    occ_date = instance.original_lesson_occurence_date or (
-        instance.start_datetime.date() if instance.start_datetime else None)
-    if occ_date is not None:
-        cancel_lesson_occurrence_job(instance.lesson_id, occ_date.isoformat())
     from padel_app.models import Vacancy
 
     vacancies = [vid for (vid,) in Vacancy.query.with_entities(Vacancy.id).filter_by(lesson_instance_id=instance.id).all()]
@@ -589,34 +351,18 @@ def _drop_old_instance_jobs(instance) -> None:
 
 #: The old engine's job ids (rule 18, CONFIG-78/79), by what they are keyed on.
 OLD_INSTANCE_PREFIXES = ("reminder_", "invite_start_", "pastdue_", "ask_", "invite_now_", "approval_now_")
-OLD_LESSON_PREFIXES = ("reminder_lesson_", "invite_start_lesson_")
 OLD_VACANCY_PREFIXES = ("decline_next_",)
 
 
 def _old_job_key(job_id: str):
-    """``("lesson", lesson_id)``, ``("vacancy", vacancy_id)`` or ``("instance", instance_id)`` for an
-    old-engine job id (follow-ups ``<base>_retry_<ts>`` included), else ``None``."""
-    for prefixes, kind in ((OLD_LESSON_PREFIXES, "lesson"), (OLD_VACANCY_PREFIXES, "vacancy"),
-                           (OLD_INSTANCE_PREFIXES, "instance")):
+    """``("vacancy", vacancy_id)`` or ``("instance", instance_id)`` for an old-engine job id (follow-ups
+    ``<base>_retry_<ts>`` included), else ``None``."""
+    for prefixes, kind in ((OLD_VACANCY_PREFIXES, "vacancy"), (OLD_INSTANCE_PREFIXES, "instance")):
         for prefix in prefixes:
             if job_id.startswith(prefix):
                 head = job_id[len(prefix):].split("_", 1)[0]
                 return (kind, int(head)) if head.isdigit() else None
     return None
-
-
-def old_engine_jobs_by_key() -> dict:
-    """Every old-engine job the scheduler holds, by its key (``_old_job_key``); empty with no scheduler.
-    One ``get_jobs()``: in prod that is a read of the job store's table and an unpickle of every job,
-    so the cutover pass makes it once per run and reuses it (CONFIG-85)."""
-    if _scheduler is None:
-        return {}
-    out: dict = {}
-    for job in _scheduler.get_jobs():
-        key = _old_job_key(job.id)
-        if key is not None:
-            out.setdefault(key, []).append(job)
-    return out
 
 
 def old_engine_jobs(*, instance_ids=(), lesson_ids=(), vacancy_ids=()) -> list:
@@ -683,6 +429,11 @@ def decline_next_job_id(vacancy_id: int, event_id: int) -> str:
 
 def approval_now_job_id(instance_id: int, vacancy_id: int) -> str:
     return f"approval_now_{instance_id}_{vacancy_id}"
+
+
+# PAD-944 wave 2b: the three "now" arms below and their runners stay for their callers in
+# notification_service (approval, decline, invitations) and frontend_api (the attendance sheet), all
+# old-engine paths that wave 3b removes; each already refuses a new-engine session.
 
 
 def _arm_now(func, args, job_id: str) -> bool:
@@ -1067,6 +818,10 @@ DAILY_JOBS = (
 #: PAD-944 wave 2a (notifications.config rule 18): the old engine's global jobs. No process registers
 #: them; the process that runs the jobs removes their stored ids before it resumes (``_become_runner``).
 RETIRED_JOB_IDS = ("process_batches", "extend_schedule_window", "extend_schedule_window_catchup")
+#: PAD-944 wave 2b: the per-class job families nothing arms any more, whose runners are gone (the
+#: lesson-date reminder and invitation start, with their follow-ups, and the late ask). Removed from the
+#: store by id prefix, before resuming, like ``RETIRED_JOB_IDS``.
+RETIRED_JOB_PREFIXES = ("reminder_lesson_", "invite_start_lesson_", "ask_")
 #: A daily run missed while the leader was paused (a deploy's lock handover) still runs late.
 DAILY_MISFIRE_GRACE_SECONDS = 6 * 3600
 
@@ -1195,12 +950,34 @@ def _remove_retired_jobs(sched, logger) -> None:
         logger.info("removed the retired scheduler job %s (PAD-944)", job_id)
 
 
+def _remove_retired_job_families(sched, logger) -> None:
+    """PAD-944 wave 2b: drop every stored job whose id starts with one of ``RETIRED_JOB_PREFIXES``,
+    with one DELETE per prefix on the store's table, so no row naming a removed runner is unpickled.
+    A store without a table (the in-memory one: TEST_MODE) holds live jobs and is filtered by id."""
+    for alias, store in list(getattr(sched, "_jobstores", {}).items()):
+        table, engine = getattr(store, "jobs_t", None), getattr(store, "engine", None)
+        if table is not None and engine is not None:
+            removed = 0
+            with engine.begin() as conn:
+                for prefix in RETIRED_JOB_PREFIXES:
+                    removed += conn.execute(
+                        table.delete().where(table.c.id.startswith(prefix, autoescape=True))).rowcount or 0
+        else:
+            ids = [job.id for job in store.get_all_jobs() if job.id.startswith(RETIRED_JOB_PREFIXES)]
+            for job_id in ids:
+                store.remove_job(job_id)
+            removed = len(ids)
+        if removed:
+            logger.info("removed %d retired per-class scheduler jobs from store %s (PAD-944)", removed, alias)
+
+
 def _become_runner(app, sched) -> None:
     """This process now runs the jobs (the lock holder, a scheduler released after an E2E hold, or a
-    process with leadership off): re-arm, drop the retired jobs, resume, and drain the push outbox where
-    the jobs run (PAD-699). The scheduler is paused until here."""
-    _startup_reschedule(app)
+    process with leadership off): drop the retired jobs, resume, and drain the push outbox where the jobs
+    run (PAD-699). The scheduler is paused until here. (Until PAD-944 wave 2b it first re-derived every
+    coach's old-engine jobs: the startup pass.)"""
     _remove_retired_jobs(sched, app.logger)
+    _remove_retired_job_families(sched, app.logger)
     sched.resume()
     _start_push_drainer(app)
 
@@ -1235,10 +1012,10 @@ def scheduler_held_at_boot() -> bool:
 
 
 def release_scheduler(app) -> dict:
-    """PAD-610: run the startup reschedule and resume a scheduler held at boot.
+    """PAD-610: become the runner (``_become_runner``) for a scheduler held at boot.
 
     Idempotent: a scheduler that is already running is left alone and reported as
-    such, so a second release (a retried global-setup) never re-arms the jobs twice.
+    such, so a second release (a retried global-setup) does nothing twice.
     Raises RuntimeError when no scheduler exists in this process.
     """
     from apscheduler.schedulers.base import STATE_PAUSED
@@ -1249,43 +1026,6 @@ def release_scheduler(app) -> dict:
         return {"released": False, "state": "running"}
     _become_runner(app, _scheduler)
     return {"released": True, "state": "running"}
-
-
-def _startup_reschedule(app) -> None:
-    """Idempotently re-schedule all future reminder/invite jobs at startup.
-
-    In production we swallow errors (e.g. transient DB issues during deploy)
-    so the server can keep serving requests. In TEST_MODE we re-raise so test
-    failures point at the real cause instead of bubbling up later as
-    "class not found on calendar".
-    """
-    test_mode = os.environ.get("TEST_MODE", "").lower() == "true"
-    try:
-        with app.app_context():
-            from padel_app.models import Coach
-            instance_total = 0
-            lesson_total = 0
-            # PAD-478: one coach's failure (a derivation lock that timed out, a broken row)
-            # must not cost the coaches after it their re-arm.
-            for coach_id in [coach.id for coach in Coach.query.all()]:
-                try:
-                    instance_total += _reschedule_for_coach(coach_id)
-                    lesson_total += _schedule_lesson_occurrences_for_coach(coach_id)
-                except Exception as exc:  # noqa: BLE001 — logged; the daily pass derives again
-                    app.logger.warning(
-                        "APScheduler startup rescheduling failed for coach %s: %s", coach_id, exc,
-                    )
-                    if test_mode:
-                        raise
-            app.logger.info(
-                "APScheduler started — rescheduled %d instance jobs + %d lesson occurrence jobs across all coaches.",
-                instance_total,
-                lesson_total,
-            )
-    except Exception as exc:
-        app.logger.warning("APScheduler startup rescheduling failed: %s", exc)
-        if test_mode:
-            raise
 
 
 def ensure_scheduler_ready() -> None:
@@ -1300,315 +1040,9 @@ def ensure_scheduler_ready() -> None:
         raise RuntimeError("APScheduler is initialised but not running")
 
 
-def _reschedule_for_coach(coach_id: int) -> int:
-    """Schedule/replace jobs for all future non-cancelled instances of a coach.
-
-    Returns the number of instances processed.
-    """
-    if _scheduler is None or _app is None:
-        return 0
-
-    with _app_ctx():
-        from padel_app.models import Association_CoachLessonInstance, LessonInstance
-
-        now = club_now_naive()  # PAD-256: class times are wall-clock (R-023)
-        instances = (
-            LessonInstance.query
-            .join(
-                Association_CoachLessonInstance,
-                LessonInstance.id == Association_CoachLessonInstance.lesson_instance_id,
-            )
-            .filter(
-                Association_CoachLessonInstance.coach_id == coach_id,
-                LessonInstance.start_datetime > now,
-                LessonInstance.status != "canceled",
-            )
-            .all()
-        )
-
-        for instance in instances:
-            schedule_instance_jobs(instance.id, coach_id)
-
-        return len(instances)
-
-
-def _schedule_lesson_occurrences_for_coach(coach_id: int) -> int:
-    """Schedule lesson-level reminder jobs for all active lessons of a coach.
-
-    Returns the total number of jobs scheduled.
-    """
-    if _scheduler is None or _app is None:
-        return 0
-
-    with _app_ctx():
-        from padel_app.models import Association_CoachLesson, Lesson
-
-        lessons = (
-            Lesson.query
-            .join(Association_CoachLesson, Lesson.id == Association_CoachLesson.lesson_id)
-            .filter(
-                Association_CoachLesson.coach_id == coach_id,
-                Lesson.status == "active",
-            )
-            .all()
-        )
-
-        total = 0
-        for lesson in lessons:
-            total += schedule_lesson_reminder_jobs(lesson.id, coach_id)
-        return total
-
-
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
-
-def schedule_lesson_reminder_jobs(
-    lesson_id: int,
-    coach_id: int,
-    *,
-    horizon_days: int = 60,
-    now: datetime | None = None,
-) -> int:
-    """Schedule DateTrigger reminder jobs for all upcoming occurrences of a lesson
-    within the next ``horizon_days``.
-
-    Works for both recurring and non-recurring lessons.  When the job fires it
-    materializes the LessonInstance (if not already done) and sends reminders.
-
-    Returns the number of jobs scheduled.
-    """
-    if _scheduler is None or _app is None:
-        return 0
-
-    with _app_ctx():
-        from padel_app.models import Lesson
-
-        lesson = Lesson.query.get(lesson_id)
-        if not lesson:
-            return 0
-
-        # PAD-478: an occurrence that is not materialised yet is reminded under the LESSON's
-        # primary coach (the first coach assigned to it), whoever triggered this walk.
-        coach_id = _lesson_primary_coach_id(lesson_id) or coach_id
-        cutoff = now or utcnow_naive()
-        # PAD-256: occurrences are wall-clock like the lesson's start, so the
-        # expansion window is too. ``cutoff`` stays the UTC instant the fire
-        # times are compared with below.
-        wall_cutoff = utc_to_wall_naive(cutoff)
-        horizon = wall_cutoff + timedelta(days=horizon_days)
-
-        # PAD-275 (classes.recurrence rule 7): the lesson expands itself, so an
-        # excluded date never gets a job.
-        occurrences = lesson.occurrences_between(wall_cutoff, horizon)
-
-        # PAD-347 (notifications.reminders rule 20, B-097): a date that already
-        # has a LessonInstance belongs to the instance job, never to an
-        # occurrence job. Keyed the way get_or_materialize_instance looks an
-        # instance up — original_lesson_occurence_date, falling back to the
-        # start date for legacy rows where the column is unset.
-        from padel_app.models import LessonInstance
-
-        materialised = {}
-        for inst in LessonInstance.query.filter_by(lesson_id=lesson.id).all():
-            key = inst.original_lesson_occurence_date or (
-                inst.start_datetime.date() if inst.start_datetime else None
-            )
-            if key is not None:
-                materialised[key] = inst
-
-        scheduled = 0
-        # Materialised dates belong to their instance job, which is derived from the
-        # INSTANCE's primary coach under that coach's lock. They are handled after this
-        # lesson's lock is released, so two coaches' locks are never held at once.
-        materialised_instances = []
-        with _derivation_lock(coach_id):
-            config = _saved_config(coach_id)
-            # Rule 18 (CONFIG-78, CONFIG-80): a switched coach's occurrence that does not exist yet will
-            # be the new engine's, which materialises it (engine_switch.adopt_due); no old job is
-            # armed for it, and one left from before the switch is removed.
-            switched = getattr(config, "engine_version", "old") == "new"
-            for occ_dt in occurrences:
-                # expand_occurrences labels the wall-clock occurrence as UTC; drop the label.
-                occ_dt_naive = occ_dt.replace(tzinfo=None) if occ_dt.tzinfo else occ_dt
-                reminder_dt = _fire_time_utc(occ_dt_naive, config.get_reminder_timing())
-                date_str = occ_dt_naive.date().isoformat()
-                job_id = f"reminder_lesson_{lesson_id}_{date_str}"
-
-                instance = materialised.get(occ_dt_naive.date())
-                if instance is not None:
-                    if instance.status in ("canceled", "completed"):
-                        # Nothing to remind about; make sure no stale occurrence
-                        # job from before the cancellation can fire either.
-                        cancel_lesson_occurrence_job(lesson_id, date_str)
-                        continue
-                    # The instance job is the truth (its start_datetime survives a
-                    # single-occurrence edit); arming it also removes the
-                    # occurrence job for this date.
-                    materialised_instances.append(instance.id)
-                    scheduled += 1
-                    continue
-
-                if switched:
-                    cancel_lesson_occurrence_job(lesson_id, date_str)
-                    continue
-                # PAD-478 (B-249): past, or no timing at all, arms nothing AND removes a job
-                # left over from another timing (it used to stay, and fire).
-                outcome = _reconcile_date_job(
-                    job_id, reminder_dt, cutoff,
-                    func=_run_reminder_for_lesson_occurrence, args=[lesson_id, date_str],
-                )
-                # PAD-540 (invitations rule 1c): the occurrence's never-filled places start from
-                # the coach's invitation-start instant, whether or not a reminder comes first.
-                # Not counted in the return value, which has always been the reminder jobs.
-                # A window already open at derivation gets the catch-up (PAD-661, B-501).
-                invite_job_id = f"invite_start_lesson_{lesson_id}_{date_str}"
-                _reconcile_date_job(
-                    invite_job_id, _invite_start_fire_time(occ_dt_naive, config, invite_job_id, cutoff), cutoff,
-                    func=_run_invite_start_for_lesson_occurrence, args=[lesson_id, date_str],
-                )
-                if outcome == "armed":
-                    _app.logger.info(
-                        "schedule_lesson_reminder_jobs: scheduled %s to fire at %s",
-                        job_id, reminder_dt,
-                    )
-                    scheduled += 1
-                elif reminder_dt:
-                    _app.logger.warning(
-                        "schedule_lesson_reminder_jobs: reminder for lesson %s on %s is in the past (%s) — skipping",
-                        lesson_id, date_str, reminder_dt,
-                    )
-
-        for instance_id in materialised_instances:
-            schedule_instance_jobs(instance_id, coach_id, now=cutoff)
-
-        return scheduled
-
-
-def cancel_lesson_reminder_jobs(lesson_id: int, from_date=None) -> None:
-    """Remove all lesson-level reminder jobs for a lesson.
-
-    If ``from_date`` (a ``datetime.date``) is given, only removes jobs for
-    occurrences on or after that date.  Used when a recurrence is truncated.
-    """
-    if _scheduler is None:
-        return
-
-    prefixes = [f"{family}{lesson_id}_" for family, _ in _OCCURRENCE_JOB_FAMILIES]
-    for job in list(_scheduler.get_jobs()):
-        prefix = next((p for p in prefixes if job.id.startswith(p)), None)
-        if prefix is None:
-            continue
-        if from_date is not None:
-            try:
-                from datetime import date as _date
-                job_date = _date.fromisoformat(job.id[len(prefix):])
-                if job_date < from_date:
-                    continue
-            except ValueError:
-                pass
-        try:
-            job.remove()
-        except Exception:
-            pass
-
-
-def cancel_lesson_occurrence_job(lesson_id: int, date_str: str) -> None:
-    """Remove the occurrence jobs (reminder and, PAD-540, invitation start) of a single lesson
-    occurrence. Materialising calls this, so the instance's jobs are the occurrence's only ones."""
-    if _scheduler is None:
-        return
-    for job_id in _occurrence_job_ids(lesson_id, date_str):
-        try:
-            _scheduler.remove_job(job_id)
-        except Exception:
-            pass
-
-
-def move_lesson_reminder_jobs(old_lesson_id: int, new_lesson_id: int, from_date=None) -> int:
-    """Re-key the reminder jobs of a series' occurrences from one lesson id to
-    another (PAD-275, classes.recurrence rule 6): a fork takes its occurrences'
-    jobs with it, same fire time, same misfire grace, instead of the caller
-    rebuilding them from scratch. ``from_date`` limits the move to occurrences
-    on or after that date. Returns the number of jobs moved."""
-    if _scheduler is None:
-        return 0
-    from datetime import date as _date
-
-    families = {f"{family}{old_lesson_id}_": (family, runner) for family, runner in _OCCURRENCE_JOB_FAMILIES}
-    moved = 0
-    for job in list(_scheduler.get_jobs()):
-        prefix = next((p for p in families if job.id.startswith(p)), None)
-        if prefix is None:
-            continue
-        family, runner = families[prefix]
-        date_str = job.id[len(prefix):]
-        if from_date is not None:
-            try:
-                if _date.fromisoformat(date_str) < from_date:
-                    continue
-            except ValueError:
-                continue
-        # A job on a scheduler that has not started yet is still "pending" and
-        # has no next_run_time attribute at all; the DateTrigger keeps the instant.
-        run_date = getattr(job, "next_run_time", None) or getattr(job.trigger, "run_date", None)
-        try:
-            job.remove()
-        except Exception:
-            pass
-        if run_date is None:
-            continue
-        from apscheduler.triggers.date import DateTrigger
-
-        _scheduler.add_job(
-            func=runner,
-            args=[new_lesson_id, date_str],
-            trigger=DateTrigger(run_date=run_date, timezone="UTC"),
-            id=f"{family}{new_lesson_id}_{date_str}",
-            replace_existing=True,
-            misfire_grace_time=job.misfire_grace_time or 300,
-        )
-        moved += 1
-    return moved
-
-
-def prune_lesson_reminder_jobs(lesson_id: int, *, horizon_days: int = 60, now: datetime | None = None) -> int:
-    """Remove reminder jobs for dates the series no longer produces (an
-    excluded date, or a date outside a moved fork's own recurrence). Returns
-    the number removed. Jobs beyond the horizon are left alone."""
-    if _scheduler is None or _app is None:
-        return 0
-    from datetime import date as _date
-
-    with _app_ctx():
-        from padel_app.models import Lesson
-
-        lesson = Lesson.query.get(lesson_id)
-        if lesson is None:
-            return 0
-        cutoff = utc_to_wall_naive(now or utcnow_naive())
-        produced = {
-            occ.date() for occ in lesson.occurrences_between(cutoff - timedelta(days=1), cutoff + timedelta(days=horizon_days))
-        }
-    prefixes = [f"{family}{lesson_id}_" for family, _ in _OCCURRENCE_JOB_FAMILIES]
-    removed = 0
-    for job in list(_scheduler.get_jobs()):
-        prefix = next((p for p in prefixes if job.id.startswith(p)), None)
-        if prefix is None:
-            continue
-        try:
-            job_date = _date.fromisoformat(job.id[len(prefix):])
-        except ValueError:
-            continue
-        if job_date in produced:
-            continue
-        try:
-            job.remove()
-            removed += 1
-        except Exception:
-            pass
-    return removed
-
 
 def schedule_instance_jobs(instance_id: int, coach_id: int, *, now: datetime | None = None) -> None:
     """Make the reminder + invitation-start jobs of a materialized instance the ones the
@@ -1616,6 +1050,9 @@ def schedule_instance_jobs(instance_id: int, coach_id: int, *, now: datetime | N
 
     A fire time in the past arms nothing, and a job left over from another timing is
     removed. Pass ``now`` in tests to control the "future" boundary.
+
+    PAD-944 wave 2b: its only caller is the debug route ``schedule_reminder_test``, which E2E specs still
+    use to seed an old-engine reminder; it goes with that route.
     """
     if _scheduler is None or _app is None:
         return
@@ -1664,19 +1101,6 @@ def schedule_instance_jobs(instance_id: int, coach_id: int, *, now: datetime | N
                 except Exception:  # noqa: BLE001 — there was none
                     pass
 
-            # PAD-347 (notifications.reminders rule 20, B-097): once the instance
-            # exists, its reminder job is the occurrence's ONLY reminder job. The
-            # template-level reminder_lesson_<lesson>_<date> job fired at the same
-            # instant and ran send_class_reminders a second time — two reminders in
-            # one minute for any coach with reminder_count >= 2. Removed even when
-            # the instance job was skipped as past, so a stale occurrence job cannot
-            # fire later against a class whose own reminder time has gone.
-            occ_date = instance.original_lesson_occurence_date or (
-                instance.start_datetime.date() if instance.start_datetime else None
-            )
-            if occ_date is not None:
-                cancel_lesson_occurrence_job(instance.lesson_id, occ_date.isoformat())
-
             # The invitation job carries the primary coach: `trigger_invitations` reads its
             # whole configuration (mode, groups, eligibility, auto-notify) from that id.
             invite_dt = _compute_invite_start_dt(instance, config.get_invitation_start_timing())
@@ -1698,277 +1122,8 @@ def cancel_instance_jobs(instance_id: int) -> None:
             pass  # job may not exist — that's fine
 
 
-def _retry_job_instance(job_id: str):
-    """The LessonInstance a follow-up job (``<base>_retry_<ts>``) belongs to, or None."""
-    from datetime import date as _date
-
-    from padel_app.models import LessonInstance
-
-    base = job_id.rsplit("_retry_", 1)[0]
-    if base.startswith("reminder_lesson_"):
-        lesson_part, _, date_str = base[len("reminder_lesson_"):].rpartition("_")
-        try:
-            lesson_id, occ_date = int(lesson_part), _date.fromisoformat(date_str)
-        except ValueError:
-            return None
-        for inst in LessonInstance.query.filter_by(lesson_id=lesson_id).all():
-            key = inst.original_lesson_occurence_date or (
-                inst.start_datetime.date() if inst.start_datetime else None
-            )
-            if key == occ_date:
-                return inst
-        return None
-    if base.startswith("reminder_"):
-        try:
-            return LessonInstance.query.get(int(base[len("reminder_"):]))
-        except ValueError:
-            return None
-    return None
-
-
-def followup_prefixes(instance) -> tuple:
-    """PAD-623: the job-id prefixes of an occurrence's follow-up reminders, read from the instance
-    AS IT IS NOW — call it before an edit changes the date or the lesson. Both id forms: the
-    materialised ``reminder_<id>_retry_`` and the lesson-occurrence ``reminder_lesson_<L>_<date>_retry_``
-    (the date being the occurrence key, the original date or else the start's)."""
-    prefixes = [f"reminder_{instance.id}_retry_"]
-    occ = instance.original_lesson_occurence_date or (
-        instance.start_datetime.date() if instance.start_datetime else None
-    )
-    if instance.lesson_id and occ is not None:
-        prefixes.append(f"reminder_lesson_{instance.lesson_id}_{occ.isoformat()}_retry_")
-    return tuple(prefixes)
-
-
-def drop_pending_followups(instance_id: int, prefixes=()) -> int:
-    """PAD-623 (notifications.reminders rule 15a): remove the occurrence's armed follow-up reminder
-    jobs. Called only when an edit moves the class: a follow-up is timed from the last reminder of
-    the OLD schedule, and the re-armed base pass at the new time sends whatever reminder is still owed
-    (count and spacing still apply). Startup, the daily pass and settings saves never call this, so a
-    chain survives a restart. A job matches by the ``prefixes`` taken before the edit
-    (`followup_prefixes`) or, failing that, resolves to this instance (`_retry_job_instance`).
-    Returns how many were removed."""
-    from apscheduler.jobstores.base import JobLookupError
-
-    if _scheduler is None:
-        return 0
-    removed = 0
-    for job in list(_scheduler.get_jobs()):
-        if "_retry_" not in job.id or not job.id.startswith("reminder_"):
-            continue
-        if not job.id.startswith(tuple(prefixes)):
-            instance = _retry_job_instance(job.id)
-            if instance is None or instance.id != instance_id:
-                continue
-        try:
-            _scheduler.remove_job(job.id)
-            removed += 1
-        except JobLookupError:
-            continue  # it fired between the listing and this line
-    if removed and _app is not None:
-        _app.logger.info("class moved: dropped %d pending follow-up(s) of instance %s", removed, instance_id)
-    return removed
-
-
-def _maybe_drop_followups(instance, old_start, old_prefixes) -> None:
-    """PAD-623: best-effort after the edit's commit, like `_maybe_schedule_instance`: when the edit
-    moved the class, drop the follow-ups armed on the old schedule. A failure is logged, never raised,
-    so the edit and the re-arm that follows it stand."""
-    if instance.start_datetime == old_start:
-        return
-    try:
-        drop_pending_followups(instance.id, old_prefixes)
-    except Exception:  # noqa: BLE001 — scheduler work after a commit is best-effort (PAD-10)
-        if _app is not None:
-            _app.logger.exception("dropping follow-ups of instance %s failed", instance.id)
-
-
-def _retime_pending_followups(coach_id: int, config) -> None:
-    """Move each pending follow-up of the coach's classes to where the SAVED spacing and
-    count put it (PAD-478, B-250; ``notifications.config`` rule 10b).
-
-    A follow-up job is armed ``hoursBetweenReminders`` after the pass that sent a reminder.
-    Left at the old spacing after the spacing was raised, it fired inside the new window:
-    the scheduled pass (PAD-407's guard) sent nothing and re-armed nothing, and the
-    follow-up was lost. The anchor is the newest reminder SENT to any student who is still
-    owed one, read from ``reminder_attempts``, never the job's own time. Only a settings
-    change calls this; the startup and daily passes have no old spacing and touch nothing.
-    """
-    from apscheduler.jobstores.base import JobLookupError
-    from apscheduler.triggers.date import DateTrigger
-
-    from padel_app.services import reminder_attempt_service as attempts
-    from padel_app.services.lesson_service import primary_coach
-
-    hours = config.get_hours_between_reminders()
-    reminder_count = config.get_reminder_count()
-    now = utcnow_naive()
-    seen_instances: set[int] = set()
-
-    for job in list(_scheduler.get_jobs()):
-        if "_retry_" not in job.id or not job.id.startswith("reminder_"):
-            continue
-        instance = _retry_job_instance(job.id)
-        if instance is None:
-            continue
-        coach = primary_coach(instance)
-        if coach is None or coach.id != coach_id:
-            continue
-
-        # Follow-ups are one job per CLASS. Who is still owed a reminder, and the newest
-        # reminder sent to any of them: at that instant plus the spacing every one of them
-        # is outside the spacing window, so the pass skips nobody. (A student reminded
-        # earlier than the newest waits longer than the spacing: the per-class limit.)
-        owed = False
-        anchor = None
-        if instance.status not in ("canceled", "completed") and instance.id not in seen_instances:
-            from padel_app.services.engine_switch import engine_for
-            from padel_app.services.notification_service import answered_for_reminders
-            first_reminder = _fire_time_utc(instance.start_datetime, config.get_reminder_timing())
-            on_new_engine = None
-            for presence in list(instance.presences):
-                # PAD-820 (reminders rule 24): the pass's own test, so a chain owed only to an
-                # invitation joiner is re-timed too.
-                if on_new_engine is None and presence.confirmed and presence.response == "none":
-                    on_new_engine = engine_for(instance) == "new"
-                if answered_for_reminders(presence, first_reminder, new_engine=bool(on_new_engine)):
-                    continue
-                sent = attempts.count_attempts(instance.id, presence.player_id)
-                if sent >= reminder_count:
-                    continue
-                owed = True
-                last = attempts.latest_counted_attempt(instance.id, presence.player_id) if sent else None
-                if last is not None and last.sent_at is not None:
-                    anchor = last.sent_at if anchor is None else max(anchor, last.sent_at)
-
-        if owed and anchor is None:
-            # Owed only by students who have had no reminder yet (added after the first pass,
-            # or blocked during it): there is no sent reminder to count the spacing from, and
-            # this job is what will reach them. It stays where it is.
-            seen_instances.add(instance.id)
-            continue
-
-        next_dt = None
-        if anchor is not None:
-            # Never earlier than now; never at or after the class start (the re-arm's rule).
-            next_dt = max(anchor + timedelta(hours=hours), now + timedelta(minutes=1))
-            if instance.start_datetime is None or next_dt >= wall_to_utc_naive(instance.start_datetime):
-                next_dt = None
-
-        try:
-            if next_dt is None:
-                # Nothing owed, no room before the class, or a twin of a job already re-timed.
-                _scheduler.remove_job(job.id)
-                _app.logger.info("retime: removed follow-up %s (none owed or no room)", job.id)
-                continue
-            _scheduler.reschedule_job(job.id, trigger=DateTrigger(run_date=next_dt, timezone="UTC"))
-        except JobLookupError:
-            # It fired (or was removed) between the listing and this line: the follow-up did
-            # its job. Not a failed reschedule.
-            continue
-        seen_instances.add(instance.id)
-        _app.logger.info("retime: follow-up %s moved to %s (hours_between=%s)", job.id, next_dt, hours)
-
-
 def reschedule_all_future_jobs(coach_id: int) -> None:
-    """Make every future job of a coach the one the SAVED configuration implies.
-
-    Called when the coach updates reminder / invitation-start timing in settings. Each
-    class is derived under its primary coach's lock, from the configuration read inside
-    that lock (``_derivation_lock``, ``_saved_config``), so the result depends on what is
-    saved and not on which request got here last (PAD-478, ``notifications.config`` rules
-    10a and 10e). Exceptions propagate: the caller reports them (rule 10c).
-    """
-    if _scheduler is None or _app is None:
-        return
-
-    with _app_ctx():
-        from padel_app.models import Association_CoachLessonInstance, LessonInstance
-
-        now = club_now_naive()  # PAD-256: class times are wall-clock (R-023)
-        instances = (
-            LessonInstance.query
-            .join(
-                Association_CoachLessonInstance,
-                LessonInstance.id == Association_CoachLessonInstance.lesson_instance_id,
-            )
-            .filter(
-                Association_CoachLessonInstance.coach_id == coach_id,
-                LessonInstance.start_datetime > now,
-                LessonInstance.status != "canceled",
-            )
-            .all()
-        )
-
-        for instance in instances:
-            schedule_instance_jobs(instance.id, coach_id)
-
-        # Re-schedule lesson-level occurrence jobs with updated timing
-        _schedule_lesson_occurrences_for_coach(coach_id)
-
-        # B-250: pending follow-ups move with the spacing and the count.
-        with _derivation_lock(coach_id):
-            _retime_pending_followups(coach_id, _saved_config(coach_id))
-
-
-# ---------------------------------------------------------------------------
-# Convenience hooks for lesson_service
-# (safe no-ops when the scheduler is not running: tests, CLI, etc.)
-# ---------------------------------------------------------------------------
-
-def _maybe_schedule_instance(instance) -> None:
-    """Schedule jobs for an instance if the scheduler is running.
-
-    Resolves the coach through the one helper (PAD-275, classes.coach-assignment
-    rule 4): the occurrence's own coach rows when it has any, else the lesson's.
-    Logs failures instead of silently swallowing them.
-    """
-    try:
-        # PAD-275 (classes.coach-assignment rule 4): the instance's own coach
-        # when it has one, else the lesson's — never coach-less.
-        from padel_app.services.lesson_service import primary_coach
-
-        coach = primary_coach(instance)
-        if coach is not None:
-            schedule_instance_jobs(instance.id, coach.id)
-        else:
-            if _app:
-                _app.logger.warning(
-                    "_maybe_schedule_instance: instance %s has no coach — skipping",
-                    getattr(instance, "id", "?"),
-                )
-    except Exception as exc:
-        if _app:
-            _app.logger.warning(
-                "_maybe_schedule_instance(%s) failed: %s",
-                getattr(instance, "id", "?"),
-                exc,
-            )
-
-
-def _maybe_schedule_lesson(lesson_id: int, coach_id: int) -> None:
-    """Derive a lesson's occurrence jobs after the lesson was created or edited.
-
-    The class is already committed when this runs, so a failure here (PAD-478: the
-    derivation lock can time out) must not turn a saved change into an error response. It
-    is logged, and the daily window pass derives the jobs again (rule 10c).
-    """
-    try:
-        schedule_lesson_reminder_jobs(lesson_id, coach_id)
-    except Exception as exc:  # noqa: BLE001 — logged; the change itself is saved
-        if _app:
-            _app.logger.error(
-                "_maybe_schedule_lesson(lesson=%s, coach=%s) failed: %s — the daily pass will derive its jobs",
-                lesson_id, coach_id, exc,
-            )
-
-
-def _maybe_cancel_instance(instance_id: int) -> None:
-    """Cancel jobs for an instance if the scheduler is running.
-
-    Silently ignores all errors.
-    """
-    try:
-        cancel_instance_jobs(instance_id)
-    except Exception:
-        pass
+    """PAD-944 wave 2b: nothing. A settings save used to re-derive the coach's old-engine jobs (PAD-478,
+    ``notifications.config`` rules 10a-10e); no old-engine job is derived any more. Kept only for
+    ``notification_service.update_config``'s call, which wave 3b removes with this function."""
+    return None

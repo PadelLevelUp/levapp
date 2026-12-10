@@ -101,11 +101,9 @@ def pinned(monkeypatch):
     """The scheduler's clocks at NOW (they read the real clock; the seeded classes are in November)."""
     from padel_app import scheduler
     from padel_app.utils import dates
-    from padel_app.utils.dates import utc_to_wall_naive
 
     for module in (dates, scheduler):
         monkeypatch.setattr(module, "utcnow_naive", lambda: NOW)
-    monkeypatch.setattr(scheduler, "club_now_naive", lambda: utc_to_wall_naive(NOW))
 
 
 def _jobs(sched, session):
@@ -120,10 +118,10 @@ def _jobs(sched, session):
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-78")
 def test_no_old_engine_job_is_armed_for_a_new_engine_session(app, live_scheduler, pinned):
-    """A switched coach with a new-engine occurrence: when the scheduler starts (``_reschedule_for_coach``)
-    and ``extend_schedule_window`` runs, no old-engine job exists for it (its reminder, invitation start,
-    past-due, ask, approval and decline jobs, those armed before the switch included), while the coach's
-    old-engine occurrence keeps its jobs."""
+    """A switched coach with a new-engine occurrence: when its jobs are derived (``schedule_instance_jobs``),
+    no old-engine job exists for it (its reminder, invitation start, past-due, ask, approval and decline
+    jobs, those armed before the switch included), while the coach's old-engine occurrence keeps its jobs.
+    (PAD-944 wave 2b: the startup pass and the lesson-date jobs of this test are gone.)"""
     from padel_app.models.Association_CoachLesson import Association_CoachLesson
     from padel_app.models.notification_config import NotificationConfig
     from padel_app.services.engine_switch import engine_for, switch_coach
@@ -134,7 +132,8 @@ def test_no_old_engine_job_is_armed_for_a_new_engine_session(app, live_scheduler
     for session in (opened, not_opened):
         db.session.add(Association_CoachLesson(coach_id=coach_id, lesson_id=_instance(session).lesson_id))
     db.session.commit()
-    live_scheduler._reschedule_for_coach(coach_id)
+    for session in (opened, not_opened):
+        live_scheduler.schedule_instance_jobs(int(session), coach_id, now=NOW)
     assert _jobs(live_scheduler, opened) and _jobs(live_scheduler, not_opened)           # armed before
 
     switch_coach(coach_id, now=NOW)
@@ -148,8 +147,8 @@ def test_no_old_engine_job_is_armed_for_a_new_engine_session(app, live_scheduler
                                       trigger="date", run_date=LATER)
     assert len(_jobs(live_scheduler, not_opened)) >= 4
 
-    live_scheduler._reschedule_for_coach(coach_id)                          # the scheduler starts:
-    live_scheduler._schedule_lesson_occurrences_for_coach(coach_id)         # both halves of its pass
+    for session in (opened, not_opened):
+        live_scheduler.schedule_instance_jobs(int(session), coach_id, now=NOW)   # the derivation, per occurrence
     assert _jobs(live_scheduler, not_opened) == []
     assert f"reminder_{opened}" in _jobs(live_scheduler, opened)            # the draining one keeps its own
     assert live_scheduler.arm_invitations_now(int(not_opened), coach_id) is False
@@ -163,7 +162,7 @@ def test_no_old_engine_job_is_armed_for_a_new_engine_session(app, live_scheduler
 def test_the_tick_materialises_a_switched_coachs_recurring_occurrences(app, live_scheduler, pinned):
     """A switched coach's weekly class, invitations 2 days before: ``engine_tick`` 3 days before an
     occurrence leaves it unmaterialised; 2 days before (just past the window), it is materialised and
-    adopted (an engine session row), and no ``invite_start_lesson_*`` job is armed for the lesson."""
+    adopted (an engine session row)."""
     import json
 
     from padel_app.models import Lesson
@@ -201,8 +200,6 @@ def test_the_tick_materialises_a_switched_coachs_recurring_occurrences(app, live
     engine_runner.run_tick(starts - timedelta(days=2) + timedelta(minutes=1))
     [made] = occurrences()
     assert made.start_datetime == first and engine_for(made) == "new"
-    live_scheduler.schedule_lesson_reminder_jobs(lesson.id, coach_id, now=starts - timedelta(days=2))
-    assert [j.id for j in live_scheduler._scheduler.get_jobs() if j.id.startswith(f"invite_start_lesson_{lesson.id}_")] == []
 
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-77")
@@ -233,34 +230,3 @@ def test_a_coach_is_drained_when_no_future_occurrence_is_old_engine(app, pinned,
     assert (state["oldSessions"], state["openVacancies"], state["drained"]) == ([], 0, True)
     assert run().output.rstrip().endswith("; drained")
 
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-79")
-def test_at_drain_the_coachs_old_jobs_are_removed(app, live_scheduler, pinned):
-    """A switched coach whose last old-engine occurrence has just started: the cutover pass (in the
-    engine's tick) removes every old-engine job of that coach. Before drain it removes none."""
-    from padel_app.models.notification_config import NotificationConfig
-    from padel_app.services.engine_switch import cutover_pass, switch_coach
-    from padel_app.services.notification_service import process_invitation_batches
-
-    store, coach_id, opened, not_opened = _classes(app)
-    config = NotificationConfig.query.filter_by(coach_id=coach_id).one()
-    config.reminder_type, config.reminder_value = "hours_before", 1
-    db.session.commit()
-    switch_coach(coach_id, now=NOW)
-    draining = _vacancy(opened, coach_id, approval_status="not_required")
-    live_scheduler._reschedule_for_coach(coach_id)
-    live_scheduler._scheduler.add_job(func=print, id=live_scheduler.decline_next_job_id(draining.id, 1),
-                                      trigger="date", run_date=LATER)
-    live_scheduler._scheduler.add_job(func=print, id=f"ask_{opened}_7_123", trigger="date", run_date=LATER)
-    held = _jobs(live_scheduler, opened)
-    assert {f"reminder_{opened}", f"decline_next_{draining.id}_1", f"ask_{opened}_7_123"} <= set(held)
-
-    assert cutover_pass(now=NOW) == {}                          # not drained: the draining class keeps them
-    assert _jobs(live_scheduler, opened) == held
-
-    after = NOW + timedelta(hours=3)
-    process_invitation_batches(now=after)                       # it started; its vacancy expires
-    removed = cutover_pass(now=after)
-    assert set(removed[coach_id]) >= set(held)
-    assert _jobs(live_scheduler, opened) == [] and _jobs(live_scheduler, not_opened) == []
-    assert cutover_pass(now=after) == {}                        # idempotent

@@ -61,7 +61,6 @@ def test_a_coach_created_now_is_on_the_new_engine_and_their_first_class_is_a_new
     made = get_or_materialize_instance(lesson, first.date())
     assert db.session.get(EngineSession, made.id) is not None and engine_for(made) == "new"
 
-    live_scheduler.schedule_lesson_reminder_jobs(lesson.id, coach.id, now=NOW)
     live_scheduler.schedule_instance_jobs(made.id, coach.id, now=NOW)
     armed = [j.id for j in live_scheduler._scheduler.get_jobs()
              if j.id.startswith(OLD_JOBS) and (f"_{lesson.id}_" in j.id or j.id.endswith(f"_{made.id}"))]

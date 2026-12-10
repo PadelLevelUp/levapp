@@ -1,7 +1,7 @@
 """PAD-610 — the E2E backend's scheduler never races global-setup's reseed.
 
 Playwright starts the configured webServers BEFORE global-setup runs, so the
-backend's APScheduler was already running its startup reschedule and its
+backend's APScheduler was already running its startup pass and its
 30-second batch job while `reset-test-db.sh` dropped and recreated the tables:
 Postgres reported a deadlock and the run died before its first test. Under
 E2E_SCHEDULER_HELD the scheduler starts paused and does nothing until the debug
@@ -67,39 +67,34 @@ def fake(monkeypatch):
     monkeypatch.setenv("TEST_MODE", "true")
     monkeypatch.delenv("WERKZEUG_RUN_MAIN", raising=False)
     monkeypatch.setattr(scheduler_mod.atexit, "register", lambda *_: None)
-    reschedules = []
-    monkeypatch.setattr(scheduler_mod, "_startup_reschedule", lambda app: reschedules.append(app))
-    return made, reschedules
+    return made
 
 
-def test_without_the_flag_the_scheduler_starts_running_and_reschedules_at_boot(app, monkeypatch, fake):
-    made, reschedules = fake
+def test_without_the_flag_the_scheduler_starts_running_at_boot(app, monkeypatch, fake):
+    made = fake
     monkeypatch.delenv("E2E_SCHEDULER_HELD", raising=False)
     scheduler_mod.init_scheduler(app)
     # Started paused and resumed once the retired jobs are gone (PAD-944, notifications.config rule 18).
     assert made[0].calls == [("start", True), ("resume",)]
     assert made[0].removed == [(job_id, made[0]._states["paused"]) for job_id in scheduler_mod.RETIRED_JOB_IDS]
-    assert reschedules == [app]
+    assert not hasattr(scheduler_mod, "_startup_reschedule")   # PAD-944 wave 2b: no startup re-derivation
 
 
 def test_held_the_scheduler_starts_paused_and_touches_nothing(app, monkeypatch, fake):
-    made, reschedules = fake
+    made = fake
     monkeypatch.setenv("E2E_SCHEDULER_HELD", "1")
     scheduler_mod.init_scheduler(app)
     assert made[0].calls == [("start", True)]
-    assert reschedules == []
 
 
-def test_release_reschedules_once_then_resumes_and_is_idempotent(app, monkeypatch, fake):
-    made, reschedules = fake
+def test_release_resumes_once_and_is_idempotent(app, monkeypatch, fake):
+    made = fake
     monkeypatch.setenv("E2E_SCHEDULER_HELD", "1")
     scheduler_mod.init_scheduler(app)
     assert scheduler_mod.release_scheduler(app) == {"released": True, "state": "running"}
-    assert reschedules == [app]
     assert made[0].calls == [("start", True), ("resume",)]
     # A retried global-setup must not re-arm the jobs twice.
     assert scheduler_mod.release_scheduler(app) == {"released": False, "state": "running"}
-    assert reschedules == [app]
 
 
 def test_release_without_a_scheduler_raises(monkeypatch, app):
@@ -109,7 +104,7 @@ def test_release_without_a_scheduler_raises(monkeypatch, app):
 
 
 def test_release_endpoint_is_404_without_the_debug_flag_and_releases_with_it(app, client, monkeypatch, fake):
-    made, reschedules = fake
+    made = fake
     app.config["E2E_DEBUG_ENDPOINTS"] = False
     monkeypatch.delenv("E2E_DEBUG_ENDPOINTS", raising=False)
     assert client.post("/api/app/notify/debug/scheduler/release").status_code == 404

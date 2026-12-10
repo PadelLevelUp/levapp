@@ -26,11 +26,6 @@ from padel_app.tests.test_recurring_delete_exclusion import (  # noqa: F401 (fix
 
 
 
-def _job_ids(sched, lesson_id=None):
-    prefix = "reminder_lesson_" + (f"{lesson_id}_" if lesson_id is not None else "")
-    return sorted(j.id for j in sched._scheduler.get_jobs() if j.id.startswith(prefix))
-
-
 def _lesson(lesson_id):
     from padel_app.models.lessons import Lesson
 
@@ -141,32 +136,6 @@ def test_a2_a_fork_belongs_to_the_root_series(app, recurring_with_coach):
         assert fork.series_id == root.id
         assert fork.series_root_id == root.id
         assert root.series_root_id == root.id
-
-
-@pytest.mark.criterion("CLASSES-RECURRENCE-1")
-def test_a3_reminder_jobs_move_to_the_fork_instead_of_being_rebuilt(app, recurring_with_coach, live_scheduler):
-    coach_id, _user_id, lesson_id, first_start = recurring_with_coach
-    from padel_app.services.lesson_service import split_lesson
-
-    with app.app_context():
-        live_scheduler.schedule_lesson_reminder_jobs(lesson_id, coach_id)
-        before = _job_ids(live_scheduler)
-        assert before, "the fixture lesson has occurrences inside the horizon"
-        fire_before = {j.id: j.trigger.run_date for j in live_scheduler._scheduler.get_jobs()}
-        split_date = (first_start + timedelta(weeks=2)).date()
-        root, fork = split_lesson(_lesson(lesson_id), split_date)
-        after = _job_ids(live_scheduler)
-        assert len(after) == len(before), "a fork must move its occurrences' jobs, not rebuild them"
-        moved = _job_ids(live_scheduler, fork.id)
-        assert moved, "the fork's occurrences carry jobs keyed on the fork"
-        assert all(j.split("_")[-1] >= split_date.isoformat() for j in moved)
-        kept = _job_ids(live_scheduler, root.id)
-        assert all(j.split("_")[-1] < split_date.isoformat() for j in kept)
-        # Same fire times: moved, not recomputed.
-        for job in live_scheduler._scheduler.get_jobs():
-            if job.id in moved:
-                old_id = job.id.replace(f"reminder_lesson_{fork.id}_", f"reminder_lesson_{root.id}_")
-                assert job.trigger.run_date == fire_before[old_id]
 
 
 # ---------------------------------------------------------------------------
@@ -298,40 +267,6 @@ def test_d1_instance_coaches_are_the_lessons_unless_the_occurrence_has_its_own(a
 # ---------------------------------------------------------------------------
 # B — an excluded date is skipped everywhere (classes.recurrence rule 7)
 # ---------------------------------------------------------------------------
-
-@pytest.mark.criterion("CLASSES-RECURRENCE-2")
-def test_b3_an_excluded_date_gets_no_reminder_job_and_a_stale_one_is_pruned(app, recurring_with_coach, live_scheduler):
-    coach_id, _user_id, lesson_id, first_start = recurring_with_coach
-    from padel_app.services.lesson_service import remove_class_service
-
-    second = (first_start + timedelta(weeks=1)).date()
-    with app.app_context():
-        live_scheduler.schedule_lesson_reminder_jobs(lesson_id, coach_id)
-        assert f"reminder_lesson_{lesson_id}_{second.isoformat()}" in _job_ids(live_scheduler, lesson_id)
-
-        result, status = remove_class_service({
-            "event": {"model": "Lesson", "originalId": lesson_id, "date": second.isoformat()},
-            "scope": "single",
-        })
-        assert status == 200, result
-        # The single-occurrence removal cancels that date's job outright…
-        assert f"reminder_lesson_{lesson_id}_{second.isoformat()}" not in _job_ids(live_scheduler, lesson_id)
-        # …and a fresh schedule pass never re-arms it (the lesson expands itself).
-        live_scheduler.schedule_lesson_reminder_jobs(lesson_id, coach_id)
-        assert f"reminder_lesson_{lesson_id}_{second.isoformat()}" not in _job_ids(live_scheduler, lesson_id)
-        # A job that survived from before the exclusion is pruned.
-        from apscheduler.triggers.date import DateTrigger
-        from datetime import datetime
-
-        live_scheduler._scheduler.add_job(
-            func=lambda: None,
-            trigger=DateTrigger(run_date=datetime(2030, 1, 1), timezone="UTC"),
-            id=f"reminder_lesson_{lesson_id}_{second.isoformat()}",
-        )
-        removed = live_scheduler.prune_lesson_reminder_jobs(lesson_id)
-        assert removed == 1
-        assert f"reminder_lesson_{lesson_id}_{second.isoformat()}" not in _job_ids(live_scheduler, lesson_id)
-
 
 @pytest.mark.criterion("CLASSES-RECURRENCE-2")
 def test_b4_a_student_cannot_cancel_or_request_an_excluded_date(app, recurring_with_coach):

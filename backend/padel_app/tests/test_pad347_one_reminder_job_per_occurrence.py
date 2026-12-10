@@ -93,58 +93,28 @@ def _run_job(sched, job):
 
 
 def _arm_and_materialise(app, sched, ids):
+    """Materialise the occurrence and arm its instance job (PAD-944 wave 2b: materialising arms nothing
+    and the lesson-level occurrence job no longer exists)."""
     from padel_app.models.lessons import Lesson
     from padel_app.services.lesson_service import get_or_materialize_instance
 
-    sched.schedule_lesson_reminder_jobs(ids["lesson_id"], ids["coach_id"])
-    occ_id = f"reminder_lesson_{ids['lesson_id']}_{ids['date'].isoformat()}"
-    assert occ_id in _reminder_jobs(sched), "precondition: the occurrence job is armed"
     lesson = db.session.get(Lesson, ids["lesson_id"])
     inst = get_or_materialize_instance(lesson, ids["date"])
     db.session.commit()
-    return inst, occ_id, f"reminder_{inst.id}"
-
-
-@pytest.mark.criterion("NOTIFICATIONS-REMINDERS-9")
-def test_materialising_leaves_one_reminder_job(app, live_scheduler):
-    """Criterion 'Materialising an occurrence leaves one reminder job'."""
-    ids = _seed(app)
-    with app.app_context():
-        inst, occ_id, inst_id = _arm_and_materialise(app, live_scheduler, ids)
-        jobs = _reminder_jobs(live_scheduler)
-        assert inst_id in jobs, jobs
-        assert occ_id not in jobs, \
-            f"the occurrence job survived materialisation: {sorted(jobs)}"
-        assert sorted(jobs) == [inst_id]
-
-
-@pytest.mark.criterion("NOTIFICATIONS-REMINDERS-10")
-def test_rearm_does_not_bring_the_pair_back(app, live_scheduler):
-    """Criterion 'The re-arm does not bring the pair back': the startup re-arm
-    and the daily window extension both go through the lesson-occurrence
-    scheduler; a materialised date must not get its occurrence job back."""
-    ids = _seed(app)
-    with app.app_context():
-        inst, occ_id, inst_id = _arm_and_materialise(app, live_scheduler, ids)
-        live_scheduler.schedule_lesson_reminder_jobs(ids["lesson_id"], ids["coach_id"])
-        live_scheduler._schedule_lesson_occurrences_for_coach(ids["coach_id"])
-        jobs = _reminder_jobs(live_scheduler)
-        assert sorted(jobs) == [inst_id], sorted(jobs)
-        # And the survivor still fires at the instance's own reminder time.
-        cfg_dt = jobs[inst_id].trigger.run_date.replace(tzinfo=None)
-        assert cfg_dt < ids["start"]
+    sched.schedule_instance_jobs(inst.id, ids["coach_id"])
+    inst_id = f"reminder_{inst.id}"
+    assert inst_id in _reminder_jobs(sched), "precondition: the instance job is armed"
+    return inst, inst_id
 
 
 def test_canceled_instance_gets_no_reminder_job(app, live_scheduler):
-    """Rule 20: a canceled instance gets no job at all, and the re-arm must not
-    give it the occurrence job either."""
+    """Rule 20: a canceled instance gets no job at all."""
     ids = _seed(app)
     with app.app_context():
-        inst, occ_id, inst_id = _arm_and_materialise(app, live_scheduler, ids)
+        inst, inst_id = _arm_and_materialise(app, live_scheduler, ids)
         inst.status = "canceled"
         db.session.commit()
         live_scheduler.cancel_instance_jobs(inst.id)
-        live_scheduler.schedule_lesson_reminder_jobs(ids["lesson_id"], ids["coach_id"])
         assert _reminder_jobs(live_scheduler) == {}, sorted(_reminder_jobs(live_scheduler))
 
 
@@ -158,7 +128,7 @@ def test_two_reminders_are_two_passes_not_one_minute(app, live_scheduler):
 
     ids = _seed(app, reminder_count=2)
     with app.app_context():
-        inst, occ_id, inst_id = _arm_and_materialise(app, live_scheduler, ids)
+        inst, inst_id = _arm_and_materialise(app, live_scheduler, ids)
 
         armed = list(_reminder_jobs(live_scheduler).values())
         total = 0

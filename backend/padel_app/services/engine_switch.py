@@ -196,7 +196,7 @@ def _adopt_each(instances, coach_id: int, now: datetime) -> list[str]:
 
 
 #: How far ahead a switched coach's occurrences are materialised when invitations open at creation
-#: (``first_invite`` none): the scheduler's own window (``schedule_lesson_reminder_jobs``).
+#: (``first_invite`` none): the window the old engine's lesson-date jobs used (60 days).
 MATERIALISE_HORIZON_DAYS = 60
 
 
@@ -230,7 +230,7 @@ def _materialise_due(config, now: datetime) -> int:
     if not lessons:
         return 0
     ids = [lesson.id for lesson in lessons]
-    # The primary coach of each class: its first coach row (scheduler._lesson_primary_coach_id), in one query.
+    # The primary coach of each class: its first coach row, in one query.
     primary: dict[int, int] = {}
     for lesson_id, coach_id in (db.session.query(Association_CoachLesson.lesson_id, Association_CoachLesson.coach_id)
                                 .filter(Association_CoachLesson.lesson_id.in_(ids))
@@ -322,7 +322,7 @@ def switch_coach(coach_id: int, *, now: datetime | None = None) -> list[str]:
     return adopted + adopt_due(now=now, coach_ids=[coach_id])
 
 
-# --- the cutover (PAD-921): drain state, and the old jobs removed at drain -----------------------------
+# --- the cutover (PAD-921): drain state (its old-job removal went with PAD-944 wave 2b) ---------------
 
 def drain_state(coach_id: int, *, now: datetime | None = None) -> dict:
     """How far the coach has drained (rule 18, CONFIG-77), computed, never stored: their engine, the
@@ -347,86 +347,3 @@ def drain_state(coach_id: int, *, now: datetime | None = None) -> dict:
         "drained": engine == "new" and not old and not open_vacancies,
     }
 
-
-def _old_job_owners(keys) -> dict:
-    """The coach each old-engine job key belongs to, as the cutover assigns it: an occurrence's
-    primary coach (its own coach rows first, else its lesson's, each in junction id order;
-    ``lesson_service.coaches_for``), a lesson's primary coach, a vacancy's coach. A fixed number of
-    queries whatever the number of keys (CONFIG-85)."""
-    from padel_app.models.Association_CoachLesson import Association_CoachLesson
-    from padel_app.models.Association_CoachLessonInstance import Association_CoachLessonInstance
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.models.vacancy import Vacancy
-
-    ids = {kind: [i for k, i in keys if k == kind] for kind in ("instance", "lesson", "vacancy")}
-    lesson_of = dict(db.session.query(LessonInstance.id, LessonInstance.lesson_id)
-                     .filter(LessonInstance.id.in_(ids["instance"] or [-1])).all())
-    own_first: dict[int, int] = {}
-    for iid, cid in (db.session.query(Association_CoachLessonInstance.lesson_instance_id,
-                                      Association_CoachLessonInstance.coach_id)
-                     .filter(Association_CoachLessonInstance.lesson_instance_id.in_(list(lesson_of) or [-1]))
-                     .order_by(Association_CoachLessonInstance.id.asc()).all()):
-        own_first.setdefault(iid, cid)
-    lesson_first: dict[int, int] = {}
-    lessons = {lid for lid in lesson_of.values() if lid is not None} | set(ids["lesson"])
-    for lid, cid in (db.session.query(Association_CoachLesson.lesson_id, Association_CoachLesson.coach_id)
-                     .filter(Association_CoachLesson.lesson_id.in_(lessons or [-1]))
-                     .order_by(Association_CoachLesson.id.asc()).all()):
-        lesson_first.setdefault(lid, cid)
-    owners = {}
-    for iid, lid in lesson_of.items():
-        owner = own_first.get(iid, lesson_first.get(lid))
-        if owner is not None:
-            owners[("instance", iid)] = owner
-    for lid in ids["lesson"]:
-        if lid in lesson_first:
-            owners[("lesson", lid)] = lesson_first[lid]
-    for vid, cid in (db.session.query(Vacancy.id, Vacancy.coach_id)
-                     .filter(Vacancy.id.in_(ids["vacancy"] or [-1])).all()):
-        owners[("vacancy", vid)] = cid
-    return owners
-
-
-def cutover_pass(*, now: datetime | None = None) -> dict[int, list[str]]:
-    """Each switched coach who is drained has their remaining old-engine jobs removed (rule 18,
-    CONFIG-79). Idempotent: a drained coach whose old jobs are gone removes nothing. The engine's tick
-    runs it after ``adopt_due``. Returns the removed job ids per coach.
-
-    Bounded (CONFIG-85): the scheduler's jobs are read once per run; with no old-engine job nothing more
-    is read; otherwise each job's coach is found in a fixed number of queries, and only a coach who owns
-    one is asked whether they are drained."""
-    from padel_app import scheduler
-    from padel_app.models.notification_config import NotificationConfig
-
-    try:
-        jobs = scheduler.old_engine_jobs_by_key()
-        if not jobs:
-            return {}
-        owners = _old_job_owners(jobs)
-    except Exception:
-        db.session.rollback()
-        log.exception("engine_switch: the cutover pass's shared reads failed")
-        return {}
-    now = now or utcnow_naive()
-    owned: dict[int, list] = {}
-    for key, coach_id in owners.items():
-        owned.setdefault(coach_id, []).extend(jobs[key])
-    out = {}
-    for config in NotificationConfig.query.filter(NotificationConfig.engine_version == "new",
-                                                  NotificationConfig.coach_id.in_(list(owned) or [-1])).all():
-        try:
-            if drain_state(config.coach_id, now=now)["drained"]:
-                removed = []
-                for job in owned[config.coach_id]:
-                    try:
-                        scheduler._scheduler.remove_job(job.id)
-                        removed.append(job.id)
-                    except Exception:  # noqa: BLE001 — gone meanwhile
-                        pass
-                if removed:
-                    log.info("engine_switch: coach %s drained; removed %d old jobs", config.coach_id, len(removed))
-                    out[config.coach_id] = removed
-        except Exception:
-            db.session.rollback()
-            log.exception("engine_switch: the cutover pass failed for coach %s", config.coach_id)
-    return out

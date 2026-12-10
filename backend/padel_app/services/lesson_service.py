@@ -4,7 +4,6 @@ import contextvars
 import json
 import re
 
-from flask import current_app
 from sqlalchemy.exc import IntegrityError
 
 from padel_app.sql_db import db
@@ -213,20 +212,6 @@ def enrol(player_id, instance, source, *, invited=True, confirmed=False, validat
         presence.confirmed = True
         record_response(presence, "confirmed", recorded_by="system")
     elif (created or returning) and not new_engine:
-        # PAD-331: a late arrival must actually be ASKED. The reminder chain is
-        # spent once a pass reports nothing more due, so nobody who joins after
-        # it is asked by anything — clearing the cap (PAD-318) removes the
-        # blocker but arms no pass. Best-effort: a scheduler failure must never
-        # fail an enrolment.
-        try:
-            from padel_app.scheduler import arm_ask_for_student
-
-            arm_ask_for_student(instance, player_id)
-        except Exception:  # noqa: BLE001
-            current_app.logger.exception(
-                "enrol: could not arm a reminder for player %s on instance %s",
-                player_id, instance.id,
-            )
         # PAD-271 (notifications.invitations rule 13): a spot was taken, so a
         # vacancy the capacity no longer supports closes in the same unit of
         # work. PAD-316: a returning player also reclaims their OWN vacancy,
@@ -501,10 +486,6 @@ def get_or_materialize_instance(lesson: Lesson, date, *, quiet=False):
 
     if quiet:
         return instance
-
-    # Schedule reminder + invitation-start jobs for this new instance
-    from padel_app.scheduler import _maybe_schedule_instance
-    _maybe_schedule_instance(instance)
 
     # Fan out standing waiting list entries to this new instance.
     #
@@ -793,11 +774,6 @@ def edit_lesson_instance_helper(data, lesson_instance=None, *, series=False):
         lesson_instance = LessonInstance.query.get_or_404(
             data.get("lesson_instance_id")
         )
-    # PAD-623: a move drops the follow-ups armed on the old schedule; their ids are read now.
-    from padel_app.scheduler import followup_prefixes
-    _old_start = lesson_instance.start_datetime
-    _old_followups = followup_prefixes(lesson_instance)
-
     data = transform_to_datetime(lesson_instance, data)
     # PAD-275 (classes.edit rule 4): a title equal to the lesson's is not an
     # override. PAD-387: only a title that was SENT says anything about the
@@ -875,11 +851,6 @@ def edit_lesson_instance_helper(data, lesson_instance=None, *, series=False):
 
         if engine_for(lesson_instance) == "new":
             coach_excludes(lesson_instance, int(player_id))
-
-    # Reschedule reminder/invite jobs — start_datetime may have changed
-    from padel_app.scheduler import _maybe_drop_followups, _maybe_schedule_instance
-    _maybe_drop_followups(lesson_instance, _old_start, _old_followups)  # PAD-623 (reminders rule 15a)
-    _maybe_schedule_instance(lesson_instance)
 
     return lesson_instance
 
@@ -1215,18 +1186,13 @@ def delete_future_instances(lesson, cutoff):
     commit each. The database already cascades every child of an occurrence
     (presences, links, vacancies, invitations, waiting lists, reminder
     attempts, join requests, training), so one bulk DELETE leaves exactly the
-    rows the per-instance loop left, atomically. Scheduler jobs are still
-    cancelled per occurrence, which is not database state.
+    rows the per-instance loop left, atomically.
     """
-    from padel_app.scheduler import _maybe_cancel_instance
-
     query = LessonInstance.query.filter(
         LessonInstance.lesson_id == lesson.id,
         LessonInstance.start_datetime >= cutoff,
     )
     instance_ids = [row.id for row in query.with_entities(LessonInstance.id).all()]
-    for instance_id in instance_ids:
-        _maybe_cancel_instance(instance_id)
     if instance_ids:
         LessonInstance.query.filter(LessonInstance.id.in_(instance_ids)).delete(
             synchronize_session=False
@@ -1266,14 +1232,6 @@ def split_lesson(lesson, date, remove_current_date=False):
 
     lesson.save()
     new_lesson.save()
-
-    # Rule 6: the fork takes its occurrences' reminder jobs with it — moved,
-    # not rebuilt. Best-effort (PAD-10): the split is committed already.
-    try:
-        from padel_app.scheduler import move_lesson_reminder_jobs
-        move_lesson_reminder_jobs(lesson.id, new_lesson.id, from_date=recurrence_start)
-    except Exception:
-        pass
 
     return lesson, new_lesson
 
@@ -1441,12 +1399,6 @@ def add_class_service(data, coach, club, *, notify_students=True, counted_player
         lesson.open_spots_visible = data["openSpotsVisible"]
         lesson.save()
 
-    # Schedule reminder jobs for all upcoming occurrences within the 60-day horizon
-    if lesson.coaches_relations:
-        # PAD-478: the class is saved; a derivation that fails is logged, not raised.
-        from padel_app.scheduler import _maybe_schedule_lesson
-        _maybe_schedule_lesson(lesson.id, lesson.coaches_relations[0].coach_id)
-
     # PAD-489 (rule 22): the occurrences whose reminder time has already passed exist from
     # now on, with their students answered yes; later occurrences get the ordinary reminder.
     first_late = None
@@ -1530,7 +1482,7 @@ def _occurrence_dates_past_their_reminder_time(lesson_payload, coach_id):
     reminder time under the coach's saved timing is already past and that have not started.
     Reads the coach's configuration without creating it."""
     from padel_app.models.notification_config import NotificationConfig
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
     from padel_app.services.past_due_service import _lookahead
     from padel_app.tools.calendar_tools import expand_occurrences
     from padel_app.utils.dates import utc_to_wall_naive, utcnow_naive
@@ -1627,11 +1579,6 @@ def update_lesson_status_service(lesson_id, data):
     instance.status = data["status"]  # canceled | completed
     instance.save()
 
-    # Cancel scheduled notification jobs when a class is canceled
-    if data.get("status") == "canceled":
-        from padel_app.scheduler import _maybe_cancel_instance
-        _maybe_cancel_instance(instance.id)
-
     return instance
 
 
@@ -1672,14 +1619,6 @@ def _apply_future_edit_to_lesson(*, lesson, event_date, new_date, payload):
             new_lesson=lesson_to_edit,
             boundary_dt=from_dt,
         )
-        # PAD-275 rule 6: the fork takes the moved occurrences' reminder jobs
-        # with it; the caller re-times them (replace_existing) and prunes the
-        # dates the edited recurrence no longer produces.
-        try:
-            from padel_app.scheduler import move_lesson_reminder_jobs
-            move_lesson_reminder_jobs(lesson.id, lesson_to_edit.id, from_date=from_date)
-        except Exception:
-            pass
     else:
         lesson_to_edit = lesson
 
@@ -2073,25 +2012,6 @@ def _edit_class_service(data):
         if scope == "future":
             parent_lesson = instance.lesson
             _ensure_date(payload, event_date)
-            # Cancel the parent's occurrence jobs from the split boundary before
-            # the split: _apply_future_edit_to_lesson truncates the parent's
-            # recurrence to `boundary - 1 day`, so any job at/after the boundary
-            # would fire for an occurrence the parent no longer produces.
-            # The boundary is `new_date or event_date` — mirroring the `from_date`
-            # that _apply_future_edit_to_lesson computes. Using event_date here
-            # would wrongly cancel jobs in [event_date, new_date) whenever the
-            # edit moves the date, and those occurrences DO survive on the parent.
-            from padel_app.scheduler import (
-                cancel_lesson_reminder_jobs,
-                schedule_lesson_reminder_jobs,
-            )
-            # PAD-275 rule 6: when the edit forks, the fork MOVES the jobs
-            # (in _apply_future_edit_to_lesson); only an edit that stays on
-            # this lesson clears them first so they are re-timed below.
-            if event_date == parent_lesson.start_datetime.date():
-                cancel_lesson_reminder_jobs(
-                    parent_lesson.id, from_date=new_date or event_date
-                )
             lesson_to_edit, from_date = _apply_future_edit_to_lesson(
                 lesson=parent_lesson,
                 event_date=event_date,
@@ -2120,27 +2040,6 @@ def _edit_class_service(data):
             if auto_invites_touched:
                 lesson_to_edit.auto_invites = auto_invites
                 lesson_to_edit.save()
-            # A "this and future" edit off a materialized occurrence splits the
-            # series into a *new* Lesson (duplicate_lesson_helper). Without this
-            # the new lesson carries no reminder jobs at all, so its classes
-            # silently send no reminders until the weekly extend_schedule_window
-            # pass happens to pick it up — up to 7 days later, and never
-            # retroactively for the occurrences missed in between.
-            # Best-effort (PAD-10): the edit is already committed, so a scheduler
-            # failure must not turn a successful edit into a false error response.
-            try:
-                if lesson_to_edit.coaches_relations:
-                    schedule_lesson_reminder_jobs(
-                        lesson_to_edit.id,
-                        lesson_to_edit.coaches_relations[0].coach_id,
-                    )
-                    from padel_app.scheduler import prune_lesson_reminder_jobs
-                    prune_lesson_reminder_jobs(lesson_to_edit.id)
-            except Exception:
-                current_app.logger.exception(
-                    "edit_class_service: failed to schedule reminder jobs for lesson %s",
-                    lesson_to_edit.id,
-                )
             return {"id": lesson_to_edit.id}, 201
 
         return {"error": "Invalid scope"}, 400
@@ -2191,21 +2090,10 @@ def _edit_class_service(data):
         if auto_invites_touched:
             instance.auto_invites = auto_invites
             instance.save()
-        # Schedule reminder/invite jobs for this newly materialized instance
-        from padel_app.scheduler import _maybe_schedule_instance
-        _maybe_schedule_instance(instance)
         return {"id": instance.id}, 201
 
     if scope == "future":
         _ensure_date(payload, event_date)
-        # Cancel old lesson occurrence jobs from the split boundary. The boundary
-        # is `new_date or event_date` — the same `from_date` that
-        # _apply_future_edit_to_lesson truncates the parent's recurrence at.
-        from padel_app.scheduler import cancel_lesson_reminder_jobs, schedule_lesson_reminder_jobs
-        # PAD-275 rule 6: a forking edit moves its jobs; a same-lesson edit
-        # clears them so they are re-timed below.
-        if event_date == lesson.start_datetime.date():
-            cancel_lesson_reminder_jobs(lesson.id, from_date=new_date or event_date)
         lesson_to_edit, from_date = _apply_future_edit_to_lesson(
             lesson=lesson,
             event_date=event_date,
@@ -2243,16 +2131,6 @@ def _edit_class_service(data):
         if auto_invites_touched:
             lesson_to_edit.auto_invites = auto_invites
             lesson_to_edit.save()
-        # Schedule reminder jobs for the resulting lesson (may be same or new)
-        if lesson_to_edit.coaches_relations:
-            # PAD-478: the edit is saved; a derivation that fails is logged, not raised.
-            from padel_app.scheduler import _maybe_schedule_lesson
-            _maybe_schedule_lesson(lesson_to_edit.id, lesson_to_edit.coaches_relations[0].coach_id)
-            try:
-                from padel_app.scheduler import prune_lesson_reminder_jobs
-                prune_lesson_reminder_jobs(lesson_to_edit.id)
-            except Exception:
-                pass
         return {"id": lesson_to_edit.id}, 201
 
     return {"error": "Invalid scope"}, 400
@@ -2266,12 +2144,6 @@ def _truncate_lesson_future(*, lesson, from_date):
     lesson.recurrence_end = from_date - timedelta(days=1)
     lesson.save()
     delete_future_instances(lesson, from_date)
-    # Cancel lesson-level reminder jobs for occurrences that no longer exist
-    try:
-        from padel_app.scheduler import cancel_lesson_reminder_jobs
-        cancel_lesson_reminder_jobs(lesson.id, from_date=from_date)
-    except Exception:
-        pass
 
 
 def _remove_single_occurrence_from_lesson(*, lesson, date):
@@ -2288,14 +2160,11 @@ def _remove_single_occurrence_from_lesson(*, lesson, date):
     with an instance on the date, and the calendar re-appends any instance
     the projection did not render.
     """
-    from padel_app.scheduler import _maybe_cancel_instance, cancel_lesson_occurrence_job
-    cancel_lesson_occurrence_job(lesson.id, date.isoformat())
     # PAD-335 review (classes.delete rules 5-7): an instance on the date goes
-    # first, jobs included, whatever the parent is — an exclusion only hides
+    # first, whatever the parent is — an exclusion only hides
     # the date from the projection, and the calendar re-appends any instance
     # the projection did not render.
     for instance in _instances_on_date(lesson, date):
-        _maybe_cancel_instance(instance.id)
         instance.delete()
     if not lesson.recurrence_rule:
         lesson.delete()
@@ -2483,8 +2352,6 @@ def _dispatch_remove_class(obj, model_name, scope, event_date):
     Extracted verbatim from ``remove_class_service`` so the notification snapshot
     can wrap it without threading through every early return.
     """
-    from padel_app.scheduler import _maybe_cancel_instance
-
     # PAD-335 review (classes.delete rule 5): a one-off has no "future" beyond
     # itself. Both shells hide the scope choice for a non-recurring class, but a
     # stale client or a crafted body can still send scope="future"; treated as
@@ -2501,7 +2368,6 @@ def _dispatch_remove_class(obj, model_name, scope, event_date):
             # The date this instance overrides in the parent recurrence — the
             # ORIGINAL occurrence date, not the (possibly edited) instance date.
             occ_date = obj.original_lesson_occurence_date or obj.start_datetime.date()
-            _maybe_cancel_instance(obj.id)
             obj.delete()
             if parent_lesson is None:
                 return {"status": "deleted"}, 200
@@ -2511,8 +2377,7 @@ def _dispatch_remove_class(obj, model_name, scope, event_date):
             # (PAD-65). A one-off parent has no other occurrence: left alone it
             # re-projects as a fresh, attendance-less card while the API has
             # already said "deleted" (PAD-335, B-096) — so the Lesson goes too.
-            # `_remove_single_occurrence_from_lesson` does both and cancels the
-            # lesson-occurrence reminder job either way (rule 4).
+            # `_remove_single_occurrence_from_lesson` does both.
             is_recurring_parent = bool(parent_lesson.recurrence_rule)
             _remove_single_occurrence_from_lesson(
                 lesson=parent_lesson, date=occ_date
@@ -2523,7 +2388,6 @@ def _dispatch_remove_class(obj, model_name, scope, event_date):
 
         if scope == "future":
             parent_lesson = obj.lesson
-            _maybe_cancel_instance(obj.id)
             obj.delete()
             delete_future_instances(parent_lesson, event_date)
             _truncate_lesson_future(lesson=parent_lesson, from_date=event_date)

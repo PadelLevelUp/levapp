@@ -209,11 +209,11 @@ def send_outbox() -> int:
 
 
 def run_tick(now: datetime | None = None) -> int:
-    """The ``engine_tick`` job: adopt (and materialise), remove a drained coach's old jobs, tick every
-    session, send the outbox. Returns how many outbox rows were sent. Logs one INFO line when it ends
+    """The ``engine_tick`` job: adopt (and materialise), tick every session, send the outbox. (The cutover
+    pass that removed a drained coach's old jobs went with PAD-944 wave 2b: boot removes them.) Returns how many outbox rows were sent. Logs one INFO line when it ends
     (engine-store rule 7, STORE-20): the run's ms, each pass's ms, and its counts, so a run that outgrows
     ``ENGINE_RUN_EVERY`` shows in the log (APScheduler logs no run lines)."""
-    from padel_app.services.engine_switch import adopt_due, cutover_pass
+    from padel_app.services.engine_switch import adopt_due
 
     now = now or utcnow_naive()
     stats: dict = {}
@@ -221,7 +221,6 @@ def run_tick(now: datetime | None = None) -> int:
     t0 = clock()
     adopted = adopt_due(now=now, stats=stats)
     t1 = clock()
-    cutover_pass(now=now)                               # PAD-921 (CONFIG-79): a drained coach's old jobs go
     _mark_asking(now)                                   # engine-store rule 23: switch transitions, before the listing
     t2 = clock()
     effects = tick_sessions(now, stats=stats)
@@ -234,6 +233,7 @@ def run_tick(now: datetime | None = None) -> int:
     after_placements(effects, now, from_run=True)
     t4 = clock()
     ms = lambda a, b: int((b - a) * 1000)  # noqa: E731
+    # cutover_ms keeps its name in the log line; since PAD-944 wave 2b it times the asking marks only.
     log.info("engine_tick: ms=%d adopt_ms=%d cutover_ms=%d sessions_ms=%d outbox_ms=%d "
              "materialised=%d adopted=%d listed=%d asks_only=%d skipped=%d would_skip=%d effects=%d sent=%d",
              ms(t0, t4), ms(t0, t1), ms(t1, t2), ms(t2, t3), ms(t3, t4),

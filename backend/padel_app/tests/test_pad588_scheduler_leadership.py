@@ -155,8 +155,8 @@ def test_on_postgres_one_session_leads_and_the_next_takes_over_when_it_ends(app)
 
 @pytest.mark.criterion("DELIVERY-ZERO-DOWNTIME-DEPLOY-3")
 def test_outside_test_mode_the_scheduler_starts_paused_and_leadership_resumes_it(app, monkeypatch):
-    """Wiring (rule 1): production boot starts the scheduler paused and does NOT reschedule on the
-    boot path; the leadership thread's acquire runs the reschedule, then resumes."""
+    """Wiring (rule 1): production boot starts the scheduler paused; the leadership thread's acquire
+    removes the retired jobs, then resumes it (PAD-944 wave 2b: no startup reschedule any more)."""
     import apscheduler.jobstores.sqlalchemy as sajs
     import apscheduler.schedulers.background as bg
 
@@ -168,7 +168,7 @@ def test_outside_test_mode_the_scheduler_starts_paused_and_leadership_resumes_it
         def pause(self):
             self.calls.append(("pause",))
 
-    made, reschedules, threads = [], [], []
+    made, threads = [], []
     monkeypatch.setattr(bg, "BackgroundScheduler", lambda *a, **k: made.append(_FakeScheduler()) or made[-1])
     monkeypatch.setattr(sajs, "SQLAlchemyJobStore", lambda *a, **k: object())
     monkeypatch.setattr(scheduler_mod, "_scheduler", None)
@@ -179,7 +179,6 @@ def test_outside_test_mode_the_scheduler_starts_paused_and_leadership_resumes_it
     monkeypatch.delenv("SCHEDULER_LEADERSHIP", raising=False)
     monkeypatch.delenv("WERKZEUG_RUN_MAIN", raising=False)
     monkeypatch.setattr(scheduler_mod.atexit, "register", lambda *_: None)
-    monkeypatch.setattr(scheduler_mod, "_startup_reschedule", lambda _app: reschedules.append(1))
     monkeypatch.setattr(leadership_mod, "pg_lock_connector", lambda url: (lambda: None))
     monkeypatch.setattr(leadership_mod.SchedulerLeadership, "start_thread", lambda self: threads.append(self))
 
@@ -187,9 +186,9 @@ def test_outside_test_mode_the_scheduler_starts_paused_and_leadership_resumes_it
 
     (sched,) = made
     assert sched.calls == [("start", True)], "paused at boot"
-    assert reschedules == [], "no reschedule on gunicorn's boot path"
     (lead,) = threads
     lead._on_acquire()
-    assert reschedules == [1] and sched.calls[-1] == ("resume",)
+    assert not hasattr(scheduler_mod, "_startup_reschedule")
+    assert sched.calls[-1] == ("resume",)
     lead._on_lose()
     assert sched.calls[-1] == ("pause",)
