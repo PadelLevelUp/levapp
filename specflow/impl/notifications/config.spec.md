@@ -327,9 +327,9 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    config's behaviour, not this setting's).
 
 14. **(PAD-433) One restrictions section, on both clients.** Web (`RestrictionsPanel`) and iOS
-   (Settings → Auto-Invite Engine → Restrictions) show the same ten controls over the same
+   (Settings → Auto-Invite Engine → Restrictions) show the same nine controls over the same
    `restrictions` object of `GET|POST /api/app/notify/config`: `maxSimultaneous` 1–20 step 1,
-   `maxTotal` 1–50 step 1, `maxInactiveTime` 15–1440 min step 15 (the server also clamps a saved
+   `maxInactiveTime` 15–1440 min step 15 (the server also clamps a saved
    value below 15 up to 15, PAD-495), `minTimeBeforeClass` 5–240 min
    step 5, `maxInvitesPerStudentPerDay` 1–10 step 1, the `quietHours`, `excludedPlayers`,
    `excludeUnpaidSubscription` and `noSameDayClass` toggles, and `cancellationDeadlineHours` 0–168 h step 1 (no toggle).
@@ -339,9 +339,13 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    visible but its controls are disabled, as on web (`NotificationsEngineSection`'s `disabled`).
    **Words (PAD-450):** `maxSimultaneous` caps invitations, so it reads "Máximo de convites
    simultâneos / Quantos alunos são convidados ao mesmo tempo" (en "Max simultaneous invitations / How
-   many students are invited at the same time"), and `maxTotal` reads as rule 6c says. Quiet hours and
+   many students are invited at the same time"). Quiet hours and
    the minimum time before class keep "notificações / notify": `_check_restrictions` also gates the
    reminder armed for a student who joins late, so they cover more than invitations.
+   **`maxTotal` is not shown (PAD-944 wave 5; the lead's pick, for the owner to confirm: Open questions).**
+   The new engine never reads it (owner, swap decision 3, 2026-11-11: M is the only cap), so neither
+   client shows its row any more, and `RESTRICTION_BOUNDS` has no entry for it. The stored value and the
+   wire field stay (the server keeps reading and writing them; App Store builds 33–39 still show the row).
 14a. **Excluded players are named (B-168).** `GET /api/app/notify/config` adds a read-only
    `excludedPlayerNames` map `{playerId: name}` for every id in `restrictions.excludedPlayers.playerIds`
    that is still one of the coach's players and not a deleted account (`users.status != "disabled"`, as the
@@ -857,10 +861,10 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **When** the engine checks the occurrence again
 - **Then** one more invitation may be sent: `expired` (and `queued`) invitations do not count against `maxTotal`
 
-#### NOTIFICATIONS-CONFIG-33: iOS shows the same ten restriction controls as web (PAD-433)
+#### NOTIFICATIONS-CONFIG-33: iOS shows the same nine restriction controls as web (PAD-433)
 - **Given** a coach on iOS Settings with restrictions `maxSimultaneous {enabled: true, value: 3}`, `maxTotal {enabled: true, value: 10}`, `quietHours {enabled: true}` and `cancellationDeadlineHours` 24
 - **When** they open the Restrictions section of the Auto-Invite Engine card
-- **Then** the ten controls of rule 14 are shown, in web's order, with "3", "10" and "24" as the values and the quiet-hours switch on
+- **Then** the nine controls of rule 14 are shown, in web's order, with "3" and "24" as the values and the quiet-hours switch on, and no `maxTotal` row on either client
 
 #### NOTIFICATIONS-CONFIG-34: A step clamps at the shared bounds (PAD-433)
 - **Given** `maxSimultaneous` at 20, `maxInactiveTime` at 15, and `cancellationDeadlineHours` at 0
@@ -1285,6 +1289,10 @@ test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_t
   right place opened at 10:34:22, and the coach invited him by hand at 16:34.
 
 ### Open questions
+- **Remove the `maxTotal` setting coaches see (PAD-944 wave 5; for the owner).** The new engine never reads
+  it (swap decision 3), so the row on web and iOS sets nothing. Options: (a) remove the row from both
+  clients (the stored value stays, old builds still show it); (b) keep showing it. The lead's pick: (a),
+  written in rule 14. The branch is held until the owner confirms.
 - **Does an invitation the old engine withdrew for side balance, before the switch, still count (PAD-944 wave
   3b; the lead, 10 Dec 2026, for the owner).** `academy_class_service._withdrawn_for_balance` reads old
   invitations retired `side_balanced` (invitations rule 2d) to let such a student join the class's waiting
