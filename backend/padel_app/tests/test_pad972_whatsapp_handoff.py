@@ -76,7 +76,8 @@ def _quiet(monkeypatch):
 
 def _opening_world(app):
     """A coach and their student in a one-to-one conversation (the coach's text, an attendance request with
-    metadata, the student's reply), a second coach of the same student, and a coach who is not theirs."""
+    metadata, the student's reply), a second coach of the same student (not in the conversation), and a coach
+    who is not theirs."""
     from padel_app.models import Coach, Message, Player, User
     from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
     from padel_app.models.conversation_participants import ConversationParticipant
@@ -182,6 +183,8 @@ def test_only_the_students_coach_records(app, _jwt, _quiet):
     client = app.test_client()
     assert _open(client, ids, "student", "text").status_code == 403
     assert _open(client, ids, "stranger", "text").status_code == 403
+    # Another coach of the same student, not in this conversation: refused.
+    assert _open(client, ids, "cocoach", "text").status_code == 403
     # The student's own message is not one addressed to them (rule 2).
     assert _open(client, ids, "coach", "reply").status_code == 403
     assert client.post("/api/app/messages/999999/whatsapp-opened",
@@ -220,10 +223,25 @@ def test_a_second_opening_replaces_the_first(app, _jwt, _quiet, monkeypatch):
     assert _open(client, ids, "coach", "text").status_code == 200
     with app.app_context():
         assert [(r.opened_by_id, r.opened_at) for r in MessageWhatsappOpen.query.all()] == [(ids["coach"], OPENED_2)]
-    # Another coach of the student, later still: one record, that coach and time; the bubble shows it.
-    later = datetime(2027, 1, 21, 9, 0)
-    _at(monkeypatch, later)
-    assert _open(client, ids, "cocoach", "text").status_code == 200
+    # The bubble shows the later time.
+    assert _thread(client, ids, "coach")[ids["text"]]["whatsappOpenedAt"] == "2027-01-20T15:30:00+00:00"
+
+
+@pytest.mark.criterion("MESSAGING-WHATSAPP-HANDOFF-19")
+def test_two_openings_together_leave_one_record(app, _jwt, _quiet, monkeypatch):
+    """Two requests together: the second read finds nothing, but the first has written the row before its
+    insert. It updates that row and answers 200, not the unique constraint's 500."""
+    from padel_app.models.message_whatsapp_open import MessageWhatsappOpen
+    from padel_app.services import whatsapp_handoff
+
+    ids = _opening_world(app)
+    client = app.test_client()
+    _at(monkeypatch, OPENED_1)
+    assert _open(client, ids, "coach", "text").status_code == 200
+    monkeypatch.setattr(whatsapp_handoff, "_existing", lambda message_id: None)  # the read raced the other insert
+    _at(monkeypatch, OPENED_2)
+    resp = _open(client, ids, "coach", "text")
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    assert resp.get_json()["whatsappOpenedAt"] == "2027-01-20T15:30:00+00:00"
     with app.app_context():
-        assert [(r.opened_by_id, r.opened_at) for r in MessageWhatsappOpen.query.all()] == [(ids["cocoach"], later)]
-    assert _thread(client, ids, "coach")[ids["text"]]["whatsappOpenedAt"] == "2027-01-21T09:00:00+00:00"
+        assert [(r.opened_by_id, r.opened_at) for r in MessageWhatsappOpen.query.all()] == [(ids["coach"], OPENED_2)]

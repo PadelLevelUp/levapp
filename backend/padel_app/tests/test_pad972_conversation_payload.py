@@ -77,3 +77,42 @@ def test_conversation_payload_carries_no_phone(app):
             assert not {k for k in _keys(body) if "phone" in k.lower()}, (who, path)
             for digits in ("911000111", "912000222"):
                 assert digits not in raw.replace(" ", ""), (who, path, digits)
+
+
+@pytest.mark.criterion("MESSAGING-WHATSAPP-HANDOFF-20")
+def test_a_group_conversation_says_it_is_one(app):
+    """The clients decide the action from the payload's own word on the conversation, not from
+    `participantId` (only the first other participant)."""
+    from padel_app.models import Coach, Player, User
+    from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
+    from padel_app.models.conversation_participants import ConversationParticipant
+    from padel_app.models.conversations import Conversation
+
+    with app.app_context():
+        users = [User(name=n, username=f"pad972g_{n}", password="x", status="active") for n in ("coach", "s1", "s2")]
+        db.session.add_all(users)
+        db.session.flush()
+        coach = Coach(user_id=users[0].id)
+        players = [Player(user_id=u.id) for u in users[1:]]
+        db.session.add_all([coach, *players])
+        db.session.flush()
+        db.session.add(Association_CoachPlayer(coach_id=coach.id, player_id=players[0].id))
+        group = Conversation(is_group=True, participant_key=Conversation.build_participant_key([u.id for u in users]))
+        pair = Conversation(is_group=False, participant_key=Conversation.build_participant_key([users[0].id, users[1].id]))
+        db.session.add_all([group, pair])
+        db.session.flush()
+        for uid in (u.id for u in users):
+            db.session.add(ConversationParticipant(conversation_id=group.id, user_id=uid))
+        for uid in (users[0].id, users[1].id):
+            db.session.add(ConversationParticipant(conversation_id=pair.id, user_id=uid))
+        db.session.commit()
+        token = create_access_token(identity=str(users[0].id))
+        ids = {"group": group.id, "pair": pair.id}
+
+    client = app.test_client()
+    headers = {"Authorization": f"Bearer {token}"}
+    for name, want in (("group", True), ("pair", False)):
+        body = client.get(f"/api/app/conversation/{ids[name]}?limit=20", headers=headers).get_json()
+        assert body["isGroup"] is want, name
+    listed = {c["id"]: c["isGroup"] for c in client.get("/api/app/conversations", headers=headers).get_json()["conversations"]}
+    assert listed[ids["group"]] is True

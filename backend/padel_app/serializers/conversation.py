@@ -158,6 +158,9 @@ def serialize_conversation(
         ),
 
         "unreadCount": unread_count,
+        # messaging.whatsapp-handoff criterion 20 (PAD-972): `participantId` is only the first other
+        # participant, so the clients need to know a group as such. Older builds ignore it.
+        "isGroup": bool(conversation.is_group),
     }
 
 def serialize_conversation_detail(
