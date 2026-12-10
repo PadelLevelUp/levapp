@@ -39,7 +39,7 @@ def _switchable(app, *, starts=(LATER,), players=3, capacity=4, auto_entry=False
     EngineSession.query.delete()
     for session in sessions:
         _instance(session).created_at = NOW - timedelta(days=1)
-    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=True)
+    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=True, engine_version="old")  # PAD-944: default is new
     config.invitation_start_timing = {"type": "hours_before", "value": 24}
     config.auto_entry_before_attendance_request = auto_entry
     db.session.add(config)

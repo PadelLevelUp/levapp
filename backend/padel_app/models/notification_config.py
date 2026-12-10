@@ -2,6 +2,15 @@ from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JS
 from sqlalchemy.orm import relationship
 
 from padel_app.sql_db import db
+
+
+def _switched_now_when_new(context):
+    """notifications.config rule 18 (PAD-944): a row inserted on `new` without its switch instant gets now."""
+    if context.get_current_parameters().get("engine_version") == "new":
+        from padel_app.utils.dates import utcnow_naive
+
+        return utcnow_naive()
+    return None
 from padel_app import model
 
 
@@ -269,8 +278,11 @@ class NotificationConfig(db.Model, model.Model):
     auto_notify_enabled = Column(Boolean, default=False, nullable=False)
     # notifications.config rule 18 (PAD-917): which invitation engine runs this coach's classes,
     # 'old' or 'new', and when that last changed (naive UTC). Carried by PAD-916's migration.
-    engine_version = Column(String(3), nullable=False, default="old", server_default="old")
-    engine_switched_at = Column(DateTime, nullable=True)
+    # PAD-944 (notifications.config rule 18): every coach is on the new engine; a row written without one is too.
+    engine_version = Column(String(3), nullable=False, default="new", server_default="new")
+    # Rule 18: `new` is never written without the instant; a row the code writes on `new` by default is
+    # switched as it is written (PAD-944).
+    engine_switched_at = Column(DateTime, nullable=True, default=_switched_now_when_new)
     # notifications.config rule 20 (PAD-917): the new engine's settings no client edits yet. Carried by
     # PAD-916's migration; PAD-917 maps them to EngineSettings.
     max_at_a_time = Column(Integer, nullable=True)

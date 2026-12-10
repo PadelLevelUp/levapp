@@ -176,7 +176,10 @@ def get_or_create_config(coach_id: int, *, on_new_engine: bool = True) -> Notifi
         return config
     from padel_app.utils import dates
 
-    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=False)
+    # Written explicitly: the column defaults to `new` since PAD-944, and this row is `old` unless rule 18
+    # says otherwise (CONFIG-84: a coach from before, with classes, waits on `old` for the operator's switch).
+    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=False, engine_version="old",
+                                engine_switched_at=None)
     if on_new_engine:
         from padel_app.services.engine_switch import _future_occurrences
 

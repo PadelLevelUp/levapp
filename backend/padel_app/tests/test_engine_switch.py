@@ -47,7 +47,7 @@ def _classes(app):
     EngineSession.query.delete()
     for session in (opened, not_opened):          # both existed before the (pinned) switch
         _instance(session).created_at = NOW - timedelta(days=1)
-    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=True)
+    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=True, engine_version="old")  # PAD-944: default is new
     config.invitation_start_timing = {"type": "hours_before", "value": 24}
     db.session.add(config)
     db.session.commit()
@@ -291,7 +291,7 @@ def _three_unopened(app):
     EngineSession.query.delete()
     for session in (opened, a, b):
         _instance(session).created_at = NOW - timedelta(days=1)
-    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=True)
+    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=True, engine_version="old")  # PAD-944: default is new
     config.invitation_start_timing = {"type": "hours_before", "value": 24}
     db.session.add(config)
     db.session.commit()
