@@ -413,6 +413,7 @@
       "invitationSent_other": "Convite enviado a {{count}} alunos",
       "failedSendInvitations": "Falha ao enviar os convites",
       "classStarted": "Esta aula já começou; já não é possível convidar.",
+      "noOpenSpot": "Esta aula não tem vagas abertas.",
       "alreadyInvited": "Já têm um convite em aberto para esta aula: {{names}}",
       "refusedNoOpenSpot": "Sem vaga aberta num lado em que joga: {{names}}",
       "refusedAlreadyInClass": "Já estão na aula: {{names}}",

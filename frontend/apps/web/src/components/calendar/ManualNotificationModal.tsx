@@ -287,9 +287,13 @@ export function ManualNotificationModal({
       onClose();
     } catch (err) {
       // PAD-798 (notifications.manual rule 10): the class started while the picker was open.
-      if ((err as ApiError).response?.data?.code === "CLASS_STARTED") {
+      const code = (err as ApiError).response?.data?.code;
+      if (code === "CLASS_STARTED") {
         toast.error(t("calendar.notify.classStarted"));
         onClose();
+      } else if (code === "NO_OPEN_SPOT") {
+        // MANUAL-20: a full new-engine class refuses the whole send; the picker stays open.
+        toast.error(t("calendar.notify.noOpenSpot"));
       } else {
         toast.error(t("calendar.notify.failedSendInvitations"));
       }
