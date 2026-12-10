@@ -358,6 +358,28 @@ def _invitation_rows(session_ids, now):
             for r in rows]
 
 
+#: Two runs of the engine's one-minute tick: a class younger than this may simply not have been adopted yet.
+UNADOPTED_AFTER = timedelta(minutes=2)
+
+
+def _unadopted(now) -> dict:
+    """admin.engine-health rule 10 ``unadopted`` (PAD-944 review, ADMIN-ENGINE-HEALTH-41): the classes the adoption
+    run keeps failing on. Its own selection (``engine_switch._future_occurrences``) for every coach with a
+    configuration row, older than two ticks (no creation time counts as old); ids and starts only."""
+    from padel_app.models import NotificationConfig
+    from padel_app.services.engine_switch import _future_occurrences
+
+    cutoff = now - UNADOPTED_AFTER
+    found = []
+    for (coach_id,) in db.session.query(NotificationConfig.coach_id).order_by(NotificationConfig.coach_id).all():
+        found += [(inst, coach_id) for inst in _future_occurrences(coach_id, now)
+                  if inst.created_at is None or inst.created_at <= cutoff]
+    found.sort(key=lambda pair: (pair[0].start_datetime, pair[0].id))
+    return {"count": len(found),
+            "classes": [{"lessonInstanceId": inst.id, "coachId": coach_id, "start": inst.start_datetime.isoformat()}
+                        for inst, coach_id in found[:20]]}
+
+
 def _engine(now) -> dict | None:
     """admin.engine-health rule 10: the new engine's block, absent while no coach is on ``new``."""
     from padel_app import scheduler as sched
@@ -420,6 +442,7 @@ def _engine(now) -> dict | None:
                 DeliveryIncident.kind == SESSION_FAILED,
                 DeliveryIncident.created_at >= now - timedelta(hours=24)).count(),
         },
+        "unadopted": _unadopted(now),
     }
 
 

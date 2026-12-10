@@ -142,7 +142,7 @@ def test_join_requests_and_the_coachs_side_give_the_neutral_answer(app, client):
     db.session.commit()
     assert _refused(decide_join_request_service, row.id, coach, accept=True, now=NOW) == (409, "class_closed")
     db.session.expire_all()
-    assert db.session.get(ClassJoinRequest, row.id).status in ("pending", "superseded")
+    assert db.session.get(ClassJoinRequest, row.id).status == "pending"       # may still be adopted, then accepted
     assert Presence.query.filter_by(lesson_instance_id=inst.id, player_id=int(other)).first() is None
 
     set_presence_side(coach, db.session.get(LessonInstance, int(session)), int(regular), "left")
@@ -187,6 +187,36 @@ def test_enrolment_and_the_sheet_write_only_the_presence(app, client, monkeypatc
     assert Presence.query.filter_by(lesson_instance_id=inst.id, player_id=int(regular)).one().status == "present"
     assert db.session.get(Vacancy, vacancy_id).status == "open"          # neither closed nor reconciled
     assert _written(session)[2] is False
+
+
+@pytest.mark.criterion("NOTIFICATIONS-CONFIG-98")
+def test_a_semi_automatic_sheet_save_that_clears_an_absence_answers_200(app, client):
+    """PAD-944 review: the cleared-absence re-derivation needs a session; without one the save answers 200 and
+    is written, never the recompute's 409 after the write."""
+    from padel_app.models.coaches import Coach
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.models.notification_config import NotificationConfig
+    from padel_app.models.presences import Presence
+
+    store, session, regular, other, coach_user = _no_session(app)
+    coach_id = Coach.query.filter_by(user_id=coach_user).one().id
+    config = NotificationConfig.query.filter_by(coach_id=coach_id).one()
+    config.auto_notify_enabled, config.invitation_mode = True, "semi_automatic"
+    inst = db.session.get(LessonInstance, int(session))
+    Presence.query.filter_by(lesson_instance_id=inst.id, player_id=int(regular)).one().status = "absent"
+    db.session.commit()
+    before = _written(session)
+
+    headers = {"Authorization": f"Bearer {create_access_token(identity=str(coach_user))}"}
+    res = client.post("/api/app/class_instance/presences/confirm", headers=headers,
+                      json={"classInstance": {"id": f"lessoninstance-{inst.id}", "originalId": inst.id,
+                                              "parentClassId": inst.lesson_id},
+                            "presences": [{"playerId": int(regular), "clear": True}]})
+    assert res.status_code == 200, res.get_data(as_text=True)
+    assert (res.get_json()["approvalBundle"], res.get_json()["cleared"]) == (None, [int(regular)])
+    db.session.expire_all()
+    assert Presence.query.filter_by(lesson_instance_id=inst.id, player_id=int(regular)).one().status != "absent"
+    assert _written(session) == before
 
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-99")

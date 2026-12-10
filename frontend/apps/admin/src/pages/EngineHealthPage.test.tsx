@@ -238,4 +238,27 @@ describe("Engine health page, the new engine's block (PAD-920)", () => {
     await waitFor(() => expect(screen.getByTestId("admin-eh-vacancies-open")).toHaveTextContent("8"));
     expect(screen.queryByTestId("admin-eh-engine")).toBeNull();
   });
+
+  it("[ADMIN-ENGINE-HEALTH-41] shows the classes the adoption keeps failing on as a red item", async () => {
+    storeSession("tok", { email: "sup@levapp.app", role: "support", roleId: 3, expiresAt: new Date(Date.now() + 3600_000).toISOString() });
+    window.history.pushState({}, "", "/engine-health");
+    const unadopted = { count: 2, classes: [
+      { lessonInstanceId: 812, coachId: 2, start: "2026-12-11T19:00:00" },
+      { lessonInstanceId: 815, coachId: 8, start: "2026-12-12T09:00:00" },
+    ] };
+    mockFetch({ ...HEALTH, engine: { ...ENGINE, unadopted } });
+    const { unmount } = render(<App />);
+    await waitFor(() => expect(screen.getByTestId("admin-eh-engine-unadopted-count")).toHaveTextContent(/2 (with no engine session|sem sessão do motor)/));
+    expect(screen.getByTestId("admin-eh-engine-unadopted-count").firstElementChild?.className).toMatch(/destructive/);
+    expect(screen.getByTestId("admin-eh-engine-unadopted-812")).toHaveTextContent(/812 · (coach|treinador) 2 · 2026-12-11T19:00:00/);
+    expect(screen.getByTestId("admin-eh-engine-unadopted-815")).toBeInTheDocument();
+    unmount();
+
+    mockFetch({ ...HEALTH, engine: { ...ENGINE, unadopted: { count: 0, classes: [] } } });
+    render(<App />);
+    fireEvent.click(await screen.findByTestId("admin-eh-refresh"));
+    await waitFor(() => expect(screen.getByTestId("admin-eh-engine-unadopted-count")).toHaveTextContent(/none|nenhuma/));
+    expect(screen.getByTestId("admin-eh-engine-unadopted-count").firstElementChild?.className).not.toMatch(/destructive/);
+    expect(screen.queryByTestId("admin-eh-engine-unadopted-classes")).toBeNull();
+  });
 });

@@ -3,7 +3,10 @@ nothing arms any more are removed from the job store at boot, by id prefix, befo
 
 Their runners are gone (the lesson-date reminder and invitation start, their follow-ups, the late ask), so a
 stored row naming one could not be restored: APScheduler would log an ERROR and drop it on its first read.
-The families still armed by kept code (a class's own ``reminder_<id>``, ``pastdue_<id>``) stay.
+PAD-944 review: the one-shot families whose runners waves 3a/3b deleted (``decline_next_``, ``approval_now_``,
+``invite_now_``, ``pastdue_``) go the same way (CONFIG-93), and a class's own ``reminder_<id>`` /
+``invite_start_<id>``, which only the E2E debug route still arms, go too unless ``E2E_DEBUG_ENDPOINTS`` is on
+(CONFIG-100). The live jobs stay.
 """
 import logging
 import pickle
@@ -16,8 +19,10 @@ from padel_app import scheduler as sched_mod
 from padel_app.tests.test_pad695_worker_role import boot  # noqa: F401 — the real init_scheduler on SQLite
 
 RETIRED = ("reminder_lesson_5_2026-12-20", "reminder_lesson_5_2026-12-20_retry_1797000000",
-           "invite_start_lesson_5_2026-12-20", "ask_7_9_1797000000")
-KEPT = ("reminder_7", "pastdue_7", "reminder_lesson")      # the last is not one of the families: no date part
+           "invite_start_lesson_5_2026-12-20", "ask_7_9_1797000000",
+           "decline_next_12_34", "approval_now_7", "invite_now_7", "pastdue_7")
+DEBUG_ONLY = ("reminder_7", "invite_start_7", "reminder_7_retry_1797000000")
+KEPT = ("engine_tick", "read_push_receipts", "retention_sweep")
 
 
 def _placeholder():
@@ -36,7 +41,7 @@ def _seed(url):
     store = SQLAlchemyJobStore(url=url)
     store.start(owner, "default")
     later = datetime.now(timezone.utc) + timedelta(hours=1)
-    for job_id in RETIRED + KEPT:
+    for job_id in RETIRED + DEBUG_ONLY + KEPT:
         store.add_job(Job(owner, id=job_id, func=_placeholder, trigger=DateTrigger(run_date=later),
                           executor="default", args=(), kwargs={}, name=job_id, misfire_grace_time=60,
                           coalesce=True, max_instances=1, next_run_time=later))
@@ -67,9 +72,25 @@ def test_a_boot_that_runs_the_jobs_removes_the_retired_class_jobs(boot, monkeypa
         _app, sched, _ = boot(ROLE="api", WORKER_SPLIT="off")
         stored = {job.id for job in sched.get_jobs()}                       # reads every stored job
 
-    assert not _stored_ids(db_path) & set(RETIRED)
+    assert not _stored_ids(db_path) & set(RETIRED + DEBUG_ONLY)
     assert set(KEPT) <= stored
     assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
+@pytest.mark.criterion("NOTIFICATIONS-CONFIG-100")
+def test_with_the_e2e_switch_on_a_class_s_own_jobs_stay(boot, monkeypatch, caplog):  # noqa: F811
+    """The E2E specs that still arm a class's reminder through the debug route keep it across a boot."""
+    monkeypatch.setenv("E2E_DEBUG_ENDPOINTS", "1")
+    monkeypatch.setattr(sched_mod, "_start_push_drainer", lambda app: None)
+    monkeypatch.setattr(sched_mod, "_start_scheduler_leadership", lambda app, s: sched_mod._become_runner(app, s))
+    db_path = _seed(boot.url)
+
+    with caplog.at_level(logging.ERROR, logger="apscheduler"):
+        _app, sched, _ = boot(ROLE="api", WORKER_SPLIT="off")
+        stored = {job.id for job in sched.get_jobs()}
+
+    assert not _stored_ids(db_path) & set(RETIRED)
+    assert set(DEBUG_ONLY + KEPT) <= stored
 
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-93")
@@ -89,7 +110,7 @@ def test_the_in_memory_store_is_swept_by_id(app):
     sched.start(paused=True)
     try:
         later = datetime.now(timezone.utc) + timedelta(hours=1)
-        for job_id in RETIRED + KEPT:
+        for job_id in RETIRED + DEBUG_ONLY + KEPT:
             sched.add_job(_placeholder, "date", run_date=later, id=job_id)
         sched_mod._remove_retired_job_families(sched, logging.getLogger("test"))
         assert {job.id for job in sched.get_jobs()} == set(KEPT)

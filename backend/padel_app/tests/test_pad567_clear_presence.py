@@ -261,9 +261,15 @@ def test_clearing_an_absence_in_semi_auto_recomputes_the_suggestions(client, app
     from padel_app.models.notification_config import NotificationConfig
 
     with app.app_context():
+        from padel_app.models.lesson_instances import LessonInstance
+        from padel_app.tests.seed_helpers import _on_engine
+
         db.session.add(NotificationConfig(coach_id=ids["coach_id"], auto_notify_enabled=True,
                                           invitation_mode="semi_automatic"))
         db.session.commit()
+        # PAD-944 review (notifications.config rule 18, CONFIG-98): the re-derivation needs the class's engine
+        # session; a class with none answers the save with no re-derivation.
+        _on_engine(db.session.get(LessonInstance, iid), ids["coach_id"])
     assert _post(client, app, ids, iid, [{"playerId": ids["student_id"], "status": "absent",
                                           "justification": "justified"}]).status_code == 200
     with patch("padel_app.services.replacement_approval_service.recompute_suggestions",

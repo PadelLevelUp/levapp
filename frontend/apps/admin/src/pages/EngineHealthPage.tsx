@@ -141,6 +141,28 @@ function EngineBlock({ engine }: { engine: EngineHealthEngine }) {
             <Stat label={t(`${k}.tick.failures`)} value={engine.tick.sessionFailures24h} testId="admin-eh-engine-tick-failures" />
           </div>
         </section>
+        {engine.unadopted && (
+          // Rule 10 (PAD-944 review, ADMIN-ENGINE-HEALTH-41): a class with no session gets the neutral answers until adopted.
+          <section data-testid="admin-eh-engine-unadopted">
+            <h3 className="mb-2 text-xs font-medium text-muted-foreground">{t(`${k}.unadopted.title`)}</h3>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span data-testid="admin-eh-engine-unadopted-count">
+                <Badge tone={engine.unadopted.count > 0 ? "destructive" : "success"}>
+                  {engine.unadopted.count > 0 ? t(`${k}.unadopted.count`, { count: engine.unadopted.count }) : t(`${k}.unadopted.none`)}
+                </Badge>
+              </span>
+            </div>
+            {engine.unadopted.classes.length > 0 && (
+              <ul className="mt-2 space-y-1 text-sm" data-testid="admin-eh-engine-unadopted-classes">
+                {engine.unadopted.classes.map((c) => (
+                  <li key={c.lessonInstanceId} data-testid={`admin-eh-engine-unadopted-${c.lessonInstanceId}`}>
+                    <code className="text-xs">{c.lessonInstanceId}</code> · {t(`${k}.unadopted.coach`)} {c.coachId} · {c.start}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
       </div>
     </Card>
   );
