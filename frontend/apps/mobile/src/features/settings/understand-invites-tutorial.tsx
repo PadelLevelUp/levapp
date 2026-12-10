@@ -239,7 +239,18 @@ export function UnderstandInvitesTutorial() {
               {simulationQuery.data && (
                 // PAD-920 (settings.tutorials NT1–NT4): a new-engine session's answer is per spot type.
                 isNewEngineSimulation(simulationQuery.data) ? (
-                  <NewEngineResults simulation={simulationQuery.data} displayName={displayName} />
+                  <NewEngineResults
+                    simulation={simulationQuery.data}
+                    displayName={displayName}
+                    lookup={
+                      request && (
+                        <>
+                          <Separator />
+                          <Lookup request={request} />
+                        </>
+                      )
+                    }
+                  />
                 ) : (
                   <SimulationResults simulation={simulationQuery.data} request={request} />
                 )
