@@ -23,14 +23,19 @@ onFlowComplete:
     timeout: 15000
 - tapOn:
     id: "settings-nav-notifications"
-# iOS (PAD-512 suite, 10 Dec): the restrictions sit below Auto-invite, reminders, eligibility and
-# open spots, off screen; Maestro on iOS lists only what is on screen, so an in-place wait never
-# sees the header. Scroll to it, centred.
+# PAD-944: the seed's coach is on the new engine, whose controls (notifications.config rule 20,
+# CONFIG-72) sit above this section, so the header is below the fold: wait for the screen, then scroll.
+# iOS (PAD-512, 10 Dec): Maestro on iOS lists only what is on screen and counts a clipped element as
+# visible, so the scroll is centred or the tap at the header's hidden centre misses.
+- extendedWaitUntil:
+    visible:
+      id: "settings-auto-invite"
+    timeout: 15000
 - scrollUntilVisible:
     element:
       id: "settings-restrictions-header"
     direction: DOWN
-    timeout: 20000
+    timeout: 30000
     centerElement: true
 - tapOn:
     id: "settings-restrictions-header"
@@ -141,14 +146,19 @@ onFlowComplete:
     timeout: 10000
 - tapOn:
     id: "settings-nav-notifications"
-# iOS (PAD-512 suite, 10 Dec): the restrictions sit below Auto-invite, reminders, eligibility and
-# open spots, off screen; Maestro on iOS lists only what is on screen, so an in-place wait never
-# sees the header. Scroll to it, centred.
+# PAD-944: the seed's coach is on the new engine, whose controls (notifications.config rule 20,
+# CONFIG-72) sit above this section, so the header is below the fold: wait for the screen, then scroll.
+# iOS (PAD-512, 10 Dec): Maestro on iOS lists only what is on screen and counts a clipped element as
+# visible, so the scroll is centred or the tap at the header's hidden centre misses.
+- extendedWaitUntil:
+    visible:
+      id: "settings-auto-invite"
+    timeout: 15000
 - scrollUntilVisible:
     element:
       id: "settings-restrictions-header"
     direction: DOWN
-    timeout: 20000
+    timeout: 30000
     centerElement: true
 - tapOn:
     id: "settings-restrictions-header"

@@ -1147,6 +1147,12 @@ toaster shows one toast at a time). A save with no notice keeps the usual descri
 toast names the failed part as before and carries the notice after it.
 test: `frontend/apps/web/src/pages/SettingsPage.engineNotice.test.tsx` › `the notice is the description of the one Settings saved toast` (+2 more)
 
+#### NOTIFICATIONS-CONFIG-103: The coach's "Notificações automáticas" description says it covers reminders and invitations on all classes (rule 2, PAD-973)
+- **Given** a coach on web or iOS Settings, in Portuguese or English
+- **Then** the description under the "Notificações automáticas" switch says it is the automatic reminders and invitations for all the coach's classes, and that off the app sends nothing on its own
+- **And** it does not say it is about when attendance is confirmed
+test: `frontend/apps/web/src/components/calendar/pad973-switch-copy.test.ts` › `[NOTIFICATIONS-CONFIG-103] the coach switch says reminders and invitations on all classes`
+
 ### Decided
 - **A students'-list member skipped by the same-day restriction (rule 6e; PAD-958): rule 6e stands (the owner,
   9 Dec 2026).** The waiting list is not a bypass of the same-day restriction; nothing is built, and the
