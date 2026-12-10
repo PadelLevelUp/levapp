@@ -1773,16 +1773,6 @@ export type ClassWaitingListScopeRequest =
   | { scope: 'period'; classes: number }
   | { scope: 'period'; expiresOn: string };
 
-export interface NotificationEventItem {
-  id: string;
-  type: 'manual' | 'auto';
-  roundNumber: number;
-  status: 'sent' | 'confirmed' | 'expired' | 'queued';
-  createdAt: string;
-  lessonInstance: { id: string; title: string | null; startDatetime: string | null };
-  player: { id: string; name: string | null };
-}
-
 export type Phase =
   | "idle"
   | "selecting"

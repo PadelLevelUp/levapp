@@ -15,9 +15,7 @@ import type {
   EligibilityImpact,
   InviteSimulation,
   InviteSimulationRequest,
-  MessageTemplates,
   NotificationConfig,
-  NotificationEventItem,
   StandingWaitingListEntry,
   StudentGroup,
 } from "@levelup/types";
@@ -74,15 +72,6 @@ export async function checkEligibility(
     playerIds,
   });
   return { ineligible: res.data?.ineligible ?? [] };
-}
-
-export async function toggleLessonNotifications(
-  model: string,
-  originalId: string,
-  date: string
-): Promise<{ notificationsEnabled: boolean }> {
-  const res = await getApi().post("/app/notify/toggle_class", { model, originalId, date });
-  return res.data;
 }
 
 /**
@@ -159,11 +148,6 @@ export async function checkAvailabilityConflicts(
     playerIds,
   });
   return res.data?.blocked ?? [];
-}
-
-export async function getNotificationActivity(): Promise<NotificationEventItem[]> {
-  const res = await getApi().get("/app/notify/activity");
-  return res.data;
 }
 
 export async function getNotificationGroups(
@@ -286,11 +270,6 @@ export async function respondToWaitingList(
   alreadyWaiting?: boolean;
 }> {
   const res = await getApi().post("/app/notify/respond_waiting_list", { lessonInstanceId, action });
-  return res.data;
-}
-
-export async function updateMessageTemplates(templates: Partial<MessageTemplates>): Promise<NotificationConfig> {
-  const res = await getApi().post("/app/notify/config", { messageTemplates: templates });
   return res.data;
 }
 
