@@ -23,6 +23,7 @@ The notifications domain.
   notification while the app is open, web and iOS, with one per-user switch
 - `notifications.invite-simulation` — implemented — read-only dry run of the engine for a hypothetical
   vacancy, stage-tagged so it can explain who is invited and why; feeds `settings.tutorials`
+- `notifications.waiting-list-owner-rules` — draft (PAD-669: the owner's five waiting-list rules against the new engine; stops for review)
 - The redesigned engine (PAD-899, plan `docs/plans/invitation-engine-redesign.md`), all draft until
   it ships; the rules of `notifications.invitations` and `notifications.waiting-list` it replaces
   are marked in those specs:
