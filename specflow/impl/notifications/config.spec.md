@@ -1204,7 +1204,7 @@ Given a listed session and old-engine jobs still armed, when the cutover pass's 
 owners raises, then the failure is logged, the session's tick and the outbox still run, and the database
 session is usable afterwards.
 
-#### NOTIFICATIONS-CONFIG-89: The old engine's global jobs are neither registered nor left in the job store (rule 18)
+#### NOTIFICATIONS-CONFIG-101: The old engine's global jobs are neither registered nor left in the job store (rule 18)
 Given a job store holding `process_batches`, `extend_schedule_window` and `extend_schedule_window_catchup`,
 stored by an earlier version whose functions no longer exist, when a process boots and becomes the one
 running the jobs, then none of the three ids is in the store, the job store logs no error about a job it
