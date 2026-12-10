@@ -22,12 +22,22 @@
  * original config afterwards — the seed DB is shared with every other spec.
  */
 
-import { engineTick } from "../helpers/engine";
 import { test, expect, type Page, type APIRequestContext } from "@playwright/test";
 import { loginAsStudent } from "../helpers/auth";
 import { openCalendar } from "../helpers/navigation";
 import { findClassOnCalendar } from "../helpers/calendar-navigation";
 import { API_APP, API_AUTH } from "../helpers/api";
+import { dayEvents, removeClassesOnDay } from "../helpers/cleanup";
+import { engineTick, restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
+
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: the real switch first and
+// back after, as new-engine-bubble does (switching an already-switched coach adopts only what is due).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
 
 const CLASS_TITLE = "E2E Academy Class";
 const API_BASE = API_APP;
@@ -117,7 +127,7 @@ async function resetStudentPresence(request: APIRequestContext, coachT: string) 
   expect(res.ok(), "debug reset_presence should succeed").toBe(true);
 }
 
-async function presenceForStudent(request: APIRequestContext, coachT: string) {
+async function presenceForStudent(request: APIRequestContext, coachT: string, instanceId: number = INSTANCE_ID) {
   const playersRes = await request.get(`${API_BASE}/players`, {
     headers: { Authorization: `Bearer ${coachT}` },
   });
@@ -127,12 +137,69 @@ async function presenceForStudent(request: APIRequestContext, coachT: string) {
   );
   expect(student, "seeded student should exist").toBeDefined();
 
-  const presRes = await request.get(`${API_BASE}/lesson_instance/${INSTANCE_ID}/presences`, {
+  const presRes = await request.get(`${API_BASE}/lesson_instance/${instanceId}/presences`, {
     headers: { Authorization: `Bearer ${coachT}` },
   });
   expect(presRes.ok()).toBe(true);
   const presences = await presRes.json();
   return presences.find((p: any) => p.playerId === student.id);
+}
+
+/** PAD-944: a one-off class of e2e-student's own, five days out, never asked about. The seeded academy class
+ *  carries a voided reminder attempt (seed.py, PAD-570: "asked" counts any attempt), and the new engine
+ *  records a No as proactive only before the student was asked (attendance.confirm rules 10-11;
+ *  engine_store's Absence), so the two proactive tests decline a class with no attempt. Five days out is
+ *  also outside the 24 h invitation window, so US-73-04's "nobody invited yet" holds. */
+const OWN_CLASS_TITLE = "E2E Proactive Own Class";
+
+function inDays(n: number): string {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+type OwnClass = { model: string; originalId: string; date: string; day: string };
+
+/** Creates the own class with e2e-student and one filler; returns its calendar ref (a one-off class is a
+ *  Lesson until its occurrence exists; the decline route resolves the ref and materialises it, as
+ *  pad672-join-side declines one). */
+async function createOwnClass(request: APIRequestContext, coachT: string): Promise<OwnClass> {
+  const auth = { Authorization: `Bearer ${coachT}` };
+  const rosterRes = await request.get(`${API_BASE}/coach_players`, { headers: auth });
+  const roster = (await rosterRes.json()) as Array<{ playerId: number; name: string; levelId: number | null }>;
+  const student = roster.find((p) => p.name === "E2E Student");
+  const filler = roster.find((p) => p.name.startsWith("Filler Player"));
+  expect(student && filler, "the seeded student and a filler are on the roster").toBeTruthy();
+  const day = inDays(5);
+  const added = await request.post(`${API_BASE}/add_class`, {
+    headers: auth,
+    data: {
+      name: OWN_CLASS_TITLE, classType: "academy", date: day, startTime: "18:00", endTime: "19:00",
+      isRecurring: false, notificationsEnabled: true, maxPlayers: 4, levelId: student!.levelId,
+      playerIds: [student!.playerId, filler!.playerId],
+    },
+  });
+  expect(added.ok(), `add_class: ${added.status()} ${await added.text()}`).toBeTruthy();
+  const event = (await dayEvents(request, auth, day)).find((e) => e.title === OWN_CLASS_TITLE);
+  expect(event, "the own class is on the coach's day").toBeTruthy();
+  return { model: event!.model, originalId: String(event!.originalId), date: event!.date, day };
+}
+
+/** The own class's occurrence id, once the decline has materialised it. */
+async function ownInstanceId(request: APIRequestContext, coachT: string, own: OwnClass): Promise<number> {
+  const event = (await dayEvents(request, { Authorization: `Bearer ${coachT}` }, own.day)).find(
+    (e) => e.title === OWN_CLASS_TITLE,
+  );
+  expect(event?.model, "the decline materialised the occurrence").toBe("LessonInstance");
+  return Number(event!.originalId);
+}
+
+/** The own class's decline: by its calendar ref, the way pad672-join-side declines a one-off class. */
+const ownDecline = (own: OwnClass) => ({ model: own.model, originalId: own.originalId, date: own.date });
+
+async function removeOwnClass(request: APIRequestContext, coachT: string, day: string) {
+  await removeClassesOnDay(request, { Authorization: `Bearer ${coachT}` }, day, (e) => e.title === OWN_CLASS_TITLE);
 }
 
 /** The student's own view of the class-instance payload. */
@@ -156,12 +223,12 @@ test("US-73-01: declining before the reminder instant is classified proactive an
   const studentT = await studentToken(request);
   const previous = await setReminderHoursBefore(request, coachT, 1);
 
+  const own = await createOwnClass(request, coachT);
   try {
-    await resetStudentPresence(request, coachT);
 
     const res = await request.post(`${API_BASE}/notify/cancel_attendance`, {
       headers: { Authorization: `Bearer ${studentT}` },
-      data: { lessonInstanceId: INSTANCE_ID },
+      data: ownDecline(own),
     });
     expect(res.ok(), "proactive decline should succeed").toBe(true);
     const json = await res.json();
@@ -172,7 +239,7 @@ test("US-73-01: declining before the reminder instant is classified proactive an
 
     // Rule 13 — auto-justified absence, the exact state a reminder decline writes.
     // Rule 12 — proactive is never late.
-    const presence = await presenceForStudent(request, coachT);
+    const presence = await presenceForStudent(request, coachT, await ownInstanceId(request, coachT, own));
     expect(presence).toBeDefined();
     expect(presence.status).toBe("absent");
     // PAD-944: the seed's coach is on the new engine, which never writes a justification (owner ruling D4,
@@ -181,7 +248,7 @@ test("US-73-01: declining before the reminder instant is classified proactive an
     expect(presence.lateCancellation).toBe(false);
   } finally {
     await restoreReminderTiming(request, coachT, previous);
-    await resetStudentPresence(request, coachT);
+    await removeOwnClass(request, coachT, own.day);
   }
 });
 
@@ -275,8 +342,8 @@ test("US-73-04: a proactive decline frees the spot immediately without inviting 
     data: { autoNotifyEnabled: true },
   });
 
+  const own = await createOwnClass(request, coachT);
   try {
-    await resetStudentPresence(request, coachT);
 
     const weekOf = async (t: string) => {
       const res = await request.get(`${API_BASE}/calendar?from=${CAL_FROM}&to=${CAL_TO}`, {
@@ -285,17 +352,17 @@ test("US-73-04: a proactive decline frees the spot immediately without inviting 
       expect(res.ok(), "calendar should load").toBe(true);
       const events = await res.json();
       return events.find(
-        (e: any) => e.title === CLASS_TITLE || e.name === CLASS_TITLE,
+        (e: any) => e.title === OWN_CLASS_TITLE || e.name === OWN_CLASS_TITLE,
       );
     };
 
     const eventBefore = await weekOf(coachT);
-    expect(eventBefore, "seeded class must be on the coach's calendar").toBeDefined();
+    expect(eventBefore, "the own class must be on the coach's calendar").toBeDefined();
     const filledBefore = eventBefore.participantCount ?? 0;
     expect(filledBefore, "the student occupies a spot before declining").toBeGreaterThan(0);
 
     const before = await request.post(
-      `${API_BASE}/class_instance?model=LessonInstance&id=${INSTANCE_ID}`,
+      `${API_BASE}/class_instance?model=${own.model}&id=${own.originalId}&date=${own.date}`,
       { headers: { Authorization: `Bearer ${coachT}` }, data: {} },
     );
     const beforeJson = await before.json();
@@ -303,12 +370,13 @@ test("US-73-04: a proactive decline frees the spot immediately without inviting 
 
     const declineRes = await request.post(`${API_BASE}/notify/cancel_attendance`, {
       headers: { Authorization: `Bearer ${studentT}` },
-      data: { lessonInstanceId: INSTANCE_ID },
+      data: ownDecline(own),
     });
     expect(declineRes.ok()).toBe(true);
     expect((await declineRes.json()).proactive).toBe(true);
 
-    const presence = await presenceForStudent(request, coachT);
+    const ownId = await ownInstanceId(request, coachT, own);
+    const presence = await presenceForStudent(request, coachT, ownId);
     expect(presence.status).toBe("absent");
 
     // "A vaga é aberta imediatamente": the freed spot is visible through the very
@@ -317,11 +385,11 @@ test("US-73-04: a proactive decline frees the spot immediately without inviting 
     expect(eventAfter.participantCount).toBe(filledBefore - 1);
 
     // ...but invitation TIMING is unchanged. The invitation-start window (24h
-    // before start by default) has not been reached for a class ~a week out, so
+    // before start by default) has not been reached for a class five days out, so
     // nobody has been invited yet even though the vacancy is already open and
     // auto-notify is on.
     const after = await request.post(
-      `${API_BASE}/class_instance?model=LessonInstance&id=${INSTANCE_ID}`,
+      `${API_BASE}/class_instance?model=LessonInstance&id=${ownId}`,
       { headers: { Authorization: `Bearer ${coachT}` }, data: {} },
     );
     const afterJson = await after.json();
@@ -331,7 +399,7 @@ test("US-73-04: a proactive decline frees the spot immediately without inviting 
     // process_rounds tick is retired).
     engineTick();
     const afterTick = await request.post(
-      `${API_BASE}/class_instance?model=LessonInstance&id=${INSTANCE_ID}`,
+      `${API_BASE}/class_instance?model=LessonInstance&id=${ownId}`,
       { headers: { Authorization: `Bearer ${coachT}` }, data: {} },
     );
     expect(((await afterTick.json()).invitations ?? []).length).toBe(invitesBefore);
@@ -341,7 +409,7 @@ test("US-73-04: a proactive decline frees the spot immediately without inviting 
       data: { autoNotifyEnabled: autoBefore },
     });
     await restoreReminderTiming(request, coachT, previous);
-    await resetStudentPresence(request, coachT);
+    await removeOwnClass(request, coachT, own.day);
   }
 });
 
