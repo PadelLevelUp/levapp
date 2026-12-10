@@ -174,3 +174,18 @@ def test_an_edit_that_raises_still_plans_what_its_requests_wrote(app, quiet_io):
     with counting, patch.object(lesson_service, "_edit_class_service", raising), pytest.raises(RuntimeError):
         _edit(app, "LessonInstance", dates[1], (start + timedelta(weeks=1)).date(), "future", _series_edit(start)(pids))
     assert runs == Counter({d: 1 for d in dates[1:]}), runs          # each date the requests reached, once
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-PLANNING-51")
+def test_a_single_date_edit_plans_no_other_class(app, quiet_io):
+    pids, start, dates, _ = _class(app, "e")
+    _other_pids, _other_start, other_dates, other_lesson = _class(app, "f")
+    assert dates[1] == other_lesson, (dates, other_lesson)   # the collision this test is about: occurrence id == lesson id
+
+    runs, counting = _counting()
+    with counting:
+        result, status = _edit(app, "LessonInstance", dates[1], (start + timedelta(weeks=1)).date(), "single",
+                               {"startTime": (start + timedelta(minutes=30)).strftime("%H:%M"),
+                                "endTime": (start + timedelta(minutes=90)).strftime("%H:%M")})
+    assert status in (200, 201), result
+    assert not set(runs) & set(other_dates), runs

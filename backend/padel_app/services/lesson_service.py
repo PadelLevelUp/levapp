@@ -1893,7 +1893,7 @@ def edit_class_service(data):
 
     db.session.expire_all()
     seen = set()
-    candidates = _future_occurrences([lesson_id, result.get("id") if isinstance(result, dict) else None])
+    candidates = _future_occurrences([lesson_id, _edited_lesson_id(result, _lesson)])
     candidates += [i for i in (LessonInstance.query.get(k) for k in free_before) if i is not None]
     from padel_app.services.engine_switch import engine_for
     from padel_app.services.notification_service import _instance_is_over
@@ -1918,6 +1918,18 @@ def edit_class_service(data):
             _log_exception("PAD-552: vacancies after the edit of instance %s failed", inst.id)
     _replan_once(deferred)
     return result, status
+
+
+def _edited_lesson_id(result, lesson):
+    """The lesson a "this and future" edit forked to (``result["id"]``), or None. A single-date edit answers with
+    the occurrence's id, which is no lesson id: it counts only when it names a lesson of the edited class's series
+    (engine-planning rule 1a, PLANNING-51), so another class's dates are never planned."""
+    rid = result.get("id") if isinstance(result, dict) else None
+    if rid is None or lesson is None:
+        return None
+    other = Lesson.query.get(rid)
+    series = lesson.series_id or lesson.id
+    return rid if other is not None and (other.series_id or other.id) == series else None
 
 
 def _replan_once(sessions) -> None:
