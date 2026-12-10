@@ -356,7 +356,12 @@ def serialize_class_instance(obj, viewer_player_id=None, occurrence_date=None) -
                 "overriddenFields": overridden_fields_for(obj),
                 "presences": presences,
                 # PAD-918 (calendar.event-detail ND1-ND3): a new-engine session reads the engine's rows.
-                "invitations": engine_invitees(obj) if on_new_engine else [
+                # calendar.event-detail ND4 (CALENDAR-EVENT-DETAIL-50): a student viewer gets only their own
+                # row, on the new engine as the old query below does; a coach gets every invitee.
+                "invitations": [
+                    i for i in engine_invitees(obj)
+                    if not is_student or str(i["playerId"]) == str(viewer_player_id)
+                ] if on_new_engine else [
                     {
                         "id": ev.id,
                         "playerId": str(ev.player_id),

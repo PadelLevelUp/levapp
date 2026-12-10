@@ -107,6 +107,23 @@ def _cached(key, compute):
     return cache[key]
 
 
+#: engine-planning rule 1a: the sessions a class edit's requests would have planned, planned once after the edit.
+_DEFER_PLANS: "contextvars.ContextVar[set | None]" = contextvars.ContextVar("engine_deferred_plans", default=None)
+#: Rule 1a: a test-only switch; false plans on every request as before (PLANNING-49's with-and-without comparison).
+DEFER_PLANS_ENABLED = True
+
+
+@contextlib.contextmanager
+def deferred_plans():
+    """engine-planning rule 1a: while open, a session the engine would plan is recorded instead (``plans`` says no);
+    the caller plans the recorded sessions once when it closes. Requests still apply their own effects."""
+    token = _DEFER_PLANS.set(set() if DEFER_PLANS_ENABLED else None)
+    try:
+        yield _DEFER_PLANS.get() if DEFER_PLANS_ENABLED else set()
+    finally:
+        _DEFER_PLANS.reset(token)
+
+
 #: Rule 23: the ``app_settings`` row holding the time of the run's last ``mark_asking`` (naive UTC, ISO).
 LAST_MARK_KEY = "engine_last_mark_at"
 
@@ -482,7 +499,12 @@ class TableStore:
         rows = (db.session.query(EngineSession.coach_id, LessonInstance)
                 .join(LessonInstance, LessonInstance.id == EngineSession.lesson_instance_id)
                 .filter(EngineSession.lesson_instance_id == int(session)).all())
-        return any(fills for _, fills in self._switched_on(rows))
+        fills = any(fills for _, fills in self._switched_on(rows))
+        deferred = _DEFER_PLANS.get()
+        if fills and deferred is not None:      # engine-planning rule 1a: planned once, after the class edit
+            deferred.add(str(session))
+            return False
+        return fills
 
     def has_session(self, session: str) -> bool:
         from padel_app.models import EngineSession

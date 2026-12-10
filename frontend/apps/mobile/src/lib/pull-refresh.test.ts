@@ -80,6 +80,16 @@ describe("the screens' pull wiring (rules 1, 5)", () => {
       /refreshing=\{sheetPull\.refreshing\}\s*onRefresh=\{sheetPull\.onRefresh\}/
     );
   });
+
+  it("[CLIENT-PULL-TO-REFRESH-10] the sheet's list hands an unfinished drag to its pull on Android (nested scrolling)", () => {
+    const sheet = read("src/features/presences/ValidateClassesSheet.tsx");
+    // The list's own <ScrollView …> props: from its ref to the RefreshControl it hosts.
+    const list = sheet.slice(sheet.indexOf("ref={listScroll}"), sheet.indexOf('testID="presences-validate-refresh"'));
+    expect(list).toMatch(/^\s*nestedScrollEnabled\s*$/m);
+    expect(list).toContain("refreshControl={");
+    // Only the list hosts a pull; the class detail's scroll area is left as it was.
+    expect(sheet.match(/^\s*nestedScrollEnabled\s*$/gm)).toHaveLength(1);
+  });
 });
 
 describe("a failed pull's toast is seen over the attendance sheet (rule 4, B-704)", () => {

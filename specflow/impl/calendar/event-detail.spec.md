@@ -66,6 +66,11 @@ approval.**
   shells. Old-engine rows keep today's ids (web `invitee-outcome-<playerId>`), which
   `e2e/notification-engine/invitee-outcomes.spec.ts` keeps reading. An old-engine row carries no
   `tierSource` key at all (a null `tierSource` means a manual invitation on a new-engine session).
+- **ND4. A student viewer gets only their own invitation** (privacy; PAD-920's engine reader skipped the
+  filter the old path has). The class payload's `invitations` for a student viewer holds at most their own
+  row, on a new-engine session (`engine_invitees`) as on an old one (`NotificationEvent` filtered by the
+  viewer); a coach of the class still gets every invitee. Before the fix a student opening a new-engine
+  class received every invitee with `playerId` and `playerName` (live on prod from 24 Nov 2026).
 
 ### Rules
 1. Class events open `ClassDetailSheet`: participants, attendance, edit, delete, notify buttons
@@ -681,6 +686,13 @@ test: `frontend/apps/mobile/src/features/calendar/class-detail-new-engine.test.t
 - **Then** the old-engine invitee has no `tierSource` key at all, and the manual one has `tierSource` null; the shared helper shows "convite manual" only for the second
 test: `backend/padel_app/tests/test_pad920_engine_invitee_outcomes.py` › `test_an_old_engine_invitee_carries_no_tier_source`
 
+
+#### CALENDAR-EVENT-DETAIL-50: A student viewer of a new-engine class sees only their own invitation (new-engine section ND4)
+- **Given** a new-engine session where the coach invited two students by hand
+- **When** the first student reads the class instance
+- **Then** `invitations` holds only their own row, and nothing about the second student
+- **And** a student who was not invited gets `invitations: []`, while the class's coach still gets both rows
+test: `backend/padel_app/tests/test_student_sees_only_own_invitation.py` › `test_a_student_sees_only_their_own_engine_invitation`
 #### CALENDAR-EVENT-DETAIL-40: The confirmed count is one shared rule (rule 27)
 - **Given** a list of participants and presence rows, one listed student `present`, one who answered yes, one `absent` (and `confirmed`, as a decline writes), one unanswered, and a `present` row for a student not on the list
 - **Then** the shared helper counts 2, never more than `effectiveFilledSpotsOf` of the same lists, and 0 for no rows
