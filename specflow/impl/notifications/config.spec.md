@@ -433,6 +433,16 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
       `flask engine drain-state <coach>` reports the coach's engine, the old-engine sessions left and
       the last one's start. Since PAD-944 wave 6 every coach is drained after the adoption run; the
       report stays as a read.
+    - **A class with no engine session gets the neutral answer (PAD-944 wave 3b; the lead, 10 Dec 2026).**
+      After wave 6 such a class has started, ended or been cancelled, or was created less than a run ago. No
+      entry point runs old-engine code for it or calls the engine without a session, and none answers a 500:
+      each answers what a class that has started gets today. Readers say no or none; writers refuse with
+      the existing "class has started" or "class closed" answer. Per entry point:
+      - `POST /notify/manual`: 409 `CLASS_STARTED`, as for a started class.
+      - `POST /notify/send_reminders`: `{"sent": 0, "blocked": []}`; nothing is sent.
+      - The coach's attendance sheet (`POST /class_instance/presences/confirm`): an absence it saves invites
+        nobody outside the engine; `notifiedPlayers` is `[]`, `invitationsQueued` false, and `approvalBundle`
+        only what the cleared-absence re-derivation gives (semi-auto-approval rule 12).
     - **The old engine never acts on a new-engine session** (one with an engine session row): its tick
       (`process_invitation_batches` and its helpers) and its jobs skip it at every entry.
     - **The old engine's two global jobs are retired (PAD-944 wave 2a).** With every coach drained, no
@@ -1191,6 +1201,14 @@ adoption run (`adopt_due`) runs, then a direct query finds no not-started, non-c
 an engine session row, the first coach's row is on `new` switched at that run, and the old vacancies and
 the live old invitation are expired.
 test: `backend/padel_app/tests/test_pad944_every_class_has_a_session.py` › `test_after_the_adoption_run_every_class_of_a_coach_with_a_row_has_a_session` (+1 more)
+
+#### NOTIFICATIONS-CONFIG-95: A class with no engine session gets the neutral answer at every entry point (rule 18)
+Given a class that has not started but has no engine session row, when the coach asks to invite by hand,
+sends reminders, or saves an absence on the attendance sheet, then the manual invitation answers 409
+`CLASS_STARTED`, the reminders answer `{"sent": 0, "blocked": []}`, and the sheet saves with
+`notifiedPlayers` `[]` and `invitationsQueued` false; no old-engine vacancy, invitation or job is written
+and no engine session is created by the call.
+test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_the_coach_routes_give_the_neutral_answer`
 ### Decided
 - **Occurrences no engine runs after PAD-944 wave 2a; the drain (rule 18): no class drains any more (the lead,
   10 Dec 2026, PAD-944 wave 6; the owner can reverse it).** The drain was the swap plan's and the coordinator's
