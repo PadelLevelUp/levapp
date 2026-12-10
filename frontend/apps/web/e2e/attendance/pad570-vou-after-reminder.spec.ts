@@ -64,10 +64,7 @@ async function studentRows(request: APIRequestContext, headers: Record<string, s
   return blocks.find((b) => b.type === "schedule_7d")?.data.items ?? [];
 }
 
-// PAD-944 (fixme until the odd-capacity job is on staging and merged in): this spec's class has one place, and
-// on the engine a one-place class has side quota 0 (capacity // 2), so nobody can take its place. The owner chose
-// odd capacities on 10 Dec 2026 ('the odd place counts for either side'); that job makes it placeable.
-test.fixme("US-PAD-570: 'Vou' only once asked; after 'Não vou' the free spot offers 'Afinal vou' (PAD-684)", async ({ page, request }) => {
+test("US-PAD-570: 'Vou' only once asked; after 'Não vou' the free spot offers 'Afinal vou' (PAD-684)", async ({ page, request }) => {
   test.setTimeout(240_000);
   const coachAuth = { Authorization: `Bearer ${await token(request, COACH_USERNAME, COACH_PASSWORD)}` };
   const studentAuth = { Authorization: `Bearer ${await token(request, STUDENT_USERNAME, STUDENT_PASSWORD)}` };
