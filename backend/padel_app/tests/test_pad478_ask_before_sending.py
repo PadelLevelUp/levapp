@@ -359,20 +359,6 @@ def test_a_class_that_starts_before_quiet_hours_end_is_not_offered(klass, monkey
 
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-14")
-def test_a_later_save_that_arms_the_ordinary_reminder_removes_the_armed_pass(klass, monkeypatch):
-    _quiet(klass["coach"])
-    _save(klass["coach"], PAST)
-    pin_clock(monkeypatch, datetime(2027, 7, 10, 22, 30))
-    _send(klass["coach"], klass["key"])
-    assert len([j for j in klass["sched"].get_jobs() if j.id.startswith("pastdue_")]) == 1
-
-    _save(klass["coach"], {"type": "hours_before", "value": 5})     # 07-12 12:00 UTC: ahead again
-
-    assert [j for j in klass["sched"].get_jobs() if j.id.startswith("pastdue_")] == []
-    assert klass["sched"].get_job(f"reminder_{klass['instance']}") is not None
-
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-14")
 def test_a_later_save_that_leaves_it_past_due_keeps_the_one_armed_pass(klass, monkeypatch):
     _quiet(klass["coach"])
     _save(klass["coach"], PAST)
@@ -385,19 +371,6 @@ def test_a_later_save_that_leaves_it_past_due_keeps_the_one_armed_pass(klass, mo
 
 
 # ── never by itself ─────────────────────────────────────────────────────────
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-14")
-def test_the_startup_and_daily_passes_send_nothing_and_leave_an_armed_pass(app, klass, monkeypatch):
-    _quiet(klass["coach"])
-    _save(klass["coach"], PAST)
-    pin_clock(monkeypatch, datetime(2027, 7, 10, 22, 30))
-    _send(klass["coach"], klass["key"])
-
-    klass["module"]._startup_reschedule(app)
-
-    assert _attempts(klass) == 0
-    assert len([j for j in klass["sched"].get_jobs() if j.id.startswith("pastdue_")]) == 1
-
 
 # ── a duplicated yes, at once, on the real database (a merge condition) ─────
 

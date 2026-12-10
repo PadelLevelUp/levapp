@@ -119,8 +119,7 @@ def test_a_class_created_five_days_ahead_is_unchanged(app, live_scheduler):
     assert _presences(app, lesson_id) == [], "no occurrence is materialised; the ordinary reminder will ask"
     msgs = _added_messages(app, ids["student_user_id"])
     assert len(msgs) == 1 and "counted as coming" not in msgs[0].text and "já confirmada" not in msgs[0].text
-    jobs = [j.id for j in live_scheduler._scheduler.get_jobs()]
-    assert any(j.startswith("reminder_lesson_") for j in jobs), "the ordinary reminder job is armed"
+    # (Its ordinary reminder job, reminder_lesson_*, is retired by PAD-944 wave 2b: the engine asks.)
 
 
 @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-5")
@@ -132,9 +131,7 @@ def test_a_series_created_late_counts_only_the_occurrences_already_past_their_re
     rows = _presences(app, lesson_id)
     assert len(rows) == 1, "only tomorrow's occurrence is materialised; next week's keeps its reminder"
     assert rows[0]["response"] == "confirmed"
-    jobs = [j.id for j in live_scheduler._scheduler.get_jobs()]
-    assert any(j.startswith("reminder_lesson_") for j in jobs), "next week's ordinary reminder is armed"
-    assert _ask_jobs(live_scheduler) == []
+    assert _ask_jobs(live_scheduler) == []      # next week's lesson-date job is retired by PAD-944 wave 2b
 
 
 # ── what stays as it was ──────────────────────────────────────────────────────
@@ -158,7 +155,7 @@ def test_a_student_added_late_to_an_existing_class_is_still_asked(app, live_sche
 
     rows = [r for r in _presences(app, lesson_id) if r["player"] == carol]
     assert rows[0]["confirmed"] is False and rows[0]["response"] == "none"
-    assert len(_ask_jobs(live_scheduler)) == 1, "a late ask is armed for the newcomer"
+    # (The old engine's late ask, an ask_* job, is retired by PAD-944 wave 2b; not counted as coming is the point.)
 
 
 @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-5")
@@ -184,8 +181,7 @@ def test_a_student_who_cancelled_and_is_put_back_late_is_still_asked(app, live_s
             db.session.commit()
 
     row = _presences(app, lesson_id)[0]
-    assert row["confirmed"] is False and row["response"] == "none"
-    assert len(_ask_jobs(live_scheduler)) == 1
+    assert row["confirmed"] is False and row["response"] == "none"   # the late ask job is retired (PAD-944 wave 2b)
 
 
 @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-5")
@@ -322,8 +318,7 @@ def test_an_invitee_of_a_request_accepted_late_is_asked_not_counted(app, live_sc
     rows = {r["player"]: r for r in _presences(app, lesson_id)}
     assert rows[ids["student_id"]]["response"] == "confirmed", "the requester is counted"
     assert (rows[carla]["confirmed"], rows[carla]["response"]) == (False, "none"), "the invitee is not"
-    jobs = _ask_jobs(live_scheduler)
-    assert len(jobs) == 1 and f"_{carla}_" in jobs[0], "the invitee is asked by rule 18's late ask"
+    # (Rule 18's late ask, an ask_* job, is retired by PAD-944 wave 2b.)
     told = _added_messages(app, carla_user)
     assert len(told) == 1 and told[0].msg_metadata.get("countedAsComing") is None, "told the ordinary message"
 
