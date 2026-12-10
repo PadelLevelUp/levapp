@@ -258,7 +258,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
    process the prompt is built inline, as before. The coach's attendance sheet
    (`POST /class_instance/presences/confirm`) still builds its prompt in the request: its reply
    carries `approvalBundle`, which web's class detail shows at once.
-1c. *(For a session on the new engine (`notifications.config` rule 18): replaced by `notifications.engine-planning` rule 1 and `notifications.engine-timeline` rule 1. Holds as written for an old-engine session until the old engine is deleted.)* **A never-filled place has a start of its own (PAD-540, ledger B-301; numbering unconfirmed).**
+1c. *(For a session on the new engine (`notifications.config` rule 18): replaced by `notifications.engine-planning` rule 1 and `notifications.engine-timeline` rule 1. Holds as written for an old-engine session until the old engine is deleted. Reading, PAD-944 wave 2b: the lesson-level start job and its catch-up are deleted, and nothing derives the instance-level one any more, so for an old-engine session this rule no longer holds either; the owner's acceptance of the deploy burst below stays as the record.)* **A never-filled place has a start of its own (PAD-540, ledger B-301; numbering unconfirmed).**
    An absence opens its vacancy the moment it is recorded, and the tick (rule 5) starts it once
    the window is open. A place nobody ever filled has no such moment, and before this rule it was
    opened only by the one-shot `invite_start_<instance>` job, which exists only for a materialised
@@ -988,7 +988,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
   `empty round: vacancy <id> round 1 stages {'already_enrolled': 1, 'no_round_matched': 1}`, with no
   student id or name in it
 
-#### NOTIFICATIONS-INVITATIONS-2: A window that opens before the first reminder still invites (rule 1c)
+#### NOTIFICATIONS-INVITATIONS-2: A window that opens before the first reminder still invites (rule 1c) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** a one-off class Monday 18:00 Lisbon with `max_players=2`, one roster student enrolled and
   one free roster student, the coach's invitation start 72 h before and first reminder 48 h before,
   the occurrence not materialised, and the lesson walk run four days out
@@ -1003,7 +1003,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **Then** one structural vacancy is open and the free student holds one invitation; a second tick
   sends nothing more for that place
 
-#### NOTIFICATIONS-INVITATIONS-4: Materialising removes the lesson-level start job (rule 1c)
+#### NOTIFICATIONS-INVITATIONS-4: Materialising removes the lesson-level start job (rule 1c) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** an occurrence with `invite_start_lesson_<lesson>_<date>` armed
 - **When** the occurrence is materialised
 - **Then** the lesson-level job is gone and `invite_start_<instance>` is the occurrence's only
@@ -1045,7 +1045,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **Then** exactly one vacancy exists for the class and the free student holds exactly one
   invitation; a mutant that counts the places outside the class lock creates two
 
-#### NOTIFICATIONS-INVITATIONS-12: With reminders off, the window opens the places and asks nobody on the roster (rule 1c)
+#### NOTIFICATIONS-INVITATIONS-12: With reminders off, the window opens the places and asks nobody on the roster (rule 1c) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** the class of the first criterion with the coach's first reminder of type `none` and the
   invitation start 72 h before, the occurrence not materialised
 - **When** the `invite_start_lesson_<lesson>_<date>` job fires
@@ -1057,7 +1057,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **When** `trigger_invitations` is called by hand inside the window
 - **Then** one structural vacancy is open and the free student holds one invitation
 
-#### NOTIFICATIONS-INVITATIONS-14: A window already open at derivation is opened by the catch-up (rule 1c, PAD-661)
+#### NOTIFICATIONS-INVITATIONS-14: A window already open at derivation is opened by the catch-up (rule 1c, PAD-661) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** the class of the first criterion with the coach's invitation start "7 days before at
   19:30" and first reminder 48 h before, the occurrence not materialised, and the lesson walk run
   five days before the class (the window opened two days earlier)
@@ -1066,19 +1066,19 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
   `pending` vacancy, one approval prompt and one `replacement_approval` message, no student
   invitation; in automatic mode one `not_required` vacancy and one invitation to the free student
 
-#### NOTIFICATIONS-INVITATIONS-15: A second derivation inside the window re-fires nothing (rule 1c, PAD-661)
+#### NOTIFICATIONS-INVITATIONS-15: A second derivation inside the window re-fires nothing (rule 1c, PAD-661) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** the class of the previous criterion after its catch-up fired
 - **When** the lesson walk runs again inside the window and ticks follow
 - **Then** no `invite_start_lesson_<lesson>_<date>` job is armed (the date is materialised), the
   class still has one vacancy and the coach one prompt (or the student one invitation)
 
-#### NOTIFICATIONS-INVITATIONS-16: A materialised date never gets the catch-up (rule 1c, PAD-661)
+#### NOTIFICATIONS-INVITATIONS-16: A materialised date never gets the catch-up (rule 1c, PAD-661) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** the class of the second criterion (materialised inside its window, no start job)
 - **When** the lesson walk runs
 - **Then** no `invite_start_lesson_<lesson>_<date>` job is armed for that date: the instance path
   (the tick) owns it
 
-#### NOTIFICATIONS-INVITATIONS-17: A timing of `none` arms no catch-up (rule 1c, PAD-661)
+#### NOTIFICATIONS-INVITATIONS-17: A timing of `none` arms no catch-up (rule 1c, PAD-661) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** an occurrence not materialised, still ahead, with the coach's invitation start of type
   `none`
 - **When** the lesson walk runs

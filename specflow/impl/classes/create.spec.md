@@ -23,7 +23,7 @@ Coaches create classes (lessons) that can be one-off or recurring. Classes are t
 3. `recurrence_end` sets when recurring series stops
 4. `max_players` caps enrollment
 5. Coach and enrolled players are linked via junction tables
-6. Creating a lesson with `notifications_enabled=true` schedules reminder jobs
+6. *(Retired by PAD-944 wave 2b, `notifications.config` rule 18: no old-engine job is armed, moved or cancelled any more.)* Creating a lesson with `notifications_enabled=true` schedules reminder jobs
 6b. **The coach always sees and chooses the notifications switch (PAD-793, B-709; owner,
    2026-10-29).** The new-class form on web and in the mobile app shows "Notificações automáticas"
    whatever the coach's engine state, and sends its value as `notificationsEnabled`. It starts
