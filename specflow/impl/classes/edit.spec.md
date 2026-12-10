@@ -341,3 +341,10 @@ test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.weekdayChips.t
 - **Then** the payload carries `recurrenceRule` `{"frequency": "weekly", "daysOfWeek": [1, 3]}`, and the Monday and Wednesday chips show as selected, the rest not
 - **And** every chip is disabled: pressing one changes nothing, and saving another edit sends no `recurrenceRule`
 test: `backend/padel_app/tests/test_class_payload_recurrence_rule.py` › `[CLASSES-EDIT-27]`, `frontend/apps/web/src/components/calendar/ClassDetailSheet.weekdayChips.test.tsx` › `[CLASSES-EDIT-27]`
+
+#### CLASSES-EDIT-28: An edit that would end a class at or before its start is refused, at every scope (classes.create rule 8e)
+- **Given** a class from 18:00 to 19:00
+- **When** the coach edits only its start to 19:30, or only its end to 17:00, with scope `single` or `future`
+- **Then** the answer is 400 with `code` `end_before_start`, and the class and its occurrences keep their times
+- **And** an edit to 18:30–19:30, or to an end of 00:00 (rule 8d), is saved as before
+test: `backend/padel_app/tests/test_class_end_after_start.py` › `[CLASSES-EDIT-28]`

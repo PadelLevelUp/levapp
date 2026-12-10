@@ -151,6 +151,20 @@ Coaches create classes (lessons) that can be one-off or recurring. Classes are t
    A repair migration moved the stored rows that end at 00:00 before their start; its downgrade
    is a no-op, because a repaired row cannot be told from a correct one.
 
+8e. **The API refuses a class that ends before it starts (10 Dec 2026).** Every path that writes a
+   class's times refuses an end at or before its start, unless it is rule 8d's midnight end (exactly
+   00:00 after a later start). The paths are: `add_class` (and through it an accepted class request,
+   a clone, the onboarding runner), `edit_class` at every scope, and the import's confirm. An end
+   equal to the start is refused too: rule 8d calls any end at or before the start a typed mistake.
+   `add_class` and `edit_class` answer 400 `{"error": "end_before_start", "code": "end_before_start",
+   "fields": ["endTime"]}`, before anything is written. An edit compares the times the class will
+   have: a start or end the edit does not send keeps its current value. The import's confirm refuses
+   that row with the same code and creates the rest. The code is the one the web form's refusal
+   reads (`calendar.addClass.endBeforeStart`). Why: the forms refused it (`classes.edit` rule 7b; iOS
+   in the field, rule 8c), but the API stored 19:00–18:00 when it was sent directly (found on 10
+   Dec). Existing rows are not touched: on prod, 0 lessons, 0 occurrences, 0 class requests and 0
+   blocks end at or before their start (read by the lead, 10 Dec 06:34 UTC).
+
 9. **How a recurring series ends: a date, a number of classes, or the season (PAD-463, D151).**
    Class creation on web (add-class sheet) and iOS (new class) offers one choice of three, the
    first selected by default:
@@ -365,3 +379,11 @@ test: `frontend/packages/validation/src/index.test.ts` › `parses a one-off cla
 - **Then** the value is 09:30 or 07:00 at once; "07:0" changes nothing yet, and "930" becomes 09:30 on Enter
 - **And** on iOS "9", "930", "9:30", "9h30", "21.15" and "2359" read as 09:00, 09:30, 09:30, 09:30, 21:15 and 23:59, and "", "abc", "25", "2460" and "9:7" are refused
 test: `frontend/apps/web/src/components/ui/time-select.test.tsx` › `a fully typed %s reaches onChange at once as %s, so a Save watching for a change enables` (+4 more)
+
+#### CLASSES-CREATE-26: The API refuses a class that ends at or before its start, except a midnight end (rule 8e)
+- **Given** a coach
+- **When** they POST `add_class` with 19:00–18:00, or with 18:00–18:00
+- **Then** the answer is 400 with `code` `end_before_start` and nothing is created
+- **And** 22:00–00:00 (rule 8d) and 18:00–19:00 are created as before
+- **And** an import confirm with a 19:00–18:00 row refuses that row with `end_before_start` and creates the others
+test: `backend/padel_app/tests/test_class_end_after_start.py` › `[CLASSES-CREATE-26]`

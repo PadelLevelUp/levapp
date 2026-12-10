@@ -117,6 +117,14 @@ def build_end_datetime(date_str: str, start_str: str, end_str: str) -> str:
     return end.strftime("%d/%m/%Y, %H:%M")
 
 
+def ends_after_start(start_str: str, end_str: str) -> bool:
+    """classes.create rule 8e: an end is after the start, or it is rule 8d's midnight end (exactly 00:00
+    after a later start). Both are HH:MM strings; anything else at or before the start is refused."""
+    if end_str == "00:00" and start_str and start_str != "00:00":
+        return True
+    return end_str > start_str
+
+
 def _format_date(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%d")
 
