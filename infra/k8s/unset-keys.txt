@@ -58,3 +58,8 @@ MAIL_ALLOWED_RECIPIENTS           prod    default  unset: mail goes to everyone 
 MAIL_SERVER                       all     template-unread  config.py fixes it
 MAIL_PORT                         all     template-unread  config.py fixes it
 MAIL_TIMEOUT                      all     default  "10" (seconds): the SMTP connect/read/write bound, PAD-734
+USAGE_EVENTS_ENABLED              all     off      client.usage-events rule 7 (PAD-957): off until the owner turns it on
+POSTHOG_PROJECT_KEY               all     off      client.usage-events rule 7 (PAD-957): no PostHog account yet (the owner's)
+USAGE_EVENTS_ID_SECRET            all     off      client.usage-events rules 7, 8 (PAD-957): set only when the switch is turned on
+AUTH_RATE_LIMIT_USAGE_EVENTS      all     default  client.usage-events rule 12 (PAD-957): 60/60 per IP
+POSTHOG_HOST                      all     default  client.usage-events rule 8 (PAD-957): https://eu.i.posthog.com (EU region)
