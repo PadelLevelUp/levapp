@@ -60,3 +60,41 @@ def test_the_coach_routes_give_the_neutral_answer(app, client):
     assert (body["notifiedPlayers"], body["invitationsQueued"]) == ([], False)
     db.session.expire_all()
     assert _written(session) == (0, 0, False)
+
+
+@pytest.mark.criterion("NOTIFICATIONS-CONFIG-96")
+def test_suggestions_and_old_approval_messages_give_the_neutral_answer(app, client):
+    from padel_app.models.notification_config import NotificationConfig
+    from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
+    from padel_app.models.vacancy import Vacancy
+
+    store, session, regular, other, coach_user = _no_session(app)
+    from padel_app.models.coaches import Coach
+
+    coach_id = Coach.query.filter_by(user_id=coach_user).one().id
+    config = NotificationConfig.query.filter_by(coach_id=coach_id).one()
+    config.auto_notify_enabled, config.invitation_mode = True, "semi_automatic"
+    vacancy = Vacancy(lesson_instance_id=int(session), coach_id=coach_id, status="open", approval_status="pending",
+                      original_player_id=int(regular))
+    db.session.add(vacancy)
+    db.session.flush()
+    prompt = ReplacementApprovalPrompt(coach_id=coach_id, vacancy_id=vacancy.id, bundle_id="old-bundle-1",
+                                       status="pending", declined_player_id=int(regular))
+    db.session.add(prompt)
+    db.session.commit()
+    vacancy_id, before = vacancy.id, _written(session)
+    headers = {"Authorization": f"Bearer {create_access_token(identity=str(coach_user))}"}
+
+    res = client.get(f"/api/app/notify/approval/instance/{int(session)}", headers=headers)
+    assert (res.status_code, res.get_json()) == (200, {"state": "none", "semiAutomatic": True})
+    res = client.post(f"/api/app/notify/approval/instance/{int(session)}/recompute", headers=headers)
+    assert res.status_code == 409
+    res = client.post("/api/app/notify/approval/respond", json={"bundleId": "old-bundle-1", "action": "yes_now"},
+                      headers=headers)
+    assert res.status_code == 200, res.get_data(as_text=True)
+    assert res.get_json()["vacancies"] == [{"vacancyId": vacancy_id, "result": "stale"}]
+    db.session.expire_all()
+    assert _written(session) == before
+    assert (db.session.get(Vacancy, vacancy_id).status, db.session.get(Vacancy, vacancy_id).approval_status) \
+        == ("open", "pending")
+    assert ReplacementApprovalPrompt.query.filter_by(bundle_id="old-bundle-1").one().status == "pending"
