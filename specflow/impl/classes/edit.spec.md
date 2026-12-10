@@ -363,3 +363,11 @@ test: `backend/padel_app/tests/test_class_end_after_start.py` › `[CLASSES-EDIT
 - **And** the end field refuses an end at or before the start in the field, with the same line under it
 - **And** an edit that does not change the times (a name only) is not refused, whatever the stored times
 test: `frontend/apps/mobile/src/features/calendar/class-save-flow.test.ts` › `[CLASSES-EDIT-29]`
+
+#### CLASSES-EDIT-30: The end-before-start check reads the times of every row the edit writes (classes.create rule 8e)
+- **Given** a weekly class from 18:00 to 19:00 whose occurrence on one date was moved to its own times (20:00–21:00, or 16:00–17:00)
+- **When** the coach edits only the end (or only the start) of that occurrence named through its series, or of the series from an earlier date with scope `future`, or of the series from that moved occurrence with scope `future`, and the time it does not send would leave any row it writes ending at or before its start (the occurrence 20:00–19:30, the occurrence 20:00–18:30, the series 18:00–17:30)
+- **Then** the answer is 400 with `code` `end_before_start`, before anything is written, and the series and the occurrence keep their times
+- **And** a `future` edit that leaves every row in order (an end of 21:30: the series 18:00–21:30, the moved occurrence 20:00–21:30) is saved as before
+- Why: the check compared the edit with the series' times, or with the one occurrence named, while the edit also writes the others, and each row keeps its own start or end when the edit does not send it. Both editors send only the time that changed, so the `future` cases are reachable from the form. Found 10 Dec 2026 (question from the iOS stream).
+test: `backend/padel_app/tests/test_class_end_after_start.py` › `[CLASSES-EDIT-30]`

@@ -577,6 +577,7 @@
         "not_visible": "This class is not open to requests",
         "spot_filled": "This class is already full",
         "ineligible": "You do not meet this class's eligibility bar",
+        "same_day_class": "You already have a class with this coach that day. Talk to your coach.",
         "not_pending": "This request was already decided",
         "busy_same_hour": "You're already in another class at the same time",
         "side_full": "There's no spot left on your side. You can join the waiting list.",

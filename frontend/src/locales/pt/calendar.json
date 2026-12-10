@@ -577,6 +577,7 @@
         "not_visible": "Esta aula não aceita pedidos",
         "spot_filled": "Esta aula já está cheia",
         "ineligible": "Não cumpres os critérios de elegibilidade desta aula",
+        "same_day_class": "Já tens uma aula com este treinador nesse dia. Fala com o teu treinador.",
         "not_pending": "Este pedido já foi decidido",
         "busy_same_hour": "Já estás inscrito noutra aula à mesma hora",
         "side_full": "Já não há vaga do teu lado. Podes entrar na lista de espera.",

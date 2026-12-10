@@ -1,10 +1,8 @@
-"""classes.instance-enrollment rule 15a (CLASSES-INSTANCE-ENROLLMENT-43): a "this and future" removal keeps the
-engine from inviting the student back to the materialised new-engine dates it reached.
-
-Case of 4 and 6 Dec 2026: a coach's series edit removed a regular (the student was told "foste removido da turma"),
-and the engine, seeing a free seat and the student as an ordinary candidate, invited them straight back to the same
-occurrence (once within 19 s). A one-date removal already sends ``CoachExcludes`` (rule 15, -35); the series pass
-did not.
+"""classes.instance-enrollment rule 15a (CLASSES-INSTANCE-ENROLLMENT-43), the owner's answer of 10 Dec 2026: a "this
+and future" removal takes the student off the roster, and the engine may invite them as a fill on the dates it
+reached ("If you remove a student from a class it means he no longer is in the roster, but can be invited as a
+replacement"). #1126 had excluded them there; that is taken out. A one-date removal still excludes the student from
+that date (rule 15, CLASSES-INSTANCE-ENROLLMENT-35, the coordinator's ruling of 12 Nov).
 """
 from datetime import datetime, timedelta
 from unittest.mock import patch
@@ -45,11 +43,8 @@ def _coach_on_the_engine_with_two_students(app):
         return coach.id, regular.id, other.id, level.id
 
 
-@pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-43")
-def test_a_series_removal_excludes_the_student_from_the_dates_it_reached(app):
-    from padel_app.models import EngineExclusion, EngineInvitation, EngineSession, Lesson, Presence
-    from padel_app.models.Association_PlayerLesson import Association_PlayerLesson
-    from padel_app.services.engine_runner import tick_sessions
+def _two_reached_dates(app):
+    from padel_app.models import EngineSession, Lesson, Presence
 
     coach, regular, other, level = _coach_on_the_engine_with_two_students(app)
     lesson_id, start = _weekly(app, coach, [regular], start=(datetime.utcnow() + timedelta(hours=3)).replace(
@@ -63,7 +58,23 @@ def test_a_series_removal_excludes_the_student_from_the_dates_it_reached(app):
     with app.app_context():
         assert db.session.get(EngineSession, first) is not None and db.session.get(EngineSession, second) is not None
         assert Presence.query.filter_by(lesson_instance_id=first, player_id=regular).count() == 1
+    return start, regular, other, first, second
 
+
+def _run_the_engine():
+    from padel_app.services.engine_runner import tick_sessions
+
+    with patch(PATCHES[0]), patch(PATCHES[1]), patch(PATCHES[2]), patch(PATCHES[3]), \
+            patch("padel_app.utils.expo_push.send_expo_push_to_user"):
+        tick_sessions(datetime.utcnow())
+
+
+@pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-43")
+def test_a_series_removal_leaves_the_student_invitable_as_a_fill(app):
+    from padel_app.models import EngineExclusion, EngineInvitation, Presence
+    from padel_app.models.Association_PlayerLesson import Association_PlayerLesson
+
+    start, regular, _other, first, second = _two_reached_dates(app)
     result, status = _edit(app, "LessonInstance", first, start.date(), "future", {"removePlayers": [regular]})
     assert status in (200, 201), result
 
@@ -71,12 +82,24 @@ def test_a_series_removal_excludes_the_student_from_the_dates_it_reached(app):
         assert Association_PlayerLesson.query.filter_by(player_id=regular).count() == 0       # off the roster
         for iid in (first, second):
             assert Presence.query.filter_by(lesson_instance_id=iid, player_id=regular).first() is None
-            assert EngineExclusion.query.filter_by(lesson_instance_id=iid, player_id=regular).count() == 1, iid
-
-        with patch(PATCHES[0]), patch(PATCHES[1]), patch(PATCHES[2]), patch(PATCHES[3]), \
-                patch("padel_app.utils.expo_push.send_expo_push_to_user"):
-            tick_sessions(datetime.utcnow())
-        # The edit's re-plan and the next run: the freed seat goes to someone, never to the removed regular.
+            assert EngineExclusion.query.filter_by(lesson_instance_id=iid, player_id=regular).count() == 0, iid
+        _run_the_engine()
+        # The edit's re-plan and the next run: the removed regular is an ordinary candidate for the freed place.
         invited = {(r.lesson_instance_id, r.player_id) for r in EngineInvitation.query.all()}
-        assert (first, other) in invited, invited
-        assert not {iid for iid, pid in invited if pid == regular}, invited
+        assert (first, regular) in invited, invited
+
+
+@pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-43")
+def test_a_one_date_removal_still_excludes_the_student(app):
+    from padel_app.models import EngineExclusion, EngineInvitation
+
+    start, regular, other, first, second = _two_reached_dates(app)
+    result, status = _edit(app, "LessonInstance", first, start.date(), "single", {"removePlayers": [regular]})
+    assert status in (200, 201), result
+
+    with app.app_context():
+        assert EngineExclusion.query.filter_by(lesson_instance_id=first, player_id=regular).count() == 1
+        assert EngineExclusion.query.filter_by(lesson_instance_id=second, player_id=regular).count() == 0
+        _run_the_engine()
+        invited = {(r.lesson_instance_id, r.player_id) for r in EngineInvitation.query.all()}
+        assert (first, other) in invited and (first, regular) not in invited, invited
