@@ -106,3 +106,40 @@ def test_no_held_student_leaves_the_message_as_before(app, pushes):  # noqa: F81
     _send(store, s, TUESDAY, fx.CoachAlert(s, TUESDAY, reason="no_candidate", spot_type=RIGHT, spots=1))
     msg = _alert_message(s)
     assert "lista de espera" not in msg.text and "heldBySide" not in msg.msg_metadata
+
+
+@pytest.mark.criterion("DASHBOARD-BLOCKS-76")
+@pytest.mark.criterion("DASHBOARD-BLOCKS-77")
+def test_the_engines_own_alert_carries_the_count(app, pushes):  # noqa: F811
+    """End to end on the engine's run (no seeded alert): a right place open, the only other student below the class's
+    bar and on the coach's list fixed to the left. The run raises "nobody to invite" for the right place itself, and
+    the card and the message count that list student."""
+    from padel_app.invitation_engine import effects as fx_
+    from padel_app.models.coaches import Coach
+    from padel_app.models.notification_config import NotificationConfig
+    from padel_app.models.waiting_list_entry import WaitingListEntry
+    from padel_app.services.engine_runner import tick_sessions
+    from padel_app.services.engine_store import TableStore
+    from padel_app.tests.test_pad844_standing_list_bar import SAME_LEVEL
+    from padel_app.tests.test_pad932_manual_engine_invitation import _below_the_bar
+
+    store, (s,), (regular, listed) = _seed(app, starts=(THU_0900,), players=2, capacity=2, side="left")
+    coach = Coach.query.one()
+    db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True, eligibility_rules=SAME_LEVEL))
+    _below_the_bar(store, listed)
+    db.session.add(WaitingListEntry(lesson_instance_id=int(s), player_id=int(listed), coach_id=coach.id,
+                                    added_by="coach", side="left", is_active=True))
+    db.session.commit()
+
+    wednesday = THU_0900 - timedelta(hours=23)
+    effects = tick_sessions(wednesday, TableStore(clock=lambda: wednesday))
+    alerts = [e for e in effects if isinstance(e, fx_.CoachAlert) and e.session == s]
+    assert [(a.spot_type.side, a.spots) for a in alerts] == [("R", 1)], effects    # the engine's own alert
+    assert not [e for e in effects if isinstance(e, fx_.Invited)]
+
+    assert _alert_item(coach)["heldBySide"] == 1
+    from padel_app.services.engine_outbox import send_effect
+    from padel_app.services.engine_store import dispatch
+
+    dispatch(send_effect, now=wednesday)                   # the run's outbox step (run_tick sends after the pass)
+    assert _alert_message(s).text.endswith(" 1 aluno da tua lista de espera está noutro lado.")
