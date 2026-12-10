@@ -1321,7 +1321,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **Then** no student passes (the level rule fails closed)
 - **And** the group does not fall back to the coach's whole roster
 
-#### NOTIFICATIONS-INVITATIONS-51: Two students accept the last spot at once (PAD-261, Postgres)
+#### NOTIFICATIONS-INVITATIONS-51: Two students accept the last spot at once (PAD-261, Postgres) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a class with one open spot and two invited students
 - **When** both answer "yes" at the same moment
 - **Then** exactly one is enrolled and the other gets the spot-filled answer
@@ -1396,7 +1396,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **And** no second vacancy is created for the class while it holds
 - **And** when the last live invitation is declined, the vacancy expires
 
-#### NOTIFICATIONS-INVITATIONS-62: The same answer twice is answered once (PAD-493, B-260)
+#### NOTIFICATIONS-INVITATIONS-62: The same answer twice is answered once (PAD-493, B-260) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a student who has answered an invitation
 - **When** they send the same answer again — "no" twice, or "yes" after winning the spot
 - **Then** nothing changes: no further invitation goes to anyone, the winner keeps the spot and a `confirmed` invitation, and nobody is told the spot was filled
@@ -1550,7 +1550,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **When** both spots send their first invitation at the same moment
 - **Then** each student holds at most one live offer for the class, and each spot asks one of them
 
-#### NOTIFICATIONS-INVITATIONS-88: An accept and a sender on the same spot never deadlock (PAD-509)
+#### NOTIFICATIONS-INVITATIONS-88: An accept and a sender on the same spot never deadlock (PAD-509) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a student answering yes on spot V1 while the engine is choosing another student for V1
 - **When** the accept holds V1 and the sender reaches its lock section
 - **Then** both finish without a database deadlock: the sender waits for V1 (rule 10's order) and then finds the spot taken
@@ -1590,7 +1590,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
 - **When** Dinis answers "yes" on his invitation
 - **Then** the answer is `spot_filled`, nothing is written, Dinis is not enrolled, and no message or waiting-list offer is sent
 
-#### NOTIFICATIONS-INVITATIONS-95: A withdrawal racing the student's yes ends in one state (rule 19, Postgres)
+#### NOTIFICATIONS-INVITATIONS-95: A withdrawal racing the student's yes ends in one state (rule 19, Postgres) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** Dinis's invitation is `sent` on an open vacancy
 - **When** the coach's withdrawal and Dinis's yes run at once on two connections
 - **Then** either Dinis is enrolled, the invitation is `confirmed` and the withdrawal answered `confirmed`, or Dinis is not enrolled, the invitation is withdrawn and the yes answered `spot_filled`
