@@ -17,7 +17,7 @@ Firebase file ever committed. A bundle that is not fit for Play says so in its n
 
 ### Entities
 - **READS:** `android-build.yaml` (the `aab` job), `release-targets.json`,
-  `scripts/verify-release-bundle.mjs`, `app.json` (`expo.version`, `expo.android.versionCode`),
+  `scripts/verify-release-bundle.mjs`, `scripts/verify-play-bundle.mjs`, `app.json` (`expo.version`, `expo.android.versionCode`),
   the GitHub secrets `ANDROID_UPLOAD_KEYSTORE_BASE64`, `ANDROID_UPLOAD_STORE_PASSWORD`,
   `ANDROID_UPLOAD_KEY_ALIAS`, `ANDROID_UPLOAD_KEY_PASSWORD` and `GOOGLE_SERVICES_JSON_BASE64`.
 - **WRITES:** the workflow artefact (the `.aab`), the run's step summary.
@@ -77,6 +77,21 @@ Firebase file ever committed. A bundle that is not fit for Play says so in its n
     is set, the job writes it to a temp file and prebuilds with `LEVAPP_ANDROID_FCM=1` and
     `GOOGLE_SERVICES_JSON=<that file>`; otherwise the bundle has no Firebase config.
 
+#### What Google Play requires of the bundle
+11. **A bundle meant for Play carries the Firebase config.** `require_upload_key: true` also fails
+    the job when `GOOGLE_SERVICES_JSON_BASE64` is not set: a bundle signed for Play with no
+    Firebase config would reach phones with push notifications that can never arrive.
+12. **The built bundle is read, not trusted.** After the build, the job reads the bundle's own
+    manifest (`base/manifest/AndroidManifest.xml`) and fails when its target API level is below
+    the level Google Play requires of new apps and updates (36 since 31 Aug 2026; the job's
+    `PLAY_MIN_TARGET_SDK`), or when it asks for the advertising ID permission
+    (`com.google.android.gms.permission.AD_ID`): the Play declaration says the app uses none, and
+    a library can add the permission without any change to our code.
+13. **16 KB memory pages.** Every native library of the 64-bit ABIs (`arm64-v8a`, `x86_64`) in
+    the bundle has all its LOAD segments aligned to 16 KB; one that is not, or that cannot be
+    read as a 64-bit ELF file, fails the job. The 32-bit ABIs are not checked. The step summary
+    states the target API level and the number of libraries checked.
+
 ### Acceptance Criteria
 
 #### MOBILE-ANDROID-PLAY-BUNDLE-1: Release signing reads the environment
@@ -116,6 +131,27 @@ Firebase file ever committed. A bundle that is not fit for Play says so in its n
 - **Then** only `LEVAPP_CI_APK=1` adds `android:usesCleartextTraffic="true"`; otherwise the manifest is left as it was
 - **And** the workflow's bundle job runs its prebuild without `LEVAPP_CI_APK`, and checks the manifest for cleartext traffic and for the signing marker
 test: `backend/padel_app/tests/test_pad355_android_play_bundle.py` › `test_the_store_prebuild_has_no_ci_flag_and_is_checked` (+4 more)
+
+#### MOBILE-ANDROID-PLAY-BUNDLE-7: A bundle meant for Play is never built without the Firebase config (rule 11)
+- **Given** a dispatch with `require_upload_key: true`
+- **When** the secrets step runs with the four upload-key secrets set and `GOOGLE_SERVICES_JSON_BASE64` not set
+- **Then** the job fails there, before the prebuild, and names the missing secret
+- **And** without `require_upload_key` the same run still builds, as a bundle with no Firebase config
+test: `backend/padel_app/tests/test_pad355_android_play_bundle.py` › `test_a_bundle_meant_for_play_requires_the_firebase_config`
+
+#### MOBILE-ANDROID-PLAY-BUNDLE-8: The bundle's own manifest meets Play's target level and asks for no advertising ID (rule 12)
+- **Given** a built bundle's manifest
+- **When** the Play check reads it
+- **Then** a target API level below the required one, or none, fails; the advertising ID permission fails; otherwise it passes and reports package, version, SDK levels and permissions
+- **And** the workflow's bundle job runs that check on the built `.aab`, on pull requests and dispatches alike, before the artefact is uploaded
+test: `frontend/apps/mobile/src/lib/play-bundle-check.test.ts` › `[MOBILE-ANDROID-PLAY-BUNDLE-8] fails a target below the requirement, a missing target, and the advertising ID permission` (+2 more); `backend/padel_app/tests/test_pad355_android_play_bundle.py` › `test_the_built_bundle_is_checked_against_play_requirements`
+
+#### MOBILE-ANDROID-PLAY-BUNDLE-9: Every 64-bit native library supports 16 KB pages (rule 13)
+- **Given** the native libraries of a built bundle
+- **When** the Play check reads them
+- **Then** an `arm64-v8a` or `x86_64` library with a LOAD segment aligned to less than 16 KB fails, as does one that is not a 64-bit ELF file, and a bundle with no library for one of those ABIs
+- **And** libraries of the 32-bit ABIs are ignored
+test: `frontend/apps/mobile/src/lib/play-bundle-check.test.ts` › `[MOBILE-ANDROID-PLAY-BUNDLE-9] fails a 64-bit library aligned to 4 KB, ignores 32-bit ABIs, and fails when a 64-bit ABI is missing or unreadable` (+1 more)
 
 ### Notes
 - Play App Signing: Google holds the app signing key; the upload key only proves the upload. A

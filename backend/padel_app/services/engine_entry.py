@@ -388,7 +388,13 @@ def student_not_going(instance, presence, now: datetime | None = None, *, read: 
                 _guarded(_coach_cancellation_notice, instance, presence.player_id, now)
             _guarded(_coach_reply, instance, presence.player_id, "reminder_declined")
         _settle_reminder(instance, presence.player_id, "no", now, read=read)
-    return {"action": "declined", "proactive": False}
+    # attendance.confirm rules 10-11, read per student (ATTENDANCE-CONFIRM-53): proactive exactly when the engine
+    # recorded the No before it sent this student any attendance request.
+    from padel_app.models.presences import Presence
+
+    db.session.expire_all()
+    row = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=presence.player_id).first()
+    return {"action": "declined", "proactive": row is not None and row.response == "proactive_decline"}
 
 
 def answer_attendance_request(instance, presence, action: str, now: datetime | None = None) -> dict:

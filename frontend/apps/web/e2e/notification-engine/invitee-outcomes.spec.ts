@@ -11,6 +11,7 @@ import { loginAsCoach } from "../helpers/auth";
 import { openCalendar } from "../helpers/navigation";
 import { findClassOnCalendar } from "../helpers/calendar-navigation";
 import { API_APP, API_AUTH } from "../helpers/api";
+import { restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
 
 const CLASS_TITLE = "E2E Invitee Outcomes Class";
 const ENROLLED = "E2E Student";
@@ -59,6 +60,15 @@ async function openClass(page: Page) {
   await expect(page.locator('[role="dialog"]')).toBeVisible({ timeout: 5000 });
   await page.getByTestId("class-invited-toggle").click();
 }
+
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: it switches the E2E coach
+// itself and puts it back after (the landing rule; Playwright runs one worker, so nothing else runs meanwhile).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
 
 test.afterEach(async ({ request }) => {
   const tok = await token(request);

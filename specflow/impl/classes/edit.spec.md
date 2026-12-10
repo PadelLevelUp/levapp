@@ -130,6 +130,18 @@ Edit a class or a specific instance. Supports editing single occurrences or all 
    edit of a date answered 201, showed success and changed nothing; a second edit worked. A refused
    or failed save shows an error on web and iOS, never nothing and never success.
 
+12. **The edit form shows the series' days, read-only (10 Dec 2026; the orchestrator's choice (a)).**
+    The class payload (`POST /api/app/class_instance`) carries the series' `recurrenceRule` (the same
+    parsed value as `serialize_lesson`), for a stored occurrence and a date not stored yet alike. On
+    web, a recurring class's edit form marks the days of that rule on its weekday chips (rule 8's
+    convention, 0 = Sunday) and the chips cannot be pressed: a series' weekdays change only by moving
+    an occurrence (rule 8), never from the chips, and the save never sends a `recurrenceRule`. The
+    new-event (block) sheet's chips, which do set the days, are unchanged. Why: the chips used to
+    start empty, because the payload carried no rule, and a tick changed their colour but was never
+    sent. On 10 Dec this read as an editable control that silently dropped the coach's choice. Web
+    only: iOS's class screen has no weekday editor (criterion 26), so nothing there shows or drops
+    the days.
+
 ### Acceptance Criteria
 
 #### CLASSES-EDIT-1: An edit never follows the coach to another class (rule 10, PAD-525)
@@ -322,3 +334,10 @@ test: `backend/padel_app/tests/test_edit_single_on_materialised_date.py` › `te
 - **And** each chip's accessible name is the full name of its day in the app's language
 - **And** iOS's class screen has no weekday editor (it edits the end date only), so nothing there repeats the letters
 test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.weekdayChips.test.tsx` › `[CLASSES-EDIT-26]`
+
+#### CLASSES-EDIT-27: A recurring class's edit form shows its days, and the chips cannot change them (rule 12)
+- **Given** a class recurring on Mondays and Wednesdays (`daysOfWeek` `[1, 3]`)
+- **When** the coach opens it, as a stored occurrence or as a date not stored yet, and starts editing on web
+- **Then** the payload carries `recurrenceRule` `{"frequency": "weekly", "daysOfWeek": [1, 3]}`, and the Monday and Wednesday chips show as selected, the rest not
+- **And** every chip is disabled: pressing one changes nothing, and saving another edit sends no `recurrenceRule`
+test: `backend/padel_app/tests/test_class_payload_recurrence_rule.py` › `[CLASSES-EDIT-27]`, `frontend/apps/web/src/components/calendar/ClassDetailSheet.weekdayChips.test.tsx` › `[CLASSES-EDIT-27]`

@@ -74,6 +74,13 @@ puts the keyboard away, so the walk-in search can never trap the coach behind it
    up with Cancel and the walk-in answer under it. On Android both scroll areas also dismiss the
    keyboard when a touch moves more than 8 pt (`drag-dismiss.ts`), whether or not the list
    scrolls; a tap's jitter does not. iOS adds nothing and keeps `on-drag` as it was.
+5b. **On Android one drag scrolls the sheet's list to its top and carries on into the pull.**
+   Android's pull (`SwipeRefreshLayout`) takes a drag only when the list is at its top as the
+   finger goes down. The walk-in search scrolls the list to its field, and after Cancel the list
+   stays scrolled a little, so the coach's next pull only scrolled it back and no refresh started.
+   No request, no spinner, no toast: flow 312 was red on the Android lane in 4 of 4 nightlies.
+   The sheet's list sets `nestedScrollEnabled`, so the part of a drag the list cannot use goes to
+   its `RefreshControl`, as one drag does on iOS. iOS ignores the prop.
 6. **The E2E stall switch.** Under `E2E_DEBUG_ENDPOINTS` only, `POST /api/app/debug/stall`
    `{ "path": "/api/app/…", "seconds": n }` makes every request whose path starts with `path`
    wait `n` seconds (at most 120) before it is handled, until `DELETE /api/app/debug/stall`. Like
@@ -143,6 +150,17 @@ puts the keyboard away, so the walk-in search can never trap the coach behind it
 - **Then** the first two answer 400 `PATH_REQUIRED` and the third 400 `SECONDS_INVALID`
 - **And** the last answers 200 and reports 120 seconds
 test: `backend/padel_app/tests/test_pad786_e2e_stall.py` › `test_a_stall_is_capped_and_needs_an_api_path`
+
+#### CLIENT-PULL-TO-REFRESH-10: The sheet's pull refreshes on Android and iOS, even when the list was left scrolled (rules 1, 3, 4, 5b; flow 312)
+- **Given** a coach in "Aulas por validar" on the Android emulator or the iOS simulator, with a
+  class expanded and the walk-in search opened, typed in, dragged and cancelled, so the list may
+  be left scrolled a little, and with `/api/app/class_instances/pending_validation` stalled
+- **When** they pull the sheet's list down in one drag
+- **Then** the refresh starts, and within 50 s the spinner is gone and "Couldn't refresh" is
+  shown, with the sheet still open and the class still expanded. Maestro flow 312 checks this on
+  both lanes. On Android it was red before the fix (nightly run 48345317851; diagnostic run
+  48418274600 logged `SwipeRefreshLayout: Got ACTION_MOVE event but don't have an active pointer
+  id` for the pull). `pull-refresh.test.ts` checks that the list sets `nestedScrollEnabled`.
 
 ### Notes
 - Web is untouched by this leaf (rule 1's surfaces are phone gestures); web's share of PAD-786 is
