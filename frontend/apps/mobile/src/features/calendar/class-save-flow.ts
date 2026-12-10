@@ -1,4 +1,4 @@
-import { classBarRefusal } from "@levelup/config";
+import { classBarRefusal, endsAfterStart, isHhMm } from "@levelup/config";
 import type { GroupRule } from "@levelup/types";
 import { buildClassEditChanges } from "./edit-class-diff";
 import { unavailableBeforeSave } from "./unavailable-check";
@@ -74,6 +74,15 @@ export function hasClassEditChanges<T extends Participants>(original: T, draft: 
  * the bar. Returns the reason key, or null.
  */
 export function classEditRefusal<T extends Participants>(original: T, draft: T): string | null {
+  // classes.edit rule 7c (CLASSES-EDIT-29): an end at or before the start is refused with the
+  // new-class screen's reason, only when this edit changes the times. A 00:00 end is refused as
+  // the new-class screen refuses it (classes.create rule 8f leaves midnight as each form has it).
+  const before = original as unknown as { startTime?: unknown; endTime?: unknown };
+  const after = draft as unknown as { startTime?: unknown; endTime?: unknown };
+  const timesChanged = after.startTime !== before.startTime || after.endTime !== before.endTime;
+  if (timesChanged && isHhMm(after.startTime) && isHhMm(after.endTime) && !endsAfterStart(after.startTime, after.endTime)) {
+    return "classDetail.new.mustBeAfterStart";
+  }
   return classBarRefusal(buildClassEditChanges(original, draft) as { eligibilityRules?: GroupRule[] | null });
 }
 

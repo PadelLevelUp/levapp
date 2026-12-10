@@ -258,6 +258,25 @@ test: `frontend/apps/web/src/components/settings/tutorials/UnderstandInvitesTuto
 - **Then** each entry shows its side word, the left one the failure's sentence and its level, the right one the `waiting` line and `#2`, under the student's name
 test: `frontend/apps/mobile/src/features/settings/understand-invites-lookup-new-engine.test.tsx` › `[SETTINGS-TUTORIALS-19] explains a student on a new-engine class per spot type`
 
+#### SETTINGS-TUTORIALS-20: The iOS lookup on a new-engine answer with no spot type reads "Other reason", as the web does (new-engine section NT5)
+- **Given** a new-engine lookup answer whose `spotTypes` is empty (a class with no open spot)
+- **When** the iOS lookup renders it
+- **Then** under the student's name it shows the `tutorials.engine.other` line (pt "Outro motivo"), the same line the web shows, never the name alone
+test: `frontend/apps/mobile/src/features/settings/understand-invites-lookup-new-engine.test.tsx` › `[SETTINGS-TUTORIALS-20] an answer with no spot type reads the fallback line`
+
+#### SETTINGS-TUTORIALS-21: The iOS tutorial screen shows the lookup on a new-engine class, after the results, as the web does (new-engine section NT5)
+- **Given** the iOS "Understand invites" screen, a class picked, a departing student picked, and a simulation answer from the new engine
+- **When** the coach types a student's name in the lookup under the results and picks that student
+- **Then** the screen shows that student's verdict per open spot type (the side word and the entry's lines), and for an answer with no spot type the `tutorials.engine.other` line (pt "Outro motivo") under the name; the lookup is not reserved to old-engine answers
+test: `frontend/apps/mobile/src/features/settings/understand-invites-screen-lookup.test.tsx` › `[SETTINGS-TUTORIALS-21] the new-engine results carry the lookup, and it explains per spot type`
+test: `frontend/apps/mobile/src/features/settings/understand-invites-screen-lookup.test.tsx` › `[SETTINGS-TUTORIALS-21] the screen's lookup reads "Outro motivo" for an answer with no spot type`
+
+#### SETTINGS-TUTORIALS-22: On iOS a rank of up to three digits stays on one line, and the rows line up (build-41 pass)
+- **Given** an iOS tutorial queue whose ranks run past 9 (the new-engine results' rows, and the old-engine candidate rows)
+- **When** it renders
+- **Then** each rank ("#9", "#10", "#28", up to "#999") sits on one line in a rank column of one fixed width wide enough for it, so every name, and the line under it, starts at the same place; before, the column was 28 pt and "#28" broke over two lines, pushing its row out of line (simulator, 10 Dec)
+test: `frontend/apps/mobile/src/features/settings/understand-invites-tutorial-new-engine.test.tsx` › `[SETTINGS-TUTORIALS-22] a two- or three-digit rank stays on one line in one column width`
+
 ### Notes
 - The Tutorials section is deliberately a registry so the next tutorial is one row and one
   screen, not a new Settings section.

@@ -43,7 +43,7 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
-import { EngineLookupVerdict, isNewEngineSimulation, NewEngineResults } from "./understand-invites-new-engine";
+import { EngineLookupVerdict, isNewEngineSimulation, NewEngineResults, RANK_INDENT, RankCell } from "./understand-invites-new-engine";
 
 /**
  * PAD-196 — "Understand invites" on iOS (settings.tutorials rules 3–9).
@@ -239,7 +239,18 @@ export function UnderstandInvitesTutorial() {
               {simulationQuery.data && (
                 // PAD-920 (settings.tutorials NT1–NT4): a new-engine session's answer is per spot type.
                 isNewEngineSimulation(simulationQuery.data) ? (
-                  <NewEngineResults simulation={simulationQuery.data} displayName={displayName} />
+                  <NewEngineResults
+                    simulation={simulationQuery.data}
+                    displayName={displayName}
+                    lookup={
+                      request && (
+                        <>
+                          <Separator />
+                          <Lookup request={request} />
+                        </>
+                      )
+                    }
+                  />
                 ) : (
                   <SimulationResults simulation={simulationQuery.data} request={request} />
                 )
@@ -379,9 +390,7 @@ function CandidateRow({ candidate }: { candidate: InviteSimulationCandidate }) {
   return (
     <View className="gap-1" testID={`tutorial-candidate-${candidate.playerId}`}>
       <View className="flex-row items-center gap-2">
-        <Text className="w-7 text-sm text-muted-foreground">
-          {t("tutorials.understandInvites.rank", { rank: candidate.rank })}
-        </Text>
+        <RankCell rank={candidate.rank} testID={`tutorial-candidate-${candidate.playerId}-rank`} />
         <Text className="flex-1 text-sm font-medium" numberOfLines={1}>
           {candidate.displayName ?? candidate.name}
         </Text>
@@ -397,7 +406,7 @@ function CandidateRow({ candidate }: { candidate: InviteSimulationCandidate }) {
           <Text>{t(describeSendStatus(candidate.sendStatus).key)}</Text>
         </Badge>
       </View>
-      <Text className="pl-9 text-xs text-muted-foreground">
+      <Text className={`${RANK_INDENT} text-xs text-muted-foreground`}>
         {[
           candidate.side ? t(`tutorials.sides.${candidate.side}`) : null,
           ...candidate.priority.map((p) => resolveText(t, describePriority(p))),

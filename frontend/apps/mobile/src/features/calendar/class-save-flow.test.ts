@@ -221,3 +221,30 @@ describe("a class bar rule with no value (eligibility.rules rule 13, eligibility
     expect(save).toMatch(/toast\.error\(t\(refusal\)\)/);
   });
 });
+
+describe("the iOS editor refuses an end at or before the start (classes.edit rule 7c)", () => {
+  const MUST = "classDetail.new.mustBeAfterStart";
+  const stored = { name: "Terça", startTime: "18:00", endTime: "19:00", eligibilityRules: null as unknown, participants: [] as { id: string }[] };
+  const SCREEN = readFileSync(resolve(__dirname, "../../..", "app/class/[id].tsx"), "utf8");
+
+  it("[CLASSES-EDIT-29] Save refuses an end before or equal to the start, or a start moved past the end, with the reason", () => {
+    expect(classEditRefusal(stored, { ...stored, endTime: "17:00" })).toBe(MUST);
+    expect(classEditRefusal(stored, { ...stored, endTime: "18:00" })).toBe(MUST);
+    expect(classEditRefusal(stored, { ...stored, startTime: "19:30" })).toBe(MUST);
+    // In order: saved as before.
+    expect(classEditRefusal(stored, { ...stored, startTime: "18:30", endTime: "19:30" })).toBeNull();
+    // An edit that does not touch the times is never refused for them, whatever is stored.
+    const midnight = { ...stored, startTime: "22:00", endTime: "00:00" };
+    expect(classEditRefusal(midnight, { ...midnight, name: "Quarta" })).toBeNull();
+    // The refusal comes before anything else the Save would ask, and the screen toasts it (rule 13's wiring).
+    const save = SCREEN.slice(SCREEN.indexOf("const saveEdit = () => {"), SCREEN.indexOf("const proceedEdit = () => {"));
+    expect(save.indexOf("classEditRefusal(instance, draft)")).toBeLessThan(save.indexOf("findOverlappingEvent("));
+  });
+
+  it("[CLASSES-EDIT-29] the edit end field refuses an end at or before the start in the field, with the line under it", () => {
+    const end = SCREEN.slice(SCREEN.indexOf('testID="class-edit-end-time"'), SCREEN.indexOf("</View>", SCREEN.indexOf('testID="class-edit-end-time"')));
+    expect(end).toMatch(/from=\{draft\.startTime\}/);
+    expect(end).toMatch(/onRefused=\{\(\) => setEndTimeError\(t\("classDetail\.new\.mustBeAfterStart"\)\)\}/);
+    expect(end).toMatch(/error=\{endTimeError\}/);
+  });
+});

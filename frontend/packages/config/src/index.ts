@@ -122,3 +122,4 @@ export * from "./private-lesson-warning";
 export * from "./class-request-invitees";
 export * from "./private-request-summary";
 export * from "./add-side-ask";
+export * from "./planned-exercises";

@@ -37,6 +37,7 @@ import { AddEventSheet } from "@/components/calendar/AddEventSheet";
 import { EventDetailSheet } from "@/components/calendar/EventDetailSheet";
 import { effectiveFilledSpots, filterStudentEvents, isHoldOccurrenceLocked } from "@levelup/config";
 import { busySameHourDescription } from "@/components/calendar/busySameHourDescription";
+import { endBeforeStartToast, isEndBeforeStartRefusal } from "@/components/calendar/endBeforeStart";
 import { addCalendarBlock, rescheduleCalendarBlock } from "@/api/calendar";
 import { useCalendar } from "@/hooks/useCalendar";
 import type { CalendarEvent, ClassInstance, CoachLevel, CoachPlayer } from "@/types";
@@ -479,6 +480,11 @@ export default function CalendarPage() {
         description: updated.name || event.title,
       });
     } catch (err) {
+      // classes.create rule 8f: the server's end_before_start (rule 8e) says what is wrong.
+      if (isEndBeforeStartRefusal(err)) {
+        toast(endBeforeStartToast(t));
+        return;
+      }
       // PAD-920 (classes.instance-enrollment rule 15): an add refused because the student is in
       // another class at the same hour names that class. Nothing was saved; the form stays open
       // with the coach's other changes.
@@ -575,6 +581,11 @@ export default function CalendarPage() {
         ?.data?.code;
       if (code === NO_SEASON_COVERS_DATE) {
         throw new AddClassRejected(code);
+      }
+      // classes.create rule 8f: the server's end_before_start (rule 8e) says what is wrong.
+      if (isEndBeforeStartRefusal(err)) {
+        toast(endBeforeStartToast(t));
+        return;
       }
 
       toast({

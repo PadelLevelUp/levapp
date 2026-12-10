@@ -409,8 +409,14 @@ def answer_attendance_request(instance, presence, action: str, now: datetime | N
     from padel_app.invitation_engine.store import UnitConflict
 
     if action == "no":
+        # reminders rule 12 (NOTIFICATIONS-REMINDERS-21): a No the engine already recorded is a repeat tap. It is
+        # still passed on (idempotent: one decline, one notice; it settles the reminder) and answers duplicate.
+        from padel_app.services.engine_store import LEFT
+
+        repeat = (not presence.validated and presence.attendance_state == "not_coming"
+                  and presence.left_reason in LEFT)
         student_not_going(instance, presence, now, read=True)
-        return {"action": "declined"}
+        return {"action": "declined", "duplicate": True} if repeat else {"action": "declined"}
     student = str(presence.player_id)
     now = now or utcnow_naive()
     if presence.status == "absent":
@@ -474,6 +480,13 @@ def student_joins_waiting_list(player, instance, side: str | None, now: datetime
         return before, False
     refused = _join_students_list(instance, player.id, side, now)
     if refused is not None:
+        if refused.reason == "already_on_list":
+            # booking rule 6 (BOOKING-23): a double tap whose read above missed the other tap's row answers as
+            # already on the list, never an error.
+            entry = WaitingListEntry.query.filter_by(lesson_instance_id=instance.id, player_id=player.id,
+                                                     is_active=True).first()
+            if entry is not None:
+                return entry, False
         refuse(refused.reason, refused)
     entry = WaitingListEntry.query.filter_by(lesson_instance_id=instance.id, player_id=player.id,
                                              is_active=True).first()
@@ -517,6 +530,11 @@ def coach_adds_to_waiting_list(instance, player_id: int, side: str | None, now: 
         if refused.reason == "already_on_list":
             return {"action": "already_on_list", "entryId": row.id if row else None}
         refuse(refused.reason, refused)
+    if side == "both" and row is not None:
+        # Rule 18a (WAITING-LIST-49): the coach's "both" is stored as both; the engine got no side, and reads
+        # "both" back as none (``SIDE_FROM_APP``), so its view of the row is unchanged.
+        row.side = "both"
+        db.session.commit()
     return {"action": "added", "entryId": row.id if row else None}
 
 

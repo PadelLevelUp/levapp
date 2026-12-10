@@ -8,12 +8,23 @@
  * to drop the metadata of a `message_edited`). Seeded through the API (a manual invitation to a
  * roster student who can log in); asserted by test ids, never by rendered copy (PAD-320).
  */
+import { ui } from "../helpers/i18n";
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAsCoach, loginAsStudent2 } from "../helpers/auth";
 import { openCalendar } from "../helpers/navigation";
 import { findClassOnCalendar } from "../helpers/calendar-navigation";
 import { API_APP, API_AUTH } from "../helpers/api";
 import { removeClassesOnDay } from "../helpers/cleanup";
+import { restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
+
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: the real switch first and
+// back after, as new-engine-bubble does (switching an already-switched coach adopts only what is due).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
 
 const CLASS_TITLE = "E2E Coach Answer Reaches Chat";
 const ENROLLED = "E2E Student";
@@ -100,7 +111,9 @@ async function openStudentChat(page: Page, inviteMessageId: number) {
   await expect(page.getByTestId("message-scroller")).toBeVisible({ timeout: 10000 });
   const bubble = page.getByTestId(`message-item-${inviteMessageId}`);
   await bubble.scrollIntoViewIfNeeded();
-  await expect(bubble.getByTestId("invite-respond-yes")).toBeVisible({ timeout: 10000 });
+  // PAD-944: the seed's coach is on the new engine, whose bubble names its buttons by the invitation id
+  // (engineInviteTestIds: `invite-respond-yes-<invitationId>`).
+  await expect(bubble.getByTestId(/^invite-respond-yes-/)).toBeVisible({ timeout: 10000 });
   return bubble;
 }
 
@@ -146,9 +159,12 @@ for (const [action, outcome] of [["accepted", "accepted"], ["declined", "decline
 
       // The student's page never navigated: the badge on THIS spec's bubble can only have come
       // over SSE (rule 18). Other specs' invitations in the same chat are not looked at.
-      await expect(bubble.getByTestId("invite-recorded-by-coach")).toBeVisible({ timeout: 15000 });
-      await expect(bubble.getByTestId("invite-respond-yes")).toHaveCount(0);
-      await expect(bubble.getByTestId("invite-respond-no")).toHaveCount(0);
+      // The engine bubble's answered state says the coach recorded it (engineInviteState, NB2).
+      const answered = bubble.getByTestId(/^invite-state-\d+-answered$/);
+      await expect(answered).toBeVisible({ timeout: 15000 });
+      await expect(answered).toContainText(ui(action === "accepted" ? "messages.acceptedByCoach" : "messages.declinedByCoach"));
+      await expect(bubble.getByTestId(/^invite-respond-yes-/)).toHaveCount(0);
+      await expect(bubble.getByTestId(/^invite-respond-no-/)).toHaveCount(0);
       expect(student.url()).toContain("/messages");
     } finally {
       await studentContext.close();

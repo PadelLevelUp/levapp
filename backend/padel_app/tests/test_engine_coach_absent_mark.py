@@ -168,11 +168,12 @@ def test_the_coachs_absent_mark_before_the_class_keeps_the_students_answer(world
     assert _open_places(store, session) == 1                            # the seat is free
     assert any(e.kind == "Absence" and e.payload.get("by") == "coach" for e in _effects(session, regular))
     assert _told_student(log, store, session, regular) == ([], [], [])
-    # What reaches the coach: one live event, after one commit that already holds the coach's mark, and no
-    # push; the only messages in their threads are the re-plan's invitations for the freed place.
+    # What reaches the coach: the presence change, after one commit that already holds the coach's mark, then
+    # the re-plan's invitations for the freed place told to their open class (notify_sent, CALENDAR-EVENT-DETAIL-4),
+    # and no push; the only messages in their threads are those invitations.
     coach = _coach_user(store, session)
     to_coach = [e for e, to in log["sent"] if coach in to]
-    assert [e["type"] for e in to_coach if e["type"] != "message_created"] == ["presence_changed"]
+    assert [e["type"] for e in to_coach if e["type"] != "message_created"] == ["presence_changed", "notify_sent"]
     assert all(e["payload"].get("messageType") == "notification_invite" for e in to_coach
                if e["type"] == "message_created")
     assert [to for _, to in _presence_changed(log["sent"], regular)] == [[coach]]

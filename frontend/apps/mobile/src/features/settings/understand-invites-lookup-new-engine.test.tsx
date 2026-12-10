@@ -62,4 +62,13 @@ describe("EngineLookupVerdict (NT5, iOS)", () => {
     expect(right).toContain("#2");
     expect(textOf(n.byTestId("tutorial-verdict"))).toContain("Student Seven");
   });
+
+  it("[SETTINGS-TUTORIALS-20] an answer with no spot type reads the fallback line", async () => {
+    const empty: EngineExplain = { ...answer, spotTypes: [] };
+    const n = await renderNative(<EngineLookupVerdict verdict={empty} name="Student Seven" />);
+    const verdict = textOf(n.byTestId("tutorial-verdict"));
+    expect(ptT("tutorials.engine.other")).toBe("Outro motivo");
+    expect(verdict).toContain("Student Seven");
+    expect(verdict).toContain("Outro motivo");
+  });
 });

@@ -1,4 +1,5 @@
 import { format } from "date-fns";
+import { endBeforeStartToast } from "./endBeforeStart";
 import { dateFnsLocale } from "@/lib/dateLocale";
 import { joinClassWaitingList } from "@/api/academyClasses";
 import {
@@ -49,7 +50,7 @@ import type {
 } from "@/types";
 
 
-import { farCancel, assignedSideOf, blockedNames, classBarRefusal, classTypeChipKey, classEvaluationsAction, diffParticipants, endsAfterStart, errorStatusOf, firstAndLastName, isHhMm, joinRequestAcceptedAtOnce, joinRequestStatusKey, needsPrivateLessonWarning, REFUSAL_GROUPS, REFUSAL_NOTICE_KEYS, shouldReportSent, sideLongKeyOf, sideWordKey, splitBlockedByCause } from "@levelup/config";
+import { farCancel, assignedSideOf, classBarRefusal, classTypeChipKey, classEvaluationsAction, diffParticipants, endsAfterStart, errorStatusOf, firstAndLastName, isHhMm, joinRequestAcceptedAtOnce, joinRequestStatusKey, needsPrivateLessonWarning, sideLongKeyOf, sideWordKey } from "@levelup/config";
 import { useCancelReason, useClassEvaluations, useCoachDisplayName } from "@levelup/hooks";
 import type { CancelReason } from "@levelup/api/src/resources/classes";
 import { ClassEvaluationsAction } from "@/components/evaluations/ClassEvaluationsAction";
@@ -74,7 +75,7 @@ import {
   getApprovalState,
   recomputeApprovalState,
 } from "@/api/notificationEngine";
-import { isEngineApproval, joinRefusalKey, waitingListSideChoice, INVITATION_OUTCOME_KEY, INVITATION_OUTCOME_TONE, inviteeActionsFor, inviteeNotes, inviteeTierText, isNewEngineInvitee, engineInvitationId, pendingInviteCount, outcomeAfterCoachAction, outcomeAfterResponse, statusForOutcome, mergeSuggestionBundles, suggestionBundles } from "@levelup/config";
+import { isEngineApproval, joinRefusalKey, waitingListSideChoice, INVITATION_OUTCOME_KEY, INVITATION_OUTCOME_TONE, inviteeActionsFor, inviteeNotes, inviteeTierText, isNewEngineInvitee, engineInvitationId, pendingInviteCount, outcomeAfterCoachAction, invitationLiveAction, patchInvitations, statusForOutcome, mergeSuggestionBundles, suggestionBundles } from "@levelup/config";
 import { confirmClassPresences, setPresenceSide } from "@/api/presences";
 import { confirmClassTraining } from "@/api/training";
 import { subscribeAppEvents } from "@/api/events";
@@ -82,6 +83,11 @@ import { ParticipantGroups, type ParticipantRow } from "./ParticipantGroups";
 import { ParticipantPopup } from "./ParticipantPopup";
 import { useAuth } from "@/auth/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+// class-reminders-manual MANUAL-8: the reminders report is one sonner toast holding every line; useToast keeps
+// one toast (TOAST_LIMIT 1), so a four-outcome report showed one line.
+import { toast as notice } from "sonner";
+import { reminderReport } from "./reminders-report";
+import { showSendReport } from "./send-report";
 import { ManualNotificationModal } from "./ManualNotificationModal";
 import { Badge } from "@/components/ui/badge";
 import { ClassWaitingListSection } from "./ClassWaitingListSection";
@@ -568,34 +574,26 @@ export function ClassDetailSheet({
           return;
         }
 
-        // Player accepted / declined an invite → update badge in-place
-        if (data.type === "notification_responded") {
-          const { notificationEventId, response, lessonInstanceId } = data.payload;
-          const matched = invitationsRef.current.some(
-            (inv) => inv.id === notificationEventId
-          );
-
-          if (matched) {
-            setLocalInvitations((prev) =>
-              prev.map((inv) => {
-                if (inv.id !== notificationEventId) return inv;
-                // PAD-548 (rule 16): the row renders `outcome`; `status` is kept in step.
-                const outcome = outcomeAfterResponse(response);
-                if (!outcome) return inv;
-                return { ...inv, outcome, status: statusForOutcome(outcome) };
-              })
-            );
-          } else if (lessonInstanceId) {
-            // The guest list holds one row per STUDENT (PAD-72), so the invite
-            // that was answered may not be the row we're showing for them.
-            // Re-fetch to pick up the newly-winning record.
-            const ev = eventRef.current;
-            if (ev) {
-              const fetchEvent = { ...ev, model: "LessonInstance", originalId: Number(lessonInstanceId) };
-              getClassInstance(fetchEvent as typeof ev)
-                .then((updated) => setLocalInvitations(updated.invitations ?? []))
-                .catch(() => {});
-            }
+        // calendar.event-detail ND6 (CALENDAR-EVENT-DETAIL-55): a send or an answer acts only for THIS class
+        // (PAD-773); an answer patches its row in place, or re-reads this class when the row is not shown yet.
+        // Never another class's invitations: the engine tells every answer to the coach, whatever is open.
+        const live = invitationLiveAction(data, openId, invitationsRef.current.map((inv) => inv.id));
+        if (live === "patch") {
+          const { notificationEventId, response } = data.payload;
+          // PAD-548 (rule 16): the row renders `outcome`; `status` is kept in step.
+          setLocalInvitations((prev) => patchInvitations(prev, notificationEventId, response));
+        } else if (live === "refetch" || live === "refetch_and_open") {
+          const ev = eventRef.current;
+          if (ev) {
+            // This class (the helper checked): read it as the materialised instance the event names.
+            const asked = Number(data.payload.lessonInstanceId);
+            const fetchEvent = { ...ev, model: "LessonInstance", originalId: asked };
+            getClassInstance(fetchEvent as typeof ev).then((updated) => {
+              // A read that lands after the sheet moved to another class leaves that class's list alone.
+              if (liveInstanceIdOf(classInstanceRef.current, eventRef.current) !== asked) return;
+              setLocalInvitations(updated.invitations ?? []);
+              if (live === "refetch_and_open") setInvitationsOpen(true);
+            }).catch(() => {});
           }
         }
 
@@ -606,19 +604,6 @@ export function ClassDetailSheet({
           if (ev) getClassInstance(ev).then(setClassInstance).catch(() => {});
         }
 
-        // Notifications were sent (auto or manual) → re-fetch to show new entries
-        if (data.type === "notify_sent") {
-          const { lessonInstanceId } = data.payload;
-          const ev = eventRef.current;
-          if (!ev) return;
-          // PAD-773: only this class's invitations; a batch sent for another class publishes too.
-          if (openId == null || Number(lessonInstanceId) !== openId) return;
-          const fetchEvent = { ...ev, model: "LessonInstance", originalId: Number(lessonInstanceId) };
-          getClassInstance(fetchEvent as typeof ev).then((updated) => {
-            setLocalInvitations(updated.invitations ?? []);
-            setInvitationsOpen(true);
-          }).catch(() => {});
-        }
       } catch { /* a malformed payload must not break the sheet */ }
     });
   }, [open, canManage, token]);
@@ -891,11 +876,7 @@ export function ClassDetailSheet({
     }
     // PAD-508 (classes.edit rule 7b): a typed end at or before the start is never sent.
     if (draft && !endsAfterStart(draft.startTime, draft.endTime)) {
-      toast({
-        variant: "destructive",
-        title: t("calendar.addClass.missingFieldsTitle"),
-        description: t("calendar.addClass.endBeforeStart"),
-      });
+      toast(endBeforeStartToast(t));
       return;
     }
     // PAD-99: warn (non-blocking) when the edited date/time overlaps another
@@ -1458,11 +1439,7 @@ export function ClassDetailSheet({
                     onChange={(endTime) => setDraft((d) => (d ? { ...d, endTime } : d))}
                     // PAD-559 (rule 8c): an end typed at or before the start is refused in the field.
                     onRefused={() =>
-                      toast({
-                        variant: "destructive",
-                        title: t("calendar.addClass.missingFieldsTitle"),
-                        description: t("calendar.addClass.endBeforeStart"),
-                      })
+                      toast(endBeforeStartToast(t))
                     }
                   />
                 </div>
@@ -1715,29 +1692,20 @@ export function ClassDetailSheet({
                         const days: number[] = (active as any).recurrenceRule?.daysOfWeek ?? [];
                         const isSelected = days.includes(value);
                         return (
+                          // classes.edit rule 12: the series' days, read-only. A series' weekdays change only by
+                          // moving an occurrence (rule 8); the save never sends a rule (not in EDITABLE_FIELDS).
                           <button
                             key={value}
                             type="button"
+                            disabled
+                            aria-pressed={isSelected}
                             aria-label={t(`availability.days.${value}`)}
                             data-testid={`class-detail-day-${value}`}
-                            onClick={() =>
-                              setDraft((d) => {
-                                if (!d) return d;
-                                const current: number[] = (d as any).recurrenceRule?.daysOfWeek ?? [];
-                                const updated = isSelected
-                                  ? current.filter((x) => x !== value)
-                                  : [...current, value];
-                                return {
-                                  ...d,
-                                  recurrenceRule: { ...(d as any).recurrenceRule, frequency: "weekly", daysOfWeek: updated },
-                                };
-                              })
-                            }
                             className={cn(
-                              "w-8 h-8 rounded-full text-xs font-medium transition-colors",
+                              "w-8 h-8 rounded-full text-xs font-medium cursor-default",
                               isSelected
                                 ? "bg-primary text-primary-foreground"
-                                : "bg-muted hover:bg-muted-foreground/10"
+                                : "bg-muted text-muted-foreground"
                             )}
                           >
                             {t(`availability.dayInitials.${value}`)}
@@ -2287,6 +2255,8 @@ export function ClassDetailSheet({
 
           <ClassPlanningSection
             exerciseIds={plannedExerciseIds}
+            plannedExercises={classInstance?.plannedExercises}
+            canManage={canManage}
             onChange={setPlannedExerciseIds}
             disabled={!canManage || isValidating || isEditing}
             isEditing={isPlanningMode}
@@ -2382,60 +2352,11 @@ export function ClassDetailSheet({
                               String(event.originalId),
                               event.date
                             );
-                            // Each cause a student is skipped for is told apart
-                            // (one shared split, class-reminders-manual rule 7),
-                            // instead of one undifferentiated list.
-                            const split = splitBlockedByCause(blocked);
-                            const { unavailable, optedOut, alreadyConfirmed, notComing, reminderLimit } = split;
-
-                            // PAD-107: name whoever could not be reached because
-                            // they marked themselves unavailable for this slot.
-                            if (unavailable.length > 0) {
-                              toast({
-                                variant: "destructive",
-                                title: t("calendar.unavailable.title"),
-                                description: t("calendar.unavailable.blocked", {
-                                  count: unavailable.length,
-                                  names: blockedNames(unavailable, displayName),
-                                }),
-                              });
-                            }
-                            // PAD-112: a student who blocked all notifications
-                            // is skipped; name them so the short count reads as
-                            // their choice rather than as a failure.
-                            if (optedOut.length > 0) {
-                              toast({
-                                title: t("calendar.notify.blockedByPreference", {
-                                  names: blockedNames(optedOut, displayName),
-                                }),
-                              });
-                            }
-                            // Engine #16 (class-reminders-manual rule 6): on a
-                            // new-engine class every going student not asked is
-                            // named, one line per cause.
-                            const notAsked = [
-                              [alreadyConfirmed, "calendar.notify.remindAlreadyConfirmed"],
-                              [notComing, "calendar.notify.remindNotComing"],
-                              [reminderLimit, "calendar.notify.remindLimitReached"],
-                            ] as const;
-                            for (const [rows, key] of notAsked) {
-                              if (rows.length > 0) {
-                                toast({ title: t(key, { names: blockedNames(rows, displayName) }) });
-                              }
-                            }
-                            // NM4 (PAD-966): any other cause in its own words, never "indisponível".
-                            for (const group of REFUSAL_GROUPS) {
-                              if (split[group].length > 0) {
-                                toast({ title: t(REFUSAL_NOTICE_KEYS[group], { names: blockedNames(split[group], displayName) }) });
-                              }
-                            }
-                            // PAD-107's ordering: no "reminders sent to 0" when
-                            // everyone was skipped — that already got its toast.
-                            if (shouldReportSent(sent, blocked)) {
-                              toast({ title: t("calendar.detail.remindersSent", { count: sent }) });
-                            }
+                            // class-reminders-manual rule 7, MANUAL-8: every line in ONE toast (reminders-report.ts);
+                            // several toasts at once lost all but the front one.
+                            showSendReport(reminderReport({ sent, blocked }, t, displayName));
                           } catch {
-                            toast({ title: t("calendar.detail.failedSendReminders"), variant: "destructive" });
+                            notice.error(t("calendar.detail.failedSendReminders"));
                           } finally {
                             setSendingReminders(false);
                           }

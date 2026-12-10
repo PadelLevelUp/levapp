@@ -20,6 +20,16 @@ import { API_ROOT } from "../helpers/api";
 import { dayEvents, deleteClassRequests, removeBlocksOnDay, removeClassesOnDay } from "../helpers/cleanup";
 import { openCalendar } from "../helpers/navigation";
 import { goToNextWeek } from "../helpers/calendar-navigation";
+import { restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
+
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: the real switch first and
+// back after, as new-engine-bubble does (switching an already-switched coach adopts only what is due).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
 
 const STUDENT_NAME = "E2E Student";
 const STUDENT_USERNAME = "e2e-student";
@@ -130,10 +140,17 @@ test("US-PAD-288: a student cancels a class eight or more days ahead; both views
     expect(instance?.model).toBe("LessonInstance");
     const presRes = await request.get(`${API_ROOT}/app/lesson_instance/${instance!.originalId}/presences`, { headers: coachAuth });
     expect(presRes.ok()).toBeTruthy();
-    const presences = (await presRes.json()) as Array<{ cancelledByStudent?: boolean; cancelledAt?: string | null }>;
+    const presences = (await presRes.json()) as Array<{
+      cancelledByStudent?: boolean;
+      cancelledAt?: string | null;
+      justification?: string | null;
+    }>;
     expect(presences).toHaveLength(1);
     expect(presences[0].cancelledByStudent).toBe(true);
     expect(presences[0].cancelledAt).toBeTruthy();
+    // PAD-944: on the new engine "cancelled by the student" comes from the recorded answer; the engine writes
+    // no justification (owner ruling D4), so the coach still judges the absence.
+    expect(presences[0].justification ?? null).toBeNull();
 
     // The coach's class detail: ONE state word on the row, with the cancellation
     // as a quiet detail beside it — provenance, never a second status

@@ -30,6 +30,14 @@ Readings:
   is recorded as a proactive decline. Rule 12 does not hold after the cutoff: such a No is late
   (`notifications.engine-timeline` rule 5; scenario 61, TIMELINE-7).
 - Rule 7 holds: lateness stays derived from `response` and `responded_at`.
+- `canDeclineProactively` (rules 10–11) on a new-engine session, for the student viewing it, is the engine's own
+  predicate: before the cancellation cutoff (rule 6's instant) and no attendance request sent to that student
+  yet (no `reminder_attempts` row sent at or before now, a voided one included), the same test the engine
+  applies when it records the No. Before, it was the reminder instant alone, so a coach's own "send reminders"
+  before that instant (`notifications.class-reminders-manual` rule 5), or a class moved later after a request,
+  left it true for a No the engine records `declined`; and a reminder instant after the cutoff left it true for
+  a No the engine records `cancelled` (late). The shells read the reply's `proactive` key, not this flag (rule
+  25), so the mismatch was not shown to a student; App Store builds 33–39 only declare it in a type.
 
 ### Rules
 1. Player responds to reminder via `POST /api/app/notify/respond_reminder`
@@ -111,11 +119,15 @@ Readings:
     'cancelled by the student' with the timestamp — visible, not noisy." Concretely: rule 8's
     chat message is sent for every cancellation, the web and native push only when
     `late_cancellation` is true; and a serialized presence carries `cancelledByStudent`
-    (`status = absent` ∧ `justification = justified` ∧ `validated = false` — the shape only the
-    student's own decline produces before the coach validates the sheet) and `cancelledAt` (the
-    row's `updated_at` as a UTC instant, which the decline write sets; a later coach edit of that
-    row replaces it and validating the sheet ends the label, since the sheet's own state then
-    speaks). Both shells show "cancelled by the student · <date time>" on that participant's row
+    (`status = absent` ∧ `validated = false` ∧ the student's own decline made the row: on an
+    old-engine session `justification = justified`, the shape only that decline produces, with
+    `cancelledAt` the row's `updated_at` as a UTC instant, which the decline write sets; on a
+    new-engine session, whose decline writes no justification (owner ruling D4), the answer the
+    engine recorded for the student, `recorded_by = student` ∧ `response` ∈ {`declined`,
+    `cancelled`, `proactive_decline`}, with `cancelledAt` that answer's `responded_at`, since the
+    engine's later writes to the row move `updated_at`). A later coach edit of that row replaces
+    it and validating the sheet ends the label, since the sheet's own state then speaks; a return
+    ("Afinal vou", rule 28) ends it too, the row no longer absent. Both shells show "cancelled by the student · <date time>" on that participant's row
     in the class detail (coach view) and under the student's own "not attending" state.
 24. **No undo button; the way back is "Afinal vou" (amended by the owner, 2026-11-10; was "no undo",
     PAD-282).** No endpoint reverses a cancellation as such. A student who cancelled, or said "Não vou",
@@ -333,8 +345,8 @@ Readings:
       line: while the row is `not_coming` and not validated, `cancellationDetail` in
       `@levelup/config` answers `calendar.detail.cancelledUnavailableAt` — "Cancelado pelo aluno ·
       indisponível · <quando>", the time from `respondedAt` — whenever `declineSource` equals the
-      constant, whatever `cancelledByStudent` says (it is false on a new-engine session, whose
-      absence writes no justification: `engine_store.py:936-938`). Otherwise the line is rule 23's
+      constant, whatever `cancelledByStudent` says (on a new-engine session it is read from the
+      student's recorded answer, rule 23). Otherwise the line is rule 23's
       `calendar.detail.cancelledByStudentAt`, as before. It stays a detail line under the one state
       word "Não vai" (rule 25), on the coach's row only; the student's own row never shows it. It is
       the ticket's "Não vai · indisponível" in rule 25's shape.
@@ -704,7 +716,7 @@ test: `frontend/apps/mobile/src/features/messages/reminder-state.test.ts` › `r
 test: `frontend/apps/mobile/src/features/calendar/attendance-decline.test.ts` › `stays available after the proactive window closes` (+3 more)
 
 #### ATTENDANCE-CONFIRM-42: The coach's row names an unavailability decline as a detail, never a second state (rule 30)
-- **Given** presences that are `not_coming` and not validated: one declined from a block (`declineSource` = `const:DECLINE_SOURCE_AVAILABILITY_BLOCK`, `respondedAt` set, `cancelledByStudent` true), the same on a new-engine session (`cancelledByStudent` false), one ordinary student decline (`cancelledByStudent`, `declineSource` null); then the first once the coach validated it, and a `coming` row that still carries the old `declineSource`
+- **Given** presences that are `not_coming` and not validated: one declined from a block (`declineSource` = `const:DECLINE_SOURCE_AVAILABILITY_BLOCK`, `respondedAt` set, `cancelledByStudent` true), the same with `cancelledByStudent` false (as a new-engine session served it before ATTENDANCE-CONFIRM-54), one ordinary student decline (`cancelledByStudent`, `declineSource` null); then the first once the coach validated it, and a `coming` row that still carries the old `declineSource`
 - **When** `cancellationDetail` is asked for the coach's row and for the student's own row, and the web and iOS participant rows render the first
 - **Then** the coach's row gets `calendar.detail.cancelledUnavailableAt` with `respondedAt` for both block declines, whatever `cancelledByStudent` says, and `calendar.detail.cancelledByStudentAt` for the ordinary one; nothing for the validated row or the `coming` row; the student's row gets nothing
 - **And** each rendered row shows exactly one state word ("Não vai") with the detail line beneath it, on web and on iOS
@@ -802,6 +814,22 @@ test: `backend/padel_app/tests/test_pad963_far_cancel.py` › `test_a_far_cancel
 - **And** the second answers `{"action": "declined", "proactive": false}`
 - **And** `proactive` is true exactly when the engine recorded the No as `proactive_decline` (a No after the cutoff before any request is late, `cancelled`, and answers false: engine-timeline rule 5)
 test: `backend/padel_app/tests/test_new_engine_cancel_says_proactive.py` › `test_the_cancel_route_says_proactive_as_the_engine_recorded_it`
+
+#### ATTENDANCE-CONFIRM-54: On a new-engine session the coach's row says "cancelled by the student" for the student's own No (rule 23)
+- **Given** a new-engine session whose regular cancels before any attendance request (`proactive_decline`), another whose regular answers an attendance request No in time (`declined`), and another whose regular cancels inside the deadline (`cancelled`)
+- **When** the coach reads the class's presences
+- **Then** each row carries `cancelledByStudent: true` and `cancelledAt` equal to the answer's `respondedAt`, with no justification written
+- **And** once the coach's sheet marks that row absent (validated), or the student comes back ("Afinal vou"), the row carries `cancelledByStudent: false` and `cancelledAt: null`
+- **And** on an old-engine session the flag is still the justified, unvalidated absence and `cancelledAt` the row's `updated_at`
+test: `backend/padel_app/tests/test_new_engine_cancelled_by_student.py` › `test_a_students_own_no_shows_as_cancelled_by_the_student` (+3 more)
+
+#### ATTENDANCE-CONFIRM-55: On a new-engine session canDeclineProactively is the engine's own test (new-engine readings)
+- **Given** a new-engine class whose reminder instant is still ahead, with a going student
+- **When** the coach has already sent them an attendance request by hand, and the student reads the class
+- **Then** `canDeclineProactively` is false, and a No then is recorded `declined`
+- **And** for a class whose reminder instant has passed but no request was ever sent to the student, before the cancellation cutoff, it is true, and a No then is recorded `proactive_decline`
+- **And** after the cancellation cutoff it is false whatever was sent
+test: `backend/padel_app/tests/test_proactive_flag_follows_the_engine.py` › `test_on_a_new_engine_session_the_flag_is_the_engines_own_test` (+1 more)
 
 ### Today (PAD-963)
 - The real case (prod, read-only, 8 Dec 2026; presences and the nginx access log, times UTC): the student

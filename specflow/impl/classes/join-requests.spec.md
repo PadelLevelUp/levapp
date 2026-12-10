@@ -40,7 +40,11 @@ approval.**
   client offers the waiting list, `notifications.engine-settings` rule 5). For the soft reasons, the
   engine's `ineligible` (below the bar, or kept out of the pool by an exclusion), the request is created
   `pending` and waits for the coach, as rule 21 says; the student is never told why, so an exclusion
-  stays the coach's. Direct join off is no refusal either: the request waits.
+  stays the coach's. Direct join off places nobody, and its only refusal is rule 20's side: a
+  request from a client that declares `join-side`, naming `left` or `right`, is refused `409 side_full`
+  (the same body) when NJ3's open spots have none of that side and one of another, read without asking the
+  engine to place anyone; otherwise (a `both` request, an older client, no open spot at all) it waits
+  (CLASSES-JOIN-REQUESTS-60; rule 20 and the owner's answers of 21 Oct hold on both engines).
 - **NJ2. Copy for every code, both locales**, under `calendar.joinRequest.refusal.*`, including the two
   codes that have none today:
   - `busy_same_hour`: "Já estás inscrito noutra aula à mesma hora" / "You're already in another class at
@@ -707,8 +711,15 @@ test: `backend/padel_app/tests/test_pad672_side_on_requests_and_waiting_list.py`
 #### CLASSES-JOIN-REQUESTS-36: A new-engine direct join is placed or refused with a code (new-engine section NJ1)
 - **Given** a new-engine class with direct join on, a right spot open, and students: one who fits the right side, one who plays only left, one below the bar, one going to another class with the same start
 - **When** each asks to join
-- **Then** the first is placed at once (`201`, accepted), the left-only student answers `409 side_full` with `sides` `["right"]`, the one going elsewhere at that hour `409 busy_same_hour`, and the one below the bar `201` pending; with direct join off, a request answers `201` pending
+- **Then** the first is placed at once (`201`, accepted), the left-only student answers `409 side_full` with `sides` `["right"]`, the one going elsewhere at that hour `409 busy_same_hour`, and the one below the bar `201` pending; with direct join off, a request whose side has an open spot, or a `both` one, answers `201` pending (the side-full case is CLASSES-JOIN-REQUESTS-60)
 test: `backend/padel_app/tests/test_pad920_direct_join_refusals.py` › `test_a_direct_join_is_placed_or_refused_with_a_code`
+
+#### CLASSES-JOIN-REQUESTS-60: With direct join off, a request for a full side is refused as rule 20 says (new-engine section NJ1)
+- **Given** a new-engine class with direct join off and one open spot, on the right
+- **When** a student asks to join naming `left`, from a client that declares `join-side`
+- **Then** the answer is `409 side_full` with `sides` `["right"]` and `requestedSide` `left`, and no request is written
+- **And** a `both` request, a `right` one, and the same `left` request from a client that does not declare `join-side`, are each written `pending` (`201`); no student is placed by any of them
+test: `backend/padel_app/tests/test_join_request_side_full_direct_join_off.py` › `test_with_direct_join_off_a_full_side_is_refused_as_rule_20_says`
 
 #### CLASSES-JOIN-REQUESTS-38: A direct join that fails a soft check waits for the coach, and a semi-automatic coach never auto-accepts (new-engine section NJ1)
 - **Given** a new-engine class with direct join on, a student on the coach's excluded list and a student below the bar, and a semi-automatic coach's class with the setting on
