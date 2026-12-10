@@ -1291,6 +1291,18 @@ then the answer is `expired`, the cancel 409, the offer `expired`, and the coach
 "may confirm" reads false and "come back" none; no waiting-list row, vacancy, invitation or engine session
 is written.
 test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_the_students_answers_and_the_waiting_list_give_the_neutral_answer`
+
+#### NOTIFICATIONS-CONFIG-102: On web the notice is read with "Settings saved", never replaced by it (rule 3a)
+Given a coach on web Settings → Notifications who has automatic acceptance on, when they switch the
+invitation mode to semi-automatic and press the tab's Save and the save answers `notice: "auto_accept_off"`,
+then the one toast they are left with has the title "Settings saved" (`settings.toast.settingsSavedTitle`)
+and the notice ("Automatic acceptance was switched off: it doesn't work in semi-automatic mode.") as its
+description, and the engine card raises no toast of its own that the saved one would replace (the web
+toaster shows one toast at a time). A save with no notice keeps the usual description
+(`settings.toast.settingsSavedDescription`). When another part of the same Save fails, the "could not save"
+toast names the failed part as before and carries the notice after it.
+test: `frontend/apps/web/src/pages/SettingsPage.engineNotice.test.tsx` › `the notice is the description of the one Settings saved toast` (+2 more)
+
 ### Decided
 - **Occurrences no engine runs after PAD-944 wave 2a; the drain (rule 18): no class drains any more (the lead,
   10 Dec 2026, PAD-944 wave 6; the owner can reverse it).** The drain was the swap plan's and the coordinator's
