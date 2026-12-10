@@ -795,6 +795,14 @@ test: `frontend/apps/mobile/src/features/calendar/class-detail-far-cancel.test.t
 - **Then** the cancel succeeds as today, with no confirmation field asked for
 test: `backend/padel_app/tests/test_pad963_far_cancel.py` › `test_a_far_cancel_needs_no_new_field`
 
+#### ATTENDANCE-CONFIRM-53: On a new-engine session the cancel route says proactive when the engine recorded a proactive decline (rules 10-11, read per student)
+- **Given** a new-engine session eight days out whose regular was sent no attendance request, and a second new-engine session tomorrow whose regular was already sent one
+- **When** each regular POSTs `/api/app/notify/cancel_attendance` for their session
+- **Then** the first answers `{"action": "declined", "proactive": true}` and its presence's `response` is `proactive_decline`
+- **And** the second answers `{"action": "declined", "proactive": false}`
+- **And** `proactive` is true exactly when the engine recorded the No as `proactive_decline` (a No after the cutoff before any request is late, `cancelled`, and answers false: engine-timeline rule 5)
+test: `backend/padel_app/tests/test_new_engine_cancel_says_proactive.py` › `test_the_cancel_route_says_proactive_as_the_engine_recorded_it`
+
 ### Today (PAD-963)
 - The real case (prod, read-only, 8 Dec 2026; presences and the nginx access log, times UTC): the student
   held two Friday 09:00 classes, 27/11 and 04/12 (two series of the same slot). At 21:15:17 on Thursday
