@@ -160,6 +160,10 @@ accept for it answer `409 class_closed` (`notifications.config` rule 18, NOTIFIC
    empty spot. Eligibility is re-checked server-side on request â€” a client that shows a stale
    calendar cannot create an ineligible request. A private class also needs the private-lesson
    confirmation (rule 22).
+   **Replaced for a student below the bar (the owner, 10 Dec 2026): "It waits for the coach, who decides; the
+   older rule is marked replaced".** A request from a student below the class's bar is not refused `409
+   ineligible`: it is created `pending` and waits for the coach, as NJ1 says for the engine's soft refusals (with
+   direct join off as with it on). Visibility, the empty spot and the private-lesson confirmation still refuse.
 2. **Requesting a non-materialized recurrence occurrence materializes it first**
    (`get_or_materialize_instance`), because a request must attach to a real instance. This is the
    one path where a student's action creates an instance row.
@@ -473,11 +477,12 @@ accept for it answer `409 class_closed` (`notifications.config` rule 18, NOTIFIC
 
 ### Acceptance Criteria
 
-#### CLASSES-JOIN-REQUESTS-1: Eligible student requests an open spot
+#### CLASSES-JOIN-REQUESTS-1: Eligible student requests an open spot; one below the bar waits for the coach (rule 1)
 - **Given** an eligible student seeing a visible class with an empty spot
 - **When** they request to attend
 - **Then** a ClassJoinRequest is created with status `pending`
 - **And** the coach is notified
+- **And** a student below the class's bar who requests it gets a `pending` request too, waiting for the coach (rule 1 replaced, the owner, 10 Dec 2026), while a class the coach does not show still answers `409 not_visible`
 
 #### CLASSES-JOIN-REQUESTS-2: Coach accepts
 - **Given** a pending request
@@ -1029,6 +1034,10 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` â
   upcoming new-engine class with no engine placement yet.
 
 ### Decided
+- **A join request below the bar waits for the coach (the owner, 10 Dec 2026, 18:42 UTC).** Asked whether rule 1's
+  `409 ineligible` (the old engine's path) or NJ1 (the engine's: the request is created and waits for the coach)
+  holds for a student below the bar with direct join off (finding F5 of PAD-944): "It waits for the coach, who
+  decides; the older rule is marked replaced". Rule 1 carries the replacement; -1 says so.
 - **(PAD-937) A pending request when the class fills under manual approval: the rules stand (the owner, 9 Dec
   2026; option (b) of the question raised on 8 Dec).** P-CLASSES-4 ("First fill wins"), rule 10's superseding,
   rule 11's automatic reply and rule 20's move to the waiting list (the owner's answer Q2 of 2026-10-21) are
