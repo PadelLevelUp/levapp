@@ -18,9 +18,15 @@ the first one live again; if they have seen it or answered it, keep today's beha
 cannot be built today, and four options with a recommendation. The rules below hold for every option; the
 criteria cover the recommended one. Nothing is built until the owner answers open question 1.
 
+**The case is already gone on prod.** Every coach has been on the new engine since 24-25 Nov 2026, and the
+new engine never sends a second invitation for one class date (dated counts below). What is left is the
+second *push* a reopened invitation sends (option C).
+
 ### What happens today (read in the code on `origin/staging`, 10 Dec 2026)
-- **Two invitation engines run side by side, chosen per coach** (`notifications.config`: `engine_version`
-  `old` or `new`, switched by the operator with `flask engine switch`).
+- **Two invitation engines, chosen per coach** (`notifications.config`: `notification_configs.engine_version`
+  `old` or `new`, switched by the operator with `flask engine switch`). On prod on 10 Dec 2026 all 6 coaches
+  with a config row are on `new`. The column's default is still `old`, so a coach who gets a config row
+  later starts on the old engine until switched (open question 3).
 - **Old engine.** Each invitation belongs to one spot and one round (`notification_events`). When the spot
   fills, the student's live invitation is retired (`status` `expired`, `retired_reason` `spot_filled`) and its
   bubble is edited to "Vaga preenchida". When a spot opens again, the engine can invite the same student
@@ -37,7 +43,18 @@ criteria cover the recommended one. Nothing is built until the owner answers ope
 - **No push today asks the device to replace an earlier one.** The Expo payload carries no `collapseId` or
   `tag`, and `sw.js` calls `showNotification` with no `tag`.
 
-### Prod numbers (read-only, 10 Dec 2026, 00:44 UTC; database at Alembic `e938a5b1c2d3`; counts only)
+### Prod numbers (read-only, 10 Dec 2026, 00:44 and 00:51 UTC; database at Alembic `e938a5b1c2d3`; counts only)
+**Dates first.** The old engine's last invitation was sent on 26 Nov 2026 at 08:10 UTC and its last repeat on
+25 Nov at 22:26 UTC; no old-engine invitation is live now. The new engine's first invitation was sent on
+25 Nov at 19:02 UTC. So every old-engine number below is from 10-26 Nov, before the switch.
+
+| Day (UTC) | 10 | 11 | 12 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 Nov |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Old-engine invitations | 46 | 37 | 12 | 42 | 95 | 86 | 88 | 53 | 17 | 1 | 47 | 47 | 66 | 79 | 21 | 4 |
+| Old-engine repeats, first still open | 8 | 29 | 8 | 8 | 10 | 25 | 40 | 28 | 2 | 1 | 8 | 6 | 9 | 30 | 2 | 0 |
+
+None on 13 Nov, none after 26 Nov.
+
 Window: invitations sent in the last 30 days. A "repeat" is an invitation whose student already had an
 earlier invitation for the same class date in the same engine. "First still open" means it was unanswered
 when the repeat was sent.
@@ -67,8 +84,8 @@ join to the waiting list, so the first was answered before it was sent again.
 
 **What the owner's rule would have cost.** Under the proposal (no new message while the first is unseen,
 the first made live again without a push), the places at risk are the repeats that were accepted while the
-first's seen state is unknown or "not seen": **between 0 and 14 places in 30 days**, out of 106 the old
-engine filled (up to 13%), all for one coach. None of the 49 sure-unseen repeats was accepted: those
+first's seen state is unknown or "not seen": **between 0 and 14 places in 10-26 Nov**, out of 106 the old
+engine filled (up to 13%), all for one coach. On the new engine the rule has nothing to act on. None of the 49 sure-unseen repeats was accepted: those
 students had not opened the conversation since the first invitation, and still had not by 10 Dec.
 
 Query (run through `gcloud compute ssh` and `docker exec … psql` with
@@ -102,30 +119,30 @@ group by 1, 2, 3, 4;
 ```
 
 ### Options
-- **A. Finish the move to the new engine for the coaches still on the old one (recommended, with C's push
-  part).** The new engine already holds the outcome the ticket asks for: one invitation per class date,
-  never edited to "Vaga preenchida" and back, reopened only after the student's own answer or the coach's
-  hand. Every repeat in the window came from the old engine, for one coach. Cost in places: none. Needs the
-  owner's word to switch that coach (`flask engine switch`, an operator step on prod), and whatever the
-  engine stream still lists before switching.
-- **B. The owner's proposal, on the old engine: no second message while the first is unseen; make the first
+- **A. The move to the new engine. Already done on prod (24-25 Nov 2026).** The new engine holds the outcome
+  the ticket asks for: one invitation per class date, never edited to "Vaga preenchida" and back, reopened
+  only after a Yes recorded on it or the coach's hand. Every repeat in the window came from the old engine,
+  for one coach, before the switch. Left: only the default for a coach not yet switched (open question 3).
+- **B. The owner's proposal, on either engine: no second message while the first is unseen; make the first
   live again.** Not buildable as written: "seen" is not stored per message (above), so the rule cannot tell
   unseen from seen-and-ignored, and 151 of 214 repeats are unknown. Making a retired invitation live again
   reopens a row whose spot, round and expiry are gone (`notifications.invitations`, PAD-609, PAD-721/725),
-  and with no push the student may never notice. Cost: up to 14 places in 30 days.
-- **C. Keep the new invitation; one notification on the device, and the old bubble steps back.** Both engines:
-  every invitation push for a class date carries the same replace key for that student and class date
+  and with no push the student may never notice. Cost then: up to 14 places in 10-26 Nov. On the new
+  engine there is no second invitation to hold back; only a reopen, which follows the student's own Yes.
+- **C. Keep the new invitation; one notification on the device, and the old bubble steps back.** New engine
+  (the old one sends nothing now): every invitation push for a class date carries the same replace key for that student and class date
   (Expo `collapseId` on iOS, `tag` on Android, `tag` on web push), so the device shows one notification, the
-  latest. The old engine's earlier bubble already reads "Vaga preenchida" with no buttons; the new engine's
-  reads "reopened". Optional: the old engine's retired bubble shrinks to one line in the chat. Cost in places:
-  none; the student still gets the push that fills the place. This is the ticket's own "alternative".
+  latest. The earlier bubble already reads "reopened" with no buttons (`engine-store` rule 8). Cost in
+  places: none; the student still gets the push that fills the place. This is the ticket's own
+  "alternative". It touches at most the reopens: 9 in the last 30 days.
 - **D. Store "seen" per message (a new table written when a bubble is on screen), then build B.** A new
   read-tracking model on web, iOS and Android, and still blind to the lock screen. Large; not recommended for
   this ticket.
 
-**Recommendation: A, plus C's push part (Rule 4 and the criteria) for both engines.** C's push key is small,
-costs no place, and helps on the new engine too (a reopen today leaves the first push in the list).
-Whether the old engine's retired bubble also shrinks to one line is open question 3.
+**Recommendation: C's push key only (Rule 4 and the criteria), on the new engine.** A is done; B and D are
+not worth it. C is small, costs no place, and removes the one duplicate left: a reopen today leaves the
+first push in the notification list beside the new one. With 9 reopens a month it is also fine to close
+PAD-774 with no build at all (open question 1).
 
 ### Rules
 1. **No answer, spot, round, expiry or waiting-list credit changes.** Whatever is chosen, an invitation's
@@ -136,20 +153,19 @@ Whether the old engine's retired bubble also shrinks to one line is open questio
 3. **No rule here depends on "seen".** The app does not know whether a student saw a message (above); a rule
    conditioned on it is open question 2, not a rule.
 4. **One notification per student and class date on the device (option C).** Every invitation push (old
-   engine `notification_invite`, new engine invite and reopen, waiting-list offer) carries a replace key
+   engine invite and reopen, and its waiting-list invitation) carries a replace key
    built from the class date (`lesson_instance_id`) and nothing about the student's name: Expo `collapseId`
    and `tag`, and the web push `tag` (with `renotify: true`, so the new one still alerts). A later push for
    the same class date replaces the earlier one in the notification list. Reminders and every other kind
    keep no key. Other kinds of push are unchanged byte for byte.
-5. **The newest bubble is the one with live buttons.** Unchanged from today in both engines (old: the
-   retired bubble reads "Vaga preenchida" with no buttons; new: `engine-store` rule 8), and pinned here so C
-   does not change it.
+5. **The newest bubble is the one with live buttons.** Unchanged from today (`engine-store` rule 8: the
+   earlier bubbles read "reopened"), and pinned here so C does not change it. The old engine is not changed.
 
 ### Acceptance criteria
 
 #### NOTIFICATIONS-REPEAT-INVITATION-1: Invitation pushes for one class date share one replace key (rule 4)
-- **Given** a student invited to a class date, the invitation retired when its spot filled, then invited again
-  to the same class date when a spot reopened (old engine), and the same with a reopen (new engine)
+- **Given** a new-engine invitation to a class date, then the same invitation reopened from the waiting list,
+  and then reopened by the coach's hand
 - **When** each push is built
 - **Then** both pushes carry the same `collapseId` and `tag`, derived from the class date only, and a push for
   another class date carries a different one
@@ -168,31 +184,30 @@ test: `backend/padel_app/tests/test_pad774_repeat_invitation.py` › `test_other
 test: `frontend/apps/web/src/test/service-worker-push-click.test.ts` › `[NOTIFICATIONS-REPEAT-INVITATION-3] a tagged push replaces the earlier one and still alerts`
 
 #### NOTIFICATIONS-REPEAT-INVITATION-4: The second invitation still fills the place (rules 2, 5)
-- **Given** the old-engine repeat of criterion 1
+- **Given** the reopened invitation of criterion 1
 - **When** the student answers Yes on the newest bubble
-- **Then** they are placed, the earlier bubble keeps "Vaga preenchida" with no buttons, and no answer,
-  round or credit differs from the same flow without this change
+- **Then** they are placed, the earlier bubbles keep "reopened" with no buttons, and no answer, offer or
+  credit differs from the same flow without this change
 test: `backend/padel_app/tests/test_pad774_repeat_invitation.py` › `test_a_repeat_invitation_still_fills_the_place`
 
 ### Proposed tickets
-1. **Switch the remaining old-engine coach(es)** (option A): the engine stream's call and the owner's word;
-   no code in this spec.
-2. **Push replace key** (rule 4, criteria 1-4): server payload (`utils/expo_push.py`,
+1. **Push replace key** (rule 4, criteria 1-4), if the owner wants it: server payload (`utils/expo_push.py`,
    `utils/push_notifications.py`), `sw.js`. Small. Touches the same send path as PAD-936's held server half
    (#1135, `categoryId`); whichever lands second rebases.
-3. **Optional: one-line retired bubble** in the old engine (open question 3), web and iOS together.
+2. **Nothing for the old engine.** It sends no invitation now; option A is done.
 
 ### Open questions (for the owner; a recommended answer each)
-1. **Which option?** Recommended: A plus C's push key. B is not buildable as written and risks up to 14
-   places a month; D is large.
-2. **Should anything depend on "seen"?** Recommended: no. Nothing records it reliably, and the 49 repeats
-   that were surely unseen went to students who had not opened the conversation at all since; a second push
-   is the only thing that could reach them.
-3. **Old engine: shrink the retired "Vaga preenchida" bubble to one line?** Recommended: no, if the coach is
-   switched within weeks (the new engine never writes that bubble); yes otherwise.
+1. **Build C's push key, or close PAD-774 as done by the new engine?** Recommended: build C (small, no place
+   lost). Closing with no build is also sound: the duplicate left is one extra push on about 9 reopens a month.
+2. **Should anything depend on "seen"?** Recommended: no. Nothing records it reliably, and the 49 old-engine
+   repeats that were surely unseen went to students who had not opened the conversation at all since; a
+   second push is the only thing that could reach them.
+3. **A coach who gets a config row later starts on the old engine (`engine_version` defaults to `old`).**
+   Recommended: the engine stream makes `new` the default, so the ticket's case cannot come back with a new
+   coach. Not this spec's change; asked so it is not lost.
 4. **Android and iOS replacement is from Expo's documentation (`collapseId`: replaces on iOS, coalesces in
    transit only on Android; `tag`: replaces on Android), read 10 Dec 2026, not tried on a device.**
-   Recommended: prove it on one iOS and one Android device in ticket 2 before merging.
+   Recommended: prove it on one iOS and one Android device in ticket 1 before merging.
 
 ### Not this spec
 - Which students the engines invite, and when (`notifications.engine-planning`, `notifications.invitations`).
