@@ -470,7 +470,7 @@ approval.**
 - **Given** a pending request
 - **When** the coach accepts
 - **Then** the student is enrolled with an association and a presence
-- **And** any vacancy for that spot is marked filled and attributed to that student
+- **And** on an old-engine class (until PAD-944 wave 3b), any vacancy for that spot was marked filled and attributed to that student; on the engine the placement is the engine's (NJ3)
 - **And** the request status becomes `accepted`
 
 #### CLASSES-JOIN-REQUESTS-3: The accepted student reads that they are in the class, not waiting (rule 19, PAD-678)
@@ -689,7 +689,7 @@ test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.joinSide.test.
 - **When** an eligible student requests the left side
 - **Then** the answer is 201 with status `accepted` and the student is enrolled
 - **And** the student's app says they are in and reads the class again, instead of "request sent"
-- **And** with the setting off, for a student the coach excluded, or for an older client whose profile side has no open spot, the request is created `pending` and nobody is enrolled
+- **And** with the setting off, or for a student the coach excluded, the request is created `pending` and nobody is enrolled; an older client whose profile side has no open spot is refused 409 `side_full` with nothing written (the engine's direct join, NJ1)
 test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.joinSide.test.tsx` › `a 201 accepted answer says the student is in, and re-reads the class` (+5 more)
 
 #### CLASSES-JOIN-REQUESTS-34: Accepting fills the spot of the student's side (rules 6, 20)

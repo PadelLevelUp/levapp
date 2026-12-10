@@ -105,7 +105,7 @@ Toggle notification engine on/off for a specific class.
 - **Then** no invitation is sent to the second student
 - **And** with `autoInvites` on, the same decline invites the second student at once
 
-#### NOTIFICATIONS-TOGGLE-CLASS-6: Manual invitations ignore the setting (PAD-429)
+#### NOTIFICATIONS-TOGGLE-CLASS-6: Manual invitations ignore the setting (PAD-429) — retired by PAD-944 wave 3b (proved only on the old engine's path, which is deleted; `notifications.config` rule 18)
 - **Given** a private class with `effectiveAutoInvites` `false`
 - **When** the coach sends a manual invitation to a student
 - **Then** the invitation is sent
