@@ -2277,6 +2277,8 @@ export function ClassDetailSheet({
 
           <ClassPlanningSection
             exerciseIds={plannedExerciseIds}
+            plannedExercises={classInstance?.plannedExercises}
+            canManage={canManage}
             onChange={setPlannedExerciseIds}
             disabled={!canManage || isValidating || isEditing}
             isEditing={isPlanningMode}

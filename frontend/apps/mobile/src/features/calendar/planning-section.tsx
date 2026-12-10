@@ -1,10 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
-import { lightTheme } from "@levelup/config";
+import { lightTheme, plannedExerciseRows } from "@levelup/config";
 import { useExerciseGroups, useExercises } from "@levelup/hooks";
 import {
   DIFFICULTY_OPTIONS,
   EXERCISE_TYPE_OPTIONS,
   type Exercise,
+  type PlannedExercise,
 } from "@levelup/types";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
@@ -21,10 +22,10 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Text } from "@/components/ui/text";
 
-function typeLabel(type: Exercise["type"]): string {
+function typeLabel(type: Exercise["type"] | string): string {
   return EXERCISE_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? type;
 }
-function difficultyLabel(difficulty: Exercise["difficulty"]): string {
+function difficultyLabel(difficulty: Exercise["difficulty"] | number): string {
   return (
     DIFFICULTY_OPTIONS.find((o) => o.value === difficulty)?.label ??
     String(difficulty)
@@ -37,6 +38,10 @@ interface PlanningSectionProps {
   disabled?: boolean;
   isEditing: boolean;
   onEditStart: () => void;
+  /** training.lesson-planning rule 10: the plan's rows from the class payload (all a student has). */
+  plannedExercises?: PlannedExercise[];
+  /** Only a coach loads the exercise library (coach-only routes); a student reads `plannedExercises`. */
+  canManage?: boolean;
 }
 
 /** Ports web's ClassPlanningSection.tsx: shows the planned exercise list
@@ -48,6 +53,8 @@ export function PlanningSection({
   disabled,
   isEditing,
   onEditStart,
+  plannedExercises,
+  canManage = false,
 }: PlanningSectionProps) {
   const { t } = useTranslation();
   const [pickerOpen, setPickerOpen] = React.useState(false);
@@ -56,12 +63,11 @@ export function PlanningSection({
     "exercises"
   );
 
-  const { data: allExercises = [] } = useExercises();
-  const { data: groups = [] } = useExerciseGroups();
+  const { data: allExercises = [] } = useExercises({ enabled: canManage });
+  const { data: groups = [] } = useExerciseGroups({ enabled: canManage });
 
-  const planned = exerciseIds
-    .map((id) => allExercises.find((exercise) => exercise.id === id))
-    .filter((exercise): exercise is Exercise => !!exercise);
+  // training.lesson-planning rule 10: the library when the coach has it, else the payload's rows.
+  const planned = plannedExerciseRows(exerciseIds, allExercises, plannedExercises);
 
   const removeExercise = (id: string) => {
     onChange(exerciseIds.filter((exerciseId) => exerciseId !== id));
@@ -140,6 +146,7 @@ export function PlanningSection({
           {planned.map((exercise) => (
             <View
               key={exercise.id}
+              testID={`class-planning-item-${exercise.id}`}
               className="flex-row items-center justify-between gap-2 rounded-lg bg-muted/50 p-2"
             >
               <View className="min-w-0 flex-1">
