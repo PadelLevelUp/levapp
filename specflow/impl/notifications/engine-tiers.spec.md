@@ -62,7 +62,9 @@ the coach's list).
    `notifications.engine-answers` rule 15): an invitation of this tier (or of none, when the coach's
    tiers have no coach's list), sent at once, with the same
    exemptions and more: "said No for this session" does not hold it either, since the coach chose the
-   student by hand. Its offer is every open spot type the student's playable sides fit, whatever the bar.
+   student by hand. Its offer is every open spot type the student's playable sides fit, whatever the bar;
+   for a student the coach confirmed across sides whose sides fit none, every open spot type, the side
+   named (the owner, 10 Dec 2026: "Yes: never refuse a manual invitation for side when any place is open", and "But we should ask if the coach is sure." `notifications.engine-answers` rule 15, `notifications.manual` NM5).
    The route keeps the student's own blocks (`notifications.manual` NM1).
 5. **Tiers (§2, §5, D12; Q7 closed).** In order: the coach's list, the students' list, then the coach's
    groups in the coach's order.
@@ -408,7 +410,8 @@ Cross-spec order: `notifications/_overview.md`, "Engine waves".
   gate and show the coach "not invited: has a class that day" on the list row. The lead's recommendation
   is (b), with (c) as the minimum. **Nothing is built: (b) amends rule 4 as the owner confirmed it on
   9 Dec 2026 (rule 6e of the coach's settings); this stops here until the owner answers.**
-- **OPEN, for the owner (PAD-965, 9 Dec 2026): a coach's invitation by hand when no open place is on a
+- **DECIDED (the owner, 10 Dec 2026: "Yes: never refuse a manual invitation for side when any place is open", and "But we should ask if the coach is sure." Built as `notifications.manual` NM5: option (a) with the coach's
+  confirmation; rule 4 amended.) Was OPEN, for the owner (PAD-965, 9 Dec 2026): a coach's invitation by hand when no open place is on a
   side the student plays.** Today rule 4 (decision 17, 13 Nov 2026; TIERS-23) offers "every open spot
   type the student's playable sides fit", so a student whose profile says one side is refused
   (`no_open_spot`) when only the other side is open, although the coach chose the student by hand. On
@@ -418,4 +421,3 @@ Cross-spec order: `notifications/_overview.md`, "Engine waves".
   never refused for side: it offers every open place, and the student is placed on the open side;
   (b) keep the refusal and let the coach confirm "invite for the other side" in the same dialog;
   (c) keep as is (the refusal now says the real reason, PAD-966). The lead's recommendation is (a).
-  **Nothing is built: (a) and (b) amend decision 17; this stops here until the owner answers.**
