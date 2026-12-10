@@ -103,4 +103,14 @@ describe("NotifyModal: a refused manual invitation says why (PAD-966)", () => {
     expect(toast.error).not.toHaveBeenCalledWith("calendar.notify.failedSendInvitations");
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("[NOTIFICATIONS-MANUAL-21] the send puts the keyboard away first", async () => {
+    const { Keyboard } = await import("react-native");
+    const dismiss = vi.spyOn(Keyboard, "dismiss");
+    mutateAsync.mockRejectedValue(refusal(409, "NO_OPEN_SPOT"));
+    await send(vi.fn());
+    expect(dismiss).toHaveBeenCalled();
+    expect(dismiss.mock.invocationCallOrder[0]).toBeLessThan(mutateAsync.mock.invocationCallOrder[0]);
+    dismiss.mockRestore();
+  });
 });

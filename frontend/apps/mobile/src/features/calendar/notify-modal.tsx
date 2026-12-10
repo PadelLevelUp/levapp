@@ -20,7 +20,7 @@ import type { CalendarEvent, CoachPlayer, StudentGroup } from "@levelup/types";
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -169,6 +169,8 @@ export function NotifyModal({
   const [checking, setChecking] = React.useState(false);
   const handleSend = async () => {
     if (selected.size === 0 || checking) return;
+    // MANUAL-21: the search's keyboard would cover the toast that answers the send.
+    Keyboard.dismiss();
     setChecking(true);
     try {
       await runManualInviteFlow<EligibilityCheckEntry>({
