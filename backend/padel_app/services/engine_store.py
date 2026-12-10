@@ -107,6 +107,23 @@ def _cached(key, compute):
     return cache[key]
 
 
+#: engine-planning rule 1a: the sessions a class edit's requests would have planned, planned once after the edit.
+_DEFER_PLANS: "contextvars.ContextVar[set | None]" = contextvars.ContextVar("engine_deferred_plans", default=None)
+#: Rule 1a: a test-only switch; false plans on every request as before (PLANNING-49's with-and-without comparison).
+DEFER_PLANS_ENABLED = True
+
+
+@contextlib.contextmanager
+def deferred_plans():
+    """engine-planning rule 1a: while open, a session the engine would plan is recorded instead (``plans`` says no);
+    the caller plans the recorded sessions once when it closes. Requests still apply their own effects."""
+    token = _DEFER_PLANS.set(set() if DEFER_PLANS_ENABLED else None)
+    try:
+        yield _DEFER_PLANS.get() if DEFER_PLANS_ENABLED else set()
+    finally:
+        _DEFER_PLANS.reset(token)
+
+
 #: Rule 23: the ``app_settings`` row holding the time of the run's last ``mark_asking`` (naive UTC, ISO).
 LAST_MARK_KEY = "engine_last_mark_at"
 
@@ -336,6 +353,25 @@ def _refresh_bubbles(row, state: str, **extra) -> None:
         publish_message_event("message_edited", msg)
 
 
+def _tell_open_class(row, response: str) -> None:
+    """calendar.event-detail ND6 (CALENDAR-EVENT-DETAIL-54): one ``notification_responded`` to the class's coaches
+    after the unit commits (a rollback drops it), as the old engine told the class view of an answer: the payload
+    names the row by its class-payload id (``-row.id``, ``engine_invitees``), so the open class patches that row."""
+    from padel_app import realtime
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.tools.after_commit import on_commit
+
+    instance = db.session.get(LessonInstance, row.lesson_instance_id)
+    recipients = sorted({rel.coach.user_id for rel in (getattr(instance, "coaches_relations", None) or [])
+                         if rel.coach is not None and rel.coach.user_id})
+    if not recipients:
+        return
+    event = {"type": "notification_responded",
+             "payload": {"lessonInstanceId": row.lesson_instance_id, "notificationEventId": -row.id,
+                         "response": response}}
+    on_commit(lambda: realtime.publish(event, recipients))
+
+
 @dataclass(frozen=True)
 class _PoolGates:
     excluded_players: frozenset[str] = frozenset()        # the coach's excludedPlayers
@@ -458,11 +494,15 @@ class TableStore:
         from padel_app.models import EngineSession
         from padel_app.models.lesson_instances import LessonInstance
 
+        from sqlalchemy.orm import selectinload
+
         since = utc_to_wall_naive(self.clock() - AFTER_CLASS)
         rows = (db.session.query(EngineSession.coach_id, LessonInstance)
                 .join(LessonInstance, LessonInstance.id == EngineSession.lesson_instance_id)
                 .filter(LessonInstance.start_datetime >= since, LessonInstance.status != "canceled",
                         LessonInstance.notifications_enabled.is_(True))      # narrows the read; the predicate decides
+                # Rule 26 (PAD-945): the fills switch reads each occurrence's class; one read for all of them.
+                .options(selectinload(LessonInstance.lesson))
                 .order_by(LessonInstance.start_datetime, LessonInstance.id).all())
         asking = self._switched_on(rows)
         self.last_fills = frozenset(str(inst.id) for inst, fills in asking if fills)
@@ -478,7 +518,12 @@ class TableStore:
         rows = (db.session.query(EngineSession.coach_id, LessonInstance)
                 .join(LessonInstance, LessonInstance.id == EngineSession.lesson_instance_id)
                 .filter(EngineSession.lesson_instance_id == int(session)).all())
-        return any(fills for _, fills in self._switched_on(rows))
+        fills = any(fills for _, fills in self._switched_on(rows))
+        deferred = _DEFER_PLANS.get()
+        if fills and deferred is not None:      # engine-planning rule 1a: planned once, after the class edit
+            deferred.add(str(session))
+            return False
+        return fills
 
     def has_session(self, session: str) -> bool:
         from padel_app.models import EngineSession
@@ -490,6 +535,62 @@ class TableStore:
 
         # Rule 25: a session's coach does not change during a pass.
         return _cached(("coach_of", str(session)), lambda: db.session.get(EngineSession, int(session)).coach_id)
+
+    def kept(self, sessions: Iterable[str]) -> dict[str, tuple]:
+        """Rule 26 (PAD-945 part 2): for each session, what the skip keeps of its own rows: per kept table, the
+        frozenset of ``(id, updated_at)`` (plus ``xmin`` on Postgres, which every write changes, the app's or
+        not, whatever the clock). Set-based: one statement per table whatever the number of sessions. An
+        insert, an update or a delete of any of those rows, by any process, changes the value."""
+        from sqlalchemy import literal_column
+
+        from padel_app.models import EngineExclusion, EngineInvitation, EngineSession, Lesson, ReminderAttempt
+        from padel_app.models.Association_CoachLesson import Association_CoachLesson
+        from padel_app.models.Association_CoachLessonInstance import Association_CoachLessonInstance
+        from padel_app.models.Association_PlayerLesson import Association_PlayerLesson
+        from padel_app.models.lesson_instances import LessonInstance
+        from padel_app.models.presences import Presence
+        from padel_app.models.waiting_list_entry import WaitingListEntry
+
+        iids = sorted({int(s) for s in sessions})
+        if not iids:
+            return {}
+        postgres = db.engine.dialect.name == "postgresql"
+
+        def rows(model, key, ids, pk=None):
+            pk = pk if pk is not None else model.id
+            version = (literal_column(f"{model.__tablename__}.xmin"),) if postgres else ()
+            out: dict[int, set] = {}
+            for r in db.session.query(key, pk, model.updated_at, *version).filter(key.in_(ids)).all():
+                out.setdefault(int(r[0]), set()).add(tuple(str(v) for v in r[1:]))
+            return out
+
+        lesson_of, cache = {}, _RUN_CACHE.get()
+        for i, lid, coach_id in (db.session.query(LessonInstance.id, LessonInstance.lesson_id, EngineSession.coach_id)
+                                 .join(EngineSession, EngineSession.lesson_instance_id == LessonInstance.id)
+                                 .filter(LessonInstance.id.in_(iids)).all()):
+            lesson_of[int(i)] = int(lid) if lid is not None else None
+            if cache is not None:                    # rule 25: the pass then asks no coach per session
+                cache.setdefault(("coach_of", str(i)), coach_id)
+        lids = sorted({lid for lid in lesson_of.values() if lid is not None})
+        by_session = [
+            rows(EngineSession, EngineSession.lesson_instance_id, iids, EngineSession.lesson_instance_id),
+            rows(LessonInstance, LessonInstance.id, iids),
+            rows(Association_CoachLessonInstance, Association_CoachLessonInstance.lesson_instance_id, iids),
+            rows(Presence, Presence.lesson_instance_id, iids),
+            rows(EngineInvitation, EngineInvitation.lesson_instance_id, iids),
+            rows(WaitingListEntry, WaitingListEntry.lesson_instance_id, iids),
+            rows(ReminderAttempt, ReminderAttempt.lesson_instance_id, iids),
+            rows(EngineExclusion, EngineExclusion.lesson_instance_id, iids),
+        ]
+        by_lesson = [
+            rows(Lesson, Lesson.id, lids),
+            rows(Association_CoachLesson, Association_CoachLesson.lesson_id, lids),
+            rows(Association_PlayerLesson, Association_PlayerLesson.lesson_id, lids),
+        ] if lids else [{}, {}, {}]
+        return {str(i): (lesson_of.get(i),
+                         *(frozenset(t.get(i, ())) for t in by_session),
+                         *(frozenset(t.get(lesson_of.get(i), ())) for t in by_lesson))
+                for i in iids}
 
     def snapshot(self, session: str) -> SessionSnapshot:
         from padel_app.models import EngineExclusion, EngineInvitation, EngineSession, ReminderAttempt, User
@@ -709,6 +810,7 @@ class TableStore:
             return False
         row.closed_at, row.closed_reason = at, "withdrawn"
         _refresh_bubbles(row, "withdrawn")
+        _tell_open_class(row, "withdrawn")
         return True
 
     @staticmethod
@@ -1117,6 +1219,7 @@ class TableStore:
                 meta.pop("answeredBy", None)
                 msg.msg_metadata = meta
             _refresh_bubbles(row, "reopened")             # the old bubbles; its new one is attached after
+            _tell_open_class(row, "reopened")
         elif isinstance(e, (fx.Sorry, fx.Reopened, fx.InvitationClosed)):
             row = self._invitation_row(e)
             if row is None or row.answer is not None or row.closed_at is not None:
@@ -1124,19 +1227,23 @@ class TableStore:
             elif isinstance(e, fx.Sorry):
                 row.sorry_at = e.at
                 _refresh_bubbles(row, "sorry")
+                _tell_open_class(row, "sorry")
             elif isinstance(e, fx.Reopened):
                 row.offer = [[t.side, t.level] for t in sorted(e.offer, key=lambda t: (t.side or "", t.level or 0))]
                 row.side_named, row.tier, row.counts_until, row.sorry_at = e.side_named, e.tier, e.counts_until, None
                 row.reopened_at = e.at
                 _refresh_bubbles(row, "reopened")             # its waiting-list invitation's bubble is attached after
+                _tell_open_class(row, "reopened")
             else:
                 row.closed_at, row.closed_reason = e.at, "same_hour"
                 _refresh_bubbles(row, "closed_same_hour")
+                _tell_open_class(row, "closed_same_hour")
         elif isinstance(e, fx.Answered) and e.on == "invitation":
             row = self._invitation_row(e)
             if row is not None and row.answer is None and row.closed_at is None:
                 row.answer, row.answered_at, row.answered_by = e.answer, e.at, e.by
                 _refresh_bubbles(row, "answered", response=e.answer, answeredBy=e.by)
+                _tell_open_class(row, e.answer)
         elif isinstance(e, fx.Answered):
             if e.answer == "yes":
                 attempt = (ReminderAttempt.query.filter_by(lesson_instance_id=iid, player_id=int(e.student))
@@ -1162,6 +1269,11 @@ class TableStore:
             presence.assigned_side = SIDE_TO_APP[e.side]
             if presence.side in ("left", "right") and presence.side != presence.assigned_side:
                 presence.side = None            # rule 9: a side the coach chose for an earlier stay, not this one
+            if e.how == "invitation":
+                # calendar.event-detail ND6 / rule 24: a yes that placed the student moves the participants.
+                from padel_app.services.presence_events import publish_presence_changed
+
+                publish_presence_changed(inst, int(e.student))
             if e.how in RETURNS:
                 # Rules 14, 15 ("Afinal vou", attendance.confirm rules 28-29): the return is the student's yes,
                 # as the old path's _retake_spot wrote it; the coach's "Não vai" mark and the block-decline

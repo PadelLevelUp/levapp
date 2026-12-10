@@ -868,8 +868,9 @@ def edit_lesson_instance_helper(data, lesson_instance=None, *, series=False):
             # through the lesson (classes.enrollment rule 4), and a date already given up says nothing.
             _owe_removal_notice(lesson_instance, player_id)
         if not series:
-            # PAD-918 (CLASSES-INSTANCE-ENROLLMENT-35): the coach took them out of this occurrence, so
-            # the engine never invites them back to it (CoachExcludes; an old-engine session ignores it).
+            # PAD-918 (CLASSES-INSTANCE-ENROLLMENT-35): the coach took them out of this occurrence, so the engine
+            # never invites them back to it (CoachExcludes; an old-engine session ignores it). A series removal
+            # takes the student off the roster only: the engine may invite them as a fill (rule 15a, owner 10 Dec).
             from padel_app.services.engine_entry import coach_excludes
             from padel_app.services.engine_switch import engine_for
 
@@ -1311,7 +1312,7 @@ def edit_lesson_from_data(lesson, data):
     return lesson
 
 
-def add_class_service(data, coach, club, *, notify_students=True, counted_player_ids=None):
+def add_class_service(data, coach, club, *, notify_students=True, counted_player_ids=None, count_though_off=False):
     """Builds a lesson payload from frontend add_class data and creates the lesson.
 
     PAD-390 (B-136 step 5): a missing, empty or blank name and a capacity that is
@@ -1322,6 +1323,8 @@ def add_class_service(data, coach, club, *, notify_students=True, counted_player
     ``counted_player_ids`` (PAD-489, rule 22): the players counted as coming when the
     class is created after its reminder time; ``None`` means everyone in ``playerIds``.
     A request's accept passes the requester alone, so invitees are told and asked.
+    ``count_though_off`` (PAD-951, ``classes.class-requests`` rule 22): a class that starts off is not
+    counted unless this is set; the request's accept sets it, the requester asked for the class.
     """
     refused = _refused_class_fields(
         {"title": data.get("name"), "max_players": data.get("maxPlayers"),
@@ -1336,6 +1339,8 @@ def add_class_service(data, coach, club, *, notify_students=True, counted_player
             refused = list(refused or []) + ["eligibilityRules"]
     if refused:
         raise NotNullableFieldError(refused)
+    if not class_times_in_order(data.get("startTime"), data.get("endTime")):
+        raise EndBeforeStartError()
     lesson_payload = {
         "title": data["name"],
         "type": data["classType"],
@@ -1404,10 +1409,11 @@ def add_class_service(data, coach, club, *, notify_students=True, counted_player
     counted = list(lesson_payload["player_ids"]) if counted_player_ids is None else [
         p for p in lesson_payload["player_ids"] if int(p) in {int(c) for c in counted_player_ids}
     ]
-    # A class whose notifications are off would never have asked: nothing has "passed".
+    # A class whose notifications are off would never have asked: nothing has "passed". Except the one a
+    # student's request made: it starts off, and its requester is still counted (reminders rule 22).
     late_dates = (
         _occurrence_dates_past_their_reminder_time(lesson_payload, coach.id)
-        if counted and data.get("notificationsEnabled") is not False else []
+        if counted and (count_though_off or data.get("notificationsEnabled") is not False) else []
     )
     told_as_coming = bool(late_dates) and notify_students
 
@@ -1689,6 +1695,32 @@ def _apply_future_edit_to_lesson(*, lesson, event_date, new_date, payload):
     return lesson_to_edit, from_date
 
 
+def _rows_an_edit_times(model, scope, original_id, series, event_date, new_date):
+    """The rows whose times an ``edit_class`` will write (CLASSES-EDIT-30), each keeping its own start
+    or end when the edit does not send it: one occurrence (the one named, or the one already
+    materialised on the date a series names) or the series for ``single``; for ``future``, the series
+    and the occurrences ``_edit_future_instances_for_lesson`` reaches from the same boundary."""
+    if scope == "single":
+        if model == "LessonInstance":
+            instance = LessonInstance.query.get(original_id)
+            return [instance] if instance is not None else []
+        return _instances_on_date(series, event_date)[:1] or [series]
+    if scope != "future":
+        return [series]
+    from padel_app.utils.dates import club_now_naive
+
+    from_dt = datetime.combine(new_date or event_date, time.min)
+    reached = (
+        LessonInstance.query
+        .filter(LessonInstance.lesson_id == series.id)
+        .filter(LessonInstance.start_datetime >= from_dt)
+        .filter(LessonInstance.end_datetime > club_now_naive())
+        .filter(LessonInstance.status != "canceled")
+        .all()
+    )
+    return [series, *reached]
+
+
 def _edit_future_instances_for_lesson(*, lesson, from_date, payload, notifications_enabled=None):
     """A "this and future" edit reaching the occurrences already materialised from the boundary
     (classes.edit rule 9; PAD-515). Occurrences that have ended or were canceled are left as they
@@ -1804,6 +1836,25 @@ def _refused_class_fields(payload, *, recurring):
 _HH_MM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
+class EndBeforeStartError(ValueError):
+    """classes.create rule 8e: a class that would end at or before its start (not rule 8d's midnight end)."""
+
+    code = "end_before_start"
+    body = {"error": "end_before_start", "code": "end_before_start", "fields": ["endTime"]}
+
+    def __init__(self):
+        super().__init__("end_before_start")
+
+
+def class_times_in_order(start, end) -> bool:
+    """classes.create rule 8e. Malformed times are not this check's (B-275 refuses them as fields)."""
+    from padel_app.tools.calendar_tools import ends_after_start
+
+    if not (_is_hh_mm(start) and _is_hh_mm(end)):
+        return True
+    return ends_after_start(start, end)
+
+
 def _is_hh_mm(value):
     return isinstance(value, str) and _HH_MM.match(value) is not None
 
@@ -1864,13 +1915,24 @@ def edit_class_service(data):
     lesson_cap_before = (_lesson.max_players or 0) if _lesson else 0
     free_before = {inst.id: _free_places(inst) for inst in _future_occurrences([lesson_id])}
 
+    from padel_app.services.engine_store import deferred_plans
+
     token = _REMOVAL_NOTICES.set([])
+    deferred: set = set()
+    written = False
     try:
-        result, status = _edit_class_service(data)
+        # engine-planning rule 1a: the engine requests on the way apply their effects; their plans wait for the end.
+        with deferred_plans() as deferred:
+            result, status = _edit_class_service(data)
         owed = _REMOVAL_NOTICES.get()
+        written = True
     finally:
         _REMOVAL_NOTICES.reset(token)
+        if not written:
+            # The edit raised: what its requests already committed (an add, an exclusion) is still planned here.
+            _replan_once(deferred)
     if status not in (200, 201):
+        _replan_once(deferred)
         return result, status
     # PAD-928: the edit is written, so the students it took off are told (best-effort, per student).
     _send_removal_notices(owed)
@@ -1879,12 +1941,20 @@ def edit_class_service(data):
 
     db.session.expire_all()
     seen = set()
-    candidates = _future_occurrences([lesson_id, result.get("id") if isinstance(result, dict) else None])
+    candidates = _future_occurrences([lesson_id, _edited_lesson_id(result, _lesson)])
     candidates += [i for i in (LessonInstance.query.get(k) for k in free_before) if i is not None]
+    from padel_app.services.engine_switch import engine_for
+    from padel_app.services.notification_service import _instance_is_over
+
     for inst in candidates:
         if inst.id in seen:
             continue
         seen.add(inst.id)
+        if engine_for(inst) == "new":
+            # Rule 1a: a new-engine date is planned once, below, with what the edit's requests deferred.
+            if not _instance_is_over(inst, None):
+                deferred.add(str(inst.id))
+            continue
         before = free_before.get(inst.id)
         if before is None:
             # Materialised by this edit: before it, the occurrence had the lesson's capacity.
@@ -1894,7 +1964,33 @@ def edit_class_service(data):
         except Exception:  # noqa: BLE001 — the edit is committed; the tick reconciles later
             db.session.rollback()
             _log_exception("PAD-552: vacancies after the edit of instance %s failed", inst.id)
+    _replan_once(deferred)
     return result, status
+
+
+def _edited_lesson_id(result, lesson):
+    """The lesson a "this and future" edit forked to (``result["id"]``), or None. A single-date edit answers with
+    the occurrence's id, which is no lesson id: it counts only when it names a lesson of the edited class's series
+    (engine-planning rule 1a, PLANNING-51), so another class's dates are never planned."""
+    rid = result.get("id") if isinstance(result, dict) else None
+    if rid is None or lesson is None:
+        return None
+    other = Lesson.query.get(rid)
+    series = lesson.series_id or lesson.id
+    return rid if other is not None and (other.series_id or other.id) == series else None
+
+
+def _replan_once(sessions) -> None:
+    """engine-planning rule 1a: plan every session the class edit reached or deferred, once each. Each date in its own
+    call and try, so one that fails leaves the others planned, with their outbox and NJ5 (``replan``) run."""
+    from padel_app.services.engine_entry import replan
+
+    for session in sorted(sessions or (), key=int):
+        try:
+            replan([session])
+        except Exception:  # noqa: BLE001 — the edit is committed; the next tick plans this one
+            db.session.rollback()
+            _log_exception("rule 1a: the class edit's re-plan of session %s failed", session)
 
 
 def _edit_class_service(data):
@@ -1961,6 +2057,17 @@ def _edit_class_service(data):
     if refused:
         # Before any write — a "future" edit splits the series before it edits.
         return {"error": "invalid_fields", "fields": refused}, 400
+    # classes.create rule 8e: the times the class will have (a time the edit does not send keeps its
+    # current value) must end after they start; checked only when the edit sends a time.
+    # CLASSES-EDIT-30: every row the edit writes keeps its own start or end, so each one is checked.
+    if "start_time" in payload or "end_time" in payload:
+        for _timed in _rows_an_edit_times(model, scope, original_id, _series, event_date, new_date):
+            if _timed.start_datetime is None or _timed.end_datetime is None:
+                continue
+            new_start = payload.get("start_time") or _format_time(_timed.start_datetime)
+            new_end = payload.get("end_time") or _format_time(_timed.end_datetime)
+            if not class_times_in_order(new_start, new_end):
+                return dict(EndBeforeStartError.body), 400
     if payload["add_player_ids"]:
         # PAD-918 (instance-enrollment rule 15): an add that puts a student in two classes at the same
         # time, one of them new-engine, is refused whole, before any write.

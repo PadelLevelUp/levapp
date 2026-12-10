@@ -1,3 +1,4 @@
+# iOS LIMIT (10 Dec 2026): red on the iOS simulator by a Maestro limit, not an app defect. The court sits below the toolbar and the court scrolls here run on Android only; with them on iOS too (checked by recording on SDK 54) every step passes up to AUTO playback, whose moving ball Maestro never lists on iOS (B-114). A user scrolls to the court and uses it.
 # Mirrors: apps/web/e2e/exercise-management/tactical-board.spec.ts
 # training.tactical-board — wave 1 (PAD-242), iOS parity criterion:
 # - a new exercise opens the Quadro Tático in Situações de jogo with the 2v2
@@ -548,6 +549,21 @@ appId: com.padellevelup.app
     timeout: 30000
 - tapOn:
     id: "exercise-diagram-toggle"
+# Android nightly (red 2 of 4 nights to 9 Dec 2026, same commit green the other two): the swipes
+# below ran while the saved board was still laying out, found no feeder, and the up-swipes left
+# the page at the top. Wait for the board as the first open does, let it settle, and give the
+# search a second pass (a no-op once the feeder is on screen).
+- extendedWaitUntil:
+    visible:
+      id: "tactical-board"
+    timeout: 15000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: Android
+    file: ../subflows/board-show-court.yaml
+    env:
+      TARGET: "piece-feeder"
 - runFlow:
     when:
       platform: Android

@@ -98,6 +98,7 @@
       "timeStart": "Hora de início",
       "timeEnd": "Hora de fim",
       "endBeforeStart": "A hora de fim tem de ser depois da hora de início.",
+      "endBeforeStartTitle": "Hora de fim antes do início",
       "chooseStart": "Escolhe a hora de início",
       "cloneStartHint": "Escolhe a hora de início para criar a aula."
     },
@@ -413,7 +414,12 @@
       "invitationSent_other": "Convite enviado a {{count}} alunos",
       "failedSendInvitations": "Falha ao enviar os convites",
       "classStarted": "Esta aula já começou; já não é possível convidar.",
+      "noOpenSpot": "Esta aula não tem vagas abertas.",
       "alreadyInvited": "Já têm um convite em aberto para esta aula: {{names}}",
+      "refusedNoOpenSpot": "Sem vaga aberta num lado em que joga: {{names}}",
+      "refusedAlreadyInClass": "Já estão na aula: {{names}}",
+      "refusedSameHour": "Já estão noutra aula a essa hora: {{names}}",
+      "refusedOther": "Não foi possível convidar: {{names}}",
       "blockedByPreference": "Não foi possível notificar: {{names}} (bloqueou notificações)",
       "remindAlreadyConfirmed": "Já confirmaram, por isso sem lembrete: {{names}}",
       "remindNotComing": "Não vêm, por isso sem lembrete: {{names}}",
@@ -426,7 +432,10 @@
       "noParticipantsSelected": "Nenhum participante selecionado",
       "searchPlaceholder": "Pesquisar jogador…",
       "noPlayersFound": "Nenhum jogador encontrado",
-      "noLevel": "Sem nível"
+      "noLevel": "Sem nível",
+      "levelChip": "Nível {{level}}",
+      "levelChipSame": "Nível {{level}}, o nível da aula",
+      "levelChipOther": "Nível {{level}}, outro nível"
     },
     "reschedule": {
       "title": "Reagendar \"{{title}}\"?",

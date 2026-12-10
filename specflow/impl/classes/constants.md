@@ -1,5 +1,6 @@
 ---
 constants:
+  FILL_PASSES_MAX: 5
   CAP_PRIVATE_CONFIRM: "private-confirm"              # X-LevApp-Capabilities token: the client shows the private-lesson warning (classes.join-requests rule 22)
   REFUSAL_PRIVATE_UNCONFIRMED: "private_unconfirmed"  # 409 code: a private join or waiting-list join without the confirmation
   LESSON_LIST_TYPES: ["academy", "private"]           # values of the academy-classes read's `type`; the first is the default
@@ -36,3 +37,5 @@ Values more than one `classes/` spec uses. `academy-class-booking`, `join-reques
   are still open. Same two readers as above.
 - `COACH_REQUESTS_STATUS_ORDER`: the order the table sorts the status column in, ascending
   (`classes.coach-requests-table` rule 5): open statuses first, then the closed ones.
+- `FILL_PASSES_MAX`: the most passes of join-requests NJ5 (rules 20 then 11 after an engine placement) one
+  request, or one session of a run, makes; a chain cut there logs an error (PAD-937 Q4).

@@ -1136,6 +1136,25 @@ owners raises, then the failure is logged, the session's tick and the outbox sti
 session is usable afterwards.
 test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_failure_of_the_cutover_passs_shared_reads_does_not_stop_the_run`
 
+#### NOTIFICATIONS-CONFIG-102: On web the notice is read with "Settings saved", never replaced by it (rule 3a)
+Given a coach on web Settings → Notifications who has automatic acceptance on, when they switch the
+invitation mode to semi-automatic and press the tab's Save and the save answers `notice: "auto_accept_off"`,
+then the one toast they are left with has the title "Settings saved" (`settings.toast.settingsSavedTitle`)
+and the notice ("Automatic acceptance was switched off: it doesn't work in semi-automatic mode.") as its
+description, and the engine card raises no toast of its own that the saved one would replace (the web
+toaster shows one toast at a time). A save with no notice keeps the usual description
+(`settings.toast.settingsSavedDescription`). When another part of the same Save fails, the "could not save"
+toast names the failed part as before and carries the notice after it.
+test: `frontend/apps/web/src/pages/SettingsPage.engineNotice.test.tsx` › `the notice is the description of the one Settings saved toast` (+2 more)
+
+### Decided
+- **A students'-list member skipped by the same-day restriction (rule 6e; PAD-958): rule 6e stands (the owner,
+  9 Dec 2026).** The waiting list is not a bypass of the same-day restriction; nothing is built, and the
+  waiting-list row shows no coach-facing reason. The coach can invite such a student by hand (a manual
+  invitation skips the restriction), as happened in the ticket's case: a right-side student on the students'
+  list of the 3 Dec 10:30 class, who had booked the 13:30 class the same day himself, was not invited when the
+  right place opened at 10:34:22, and the coach invited him by hand at 16:34.
+
 ### Open questions
 - The timing floor (rule on `between_rounds`/`between_groups`, swap decision 7) — Decision (coordinator, owner away, PAD-912, 2026-11-11; the owner can reverse it): the clients'
   15-minute floor drops to const:ENGINE_T_FLOOR with the new timing controls
@@ -1187,21 +1206,3 @@ test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_failure_of_
   per session, about 110 statements per listed session) is left for a follow-up: it is the pure engine
   under `notifications.engine-planning`, and it grows only with listed sessions. Pausing a coach
   (`autoNotifyEnabled` off) still materialises their due occurrences, as before.
-- **A students'-list member skipped by the same-day restriction (rule 6e; PAD-958, 8 Dec 2026), open for
-  the owner, nothing decided.** The owner's ticket PAD-958 asks that a class's waiting list be served
-  before anyone else when a place on its side opens. Rule 6e says "The waiting list (group 0) is not a
-  bypass", and the new engine applies it (`noSameDayClass` → the store's `pool` gates, rule 19's
-  mapping; `notifications.engine-tiers` rule 4 and `planner.py` `in_pool`). The case, read on prod
-  (times UTC, Lisbon in December): a right-side student joined the students' list of the 3 Dec 10:30
-  class on 29 Nov 03:42 (instance 1203, player 1375); on 1 Dec 21:13 he booked the 13:30 class the same
-  day himself (instance 948); on 2 Dec 10:34:22 a right-side regular said no, and the engine invited
-  three tier-4 students for the right place instead of him, because he held a place in another class
-  that club-day; the coach invited him by hand at 16:34:34 (manual invitations skip the restriction) and
-  he was placed at 17:14:46. Options:
-  - (a) a students'-list entry bypasses the same-day restriction (perhaps only when the entry is older
-    than the other booking); the coach then sometimes gets a student in two classes that day, which the
-    restriction exists to stop;
-  - (b) rule 6e stands, and the coach sees why a list member is not being invited (the class's waiting
-    list row says the student has another class that day), so they can invite by hand;
-  - (c) rule 6e stands, and the student is told, when they book a second class that day, that it takes
-    them off the other class's list for that day.

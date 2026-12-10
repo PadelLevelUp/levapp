@@ -1,6 +1,6 @@
 ---
 id: import.confirm
-status: implemented
+status: implementing
 depends_on: [import.preview]
 serves: [P-IMPORT-1]
 governed_by: []
@@ -56,6 +56,14 @@ Execute the confirmed import, creating all selected records in the database.
 11. **A row error is shown in the coach's language when this build knows its code** (D111;
    `evaluations.legacy-conversion` rule 9). An error with a code the build does not know, or with
    no code, is shown with the server's text as sent. Web only: iOS has no uploader.
+12. **A class the import creates starts with notifications off (PAD-951; owner, 2026-12-09;
+   `classes.create` rule 6b).** Confirming an import whose Classes rows create a class writes the class's
+   `notifications_enabled` as false, the same start as a class the coach adds by hand, and its occurrences
+   take that value when they are made. The coach switches it on from the class detail
+   (`notifications.toggle-class` rule 3c). Classes an earlier import already created are not changed: this
+   is a start value for new classes, not a rewrite, and a Classes row whose title the coach already has is
+   still skipped untouched. Server only: neither app's import screen shows or asks for the switch, and iOS
+   cannot upload an import (rule 9).
 
 ### Acceptance Criteria
 
@@ -138,3 +146,18 @@ test: `frontend/apps/web/src/api/import.stream.test.ts` › `declares the shell'
 - **When** the web renders the errors
 - **Then** each shows the server's `error` text unchanged
 test: `frontend/apps/web/src/components/settings/import-row-error.test.ts` › `falls back to the server's text for a code this build does not know` (+1 more)
+
+#### IMPORT-CONFIRM-13: An imported class starts with notifications off (rule 12, PAD-951)
+- **Given** a coach with a club and a file with one Classes row
+- **When** the import is confirmed
+- **Then** the created class has `notifications_enabled` false
+- **And** each occurrence made for it later is off too
+- **And** a class the coach added by hand in the same test, with the switch on, is still on
+test: `backend/padel_app/tests/test_pad951_import_classes_start_off.py` › `test_an_imported_class_and_its_occurrences_start_off`
+
+#### IMPORT-CONFIRM-14: Importing again changes no existing class (rule 12, PAD-951)
+- **Given** a class the coach already has, with notifications on, and a file whose Classes row has the same title
+- **When** the import is confirmed
+- **Then** no class is created and the existing class is still on
+- **And** a class an earlier import created, switched on by the coach, is still on
+test: `backend/padel_app/tests/test_pad951_import_classes_start_off.py` › `test_an_existing_class_keeps_its_switch`

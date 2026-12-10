@@ -48,11 +48,14 @@ Actions → **Android build** → Run workflow on `staging` (or `main`), with:
 - `aab`: on — builds the bundle only (no emulator APK, no Maestro);
 - `version_code`: the next integer above every bundle uploaded so far (Play refuses a repeat);
 - `require_upload_key`: on for anything meant for Play — the run fails if the four upload-key
-  secrets are not all set, instead of producing a debug-signed bundle;
+  secrets or the `GOOGLE_SERVICES_JSON_BASE64` secret are not all set, instead of producing a
+  debug-signed bundle or one whose push can never arrive;
 - `target`: `production` (default) or `staging`, from `../../release-targets.json`.
 
 The job prebuilds a store build (no cleartext), runs `gradlew bundleRelease` for all four ABIs,
-checks the bundled JS against the target, and uploads the artefact
+checks the bundled JS against the target, reads the bundle's own manifest and native libraries
+(target API 36 or higher, no advertising ID permission, 64-bit libraries aligned for 16 KB pages:
+`scripts/verify-play-bundle.mjs`), and uploads the artefact
 `levapp-android-aab-<version>-<versionCode>`. Its summary shows the signer and its SHA-256. A run
 without the upload key still builds, signed with the template's debug key, and its artefact is
 named `levapp-android-aab-NOT-FOR-PLAY-debug-signed` — Play rejects it, and it is not for upload.

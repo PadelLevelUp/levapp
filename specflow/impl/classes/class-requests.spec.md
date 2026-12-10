@@ -351,6 +351,17 @@ held on the coach's calendar while the request is open.
      rewritten to mount step c over a given draft: #1048's `PrivateClassStep.privateLessons.test.tsx` and `private-lessons-empty.test.tsx`, and #1049's `PrivateClassStep.duration.test.tsx` and
      `private-duration.test.tsx` (their criteria 45, 46, 54, 55, 56 are unchanged; only what they mount changes). Lengthened: `class-request-booking.spec.ts`, Maestro 86, 121, 141. Untouched: `student-blockers.spec.ts` (never opens the wizard),
      Maestro 61 (its `class-request-wizard` id stays in view) and `private-confirm.test.tsx` (it mounts `ClassSideSheet`, not the step).
+22. **A class made by accepting a request starts with notifications off (PAD-951; owner, 2026-12-09: "fair for
+    now"; the owner can reverse it).** Rule 4's accept, the student's accept of a proposal (rule 5) and a weekly
+    request's accept (rule 14) create the class with `notificationsEnabled` false, the same start as a class the
+    coach adds by hand (`classes.create` rule 6b); its occurrences take that value when they are made. The coach
+    switches it on from the class detail (`notifications.toggle-class` rule 3c). Classes accepted before this are not
+    changed. **Who is told and asked (orchestrator's decision, 2026-12-09, M-16416; the owner can reverse it):** the
+    requester is still counted as coming when the request is accepted after the class's reminder time
+    (`notifications.reminders` rule 22), because they asked for the class; the other invited students are told as
+    before and are NOT asked while the class is off: the late ask is armed, but a scheduled pass sends nothing for a
+    class that is off (`notifications.toggle-class` rule 3), so no question goes out until the coach switches the
+    class on. Server only: no screen in either app shows this start value.
 
 ### Acceptance Criteria
 
@@ -760,6 +771,14 @@ test: `frontend/apps/web/src/components/class-requests/wizard/ClassRequestWizard
 - **When** the helper writes the line in Portuguese and in English
 - **Then** Portuguese reads "Só eu · ter 24 nov", "2 pessoas · Carla · ter 24 nov" and "Só eu · ter, qui até 15 out"; English has the same three lines in its own words and order of parts (the people, then the date, or the weekdays and the last date), and both come from keys in the `classRequestWizard` namespace with the same key set in pt and en
 test: `frontend/packages/config/src/private-request-summary.test.ts` › `the summary line in pt and en`
+
+#### CLASSES-CLASS-REQUESTS-68: A class made by accepting a request starts with notifications off (rule 22, PAD-951)
+- **Given** a pending private-class request, and another that names an invited student
+- **When** the coach accepts each
+- **Then** the class created has `notifications_enabled` false, and its occurrence, made later, is off too
+- **And** the requester of the second, accepted six hours before the class, is counted as coming
+- **And** the invited student is told and no question is sent to them while the class is off
+test: `backend/padel_app/tests/test_pad951_accept_starts_off.py` › `test_a_class_made_by_accepting_a_request_starts_off` (+1 more: `test_the_others_are_not_asked_while_the_class_is_off`)
 
 ### Waves (rule 21)
 1. **Recording, before any step code.** Files: `frontend/packages/config/src/private-request-bodies.fixture.ts` (the two bodies as literals), web `.../wizard/PrivateClassStep.bodies.test.tsx`, iOS `.../wizard/private-bodies.test.tsx`. Check: both tests pass on the OLD single-form step (criterion 59's baseline); no other file changes.

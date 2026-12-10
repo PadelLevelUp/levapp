@@ -42,7 +42,8 @@ Coaches manually trigger class reminders (outside the automatic schedule).
 7. **Web and iOS show every cause.** Both apps split `blocked` by cause through one shared function
    (`packages/config` `splitBlockedByCause`) and show, after the reminders answer, the students not asked
    under each cause, with the cause's own words (pt and en); "reminders sent to N" shows when `sent` > 0
-   or `blocked` is empty, as today. A row with no `cause` (an older backend) still reads as `unavailable`.
+   or `blocked` is empty, as today. A row with no `cause`, or one the client does not know, reads as the neutral
+   "could not be invited" (`notifications.manual` NM4, PAD-966), never as `unavailable`.
 
 ### Not this spec
 - The activity feed (`notifications.activity`; retired with the old engine); the engine's schedule
@@ -87,7 +88,7 @@ test: `backend/padel_app/tests/test_engine_coach_asks_attendance.py` › `test_s
 #### NOTIFICATIONS-CLASS-REMINDERS-MANUAL-5: One shared split gives every cause its own group (rule 7)
 - **Given** a `blocked` list with one row of each cause and one row with no cause
 - **When** `splitBlockedByCause` splits it
-- **Then** each cause's row lands in its own group, the row with no cause in `unavailable`, and no row in two groups
+- **Then** each cause's row lands in its own group, the row with no cause in the neutral `other` group, and no row in two groups
 test: `frontend/packages/config/src/notify-blocked.test.ts` › `[NOTIFICATIONS-CLASS-REMINDERS-MANUAL-5] gives every cause its own group`
 
 #### NOTIFICATIONS-CLASS-REMINDERS-MANUAL-6: Web names the students not asked under each cause (rule 7)
@@ -101,6 +102,15 @@ test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.sendReminders.
 - **When** the coach taps send reminders on the class screen
 - **Then** the screen names each student under their cause's words and shows no "reminders sent to 0"
 test: `frontend/apps/mobile/src/features/calendar/class-send-reminders-render.test.ts` › `[NOTIFICATIONS-CLASS-REMINDERS-MANUAL-7] names the students not asked under each cause`
+
+#### NOTIFICATIONS-CLASS-REMINDERS-MANUAL-8: Every outcome line of a send is readable, web and iOS; none is lost when there are several (rule 7)
+- **Given** a reminders answer with four outcome lines (one student each under `reminder_limit`, `already_confirmed`, `not_coming` and `preference`), with or without reminders sent
+- **When** the coach taps send reminders, on the web class sheet or the iOS class screen
+- **Then** on web every line is readable at once, in ONE toast: its title the "reminders sent to N" line when some went out, else the first cause; every other line on its own line under it, in the screen's order and words; a warning when any cause is present, else a success; on screen 4 s plus 1.5 s per extra line, at most 12 s
+- **And** on iOS each line is its own toast: three at once, the rest in turn as slots free, each for its full time (`client.pull-to-refresh` rule 7). The platforms differ in form because iOS's toast host queues and the web's sonner stack does not: it shows only its front toast, hides any past three, and times them all out together
+- **And** before, the web kept only the newest toast (`use-toast.ts`'s `TOAST_LIMIT` 1), so the coach read one line of four, and iOS kept the newest three (build-41 pass, 10 Dec)
+test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.sendReminders.test.tsx` › `[NOTIFICATIONS-CLASS-REMINDERS-MANUAL-8] web shows every outcome line of a four-outcome report and the sent count`
+test: `frontend/apps/mobile/src/components/ui/toast.test.tsx` › `[CLIENT-PULL-TO-REFRESH-11] [NOTIFICATIONS-CLASS-REMINDERS-MANUAL-8] four at once: three show, the fourth when the first leaves, for its full time`
 
 ### Waves
 1. MANUAL-2 to MANUAL-4 — `modules/notification_engine_api.py` (`send_reminders` branches on the

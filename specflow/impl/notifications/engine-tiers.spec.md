@@ -317,6 +317,15 @@ then both are invited in the coach's-list tier: the first with offer {left, righ
 second with offer {right}.
 test: `backend/padel_app/tests/test_invitation_engine_manual.py` › `test_a_coach_invitation_skips_the_bar_and_offers_what_the_sides_fit`
 
+#### NOTIFICATIONS-ENGINE-TIERS-24: A coach's-list student below the bar is the first invited for a spot of their side, before any group and any "nobody to invite" alert (rules 4, 5; PAD-965)
+Given a session at level 3 with one open left place, a level-1 left-sider the coach put on this class's
+list for the left side, and a level-3 left-sider in the pool, when the run plans, then the coach's-list
+student is invited for the left place in the coach's-list tier, nobody else is invited for a left place,
+and the coach gets no "nobody to invite" alert. A level-1 left-sider on the permanent list instead is
+not invited (`notifications.waiting-list` rule 2a, WAITING-LIST-46), and the pool student is.
+test: `backend/padel_app/tests/test_pad965_coach_list_first.py` › `test_a_coach_list_student_below_the_bar_is_invited_first_for_their_side`
+test: `backend/padel_app/tests/test_pad965_coach_list_first.py` › `test_a_permanent_list_student_below_the_bar_is_not_invited`
+
 ### Waves
 Cross-spec order: `notifications/_overview.md`, "Engine waves".
 1. (W2) TIERS-1, TIERS-4, TIERS-7 — `invitation_engine/planner.py` (tiers, gates, ordering),
@@ -337,6 +346,7 @@ Cross-spec order: `notifications/_overview.md`, "Engine waves".
    `notifications.config` CONFIG-57 and CONFIG-59, and (PAD-916) the store fills the facts.
 8. (PAD-915) TIERS-17 — `invitation_engine/planner.py` (`with_postponed` takes the union).
 9. (Owner decisions, PAD-915, PAD-916) TIERS-20, TIERS-21 — `invitation_engine/planner.py` (the overlap and the same start; a chosen side binds), the store (each session's end).
+10. (PAD-965) TIERS-24 — guard tests only: a full run on the new engine (`engine_runner.tick_sessions`).
 
 ### Open questions
 - A coach's-list entry with a coach-chosen side (rule 6) versus D12's "no spot-type rules" — decision
@@ -386,6 +396,26 @@ Cross-spec order: `notifications/_overview.md`, "Engine waves".
 - A better-tier candidate who appears later is considered again (rule 9; `notifications.engine-planning`
   rule 7) — **confirmed by the owner** (Codex decision 9, 2026-11-12), the coach-added waiting-list
   example included.
-- **The same-day restriction and the students' list (rule 4; PAD-958, 8 Dec 2026), open for the owner:**
-  see `notifications.config` Open questions ("A students'-list member skipped by the same-day
-  restriction"): the case, and options (a)-(c). Nothing changes here until the owner answers.
+- **The same-day restriction and the students' list (rule 4; PAD-958): decided by the owner, 9 Dec 2026,**
+  rule 4's gate stands for the students' list; see `notifications.config` Decided ("A students'-list member
+  skipped by the same-day restriction"). Nothing changes here.
+- **OPEN, for the owner (PAD-958 reopened, 9 Dec 2026): a student who asked for the class's list himself
+  and has another class that day.** New fact the 9 Dec decision did not have: in the reported case the
+  student takes both classes of that weekday on most weeks (present at both on five of the seven weeks
+  read on prod) and had joined the list two days before booking the other class. Rule 4's same-day gate
+  kept him off the round; the coach's invitation by hand placed him. Options: (a) keep rule 4 as decided;
+  (b) a students'-list member's own request passes the same-day gate, group rounds keep it; (c) keep the
+  gate and show the coach "not invited: has a class that day" on the list row. The lead's recommendation
+  is (b), with (c) as the minimum. **Nothing is built: (b) amends rule 4 as the owner confirmed it on
+  9 Dec 2026 (rule 6e of the coach's settings); this stops here until the owner answers.**
+- **OPEN, for the owner (PAD-965, 9 Dec 2026): a coach's invitation by hand when no open place is on a
+  side the student plays.** Today rule 4 (decision 17, 13 Nov 2026; TIERS-23) offers "every open spot
+  type the student's playable sides fit", so a student whose profile says one side is refused
+  (`no_open_spot`) when only the other side is open, although the coach chose the student by hand. On
+  prod (8 Dec, one class) the coach was refused twice this way and then added the student directly,
+  which checks no place at all and left the class one over on a side. In the same class the automatic
+  rounds had invited four right-side students for the left place. Options: (a) an invitation by hand is
+  never refused for side: it offers every open place, and the student is placed on the open side;
+  (b) keep the refusal and let the coach confirm "invite for the other side" in the same dialog;
+  (c) keep as is (the refusal now says the real reason, PAD-966). The lead's recommendation is (a).
+  **Nothing is built: (a) and (b) amend decision 17; this stops here until the owner answers.**

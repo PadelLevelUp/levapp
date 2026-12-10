@@ -49,6 +49,13 @@ Edit a class or a specific instance. Supports editing single occurrences or all 
    moves with it and keeps the class's length (an hour when it had none), never past 23:59; an end
    still after the new start is left alone. An end typed at or before the start is refused before
    anything is sent, with the same message as the new-class sheet.
+7c. **The iOS editor refuses an end before the start (10 Dec 2026, orchestrator's go).** On the
+   iOS class screen's edit mode, the end field refuses an end at or before the start as the new-class
+   screen's does (rule 8c's guard: it snaps and says "Tem de ser depois da hora de início" under the
+   field), and Save refuses a start and end out of order with the same reason before any dialog;
+   nothing is sent. The check runs only when the edit changes the times, so a stored class is never
+   blocked by a field the edit does not touch. A 00:00 end is treated as the new-class screen treats
+   it today (`classes.create` rule 8f).
 8. **Moving an occurrence moves its weekday in the series (PAD-464, B-216).** When an edit moves a
    recurring class from `event_date` to another date, the series' `daysOfWeek` swaps the old
    weekday for the new one, in the calendar's convention: **0 = Sunday … 6 = Saturday**
@@ -129,6 +136,18 @@ Edit a class or a specific instance. Supports editing single occurrences or all 
    path computed the override and the form layer dropped it, so the first "Só esta aula" capacity
    edit of a date answered 201, showed success and changed nothing; a second edit worked. A refused
    or failed save shows an error on web and iOS, never nothing and never success.
+
+12. **The edit form shows the series' days, read-only (10 Dec 2026; the orchestrator's choice (a)).**
+    The class payload (`POST /api/app/class_instance`) carries the series' `recurrenceRule` (the same
+    parsed value as `serialize_lesson`), for a stored occurrence and a date not stored yet alike. On
+    web, a recurring class's edit form marks the days of that rule on its weekday chips (rule 8's
+    convention, 0 = Sunday) and the chips cannot be pressed: a series' weekdays change only by moving
+    an occurrence (rule 8), never from the chips, and the save never sends a `recurrenceRule`. The
+    new-event (block) sheet's chips, which do set the days, are unchanged. Why: the chips used to
+    start empty, because the payload carried no rule, and a tick changed their colour but was never
+    sent. On 10 Dec this read as an editable control that silently dropped the coach's choice. Web
+    only: iOS's class screen has no weekday editor (criterion 26), so nothing there shows or drops
+    the days.
 
 ### Acceptance Criteria
 
@@ -314,3 +333,41 @@ test: `backend/padel_app/tests/test_edit_single_on_materialised_date.py` › `te
 - **Then** "Aula atualizada" shows and the draft closes
 - **When** the server answers an error, or does not answer
 - **Then** an error shows, no success message shows, and the edit is not reported as saved
+
+#### CLASSES-EDIT-26: The weekday chips of a recurring class's edit form read in the app's language (PAD-970)
+- **Given** a recurring class open for editing on web in a Portuguese app
+- **When** the coach looks at the weekday chips under "Recorrente"
+- **Then** they read S T Q Q S S D, Monday first, and in an English app M T W T F S S
+- **And** each chip's accessible name is the full name of its day in the app's language
+- **And** iOS's class screen has no weekday editor (it edits the end date only), so nothing there repeats the letters
+test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.weekdayChips.test.tsx` › `[CLASSES-EDIT-26]`
+
+#### CLASSES-EDIT-27: A recurring class's edit form shows its days, and the chips cannot change them (rule 12)
+- **Given** a class recurring on Mondays and Wednesdays (`daysOfWeek` `[1, 3]`)
+- **When** the coach opens it, as a stored occurrence or as a date not stored yet, and starts editing on web
+- **Then** the payload carries `recurrenceRule` `{"frequency": "weekly", "daysOfWeek": [1, 3]}`, and the Monday and Wednesday chips show as selected, the rest not
+- **And** every chip is disabled: pressing one changes nothing, and saving another edit sends no `recurrenceRule`
+test: `backend/padel_app/tests/test_class_payload_recurrence_rule.py` › `[CLASSES-EDIT-27]`, `frontend/apps/web/src/components/calendar/ClassDetailSheet.weekdayChips.test.tsx` › `[CLASSES-EDIT-27]`
+
+#### CLASSES-EDIT-28: An edit that would end a class at or before its start is refused, at every scope (classes.create rule 8e)
+- **Given** a class from 18:00 to 19:00
+- **When** the coach edits only its start to 19:30, or only its end to 17:00, with scope `single` or `future`
+- **Then** the answer is 400 with `code` `end_before_start`, and the class and its occurrences keep their times
+- **And** an edit to 18:30–19:30, or to an end of 00:00 (rule 8d), is saved as before
+test: `backend/padel_app/tests/test_class_end_after_start.py` › `[CLASSES-EDIT-28]`
+
+#### CLASSES-EDIT-29: The iOS editor refuses an end at or before the start with the reason, sending nothing (rule 7c)
+- **Given** a class from 18:00 to 19:00 open in the iOS class screen's edit mode
+- **When** the coach sets the end to 17:00 or 18:00, or the start to 19:30, and taps Save
+- **Then** Save is refused with `classDetail.new.mustBeAfterStart` before any overlap or scope dialog, and nothing is sent
+- **And** the end field refuses an end at or before the start in the field, with the same line under it
+- **And** an edit that does not change the times (a name only) is not refused, whatever the stored times
+test: `frontend/apps/mobile/src/features/calendar/class-save-flow.test.ts` › `[CLASSES-EDIT-29]`
+
+#### CLASSES-EDIT-30: The end-before-start check reads the times of every row the edit writes (classes.create rule 8e)
+- **Given** a weekly class from 18:00 to 19:00 whose occurrence on one date was moved to its own times (20:00–21:00, or 16:00–17:00)
+- **When** the coach edits only the end (or only the start) of that occurrence named through its series, or of the series from an earlier date with scope `future`, or of the series from that moved occurrence with scope `future`, and the time it does not send would leave any row it writes ending at or before its start (the occurrence 20:00–19:30, the occurrence 20:00–18:30, the series 18:00–17:30)
+- **Then** the answer is 400 with `code` `end_before_start`, before anything is written, and the series and the occurrence keep their times
+- **And** a `future` edit that leaves every row in order (an end of 21:30: the series 18:00–21:30, the moved occurrence 20:00–21:30) is saved as before
+- Why: the check compared the edit with the series' times, or with the one occurrence named, while the edit also writes the others, and each row keeps its own start or end when the edit does not send it. Both editors send only the time that changed, so the `future` cases are reachable from the form. Found 10 Dec 2026 (question from the iOS stream).
+test: `backend/padel_app/tests/test_class_end_after_start.py` › `[CLASSES-EDIT-30]`

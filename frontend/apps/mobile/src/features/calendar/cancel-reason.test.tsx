@@ -172,15 +172,42 @@ describe("the iOS delete dialog with the keyboard up (PAD-840, build 39)", () =>
   it("[CLASSES-DELETE-22] a tap on Ocultar teclado never lands on the dialog's close X", async () => {
     // The shared dialog's X (ui/dialog.tsx) sits at right-4 with p-0.5, an 18 pt icon and hitSlop 12:
     // it answers taps up to 16 + 22 + 12 = 50 pt from the dialog's right edge, and it is drawn on top.
+    // PAD-971: the control is the last thing in its row (`class-delete-hide-keyboard-row`), so its right
+    // edge is the dialog's padding (p-6, 24 pt) plus the row's right padding.
     const CLOSE_X_REACH = 50;
+    const DIALOG_PADDING = 24;
     const ui = await open(true);
     await showKeyboard();
     const control = ui.byTestId("class-delete-hide-keyboard");
-    const right = /(?:^|\s)right-(\d+)(?:\s|$)/.exec(control.props.className as string);
-    expect(right).not.toBeNull();
-    const rightEdge = Number(right![1]) * 4; // a Tailwind spacing unit is 4 pt
+    const row = ui.byTestId("class-delete-hide-keyboard-row");
+    expect(row.props.className as string).toMatch(/(?:^|\s)justify-end(?:\s|$)/);
+    const pr = /(?:^|\s)pr-(\d+)(?:\s|$)/.exec(row.props.className as string);
+    expect(pr).not.toBeNull();
+    const rightEdge = DIALOG_PADDING + Number(pr![1]) * 4; // a Tailwind spacing unit is 4 pt
     expect(rightEdge - (control.props.hitSlop as number)).toBeGreaterThanOrEqual(CLOSE_X_REACH);
     act(() => ui.root.unmount());
+  });
+
+  it("[CLASSES-DELETE-23] Ocultar teclado sits in its own row above the body, never over it", async () => {
+    for (const isRecurring of [false, true]) {
+      const ui = await open(isRecurring);
+      expect(ui.queryByTestId("class-delete-hide-keyboard-row")).toBeNull();
+      await showKeyboard();
+      const body = ui.byTestId("class-delete-body");
+      const row = ui.byTestId("class-delete-hide-keyboard-row");
+      const control = ui.byTestId("class-delete-hide-keyboard");
+      // In flow, not laid over the dialog: neither the control nor its row is positioned absolutely.
+      for (const node of [row, control]) expect(node.props.className as string).not.toMatch(/(?:^|\s)absolute(?:\s|$)/);
+      expect(within(control as unknown as Node, row)).toBe(true);
+      expect(within(row as unknown as Node, body)).toBe(false);
+      // The row comes before the body in the dialog's (column) tree order: it is above it, never over it.
+      const order = ui.root.root.findAll(() => true);
+      expect(order.indexOf(row)).toBeGreaterThanOrEqual(0);
+      expect(order.indexOf(row)).toBeLessThan(order.indexOf(body));
+      await hideKeyboard();
+      expect(ui.queryByTestId("class-delete-hide-keyboard-row")).toBeNull();
+      act(() => ui.root.unmount());
+    }
   });
 });
 

@@ -188,6 +188,15 @@ test: `backend/padel_app/tests/test_pad268_account_deletion_cascade.py` › `tes
   on the old engine, whose reminder pass reads the same presences
 test: `backend/padel_app/tests/test_pad947_deleted_accounts_on_the_new_engine.py` › `test_a_deleted_account_is_never_in_the_new_engines_pool` (+ `backend/padel_app/tests/test_pad947_deleted_accounts_on_the_new_engine.py` › `test_a_deleted_regular_is_not_asked`)
 
+### Decided
+- **(PAD-947) Unclaimed accounts (`users.status` `inactive`, made by a coach and never claimed) on the new
+  engine: as today, at least for now (the owner, 9 Dec 2026).** They stay candidates unless the coach turns on
+  "exclude inactive accounts", and an invitation to one counts toward the place like any other. Only a deleted
+  (`disabled`) account is always left out (rule 7, AUTH-ACCOUNT-DELETION-14). Read on prod when asked (8 Dec):
+  17 of the new engine's first 304 invitations (6%, 11 classes) went to unclaimed accounts and 1 was answered.
+  The options not chosen: never invite them automatically; invite without counting; exclude inactive accounts
+  by default.
+
 ### Open items
 - A deleting **coach**'s classes, roster and club are untouched; what should happen to them (hand
   over, cancel, keep) is an owner decision.

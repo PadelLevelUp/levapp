@@ -12,3 +12,13 @@ describe("the class screen's count", () => {
     expect(SCREEN).toMatch(/viewFilledSpots\(\s*instance\?\.participantCount,\s*isCoach,/);
   });
 });
+
+/** calendar.event-detail rule 30: the phone's half. The empty line goes through the shared helper with the
+ * header's own count (`filled`), so a student outside a full class is not told it has no participants. */
+describe("the class screen's empty participants line", () => {
+  it("[CALENDAR-EVENT-DETAIL-51] shows 'no participants' only through the shared helper, with the header's count", () => {
+    expect(SCREEN).toMatch(/showsNoParticipantsLine\(participants\.length, filled\)/);
+    // the line is never rendered on an empty list alone
+    expect(SCREEN).not.toMatch(/participants\.length === 0 \? \(\s*<Text[^>]*>\s*\{t\("calendar\.detail\.noParticipants"\)\}/);
+  });
+});

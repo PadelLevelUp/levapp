@@ -5,10 +5,11 @@ import { useTranslation } from "react-i18next";
 import type { CoachPlayer, StudentGroup } from "@/types";
 import { checkEligibility, sendManualNotifications, getNotificationGroups } from "@/api/notificationEngine";
 import { PlayerSearchFeedback } from "@/components/players/PlayerSearchFeedback";
-import { coachDisplayName, notificationGroupLabel, runManualInviteFlow, searchRoster, splitBlockedByCause } from "@levelup/config";
+import { REFUSAL_GROUPS, REFUSAL_NOTICE_KEYS, coachDisplayName, notificationGroupLabel, runManualInviteFlow, searchRoster, splitBlockedByCause } from "@levelup/config";
 import type { EligibilityCheckEntry } from "@/types";
 import { EligibilityConfirmDialog } from "./EligibilityConfirmDialog";
 import { toast } from "sonner";
+import { sendReport, showSendReport } from "./send-report";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -230,54 +231,46 @@ export function ManualNotificationModal({
         eventDate,
         ids
       );
-      // A student can be skipped for two unrelated reasons, and the coach needs
-      // to be told a different thing for each, so `blocked` is split by cause
-      // rather than shown as one undifferentiated list.
-      const { unavailable, optedOut, alreadyInvited } = splitBlockedByCause(blocked);
-
-      // PAD-107: students who marked themselves unavailable for this slot are
-      // never notified — say so by name instead of silently under-reporting.
+      // A student can be skipped for several unrelated reasons, and the coach needs to be told a different
+      // thing for each, so `blocked` is split by cause. MANUAL-22: every line goes into ONE toast
+      // (send-report.tsx); one toast per cause lost all but sonner's front one.
+      const split = splitBlockedByCause(blocked);
+      const { unavailable, optedOut, alreadyInvited } = split;
+      const names = (rows: typeof blocked) => rows.map((b) => displayName(b.playerId, b.name)).filter(Boolean).join(", ");
+      const causes: string[] = [];
+      // PAD-107: students who marked themselves unavailable for this slot are never notified; say so by name.
       if (unavailable.length > 0) {
-        toast.error(
-          t("calendar.unavailable.blocked", {
-            count: unavailable.length,
-            names: unavailable.map((b) => displayName(b.playerId, b.name)).filter(Boolean).join(", "),
-          })
-        );
+        causes.push(t("calendar.unavailable.blocked", { count: unavailable.length, names: names(unavailable) }));
       }
-      // PAD-112: same idea for a student who turned invitations off. A silently
-      // short count reads as a bug; naming them (and their own reason) makes it
-      // legible as their choice.
+      // PAD-112: a student who turned invitations off, named with their own reason, as their choice.
       if (optedOut.length > 0) {
-        toast.warning(
-          t("calendar.notify.blockedByPreference", {
-            names: optedOut.map((b) => displayName(b.playerId, b.name)).filter(Boolean).join(", "),
-          }),
-          { description: optedOut.map((b) => b.reason).filter(Boolean).join(" · ") || undefined },
-        );
+        const reasons = optedOut.map((b) => b.reason).filter(Boolean).join(" · ");
+        const line = t("calendar.notify.blockedByPreference", { names: names(optedOut) });
+        causes.push(reasons ? `${line} · ${reasons}` : line);
       }
-      // PAD-620: a student who already holds an open invitation for this class is not
-      // invited twice; say so by name, as a note rather than a failure.
+      // PAD-620: a student who already holds an open invitation for this class is not invited twice.
       if (alreadyInvited.length > 0) {
-        toast.warning(
-          t("calendar.notify.alreadyInvited", {
-            names: alreadyInvited.map((b) => displayName(b.playerId, b.name)).filter(Boolean).join(", "),
-          }),
-        );
+        causes.push(t("calendar.notify.alreadyInvited", { names: names(alreadyInvited) }));
       }
-      // PAD-107's ordering: don't crow "sent to 0 students" when everyone was
-      // skipped — the error/warning above already told the whole story.
-      if (sent > 0 || blocked.length === 0) {
-        toast.success(t("calendar.notify.invitationSent", { count: sent }));
+      // NM4 (PAD-966): the engine's refusals and any cause the app does not know, each in its own words.
+      for (const group of REFUSAL_GROUPS) {
+        if (split[group].length > 0) causes.push(t(REFUSAL_NOTICE_KEYS[group], { names: names(split[group]) }));
       }
+      // PAD-107's ordering: no "sent to 0 students" when everyone was skipped.
+      const sentLine = sent > 0 || blocked.length === 0 ? t("calendar.notify.invitationSent", { count: sent }) : null;
+      showSendReport(sendReport(causes, sentLine));
       setSelected(new Set());
       setSearch("");
       onClose();
     } catch (err) {
       // PAD-798 (notifications.manual rule 10): the class started while the picker was open.
-      if ((err as ApiError).response?.data?.code === "CLASS_STARTED") {
+      const code = (err as ApiError).response?.data?.code;
+      if (code === "CLASS_STARTED") {
         toast.error(t("calendar.notify.classStarted"));
         onClose();
+      } else if (code === "NO_OPEN_SPOT") {
+        // MANUAL-20: a full new-engine class refuses the whole send; the picker stays open.
+        toast.error(t("calendar.notify.noOpenSpot"));
       } else {
         toast.error(t("calendar.notify.failedSendInvitations"));
       }

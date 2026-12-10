@@ -11,7 +11,7 @@ import { UNIVERSAL_LINK_HOSTS } from "./universalLinks";
  */
 const appJson = JSON.parse(readFileSync(path.resolve(__dirname, "../../app.json"), "utf8")).expo;
 const HOSTS = ["levapp.app", "padellevelup.com", "www.padellevelup.com"];
-const ENTRY_PATHS = ["/invite/player/", "/invite/coach/", "/register/"];
+const ENTRY_PATHS = ["/invite/player/", "/invite/coach/", "/register/", "/join/coach/"];
 
 describe("app links (PAD-595)", () => {
   it("iOS associates levapp.app and keeps both old hosts", () => {
@@ -28,6 +28,9 @@ describe("app links (PAD-595)", () => {
     for (const host of HOSTS) {
       for (const p of ENTRY_PATHS) expect(claimed.has(`https://${host}${p}`), `${host}${p}`).toBe(true);
     }
+    // "and no broader path": exactly the four prefixes on each host, nothing else.
+    expect(claimed.size).toBe(HOSTS.length * ENTRY_PATHS.length);
+    expect(filter.data.length).toBe(claimed.size);
   });
 
   it("the app parses links from levapp.app first", () => {
