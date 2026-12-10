@@ -55,7 +55,8 @@
       "max_total_reached": "{{sent}} invitations were already sent for this class (limit {{limit}}).",
       "last_invite_before": "Past the last invitation time",
       "class_auto_invites_off": "Automatic invitations are off for this class",
-      "unknown": "This check is not recognised by this version of the app."
+      "unknown": "This check is not recognised by this version of the app.",
+      "not_planned": "This class is not on the invitation engine yet."
     },
     "gatesOk": {
       "auto_notify_disabled": "Invitation engine is on",

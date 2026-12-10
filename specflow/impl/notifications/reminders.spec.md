@@ -259,7 +259,7 @@ batch 2; `notifications.config` rule 18's cutover).
 - **And** a student added later to an existing class whose reminder time has passed is still asked (rule 18)
 - **And** a student who cancelled and is put back late is still asked
 - **And** a student whose own request is accepted six hours before the class is counted as coming and not asked
-- **And** `POST /app/notify/config` with a timing save lists no such class in `pastDue.reminders`
+- **And** `POST /app/notify/config` with a timing save lists no such class in `pastDue.reminders` (since PAD-944 wave 3a the list is always empty: `notifications.config` rule 10f)
 - **And** the invitees of a request accepted six hours before the class are not counted: told the ordinary message, and not asked while that class is off (`classes.class-requests` rule 22)
 - **And** a class created six hours ahead with notifications off is not counted and gets the ordinary message
 - **And** a class that started half an hour ago on the club's clock is not counted

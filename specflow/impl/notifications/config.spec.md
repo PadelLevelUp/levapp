@@ -286,6 +286,13 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    quiet hours afterwards (the pass itself does not look at quiet hours); and an armed pass
    that the scheduler could not run within six hours of its time is dropped (an ordinary
    reminder job: five minutes).
+   **Since PAD-944 wave 3a nothing is past due:** every class is the new engine's, whose attendance requests
+   are its own and are never sent late (owner's answer 4 of 8 Dec 2026, `notifications.engine-store` rule 23;
+   `notifications.reminders` REMINDERS-34). A timing save answers `pastDue: {reminders: [], quietUntil: null}`
+   and `POST /api/app/notify/past_due/send` keeps its checks (a list, at most `MAX_KEYS`) and answers
+   `{sent: 0, scheduledFor: null, classes: [], skipped: <the distinct keys sent>}`: the shapes App Store builds
+   35–39 read (builds 33–34 read neither; store-build survey, 10 Dec 2026). So the dialog is never asked; it
+   leaves the clients with wave 5 (Open questions).
 11. `cancellation_deadline_hours` (default 24; on the wire `restrictions.cancellationDeadlineHours`): hours before class start after which a student cancellation is still allowed but flagged as a "late cancellation" (see attendance.confirm). Exposed and round-tripped through `GET|POST /api/app/notify/config`
 
 12. **Typed storage, stable wire shape (PAD-279, audit M21).** Every scalar setting lives in its own
@@ -675,7 +682,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **And** a class coached through its lesson, with two reminders, gets its follow-up armed at the lesson coach's spacing
 - **And** a co-coach's save creates no configuration row for a primary coach who has none
 
-#### NOTIFICATIONS-CONFIG-14: The coach is asked before past-due reminders are sent (PAD-478)
+#### NOTIFICATIONS-CONFIG-14: The coach is asked before past-due reminders are sent (PAD-478) — retired by PAD-944 wave 3a (nothing is past due on the new engine, rule 10f)
 - **Given** a class on Monday 18:00, now Saturday 11:00, one student who has not been reminded, and the coach saves "2 days before at 09:00"
 - **When** the save answers
 - **Then** `pastDue.reminders` lists that class with 1 student, and no reminder has been sent
@@ -687,7 +694,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **And** inside quiet hours nothing is sent at once: `quietUntil` is given, one pass is armed for that instant, and it sends when it runs; a later save that moves the reminder into the future removes that pass
 - **And** the startup pass sends nothing and leaves an armed pass in place
 
-#### NOTIFICATIONS-CONFIG-15: The tab's Save asks, and only a yes sends (PAD-478, PAD-506)
+#### NOTIFICATIONS-CONFIG-15: The tab's Save asks, and only a yes sends (PAD-478, PAD-506) — retired by PAD-944 wave 3a (nothing is past due on the new engine, rule 10f)
 - **Given** the coach changes a reminder timing on the web, and nothing is asked while they edit
 - **When** they press the tab's Save and its answer lists `pastDue.reminders` "Academy B1", Monday 12 July, 18:00
 - **Then** a dialog names that class with its day and time and ends with the question; nothing has been sent
@@ -916,12 +923,11 @@ test: `frontend/packages/config/src/same-day-default-note.test.ts` › `keeps th
 - **And** the simultaneous limit is worded as invitations, not notifications, in Portuguese and in English
 test: `frontend/apps/mobile/src/features/settings/restrictions-i18n.test.ts` › `pt` (+5 more)
 
-#### NOTIFICATIONS-CONFIG-49: A past-due check that cannot be made does not fail the save, and the coach is told (rule 10f)
+#### NOTIFICATIONS-CONFIG-49: A past-due check that cannot be made does not fail the save, and the coach is told (rule 10f) — retired by PAD-944 wave 3a (nothing is past due on the new engine, rule 10f)
 - **Given** a coach whose timing save would list past-due classes, and a listing that fails
 - **When** they save the timing
 - **Then** the save answers 200 with the saved timing, no `pastDue`, and `pastDueUnknown: true`; the failure is logged with the coach
 - **And** the card says the check could not be made and asks nothing, also with the reminders section closed, on web and iOS; the line goes after the next timing save whose answer lacks the flag
-test: `backend/padel_app/tests/test_pad478_ask_before_sending.py` › `test_a_listing_that_fails_does_not_turn_a_saved_config_into_an_error` (+3 more)
 
 #### NOTIFICATIONS-CONFIG-50: A switched coach's sessions that have not started inviting run on the new engine (rule 18)
 Given a coach on `old` with one session whose invitation window has opened and one whose has not, when
@@ -1169,6 +1175,13 @@ when it is read back, then its `engine_version` is `new`; and a `NotificationCon
 one is `new` too.
 test: `backend/padel_app/tests/test_pad944_engine_version_default.py` › `test_a_row_written_without_an_engine_is_on_the_new_engine`
 
+#### NOTIFICATIONS-CONFIG-92: The past-due routes answer nothing past due, in the shapes older builds read (rule 10f)
+- **Given** a coach on the new engine with a class whose reminder time under the saved timing is past
+- **When** they save a timing, and when they call `POST /api/app/notify/past_due/send` with two keys (one repeated)
+- **Then** the save answers `pastDue: {reminders: [], quietUntil: null}` and no `pastDueUnknown`; the send answers `{sent: 0, scheduledFor: null, classes: [], skipped: 2}`, sends nothing and arms nothing; a body that is not a list, or longer than `MAX_KEYS`, still answers `400`
+- **And** the web and iOS form's batch size (`PAST_DUE_SEND_MAX`) is still the server's `MAX_KEYS`
+test: `backend/padel_app/tests/test_pad944_past_due_answers_nothing.py` › `test_the_past_due_routes_answer_nothing_in_todays_shapes` (+1 more)
+
 #### NOTIFICATIONS-CONFIG-93: A boot that runs the jobs removes the retired per-class job families (rule 18, PAD-944 wave 2b)
 Given a job store holding ids that start with `reminder_lesson_`, `invite_start_lesson_` (a follow-up's
 `_retry_<ts>` among them) and `ask_`, each naming a function this version no longer has, beside a class's
@@ -1186,6 +1199,10 @@ test: `backend/padel_app/tests/test_pad944_old_class_jobs_retired.py` › `test_
   right place opened at 10:34:22, and the coach invited him by hand at 16:34.
 
 ### Open questions
+- **For the owner at PAD-944's release: rule 10f (his, 2 Oct 2026) now has nothing to ask about.** Since wave 3a
+  nothing is past due (every class is the new engine's), so the timing save's past-due dialog is never shown;
+  confirm the dialog may go from the web and iOS clients in wave 5. (The lead's request, 10 Dec 2026; the
+  branch is held, so the owner sees this before it ships.)
 - **Occurrences no engine runs after PAD-944 wave 2a (agent 2, 10 Dec 2026; deferred to wave 6 by the lead).**
   `adopt_due` adopts only occurrences created after the coach's `engine_switched_at`, and `switch_coach`
   adopts only the existing ones already due; the rest were left to drain on the old engine, whose tick wave

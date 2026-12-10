@@ -144,21 +144,12 @@ def save_config():
     # PAD-478 (notifications.config rule 10c): saved, but the jobs were not re-armed.
     if getattr(config, "reschedule_failed", False):
         payload["rescheduleFailed"] = True
-    # PAD-478 (rule 10f): the classes whose reminder time is already past under what was
-    # just saved. The save sends nothing for them; the form asks the coach.
+    # PAD-478 (rule 10f) as PAD-944 wave 3a leaves it (CONFIG-92): nothing is past due on the new engine;
+    # the empty list keeps the shape App Store builds 35-39 read.
     if "reminderTiming" in data:
-        # The configuration is already committed: a listing that fails must not answer 500
-        # for a save that happened. The form is told the check could not be made.
-        from padel_app.services import past_due_service
+        from padel_app.services.past_due_service import nothing_past_due
 
-        try:
-            payload["pastDue"] = past_due_service.past_due(coach.id)
-        except Exception as exc:  # noqa: BLE001 — logged; the save itself succeeded
-            from padel_app.sql_db import db
-
-            db.session.rollback()
-            current_app.logger.error("save_config: past-due listing failed for coach %s: %s", coach.id, exc)
-            payload["pastDueUnknown"] = True
+        payload["pastDue"] = nothing_past_due()
 
     # PAD-133 / eligibility.enforcement rule 9: when the coach saves an
     # eligibility bar, report which already-enrolled students would not meet it.
@@ -254,8 +245,12 @@ def invite_simulation():
     """
     coach = _current_coach()
     _data, instance, departing_player_id = _simulation_inputs(coach)
-    from padel_app.services.invite_simulation_service import simulate_vacancy
-    return jsonify(simulate_vacancy(instance, coach.id, departing_player_id))
+    # invite-simulation N7 (PAD-944 wave 3a): the new engine answers; a class with no session, not planned.
+    from padel_app.services import engine_simulation
+
+    if engine_simulation.is_new_engine_session(instance):
+        return jsonify(engine_simulation.simulate(instance, coach.id, departing_player_id))
+    return jsonify(engine_simulation.not_planned(instance, coach.id, departing_player_id))
 
 
 @bp.post("/invite_simulation/explain")
@@ -269,8 +264,12 @@ def invite_simulation_explain():
         player_id = int(data.get("playerId"))
     except (TypeError, ValueError):
         abort(400, "playerId is required")
-    from padel_app.services.invite_simulation_service import explain_player
-    verdict = explain_player(instance, coach.id, departing_player_id, player_id)
+    from padel_app.services import engine_simulation
+
+    if engine_simulation.is_new_engine_session(instance):
+        verdict = engine_simulation.explain(instance, coach.id, departing_player_id, player_id)
+    else:                                              # invite-simulation N7 (PAD-944 wave 3a)
+        verdict = engine_simulation.explain_not_planned(instance, coach.id, player_id)
     if verdict is None:
         abort(404)
     return jsonify(verdict)
@@ -379,19 +378,19 @@ def _class_started():
 @bp.post("/past_due/send")
 @jwt_required()
 def send_past_due_reminders():
-    """PAD-478 (notifications.config rule 10f): the coach's explicit yes. The body names the
-    classes the form listed; the server decides again which of them are past due for THIS
-    coach and runs the ordinary reminder pass for those."""
-    from padel_app.services.past_due_service import MAX_KEYS, send_past_due
+    """PAD-478 (notifications.config rule 10f): the coach's explicit yes, as PAD-944 wave 3a leaves it
+    (CONFIG-92): nothing is past due on the new engine, so every key is skipped and nothing is sent; the
+    checks and the answer's shape stay for App Store builds 35-39."""
+    from padel_app.services.past_due_service import MAX_KEYS, nothing_sent
 
-    coach = _current_coach()
+    _current_coach()                                   # only a coach may call it
     data = request.get_json() or {}
     keys = data.get("reminders")
     if not isinstance(keys, list):
         return jsonify({"error": "reminders must be a list of class keys"}), 400
     if len(keys) > MAX_KEYS:
         return jsonify({"error": f"at most {MAX_KEYS} classes per request"}), 400
-    return jsonify(send_past_due(coach.id, keys))
+    return jsonify(nothing_sent(keys))
 
 
 @bp.post("/send_reminders")

@@ -16,7 +16,6 @@ import pytest
 from padel_app.sql_db import db
 from padel_app.tests.seed_helpers import PATCHES
 from padel_app.tests.test_pad429_private_class_defaults import _class_with_a_candidate, _set
-from padel_app.tests.test_pad478_ask_before_sending import PAST, _listed, _save, klass  # noqa: F401
 
 
 def _a_class(app, name, *, on):
@@ -81,37 +80,3 @@ def test_a_manual_invitation_on_the_off_class_still_goes_out(app):
         sent = send_manual_notifications(ids["instance_id"], [ids["candidate_id"]], ids["coach_id"])
         assert len(sent) == 1
     assert _remind(app, ids, scheduled=True)["sent"] == 0
-
-
-# ── the past-due listing (notifications.config rule 10f) ────────────────────
-
-@pytest.mark.criterion("NOTIFICATIONS-TOGGLE-CLASS-8")
-def test_a_past_due_off_class_is_not_offered(klass):
-    from padel_app.models.lesson_instances import LessonInstance
-
-    LessonInstance.query.get(klass["instance"]).notifications_enabled = False
-    db.session.commit()
-    _save(klass["coach"], PAST)
-
-    assert _listed(klass["coach"])["reminders"] == []
-
-
-@pytest.mark.criterion("NOTIFICATIONS-TOGGLE-CLASS-8")
-def test_a_past_due_off_lesson_not_materialised_yet_is_not_offered(klass):
-    from padel_app.models.Association_CoachLesson import Association_CoachLesson
-    from padel_app.models.Association_PlayerLesson import Association_PlayerLesson
-    from padel_app.models.clubs import Club
-    from padel_app.models.lessons import Lesson
-
-    start = datetime(2027, 7, 11, 20, 0)
-    lesson = Lesson(title="Off, not materialised", start_datetime=start, end_datetime=start.replace(hour=21),
-                    is_recurring=False, type="academy", max_players=4, color="#000000",
-                    status="active", club_id=Club.query.first().id, notifications_enabled=False)
-    db.session.add(lesson)
-    db.session.flush()
-    db.session.add(Association_CoachLesson(coach_id=klass["coach"], lesson_id=lesson.id))
-    db.session.add(Association_PlayerLesson(player_id=klass["student"], lesson_id=lesson.id))
-    db.session.commit()
-    _save(klass["coach"], PAST)
-
-    assert [c["key"] for c in _listed(klass["coach"])["reminders"]] == [klass["key"]]

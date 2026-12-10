@@ -105,7 +105,7 @@ def respond(request_id: str, action: str, coach_id: int, removed=(), *, now: dat
 
     from padel_app.invitation_engine import requests as rq
     from padel_app.services import engine_store
-    from padel_app.services.replacement_approval_service import _coached_instance
+    from padel_app.services.assistant_conversation import coached_instance as _coached_instance
 
     if action not in ACTIONS:
         abort(400, f"action must be one of {', '.join(ACTIONS)}")

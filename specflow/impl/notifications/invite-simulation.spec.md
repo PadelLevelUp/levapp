@@ -110,6 +110,15 @@ The new-engine answer (swap step 7, PAD-919):
   reason", never the raw code.
 Old-engine sessions keep today's code and payloads; `CANDIDATE_STAGES` stays for them until the drain.
 
+
+- **N7. A class with no engine session (PAD-944 wave 3a).** Both routes answer from the new engine only.
+  For a class that has no engine session (a past class, or a future one not adopted yet) the simulation
+  answers the N2 shape with `spotTypes: []` and one gate, `{code: "not_planned", blocked: true}` ("A
+  aula ainda não está no motor de convites." / "This class is not on the invitation engine yet."), and the
+  explain answers `{engine: "new", playerId, …, spotTypes: []}`; never a `409`. The old engine's simulation
+  no longer answers. This is the lead's decision (10 Dec 2026; the owner may reverse it). Beside it, the
+  store-build survey of 10 Dec: App Store builds 33–39 all call both routes (the tutorial); a build that
+  predates the new engine's shape already met it for new-engine classes.
 ### Rules
 1. `POST /api/app/notify/invite_simulation` with body `{model, originalId, date, departingPlayerId}`
    runs the simulation. `model`/`originalId`/`date` address the class exactly as
@@ -389,6 +398,13 @@ test: `backend/padel_app/tests/test_pad919_engine_simulation.py` › `test_expla
 - **Then** each gives N6's line, a `not_in_pool` with two reasons gives two lines, and the unknown code gives "Outro motivo" / "Other reason"
 test: `frontend/packages/config/src/engine-verdict-copy.test.ts` › `every stage and reason has a line in both locales`
 
+
+#### NOTIFICATIONS-INVITE-SIMULATION-25: A class with no engine session gets the engine's shape with a not_planned gate (new-engine section N7)
+- **Given** a class with no engine session, whose coach's roster has a student
+- **When** the coach asks the simulation and the explain for that student
+- **Then** the simulation answers `200` with `engine` `new`, `spotTypes` `[]` and the gates `[{code: "not_planned", blocked: true}]`, and the explain `200` with `spotTypes` `[]`; neither answers the old engine's rounds
+- **And** a class with an engine session answers as N1–N5 say
+test: `backend/padel_app/tests/test_pad944_simulation_engine_only.py` › `test_a_class_with_no_engine_session_answers_not_planned`
 ### Notes
 - Why the pipeline is shared rather than re-stated:
   `.cortex/atlas/decisions/2026-09-06-invite-simulation-shares-the-engine-pipeline.md`.

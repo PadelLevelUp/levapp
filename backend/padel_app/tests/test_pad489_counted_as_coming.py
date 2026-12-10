@@ -199,16 +199,6 @@ def test_a_students_own_request_accepted_late_is_counted_as_coming_and_not_asked
     assert _added_messages(app, ids["student_user_id"]) == [], "not told twice"
 
 
-def test_pad478s_dialog_never_lists_a_class_whose_students_are_counted_as_coming(app, live_scheduler):
-    from padel_app.services.past_due_service import past_due
-
-    ids, club_id = _world(app)
-    _create(app, ids, club_id, hours_ahead=6)
-
-    with app.app_context():
-        assert past_due(ids["coach_id"])["reminders"] == []
-
-
 def test_saying_no_afterwards_works_as_for_any_confirmed_student(app, live_scheduler):
     from padel_app.models import LessonInstance
     from padel_app.models.presences import Presence
