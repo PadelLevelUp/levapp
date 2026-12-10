@@ -1,4 +1,5 @@
 import {
+  describeEngineExplain,
   describeGate,
   engineLeftOut,
   engineSideKey,
@@ -10,7 +11,7 @@ import {
   resolveText,
   sortGates,
 } from "@levelup/config";
-import type { EngineSpotType, EngineVerdict, InviteSimulation } from "@levelup/types";
+import type { EngineExplain, EngineSpotType, EngineVerdict, InviteSimulation } from "@levelup/types";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
@@ -188,6 +189,36 @@ function LeftOut({
             ))}
           </View>
         ))}
+    </View>
+  );
+}
+
+
+/** settings.tutorials NT5 (SETTINGS-TUTORIALS-19): the lookup's verdict for a new-engine class, one entry per
+ *  open spot type, as the web shows it: the side word and level, "#rank · tier" when ranked, then the lines. */
+export function EngineLookupVerdict({ verdict, name }: { verdict: EngineExplain; name: string }) {
+  const { t } = useTranslation();
+  const entries = describeEngineExplain(verdict);
+  return (
+    <View className="rounded-lg border border-border p-3" testID="tutorial-verdict">
+      <Text className="text-sm font-medium">{t("tutorials.understandInvites.notInvited", { name })}</Text>
+      {entries.map((entry, index) => {
+        const type = verdict.spotTypes[index];
+        return (
+          <View key={index} className="mt-1" testID={`tutorial-verdict-type-${type.side ?? "either"}-${type.levelId ?? "any"}`}>
+            <Text className="text-sm font-medium">
+              {t(entry.sideKey)}
+              {entry.levelLabel ? ` · ${entry.levelLabel}` : ""}
+              {entry.rank ? `  ${resolveText(t, entry.rank)}${entry.tier ? ` · ${resolveText(t, entry.tier)}` : ""}` : ""}
+            </Text>
+            {entry.lines.map((line, i) => (
+              <Text key={`${line.key}-${i}`} className="pl-2 text-sm text-muted-foreground" testID={`tutorial-verdict-stage-${type.stage}`}>
+                • {resolveText(t, line)}
+              </Text>
+            ))}
+          </View>
+        );
+      })}
     </View>
   );
 }
