@@ -28,7 +28,7 @@ def _timeout_of(job_name: str) -> int:
 def test_each_postgres_shard_has_75_minutes():
     # PAD-654: the lane ran 46-73 min against its 75 cap (12-13 Oct), so it is two pytest-split shards.
     # 2026-12-09 (owner): group 2 ran 52-57 min and was cancelled at 60 three times on 8 Dec; 75 each.
-    assert _timeout_of("pytest (postgres, real migrations, group ${{ matrix.group }}/2)") == 75
+    assert _timeout_of("pytest (postgres, real migrations, group ${{ matrix.group }}/3)") == 75
 
 
 @pytest.mark.criterion("DELIVERY-BACKEND-CI-LANES-4")

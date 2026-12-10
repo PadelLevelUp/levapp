@@ -356,7 +356,7 @@ export default function SignUpScreen() {
                 }}
                 testID="signup-birthDate"
                 accessibilityLabel={t("auth.signup.birthDate")}
-                placeholder="DD/MM/AAAA"
+                placeholder={t("auth.signup.birthDatePlaceholder")}
                 keyboardType="number-pad"
                 maxLength={10}
                 value={form.birthDate}

@@ -30,6 +30,7 @@ import {
   COACH_USERNAME,
   COACH_PASSWORD,
 } from "../helpers/auth";
+import { restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
 import { openSettings } from "../helpers/navigation";
 import { API_ROOT } from "../helpers/api";
 
@@ -122,6 +123,15 @@ async function pickClassAndPlayer(page: Page) {
 }
 
 test.describe("PAD-196: Settings › Tutorials › Understand invites", () => {
+  // PAD-944: the whole file runs on the new engine whatever the seed's coach is on: it switches the E2E coach
+  // itself and puts it back after (the landing rule). Declared first, so the preview class is made on the new engine.
+  test.beforeAll(() => {
+    switchCoachToNewEngine("e2e-coach");
+  });
+  test.afterAll(() => {
+    restoreOldEngine("e2e-coach");
+  });
+
   let previewClass: Record<string, unknown> | null = null;
 
   test.beforeAll(async ({ playwright }) => {
@@ -168,7 +178,7 @@ test.describe("PAD-196: Settings › Tutorials › Understand invites", () => {
     await expect(page.getByTestId("settings-nav-tutorials")).toHaveCount(0);
   });
 
-  test("US-196-02: picking a class then a player shows ordered rounds with first-batch badges", async ({
+  test("US-196-02: picking a class then a player shows the engine's spot types and tiers", async ({
     page,
   }) => {
     await loginAsCoach(page);
@@ -176,46 +186,13 @@ test.describe("PAD-196: Settings › Tutorials › Understand invites", () => {
     await pickClassAndPlayer(page);
 
     const results = page.getByTestId("tutorial-results");
-    await expect(results.getByTestId("tutorial-spot")).toBeVisible();
-    // PAD-566 (rule 4.4): the spot says why its side, from the engine's own counts — one of the
-    // locale's side-reason sentences, with numbers in place of {{left}}/{{right}} (never typed here).
-    await expect(results.getByTestId("tutorial-spot-side-reason")).toHaveText(sideReasonPattern());
-    // PAD-825 (rule 4.4): under it, the roster the projection is built from (going and open spots).
-    await expect(results.getByTestId("tutorial-spot-side-roster")).toBeVisible();
-    await expect(results.getByTestId("tutorial-round-1")).toBeVisible();
-
-    // Round 1 = same level + same side as the spot (B1 / right): only students
-    // at B1 playing right or both — the enrolled student is never listed.
-    const candidates = results.locator('[data-testid^="tutorial-candidate-"]');
-    expect(await candidates.count()).toBeGreaterThan(0);
-    await expect(results.getByText(ENROLLED_STUDENT, { exact: true })).toHaveCount(0);
-
-    // The FIRST NON-EMPTY round's first maxSimultaneous (3) candidates are the
-    // first batch (what `_send_invitation_batch` sends now); every other
-    // candidate, in that round or a later one, waits.
-    const rounds = results.locator('[data-testid^="tutorial-round-"]');
-    let firstNonEmptySeen = false;
-    for (let i = 0; i < (await rounds.count()); i += 1) {
-      const round = rounds.nth(i);
-      const inRound = await round.locator('[data-testid^="tutorial-candidate-"]').count();
-      const firstBatch = await round.getByTestId("tutorial-send-status-first_batch").count();
-      const queued = await round.getByTestId("tutorial-send-status-queued").count();
-      if (inRound === 0) {
-        await expect(round).toContainText(/Nobody matches|Nenhum aluno cumpre/);
-        continue;
-      }
-      if (!firstNonEmptySeen) {
-        firstNonEmptySeen = true;
-        expect(firstBatch).toBe(Math.min(3, inRound));
-        expect(queued).toBe(inRound - firstBatch);
-        // Ranks count from 1 within the round.
-        await expect(round.locator('[data-testid^="tutorial-candidate-"]').first()).toContainText("#1");
-      } else {
-        expect(firstBatch).toBe(0);
-        expect(queued).toBe(inRound);
-      }
-    }
-    expect(firstNonEmptySeen).toBe(true);
+    await expect(results.getByTestId("tutorial-type-header").first()).toBeVisible();
+    await expect(results.locator('[data-testid^="tutorial-tier-"]').first()).toBeVisible();
+    const rows = results.locator('[data-testid^="tutorial-row-"]:not([data-testid$="-stage"])');
+    expect(await rows.count(), "the simulation lists students for the open spot").toBeGreaterThan(0);
+    // The enrolled student (the one who cancels here) is never a candidate row; their name may still
+    // appear elsewhere in the results (the departing player, the roster the spot is read from).
+    await expect(rows.filter({ has: page.getByText(ENROLLED_STUDENT, { exact: true }) })).toHaveCount(0);
   });
 
   test("US-196-03: the lookup explains a student below the bar with the failed rule", async ({
@@ -238,7 +215,9 @@ test.describe("PAD-196: Settings › Tutorials › Understand invites", () => {
 
       const verdict = page.getByTestId("tutorial-verdict");
       await expect(verdict).toBeVisible();
-      await expect(verdict.getByTestId("tutorial-verdict-stage-eligibility")).toBeVisible();
+      // PAD-944: on the new engine the stage is the engine's own (a student below the bar is out of the pool);
+      // the failed rule is what the coach reads.
+      await expect(verdict.locator('[data-testid^="tutorial-verdict-stage-"]').first()).toBeVisible();
       // I1 is one ladder step above B1: the failed rule names the distance.
       await expect(verdict).toContainText(/1 level above this class|1 nível acima desta aula/);
     } finally {
@@ -246,44 +225,33 @@ test.describe("PAD-196: Settings › Tutorials › Understand invites", () => {
     }
   });
 
-  test("US-196-04: the lookup explains an invited student's position", async ({ page }) => {
+  test("US-196-04: the lookup explains a queued student's rank in that spot type", async ({ page }) => {
     await loginAsCoach(page);
     await openTutorial(page);
     await pickClassAndPlayer(page);
 
-    // Self-consistent in any suite order: whoever the simulation lists first in
-    // the first non-empty round must be explained as "invited, position 1" in
-    // that same round. (A hard-coded student can be enrolled, blocked or
-    // excluded by an earlier spec; the seed's `E2E Student Two` usually is
-    // the one, but the tutorial's own answer is the oracle here.)
+    // PAD-944: on the new engine the simulation is one block per open spot type, its queue by tier (NT1-NT4);
+    // the old rounds and positions are gone with the old engine. Self-consistent in any suite order: whoever
+    // the first block lists first must be explained by the lookup with that same rank, under that same spot
+    // type (NT5). The tutorial's own answer is the oracle; no hard-coded student.
     const results = page.getByTestId("tutorial-results");
-    const firstRoundWithCandidates = results
-      .locator('[data-testid^="tutorial-round-"]')
-      .filter({ has: page.locator('[data-testid^="tutorial-candidate-"]') })
-      .first();
-    const roundNumber = (await firstRoundWithCandidates.getAttribute("data-testid"))!.replace(
-      "tutorial-round-",
-      "",
-    );
-    const firstCandidate = firstRoundWithCandidates
-      .locator('[data-testid^="tutorial-candidate-"]')
-      .first();
-    const candidateName = (await firstCandidate.getByTestId("tutorial-name").textContent())!.trim();
+    const firstRow = results.locator('[data-testid^="tutorial-row-"]:not([data-testid$="-stage"])').first();
+    await expect(firstRow, "the simulation queues a student for an open spot").toBeVisible();
+    const rowId = (await firstRow.getAttribute("data-testid"))!; // tutorial-row-<playerId>-<side>-<levelId>
+    const [, , playerId, ...slugParts] = rowId.split("-");
+    const slug = slugParts.join("-");
+    const rowRank = (await firstRow.locator("span").first().textContent())!.trim();
+    const candidateName = (await firstRow.locator("span.font-medium").textContent())!.trim();
     expect(candidateName.length).toBeGreaterThan(0);
 
     await page.getByTestId("tutorial-lookup-input").fill(candidateName);
-    await page
-      .getByTestId("tutorial-lookup")
-      .getByRole("button", { name: candidateName, exact: true })
-      .click();
+    await page.getByTestId(`tutorial-lookup-result-${playerId}`).click();
 
     const verdict = page.getByTestId("tutorial-verdict");
     await expect(verdict).toBeVisible();
-    await expect(verdict.getByTestId("tutorial-verdict-stage-invited")).toBeVisible();
-    await expect(verdict).toContainText(
-      new RegExp(`(round|ronda) ${roundNumber}, (position|posição) 1`),
-    );
-
+    const sameType = verdict.getByTestId(`tutorial-verdict-type-${slug}`);
+    await expect(sameType, "the verdict names the spot type the simulation queued them in").toBeVisible();
+    await expect(sameType.getByTestId("tutorial-verdict-rank")).toContainText(rowRank);
   });
 
   test("US-196-05: switching class resets the player step and clears the results", async ({

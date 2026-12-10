@@ -716,6 +716,11 @@ export interface ClassInstance {
    */
   profileSide?: PlayerSide | null;
   plannedExerciseIds?: string[];
+  /**
+   * training.lesson-planning rule 10: the plan's display fields, in plan order, for every viewer who may
+   * read the class (a student included). Nothing else of the exercise; absent from an older server.
+   */
+  plannedExercises?: PlannedExercise[];
   // PAD-43/PAD-46: coach's effective cancellation deadline for this instance so
   // the student view can render deadline-aware cancel UX.
   cancellationDeadlineHours?: number;
@@ -2359,3 +2364,11 @@ export interface CloneTemplate {
   playerIds: string[];
 }
 
+/** training.lesson-planning rule 10: one planned exercise as a class's payload carries it. */
+export interface PlannedExercise {
+  id: string;
+  name: string;
+  type: string;
+  customType: string | null;
+  difficulty: number;
+}

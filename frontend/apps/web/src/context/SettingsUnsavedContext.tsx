@@ -58,10 +58,15 @@ export function useReportUnsaved(sectionId: string, unsaved: boolean): void {
  * baseline the confirmed value, so it reports clean) and throws when it did not — the section then
  * stays unsaved, so the next Save retries only what failed (rule 3). `label` names the section in a
  * failure message.
+ *
+ * `save` may resolve with a notice the coach must read about what the save did (notifications.config
+ * rule 3a's "automatic acceptance was switched off"). The page shows it in its own saved toast: the
+ * toaster shows one toast at a time, so a section's own toast would be replaced by "Settings saved"
+ * before it was read (NOTIFICATIONS-CONFIG-102).
  */
 export interface TabSaver {
   label: string;
-  save: () => Promise<void>;
+  save: () => Promise<string | void>;
 }
 
 export type RegisterSaver = (sectionId: string, saver: TabSaver | null) => void;

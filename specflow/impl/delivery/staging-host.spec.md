@@ -67,7 +67,7 @@ hold.
    outside Terraform: it goes to the GitHub secret `STAGING_POSTGRES_PW` and to a root-only file
    on the machine, never into the state.
 5. **The machine.**
-   - `machine_type` is a variable whose default is `e2-small`. Resizing is a stop, a change and a
+   - `machine_type` is a variable whose default is `e2-micro` (the owner's choice). Resizing is a stop, a change and a
      start, so `allow_stopping_for_update` is true.
    - The region and zone are variables with the same defaults as production's stack.
    - The boot image is Debian 12, on a 20 GB standard persistent disk.
@@ -204,7 +204,7 @@ test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_stack_holds
 - **Given** the stack's variables and its `google_compute_instance`
 - **When** a text test reads them
 - **Then**:
-  - `machine_type`'s default is `e2-small`, and `allow_stopping_for_update` is true;
+  - `machine_type`'s default is `e2-micro`, and `allow_stopping_for_update` is true;
   - the `region` and `zone` defaults equal `backend/terraform/variables.tf`'s;
   - the boot image is a `debian-12` image, the disk size is 20 and the disk type is `pd-standard`;
   - `access_config` uses the stack's own `google_compute_address`;
@@ -306,10 +306,11 @@ test: `infra/terraform/tests/test_pad974_staging_stack.py` › `test_ci_lanes_co
   owner's word for the move (M-16785); the cortex record of the reversal
   (`cortex/world/decisions/staging-on-its-own-vm.md`, plus a line in each of the two old files)
   lands in PR A, before anything else merges.
-- **Machine size** — still open (the owner is deciding). Options: e2-micro (≈ $11.50/month) or
-  e2-small (≈ $18/month). Decision until then: e2-small, because a pass is about 16 CPU-seconds and an
-  e2-micro sustains 15 CPU-seconds a minute. Flipping it changes rule 5's default and
-  DELIVERY-STAGING-HOST-5 only.
+- **Machine size** — options: e2-micro (≈ $11.50/month) or e2-small (≈ $18/month). The lead
+  recommended e2-small, because a pass is about 16 CPU-seconds and an e2-micro sustains 15
+  CPU-seconds a minute. Decided by the owner on 2026-12-10: e2-micro, to save cost, knowing staging's
+  pass will likely not hold one a minute (inferred from production's measurement, not run). Changing
+  it later changes rule 5's default and DELIVERY-STAGING-HOST-5 only, and is a stop and start of staging.
 - **`block-project-ssh-keys`** — options: true (only the deploy user's key) or false (the two
   personal project-wide keys also land on it). Decision (lead's pick): true. Flipping it changes
   one line of rule 5 and -5.

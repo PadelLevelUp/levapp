@@ -68,13 +68,18 @@ def dedupe_invitation_events(events):
     return [winners[player_id] for player_id in order]
 
 
+def _recurrence_rule(lesson):
+    """The series' stored rule, parsed; None for a one-off class or an unreadable value."""
+    if not lesson.recurrence_rule:
+        return None
+    try:
+        return json.loads(lesson.recurrence_rule)
+    except (TypeError, ValueError):
+        return None
+
+
 def serialize_lesson(lesson):
-    recurrence_rule = None
-    if lesson.recurrence_rule:
-        try:
-            recurrence_rule = json.loads(lesson.recurrence_rule)
-        except (TypeError, ValueError):
-            recurrence_rule = None
+    recurrence_rule = _recurrence_rule(lesson)
 
     return {
         "id": lesson.id,
@@ -183,6 +188,22 @@ def _class_waiting_list(instance_id):
     return get_waiting_list(instance_id)
 
 
+def _planned_exercises(training_rows) -> list[dict]:
+    """training.lesson-planning rule 10: what the coach's planned list shows, in the plan's order, and
+    nothing else of the exercise (no description, diagram, notes or levels)."""
+    from padel_app.models.exercise import Exercise
+
+    ids = [t.exercise_id for t in training_rows]
+    if not ids:
+        return []
+    by_id = {e.id: e for e in Exercise.query.filter(Exercise.id.in_(ids)).all()}
+    return [
+        {"id": str(e.id), "name": e.name, "type": e.type, "customType": e.custom_type, "difficulty": e.difficulty}
+        for e in (by_id.get(i) for i in ids)
+        if e is not None
+    ]
+
+
 def serialize_class_instance(obj, viewer_player_id=None, occurrence_date=None) -> dict:
     """
     Serialize Lesson or LessonInstance into ClassInstance-specific fields.
@@ -255,6 +276,8 @@ def serialize_class_instance(obj, viewer_player_id=None, occurrence_date=None) -
         # B-422 (calendar.event-detail rule 15): a screen opened by deep link has no calendar event
         # to read `isRecurring` from; the payload says it, so the series scopes are offered.
         "isRecurring": bool(lesson.is_recurring),
+        # classes.edit rule 12: the series' days, so the edit form can show them (read-only).
+        "recurrenceRule": _recurrence_rule(lesson),
         "recurrenceEnd": lesson.recurrence_end.isoformat() if lesson.recurrence_end else None,
         "notificationsEnabled": obj.notifications_enabled if hasattr(obj, "notifications_enabled") else True,
         # PAD-129 (eligibility.cascade rule 8): the tier this payload addresses,
@@ -348,6 +371,12 @@ def serialize_class_instance(obj, viewer_player_id=None, occurrence_date=None) -
         from padel_app.services.engine_switch import engine_for
 
         on_new_engine = engine_for(obj) == "new"
+        if on_new_engine and is_student and viewer_player_id is not None:
+            # attendance.confirm new-engine readings (ATTENDANCE-CONFIRM-55): the engine's own test for the No
+            # this student would send now: before the cancellation cutoff and no attendance request sent yet.
+            from padel_app.services.engine_readers import engine_proactive_open
+
+            can_decline_proactively = engine_proactive_open(obj, viewer_player_id, proactive_config)
         data.update(
             {
                 "parentClassId": str(lesson.id),
@@ -356,7 +385,14 @@ def serialize_class_instance(obj, viewer_player_id=None, occurrence_date=None) -
                 "overriddenFields": overridden_fields_for(obj),
                 "presences": presences,
                 # PAD-918 (calendar.event-detail ND1-ND3): a new-engine session reads the engine's rows.
-                "invitations": engine_invitees(obj) if on_new_engine else [
+                # calendar.event-detail ND4 (CALENDAR-EVENT-DETAIL-50): a student viewer gets only their own
+                # row, on the new engine as the old query below does; a coach gets every invitee.
+                # CALENDAR-EVENT-DETAIL-53: without the coach's placement of the student (list, group).
+                "invitations": [
+                    ({k: v for k, v in i.items() if k not in ("tierSource", "groupNumber")} if is_student else i)
+                    for i in engine_invitees(obj)
+                    if not is_student or str(i["playerId"]) == str(viewer_player_id)
+                ] if on_new_engine else [
                     {
                         "id": ev.id,
                         "playerId": str(ev.player_id),
@@ -379,6 +415,9 @@ def serialize_class_instance(obj, viewer_player_id=None, occurrence_date=None) -
                 # PAD-547 (calendar.event-detail rule 19): the class's waiting list, coach only.
                 **({} if is_student else {"waitingList": _class_waiting_list(obj.id)}),
                 "plannedExerciseIds": [str(t.exercise_id) for t in training_rows],
+                # training.lesson-planning rule 10: the plan's display fields for every viewer who may read
+                # the class, the student included, so no shell needs the coach-only exercise library.
+                "plannedExercises": _planned_exercises(training_rows),
                 "cancellationDeadlineHours": deadline_hours,
                 "cancellationDeadline": cancellation_deadline,
                 "proactiveDeclineDeadline": (

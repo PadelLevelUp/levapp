@@ -32,6 +32,7 @@ import { openCalendar } from "../helpers/navigation";
 import { findClassOnCalendar } from "../helpers/calendar-navigation";
 import { API_ROOT } from "../helpers/api";
 import { deleteClassJoinRequests, removeClassesOnDay } from "../helpers/cleanup";
+import { restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
 
 const TITLE = `E2E Side Class ${Date.now().toString(36)}`; // unique per run: a timed-out run cannot clean up
 
@@ -66,6 +67,15 @@ async function setSide(
   });
   expect(res.ok(), `edit_player side ${side}: ${res.status()} ${await res.text()}`).toBeTruthy();
 }
+
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: it switches the E2E coach
+// itself and puts it back after (the landing rule; Playwright runs one worker, so nothing else runs meanwhile).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
 
 test("US-PAD-672: a left player asking for a right-only spot is offered 'both sides', and the request is stored with side both", async ({
   page,

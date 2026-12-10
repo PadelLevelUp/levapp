@@ -23,10 +23,18 @@ onFlowComplete:
     timeout: 15000
 - tapOn:
     id: "settings-nav-notifications"
+# PAD-944: the seed's coach is on the new engine, whose controls (notifications.config rule 20,
+# CONFIG-72) sit above this section, so the header is below the fold: wait for the screen, then scroll.
 - extendedWaitUntil:
     visible:
-      id: "settings-restrictions-header"
+      id: "settings-auto-invite"
     timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "settings-restrictions-header"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - tapOn:
     id: "settings-restrictions-header"
 
@@ -88,6 +96,25 @@ onFlowComplete:
     text: "4"
 
 # ── PAD-506 (settings.explicit-save): the + is held; the footer Save sends it ──
+# Android (nightly 48380938242, 9 Dec 2026): scrollUntilVisible alone left the page mid-way, with
+# the Save never on screen (likely: its swipe from the centre lands on the section's controls). Swipe on the
+# left margin instead, as this flow's scroll to the + above does.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - repeat:
+          times: 10
+          while:
+            notVisible:
+              id: "settings-notifications-save"
+          commands:
+            # Finger down on the left margin: the page scrolls down.
+            - swipe:
+                start: "4%, 70%"
+                end: "4%, 35%"
+                duration: 600
+      - waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: "settings-notifications-save"
@@ -114,10 +141,18 @@ onFlowComplete:
     timeout: 10000
 - tapOn:
     id: "settings-nav-notifications"
+# PAD-944: the seed's coach is on the new engine, whose controls (notifications.config rule 20,
+# CONFIG-72) sit above this section, so the header is below the fold: wait for the screen, then scroll.
 - extendedWaitUntil:
     visible:
-      id: "settings-restrictions-header"
+      id: "settings-auto-invite"
     timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "settings-restrictions-header"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - tapOn:
     id: "settings-restrictions-header"
 - scrollUntilVisible:

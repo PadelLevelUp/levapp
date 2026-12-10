@@ -384,7 +384,7 @@
       "title": "Motor de convites automáticos",
       "description": "Notifica automaticamente os alunos elegíveis quando abre uma vaga numa aula.",
       "automaticNotifications": "Notificações automáticas",
-      "automaticNotificationsDescription": "Notificar os alunos automaticamente quando a presença é confirmada",
+      "automaticNotificationsDescription": "Lembretes e convites automáticos em todas as tuas aulas. Desligado, a app não envia nada por si.",
       "invitationMode": "Modo de convite",
       "invitationModeDescription": "Enviar convites de substituição automaticamente ou pedir primeiro a tua aprovação",
       "automatic": "Automático",

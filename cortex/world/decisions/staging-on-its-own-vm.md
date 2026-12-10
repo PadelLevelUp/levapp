@@ -1,9 +1,10 @@
 ---
 about: "Staging and every non-production workload run on their own small VM, not on production's (PAD-974); reverses 'no separate staging VM' of 2026-10-10"
 permanence: changing
-verified: "2026-12-09 (told)"
+verified: "2026-12-10 (told)"
 origin:
   - person:owner@2026-12-09
+  - person:owner@2026-12-10
 aliases:
   - decision.2026-12-09-staging-on-its-own-vm
 ---
@@ -21,8 +22,10 @@ Decided by the owner on 2026-12-09 (PAD-974). It reverses owner decision 1 of
 with the machine size chosen on the measurement below. Decisions 2 (no Cloud SQL) and 3 (`api.levapp.app`) of
 10 Oct stand, and so does the GKE direction: this VM is the cheap answer until then.
 
-Machine: `machine_type` is a variable, default e2-small (about $18 a month); the owner's choice of size is
-recorded here when given.
+Machine: e2-micro, about 11.50 USD a month (`machine_type`'s default), chosen by the owner on 2026-12-10 to save
+cost, against the lead's recommendation of e2-small (about 18 USD). Expected, inferred from production's
+measurement below and not run: staging's engine pass runs at or over its one-minute schedule with staging's
+current data. Changing the size is a stop and start of staging. (origin: person:owner@2026-12-10)
 
 ## Why
 

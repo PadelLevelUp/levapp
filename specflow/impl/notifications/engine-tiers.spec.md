@@ -399,3 +399,23 @@ Cross-spec order: `notifications/_overview.md`, "Engine waves".
 - **The same-day restriction and the students' list (rule 4; PAD-958): decided by the owner, 9 Dec 2026,**
   rule 4's gate stands for the students' list; see `notifications.config` Decided ("A students'-list member
   skipped by the same-day restriction"). Nothing changes here.
+- **OPEN, for the owner (PAD-958 reopened, 9 Dec 2026): a student who asked for the class's list himself
+  and has another class that day.** New fact the 9 Dec decision did not have: in the reported case the
+  student takes both classes of that weekday on most weeks (present at both on five of the seven weeks
+  read on prod) and had joined the list two days before booking the other class. Rule 4's same-day gate
+  kept him off the round; the coach's invitation by hand placed him. Options: (a) keep rule 4 as decided;
+  (b) a students'-list member's own request passes the same-day gate, group rounds keep it; (c) keep the
+  gate and show the coach "not invited: has a class that day" on the list row. The lead's recommendation
+  is (b), with (c) as the minimum. **Nothing is built: (b) amends rule 4 as the owner confirmed it on
+  9 Dec 2026 (rule 6e of the coach's settings); this stops here until the owner answers.**
+- **OPEN, for the owner (PAD-965, 9 Dec 2026): a coach's invitation by hand when no open place is on a
+  side the student plays.** Today rule 4 (decision 17, 13 Nov 2026; TIERS-23) offers "every open spot
+  type the student's playable sides fit", so a student whose profile says one side is refused
+  (`no_open_spot`) when only the other side is open, although the coach chose the student by hand. On
+  prod (8 Dec, one class) the coach was refused twice this way and then added the student directly,
+  which checks no place at all and left the class one over on a side. In the same class the automatic
+  rounds had invited four right-side students for the left place. Options: (a) an invitation by hand is
+  never refused for side: it offers every open place, and the student is placed on the open side;
+  (b) keep the refusal and let the coach confirm "invite for the other side" in the same dialog;
+  (c) keep as is (the refusal now says the real reason, PAD-966). The lead's recommendation is (a).
+  **Nothing is built: (a) and (b) amend decision 17; this stops here until the owner answers.**

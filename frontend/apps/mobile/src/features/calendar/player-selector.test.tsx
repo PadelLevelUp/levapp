@@ -110,9 +110,41 @@ describe("PlayerSelector shows every student's level (PAD-527)", () => {
       } as never)
     );
     await n.press("player-selector-tab-all");
+    // SETTINGS-LANGUAGE-16: the chip's state for tests is a testID on its text, not the label VoiceOver reads.
+    const read = (id: string) =>
+      (["same", "other", "none"] as const).map((m) => (n.queryByTestId(`player-level-chip-${id}-${m}`) ? `level-${m}` : null)).find(Boolean) ?? null;
+    return { rui: read("1"), sara: read("2"), tome: read("3") };
+  }
+
+  async function labels(classLevelId: string | null) {
+    const n = await renderNative(
+      createElement(PlayerSelector, {
+        players: STUDENTS, levels: LEVELS, selectedPlayerIds: [], classLevelId, onToggle: () => {},
+      } as never)
+    );
+    await n.press("player-selector-tab-all");
     const read = (id: string) => n.queryByTestId(`player-level-chip-${id}`)?.props.accessibilityLabel ?? null;
     return { rui: read("1"), sara: read("2"), tome: read("3") };
   }
+
+  it("[SETTINGS-LANGUAGE-16] VoiceOver reads the level and whether it is the class's, in words, never a code", async () => {
+    expect(await labels("1")).toEqual({
+      rui: "calendar.playerSelector.levelChipSame|I1",
+      sara: "calendar.playerSelector.levelChipOther|B2",
+      tome: "calendar.playerSelector.levelChipOther|calendar.playerSelector.noLevel",
+    });
+    expect(await labels(null)).toEqual({
+      rui: "calendar.playerSelector.levelChip|I1",
+      sara: "calendar.playerSelector.levelChip|B2",
+      tome: null,
+    });
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    for (const lang of ["pt", "en"]) {
+      const sel = JSON.parse(readFileSync(resolve(__dirname, `../../../../../src/locales/${lang}/calendar.json`), "utf8")).calendar.playerSelector;
+      for (const k of ["levelChip", "levelChipSame", "levelChipOther"]) expect(sel[k], `${lang} ${k}`).toContain("{{level}}");
+    }
+  });
 
   it("[CLASSES-CREATE-2] marks the class's level as same, another level or none as other", async () => {
     expect(await chips("1")).toEqual({ rui: "level-same", sara: "level-other", tome: "level-other" });
