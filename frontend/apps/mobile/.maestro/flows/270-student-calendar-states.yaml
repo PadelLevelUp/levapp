@@ -120,6 +120,14 @@ onFlowComplete:
     direction: DOWN
     timeout: 15000
 
+# PAD-944: the states are read; now the coach removes the student's own class that day, so the join below is
+# from a day without one. On the new engine (the seed's coach) a student with a class that day is outside
+# the session's pool (the coach's no-same-day-class rule) and their own join is refused `ineligible`;
+# whether that should hold for a student's own join is an open owner question, so this flow asserts nothing
+# about it. (The cleanup's second removal of this class is a no-op.)
+- evalScript: "${output.unenrolled = http.post(output.api + '/api/app/remove_class', { headers: output.auth, body: JSON.stringify({ event: { model: output.made[0].model || 'Lesson', originalId: output.made[0].originalId, date: output.day }, scope: 'single' }) }).ok}"
+- assertTrue: "${output.unenrolled == true}"
+
 # ── back to all; the full class offers its waiting list ──
 - scrollUntilVisible:
     element:
