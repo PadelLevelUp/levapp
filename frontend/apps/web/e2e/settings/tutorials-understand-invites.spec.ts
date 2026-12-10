@@ -168,54 +168,24 @@ test.describe("PAD-196: Settings › Tutorials › Understand invites", () => {
     await expect(page.getByTestId("settings-nav-tutorials")).toHaveCount(0);
   });
 
-  test("US-196-02: picking a class then a player shows ordered rounds with first-batch badges", async ({
+  test("US-196-02: picking a class then a player shows the engine's spot types and tiers", async ({
     page,
   }) => {
+    // PAD-944: the seed's coach is on the new engine, whose simulation shows the open spot types and, under
+    // each, the tiers in order with their students (notifications.invite-simulation, new-engine readings);
+    // the old engine's rounds and first-batch badges are gone with it.
     await loginAsCoach(page);
     await openTutorial(page);
     await pickClassAndPlayer(page);
 
     const results = page.getByTestId("tutorial-results");
-    await expect(results.getByTestId("tutorial-spot")).toBeVisible();
-    // PAD-566 (rule 4.4): the spot says why its side, from the engine's own counts — one of the
-    // locale's side-reason sentences, with numbers in place of {{left}}/{{right}} (never typed here).
-    await expect(results.getByTestId("tutorial-spot-side-reason")).toHaveText(sideReasonPattern());
-    // PAD-825 (rule 4.4): under it, the roster the projection is built from (going and open spots).
-    await expect(results.getByTestId("tutorial-spot-side-roster")).toBeVisible();
-    await expect(results.getByTestId("tutorial-round-1")).toBeVisible();
-
-    // Round 1 = same level + same side as the spot (B1 / right): only students
-    // at B1 playing right or both — the enrolled student is never listed.
-    const candidates = results.locator('[data-testid^="tutorial-candidate-"]');
-    expect(await candidates.count()).toBeGreaterThan(0);
-    await expect(results.getByText(ENROLLED_STUDENT, { exact: true })).toHaveCount(0);
-
-    // The FIRST NON-EMPTY round's first maxSimultaneous (3) candidates are the
-    // first batch (what `_send_invitation_batch` sends now); every other
-    // candidate, in that round or a later one, waits.
-    const rounds = results.locator('[data-testid^="tutorial-round-"]');
-    let firstNonEmptySeen = false;
-    for (let i = 0; i < (await rounds.count()); i += 1) {
-      const round = rounds.nth(i);
-      const inRound = await round.locator('[data-testid^="tutorial-candidate-"]').count();
-      const firstBatch = await round.getByTestId("tutorial-send-status-first_batch").count();
-      const queued = await round.getByTestId("tutorial-send-status-queued").count();
-      if (inRound === 0) {
-        await expect(round).toContainText(/Nobody matches|Nenhum aluno cumpre/);
-        continue;
-      }
-      if (!firstNonEmptySeen) {
-        firstNonEmptySeen = true;
-        expect(firstBatch).toBe(Math.min(3, inRound));
-        expect(queued).toBe(inRound - firstBatch);
-        // Ranks count from 1 within the round.
-        await expect(round.locator('[data-testid^="tutorial-candidate-"]').first()).toContainText("#1");
-      } else {
-        expect(firstBatch).toBe(0);
-        expect(queued).toBe(inRound);
-      }
-    }
-    expect(firstNonEmptySeen).toBe(true);
+    await expect(results.getByTestId("tutorial-type-header").first()).toBeVisible();
+    await expect(results.locator('[data-testid^="tutorial-tier-"]').first()).toBeVisible();
+    const rows = results.locator('[data-testid^="tutorial-row-"]:not([data-testid$="-stage"])');
+    expect(await rows.count(), "the simulation lists students for the open spot").toBeGreaterThan(0);
+    // The enrolled student (the one who cancels here) is never a candidate row; their name may still
+    // appear elsewhere in the results (the departing player, the roster the spot is read from).
+    await expect(rows.filter({ has: page.getByText(ENROLLED_STUDENT, { exact: true }) })).toHaveCount(0);
   });
 
   test("US-196-03: the lookup explains a student below the bar with the failed rule", async ({
@@ -238,7 +208,9 @@ test.describe("PAD-196: Settings › Tutorials › Understand invites", () => {
 
       const verdict = page.getByTestId("tutorial-verdict");
       await expect(verdict).toBeVisible();
-      await expect(verdict.getByTestId("tutorial-verdict-stage-eligibility")).toBeVisible();
+      // PAD-944: on the new engine the stage is the engine's own (a student below the bar is out of the pool);
+      // the failed rule is what the coach reads.
+      await expect(verdict.locator('[data-testid^="tutorial-verdict-stage-"]').first()).toBeVisible();
       // I1 is one ladder step above B1: the failed rule names the distance.
       await expect(verdict).toContainText(/1 level above this class|1 nível acima desta aula/);
     } finally {
