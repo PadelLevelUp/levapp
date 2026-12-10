@@ -78,6 +78,12 @@ event and show nothing new until the client wave (below), which ships on web and
     the owner when the account is made. Nothing in LevApp's database grows with events.
 11. **No rule for minors (decision 5)** while LevApp is 18+ only (Terms, policy, sign-up check). If the app
     is ever opened to minors, their events stop until that is specified.
+12. **The events route is open to signed-out callers, so it is bounded.** It is under the app's per-IP
+    throttle (`utils/rate_limit.py` `rate_limited`, the auth routes' limiter) with its own scope
+    `usage_events` (`AUTH_RATE_LIMIT_USAGE_EVENTS`, default 60 batches a minute per IP; over it, 429). A
+    body over 64 kB is refused (413) before it is read as JSON, and a batch holds at most 50 events. Nothing
+    is logged of an event's body or of the keyed id: a dropped or failed batch logs only its count and the
+    reason.
 
 ### The first set of events
 Screen views plus the key actions the ticket names. `*_started` / `*_submitted` pairs answer Q4 (started
@@ -182,7 +188,7 @@ dependency added when built, not now). If the owner prefers no third party at al
 wants session replay or autocapture later, A (outside this spec's rule 5).
 
 ### Acceptance Criteria
-**Built now** (server and catalogue, the switch off): criteria 2, 3, 5-9. **Waits for the client wave**
+**Built now** (server and catalogue, the switch off): criteria 2, 3, 5-9 and 11. **Waits for the client wave**
 (web and iOS together, after the legal check on consent): criteria 1 and 4, which need the apps' helpers,
 and criterion 10.
 
@@ -229,6 +235,11 @@ test: `frontend/packages/config/src/usage-events.test.ts` › `[CLIENT-USAGE-EVE
 #### CLIENT-USAGE-EVENTS-9: The server's catalogue is the apps' catalogue (rule 1)
 - **Given** the catalogue in `frontend/packages` and the copy the server checks against
 - **Then** they declare the same events, each with the same properties
+
+#### CLIENT-USAGE-EVENTS-11: The events route is bounded and logs no event (rule 12)
+- **Given** the events route
+- **When** one IP posts more batches than its scope allows, or posts a body over 64 kB, or a batch of more than 50 events
+- **Then** it answers 429, 413 and 400 respectively, and no log line holds an event's properties or the keyed id
 
 #### CLIENT-USAGE-EVENTS-10: The opt-out switch is in Settings on web and iOS (rule 9; client wave)
 - **Given** a signed-in user on web or iOS
