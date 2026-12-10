@@ -1,0 +1,62 @@
+"""notifications.config rule 18, PAD-944 wave 3b (NOTIFICATIONS-CONFIG-95): a class with no engine session
+gets the neutral answer at every entry point: what a class that has started gets today. After wave 6 such a
+class has started, ended or been cancelled, or was created less than an adoption run ago; here it is a class
+that has not started and has no ``engine_sessions`` row, the case no earlier guard answers."""
+import pytest
+from flask_jwt_extended import create_access_token
+
+from padel_app.sql_db import db
+from padel_app.tests.test_pad932_manual_engine_invitation import _coach_user, _context  # noqa: F401
+from padel_app.tests.test_pad916_engine_store import _seed
+
+
+def _no_session(app):
+    """A class two hours out with its regular and one other student, and no engine session row."""
+    from padel_app.models import EngineSession
+    from padel_app.models.notification_config import NotificationConfig
+
+    store, (session,), (regular, other) = _seed(app, players=2, side="right", capacity=4)
+    coach_id = store.coach_of(session)
+    coach_user = _coach_user(store, session)
+    if NotificationConfig.query.filter_by(coach_id=coach_id).first() is None:
+        db.session.add(NotificationConfig(coach_id=coach_id, auto_notify_enabled=True))
+    EngineSession.query.filter_by(lesson_instance_id=int(session)).delete()
+    db.session.commit()
+    return store, session, regular, other, coach_user
+
+
+def _written(session):
+    """What old-engine or engine code would have written for the class."""
+    from padel_app.models import EngineSession, NotificationEvent
+    from padel_app.models.vacancy import Vacancy
+
+    return (Vacancy.query.filter_by(lesson_instance_id=int(session)).count(),
+            NotificationEvent.query.filter_by(lesson_instance_id=int(session)).count(),
+            db.session.get(EngineSession, int(session)) is not None)
+
+
+@pytest.mark.criterion("NOTIFICATIONS-CONFIG-95")
+def test_the_coach_routes_give_the_neutral_answer(app, client):
+    store, session, regular, other, coach_user = _no_session(app)
+    headers = {"Authorization": f"Bearer {create_access_token(identity=str(coach_user))}"}
+
+    body = {"model": "LessonInstance", "originalId": int(session), "playerIds": [int(other)]}
+    res = client.post("/api/app/notify/manual", json=body, headers=headers)
+    assert (res.status_code, res.get_json()["code"]) == (409, "CLASS_STARTED")
+
+    res = client.post("/api/app/notify/send_reminders", json={"model": "LessonInstance", "originalId": int(session)},
+                      headers=headers)
+    assert (res.status_code, res.get_json()) == (200, {"sent": 0, "blocked": []})
+
+    from padel_app.models.lesson_instances import LessonInstance
+
+    inst = db.session.get(LessonInstance, int(session))
+    res = client.post("/api/app/class_instance/presences/confirm", headers=headers,
+                      json={"classInstance": {"id": f"lessoninstance-{inst.id}", "originalId": inst.id,
+                                              "parentClassId": inst.lesson_id},
+                            "presences": [{"playerId": int(regular), "status": "absent"}]})
+    assert res.status_code == 200, res.get_data(as_text=True)
+    body = res.get_json()
+    assert (body["notifiedPlayers"], body["invitationsQueued"]) == ([], False)
+    db.session.expire_all()
+    assert _written(session) == (0, 0, False)

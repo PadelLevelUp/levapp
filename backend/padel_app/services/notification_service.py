@@ -2118,35 +2118,6 @@ def _rank_invited(
     return sorted(coach_players, key=sort_key)
 
 
-def _get_eligible_students_for_group(
-    vacancy: Vacancy,
-    instance: LessonInstance,
-    coach_id: int,
-    config: NotificationConfig,
-    group_index: int,
-) -> list[Association_CoachPlayer]:
-    """Like get_eligible_students but uses invitation group rules instead of round criteria."""
-    return _rank_invited(
-        evaluate_candidates(vacancy, instance, coach_id, config, wave=("group", group_index)),
-        config,
-        vacancy,
-    )
-
-
-def get_eligible_students(
-    vacancy: Vacancy,
-    instance: LessonInstance,
-    coach_id: int,
-    config: NotificationConfig,
-    round_number: int,
-) -> list[Association_CoachPlayer]:
-    """The roster students eligible for wave ``round_number`` (1-based), ranked
-    by the coach's priority criteria. Since PAD-279 a round IS an invitation
-    group — the legacy ``rounds`` vocabulary is gone — so this public name and
-    ``_get_eligible_students_for_group`` are the same function."""
-    return _get_eligible_students_for_group(vacancy, instance, coach_id, config, round_number)
-
-
 def invitation_waves(config: NotificationConfig) -> list[tuple]:
     """Every wave of this coach's engine, in the order it widens:
     ``(number, "group", rules)``. One definition, used by the engine's round
@@ -5820,130 +5791,9 @@ def players_with_live_invitation(instance_id: int, player_ids) -> set:
     return old | new
 
 
-class ClassStartedError(Exception):
-    """PAD-798 (notifications.manual rule 10): a class that has started takes no invitation."""
-
-
 def class_has_started(instance: LessonInstance, now: datetime | None = None) -> bool:
     """PAD-798: the class's start has come, on the club's clock (R-023)."""
     return instance.start_datetime <= utc_to_wall_naive(now or utcnow_naive())
-
-
-def send_manual_notifications(
-    instance_id: int, player_ids: list[int], coach_id: int, *, now: datetime | None = None
-) -> list[NotificationEvent]:
-    from padel_app.models import Coach, Player
-
-    instance = LessonInstance.query.get_or_404(instance_id)
-    # PAD-798 (rule 10, owner 2026-10-30): once the class has started (club clock, R-023) nobody is
-    # invited, whoever sends. The engine stops at the same moment (PAD-68, invitations rule 20).
-    if class_has_started(instance, now):
-        raise ClassStartedError(instance_id)
-    # PAD-732 (toggle-class rule 3b, owner 2026-10-22): no `notifications_enabled` check here. That
-    # switch governs the engine's automatic sends; a coach's manual invitation always goes out.
-    config = get_or_create_config(coach_id)
-
-    coach = Coach.query.get(coach_id)
-    coach_user_id = coach.user_id if coach else None
-    locale = _resolve_locale(coach)
-    templates = config.get_message_templates(locale)
-
-    # PAD-107 + PAD-112: a manually picked student is skipped when they marked
-    # themselves unavailable for this class slot (PAD-107) or switched off
-    # MANUAL invitations / blocked everything (PAD-112) — no NotificationEvent,
-    # no message, no push.
-    #
-    # Both are applied BEFORE `event.create()` below, not at delivery. Creating
-    # the NotificationEvent first and then failing to send would leave an orphan
-    # row marked "sent" with no message behind it: the coach's UI would show a
-    # pending invite that never existed.
-    #
-    # The rest of the coach's selection is still notified; the caller surfaces
-    # who was skipped.
-    from padel_app.services.student_availability_service import (
-        blocked_player_ids_for_window,
-    )
-    from padel_app.services.student_notification_preferences import (
-        player_blocks_manual_invitations,
-    )
-    blocked_ids = blocked_player_ids_for_window(
-        player_ids, instance.start_datetime, instance.end_datetime
-    )
-    # PAD-620 (invitations rule 18, PAD-612 R1): a student who already holds a live invitation for
-    # this occurrence gets no second one — no second event, message or push. The route names them.
-    already_invited = players_with_live_invitation(instance_id, player_ids)
-
-    events = []
-    for player_id in player_ids:
-        if int(player_id) in blocked_ids:
-            continue
-        if int(player_id) in already_invited:
-            continue
-        if player_blocks_manual_invitations(player_id):
-            continue
-
-        player_user_id = _user_id_for_player(player_id)
-        if not coach_user_id or not player_user_id:
-            continue  # nobody to message: no invitation either (rule 18: none without its message)
-
-        conversation = _get_or_create_direct_conversation(coach_user_id, player_user_id)
-        event = NotificationEvent(
-            coach_id=coach_id,
-            lesson_instance_id=instance_id,
-            player_id=player_id,
-            type="manual",
-            round_number=1,
-            status="sent",
-        )
-        # As in _send_invitation_batch (#526 review item 1): the conversation first, then the
-        # invitation flushed; it commits with its message and message_id, or not at all.
-        db.session.add(event)
-        db.session.flush()
-
-        player = Player.query.get(player_id)
-
-        text = _format_template(
-            resolve_message_template(templates, "invite", locale),
-            **template_variables(player, instance, locale),
-        )
-
-        msg = _send_system_message(
-            coach_user_id=coach_user_id,
-            player_user_id=player_user_id,
-            text=text,
-            message_type="notification_invite",
-            msg_metadata={
-                "notificationEventId": event.id,
-                "lessonInstanceId": instance_id,
-                "responded": False,
-                # PAD-577 (rule 15a): the start on the club clock, as the automatic invitation
-                # carries it — a manual invitation answered after the class filled offers the
-                # waiting list too, and only while the class is ahead.
-                "startsAt": instance.start_datetime.isoformat() if instance.start_datetime else None,
-            },
-            conversation=conversation,
-            before_commit=lambda m, event=event: setattr(event, "message_id", m.id),
-        )
-        if msg is None:
-            db.session.delete(event)
-            db.session.flush()
-            continue
-
-        events.append(event)
-
-    publish(
-        {
-            "type": "notify_sent",
-            "payload": {
-                "lessonInstanceId": instance_id,
-                "count": len(events),
-                "type": "manual",
-            },
-        },
-        _coach_only(coach_user_id),
-    )
-
-    return events
 
 
 # ---------------------------------------------------------------------------
