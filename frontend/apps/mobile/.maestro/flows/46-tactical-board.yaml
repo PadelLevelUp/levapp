@@ -548,6 +548,21 @@ appId: com.padellevelup.app
     timeout: 30000
 - tapOn:
     id: "exercise-diagram-toggle"
+# Android nightly (red 2 of 4 nights to 9 Dec 2026, same commit green the other two): the swipes
+# below ran while the saved board was still laying out, found no feeder, and the up-swipes left
+# the page at the top. Wait for the board as the first open does, let it settle, and give the
+# search a second pass (a no-op once the feeder is on screen).
+- extendedWaitUntil:
+    visible:
+      id: "tactical-board"
+    timeout: 15000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: Android
+    file: ../subflows/board-show-court.yaml
+    env:
+      TARGET: "piece-feeder"
 - runFlow:
     when:
       platform: Android

@@ -262,9 +262,9 @@ API 34 `pixel_6`, the APK from `expo prebuild` + Gradle, flows from `MAESTRO_FLO
 
 **Flow policy.** A pull request runs the smoke list only (`01-login`, `31-week-view`,
 `32-month-view`, `36-android-evidence` — about 6 minutes after the APK). The whole suite
-(config.yaml's order, continue-on-failure, ~200 minutes of emulator time) runs nightly at
+(config.yaml's order, continue-on-failure, ~280 minutes of emulator time) runs nightly at
 03:00 UTC and on demand: Actions → "Android build" → Run workflow with `flows` = `.` (the
-default). Since PAD-710 it runs as four parallel shards (`android-shards.json` names where
+default). Since PAD-710 it runs as parallel shards (five since 9 Dec 2026) (`android-shards.json` names where
 each starts; `delivery.android-nightly-lane`), each with its own emulator and database, and a
 watchdog stops a flow past 12 min or a shard past 75 min with an error naming the flow. A PR
 that changes the lane itself runs the shards too. A PR that adds or changes `flows/*.yaml` also runs exactly
