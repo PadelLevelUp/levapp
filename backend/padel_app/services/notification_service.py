@@ -152,10 +152,12 @@ def _forget_config(coach_id: int) -> None:
 def get_or_create_config(coach_id: int, *, on_new_engine: bool = True) -> NotificationConfig:
     """The coach's configuration, creating the row (engine off) when there is none.
 
-    A row created here starts on the new engine, switched now (notifications.config rule 18, CONFIG-83:
-    the old engine is retired), unless the coach already has an occurrence that has not started
-    (CONFIG-84): only the operator's switch adopts existing occurrences, so that coach's row is ``old``
-    until it runs. ``switch_coach`` passes ``on_new_engine=False`` for the same reason.
+    A row created here is on the new engine, switched now (notifications.config rule 18, CONFIG-83, CONFIG-84:
+    the old engine is retired, PAD-944 wave 6). A coach from before who already has classes is no exception:
+    the adoption run (``engine_switch.adopt_due``) adopts their not-started occurrences; nothing is adopted
+    here, since this runs inside read paths and other callers' units of work. ``on_new_engine=False`` writes
+    an ``old`` row for the old engine's remaining tests only; nothing in the app passes it, and the adoption
+    run switches such a row.
 
     Race-safe (B-302 follow-up; #592's Postgres lane): two callers for a coach with no row can both
     read "none" and both insert, and the second hits the unique key on `coach_id`. The insert runs in
@@ -172,16 +174,10 @@ def get_or_create_config(coach_id: int, *, on_new_engine: bool = True) -> Notifi
         return config
     from padel_app.utils import dates
 
-    # Written explicitly: the column defaults to `new` since PAD-944, and this row is `old` unless rule 18
-    # says otherwise (CONFIG-84: a coach from before, with classes, waits on `old` for the operator's switch).
-    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=False, engine_version="old",
-                                engine_switched_at=None)
-    if on_new_engine:
-        from padel_app.services.engine_switch import _future_occurrences
-
-        now = dates.utcnow_naive()
-        if not _future_occurrences(coach_id, now):
-            config.engine_version, config.engine_switched_at = "new", now
+    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=False, engine_version="new",
+                                engine_switched_at=dates.utcnow_naive())
+    if not on_new_engine:
+        config.engine_version, config.engine_switched_at = "old", None
     _forget_config(coach_id)
     try:
         with db.session.begin_nested():
