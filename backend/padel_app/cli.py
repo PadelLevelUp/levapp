@@ -357,7 +357,7 @@ def _register_engine(app):
     @click.argument("coach_id", type=int)
     @click.option("--yes", is_flag=True, help="Confirm: the switch is one way (notifications.config rule 18).")
     def engine_switch(coach_id, yes):
-        """Switch COACH_ID to the new engine; their sessions not yet inviting go to it."""
+        """Switch COACH_ID to the new engine; every not-started session of theirs goes to it (PAD-944 wave 6)."""
         from padel_app.services.engine_switch import switch_coach
 
         _config(coach_id)

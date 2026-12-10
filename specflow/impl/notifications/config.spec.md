@@ -404,31 +404,26 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
     switched). **A coach whose configuration row is created from 20 Nov 2026 on starts on `new`,
     switched at the row's creation** (`engine_switched_at` that instant; owner, 2026-11-20: the old
     engine is retired). That holds for both paths that create a row: a new coach's row (rule 17) and
-    the row rule 1 creates for a coach who has none, except that rule 1 creates the row on `old` for a
-    coach who already has an occurrence that has not started (a coach from before this rule): only
-    the operator's switch adopts existing occurrences, so that coach waits on `old` for it. `new` is
-    never written without `engine_switched_at`. A coach whose row starts on `new` has no occurrence
-    that existed at the switch, so every occurrence of theirs is on the new engine as it is created,
-    and no old-engine job is armed for their classes. A coach who has no row when the operator switches them (`flask engine switch`)
-    is switched as any other: the row is created on `old` and the switch then adopts their
-    existing occurrences under this rule. A coach with no row reads as `old` until a row exists; the
+    the row rule 1 creates for a coach who has none, a coach from before this rule with classes
+    included (PAD-944 wave 6): their not-started occurrences are adopted by the next adoption run
+    (`adopt_due`, below). `new` is never written without `engine_switched_at`. No old-engine job is armed
+    for any class. A coach who has no row when the operator switches them (`flask engine switch`) gets
+    the row on `new` and the adoption run at once. A coach with no row reads as `old` until a row exists; the
     column's stored default is `new` since PAD-944 (migration `2fd357010352`). A session's coach is its class's primary coach (`lesson_service.primary_coach`, the
     coach the old engine runs it on), so a co-coached class whose primary coach is on `old` stays on
-    `old`. A session runs on the new engine when its coach is on `new` and, when the coach was
-    switched, its invitation window had not opened and the old engine had not started inviting for it:
-    an old vacancy of it filled, sent anything (`last_activity_at`), or held a semi-automatic approval
-    pending or approved (so an approval card already in the coach's chat is never orphaned). Adopting a
-    session closes its old vacancies that had not started. A session already
-    inviting at the switch finishes on the old engine until it starts (it drains). The switch is one
-    way: nothing moves a coach back to `old`, and a session never changes engine after it is
-    assigned. A session is assigned once, when its occurrence first exists (materialised, by the app's
-    path that creates it, which writes the new engine's session row for a new-engine session): an
-    occurrence that did not exist at the switch is on the new engine whatever its window, so a coach
-    whose window opens at creation (`first_invite` none) drains only the occurrences that already
-    existed. An occurrence that existed at the switch and was not adopted then is never re-evaluated:
-    it drains on `old` (with the old engine's tick retired by PAD-944 wave 2a it gets nothing: see Open
-    questions). An adoption that fails when the occurrence is created is logged and leaves it on
-    `old` until the adoption job (`adopt_due`) retries it. Every entry point that reaches an engine reads this
+    `old` until the next adoption run switches that coach. **No class waits on the old engine or drains (PAD-944 wave 6; the lead's
+    decision, 10 Dec 2026, the owner can reverse it).** The adoption run (`adopt_due`, the engine tick's
+    first step; `switch_coach` runs it for one coach) first switches every coach whose row is not on
+    `new` yet, at that instant, then adopts every not-started, non-cancelled occurrence of every coach on
+    `new` that has no engine session row, whenever it was created and whatever the old engine had done for
+    it (window open, an old vacancy that invited, a pending or approved semi-automatic approval). Adoption
+    ends the old engine's leftovers with no message: its open vacancies (a pending approval's included)
+    and its live invitations expire; a seat it filled stays a going presence, which the engine counts.
+    So after a run, every not-started, non-cancelled occurrence of a coach with a row has an engine session
+    row. The switch is one way: nothing moves a coach back to `old`, and a session never changes engine
+    after it is assigned. An occurrence created for a coach on `new` gets its row from the path that
+    creates it (materialised, by the app's path that creates it); an adoption that fails there is logged
+    and left to the next run. Every entry point that reaches an engine reads this
     rule: the new engine's `sessions()` lists only new-engine sessions, and the old tick only
     old-engine ones. Where another spec says "a coach on the new engine" or "a coach on the old
     engine", it means a session this rule assigns to that engine. Once every coach is drained, the old
@@ -436,7 +431,8 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
     - **Drained** is computed, never stored: a coach is drained when every not-started, non-cancelled
       occurrence of theirs has an engine session row and no old vacancy of theirs is open.
       `flask engine drain-state <coach>` reports the coach's engine, the old-engine sessions left and
-      the last one's start.
+      the last one's start. Since PAD-944 wave 6 every coach is drained after the adoption run; the
+      report stays as a read.
     - **The old engine never acts on a new-engine session** (one with an engine session row): its tick
       (`process_invitation_batches` and its helpers) and its jobs skip it at every entry.
     - **The old engine's two global jobs are retired (PAD-944 wave 2a).** With every coach drained, no
@@ -929,16 +925,15 @@ test: `frontend/apps/mobile/src/features/settings/restrictions-i18n.test.ts` ›
 - **Then** the save answers 200 with the saved timing, no `pastDue`, and `pastDueUnknown: true`; the failure is logged with the coach
 - **And** the card says the check could not be made and asks nothing, also with the reminders section closed, on web and iOS; the line goes after the next timing save whose answer lacks the flag
 
-#### NOTIFICATIONS-CONFIG-50: A switched coach's sessions that have not started inviting run on the new engine (rule 18)
+#### NOTIFICATIONS-CONFIG-50: A switched coach's sessions that have not started run on the new engine (rule 18)
 Given a coach on `old` with one session whose invitation window has opened and one whose has not, when
-the coach is switched to `new`, then the second runs on the new engine (listed by its `sessions()`, never
-by the old tick) and the first stays on the old engine until it starts.
-test: `backend/padel_app/tests/test_engine_switch.py` › `test_a_switched_coach_drains_old_sessions_and_starts_new_ones_on_the_new_engine`
+the coach is switched to `new`, then both run on the new engine (listed by its `sessions()`, never by the
+old tick): no session drains (PAD-944 wave 6).
+test: `backend/padel_app/tests/test_engine_switch.py` › `test_a_switched_coach_runs_every_not_started_session_on_the_new_engine`
 
-#### NOTIFICATIONS-CONFIG-51: A coach not switched never reaches the new engine (rule 18)
+#### NOTIFICATIONS-CONFIG-51: A coach not switched never reaches the new engine (rule 18) — retired by PAD-944 wave 6 (no class waits on the old engine or drains; rule 18, the lead's decision, the owner can reverse it)
 Given a coach on `old`, when a spot opens, an answer arrives or the tick runs, then only the old engine
 acts for the coach's sessions and the new engine's `sessions()` lists none of them.
-test: `backend/padel_app/tests/test_engine_switch.py` › `test_a_coach_not_switched_never_reaches_the_new_engine`
 
 #### NOTIFICATIONS-CONFIG-52: A new-engine coach's settings are the stored values, the traps mapped off (rule 19)
 Given a coach with `minTimeBeforeClass` off, `quietHours` off, `maxSimultaneous` 4 disabled and
@@ -993,11 +988,10 @@ operation, when the store builds the coach's `EngineSettings`, then no `Settings
 each group is one tier carrying its rules as stored.
 test: `backend/padel_app/tests/test_engine_settings_mapping.py` › `test_every_stored_group_maps_an_unknown_rule_included`
 
-#### NOTIFICATIONS-CONFIG-61: A session the old engine already started stays on the old engine (rule 18)
+#### NOTIFICATIONS-CONFIG-61: A session the old engine already started stays on the old engine (rule 18) — retired by PAD-944 wave 6 (no class waits on the old engine or drains; rule 18, the lead's decision, the owner can reverse it)
 Given a coach on `old` with a session whose window has not opened but for which the coach pressed
 "invite now", when the coach is switched to `new`, then that session drains on the old engine and the
 new engine's `sessions()` never lists it.
-test: `backend/padel_app/tests/test_engine_switch.py` › `test_a_session_the_old_engine_already_started_stays_on_the_old_engine`
 
 #### NOTIFICATIONS-CONFIG-62: The reminder count and interval are the attendance request's max and every (rule 19)
 Given a coach with `reminder_count` 2 and `hours_between_reminders` 6, when the store builds the coach's
@@ -1006,9 +1000,9 @@ test: `backend/padel_app/tests/test_engine_settings_mapping.py` › `test_remind
 
 #### NOTIFICATIONS-CONFIG-63: An occurrence that first exists after the switch runs on the new engine (rule 18)
 Given a coach whose invitation window opens at creation, with one materialised occurrence, when the
-coach is switched to `new` and a later occurrence of the same class is materialised, then the first
-drains on the old engine and the later one is on the new engine, with its session row written when it
-was materialised.
+coach is switched to `new` and a later occurrence of the same class is materialised, then both are on the
+new engine: the first adopted by the switch's run (PAD-944 wave 6), the later one with its session row
+written when it was materialised.
 test: `backend/padel_app/tests/test_engine_switch.py` › `test_an_occurrence_that_first_exists_after_the_switch_runs_on_the_new_engine`
 
 #### NOTIFICATIONS-CONFIG-64: A class with no level applies no level rule of the eligibility bar (rule 19)
@@ -1028,11 +1022,10 @@ Given a class whose primary coach is on `old` and whose co-coach is on `new`, wh
 materialised, then it runs on the old engine.
 test: `backend/padel_app/tests/test_engine_switch.py` › `test_a_co_coached_class_follows_its_primary_coach`
 
-#### NOTIFICATIONS-CONFIG-67: A pending semi-automatic approval counts as started (rule 18)
+#### NOTIFICATIONS-CONFIG-67: A pending semi-automatic approval counts as started (rule 18) — retired by PAD-944 wave 6 (no class waits on the old engine or drains; rule 18, the lead's decision, the owner can reverse it)
 Given a coach on `old` with a session whose window has not opened and whose old vacancy has a pending
 approval, and another whose old vacancy has not started, when the coach is switched, then the first
 drains on `old` and the second is adopted with its unstarted vacancy closed.
-test: `backend/padel_app/tests/test_engine_switch.py` › `test_a_pending_approval_counts_as_started_and_adoption_closes_unstarted_vacancies`
 
 #### NOTIFICATIONS-CONFIG-68: An invitation start of none turns fill_never_held off (rule 19)
 Given a coach with invitation start `none` and one with `hours_before` 24, when the store builds each
@@ -1083,14 +1076,14 @@ for the left, both refused `side_full`, when each chooses to wait, then the firs
 test: `frontend/packages/config/src/waiting-list-side-choice.test.ts` › `after side_full the asked side becomes own or other`
 
 #### NOTIFICATIONS-CONFIG-77: A coach is drained when no future occurrence of theirs is old-engine (rule 18)
-Given a switched coach with one future occurrence still on the old engine and an open old vacancy, then
-`flask engine drain-state <coach>` reports engine `new`, one old-engine session left and its start; when
-that occurrence starts and the vacancy closes, then none left (drained); nothing about it is stored.
+Given a switched coach, then `flask engine drain-state <coach>` reports engine `new`, no old-engine
+session left and no open old vacancy (drained), since the switch's adoption run adopts every not-started
+occurrence (PAD-944 wave 6); nothing about it is stored.
 test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_a_coach_is_drained_when_no_future_occurrence_is_old_engine`
 
 #### NOTIFICATIONS-CONFIG-78: No old-engine job is armed for a new-engine session (rule 18)
 Given a switched coach with a new-engine occurrence, when the scheduler starts, then no `invite_start_*`, `decline_next_*`, `approval_now_*`, `reminder_*`, `reminder_lesson_*`,
-`ask_*` or `past_due_*` job exists for it, while an old-engine occurrence of the same coach keeps its jobs.
+`ask_*` or `past_due_*` job exists for it.
 test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_no_old_engine_job_is_armed_for_a_new_engine_session`
 
 #### NOTIFICATIONS-CONFIG-79: At drain the coach's remaining old jobs are removed (rule 18) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
@@ -1106,8 +1099,7 @@ test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_the_tick_materi
 #### NOTIFICATIONS-CONFIG-81: The old engine's tick and jobs never act on a new-engine session (rule 18)
 Given an open old-engine vacancy on an occurrence that has an engine session row (left over from before the
 switch), when `process_invitation_batches` runs and an old start, decline or approval job fires for it,
-then nothing is sent, opened or closed for that occurrence, while an old-engine occurrence is processed as
-today.
+then nothing is sent, opened or closed for that occurrence.
 test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_the_old_engine_never_acts_on_a_new_engine_session`
 
 #### NOTIFICATIONS-CONFIG-82: A switched coach's calendar reads the engines of its classes in one query (rule 18)
@@ -1122,15 +1114,15 @@ then the row is on `new` with `engine_switched_at` the moment it was written; an
 first class is created and its first occurrence materialised, the occurrence has an engine session
 row (`engine_for` is `new`) and no old-engine job (`invite_start_*`, `reminder_*`,
 `reminder_lesson_*`, `ask_*`, `past_due_*`) is armed for it. And when the operator switches a coach
-who has no row, that coach's occurrences that existed then are adopted as at any switch.
+who has no row, every not-started occurrence of theirs is adopted by the switch's run.
 test: `backend/padel_app/tests/test_new_coach_starts_on_the_new_engine.py` › `test_a_coach_created_now_is_on_the_new_engine_and_their_first_class_is_a_new_engine_session` (+2 more)
 
-#### NOTIFICATIONS-CONFIG-84: A coach from before, without a row, keeps their classes for the operator's switch (rule 18)
-Given a coach without a configuration row who has an occurrence that has not started and whose
-invitation window has not opened, when any caller first reads their configuration through rule 1, then
-the row is created on `old` with no `engine_switched_at`; and when the operator then switches the coach,
-that occurrence is adopted (an engine session row).
-test: `backend/padel_app/tests/test_new_coach_starts_on_the_new_engine.py` › `test_a_row_created_for_a_coach_with_classes_waits_on_old_for_the_switch`
+#### NOTIFICATIONS-CONFIG-84: A coach from before, without a row, starts on the new engine with their classes (rule 18)
+Given a coach without a configuration row who has an occurrence that has not started, when any caller
+first reads their configuration through rule 1, then the row is created on `new` with `engine_switched_at`
+that instant and nothing is adopted in that call; and the next adoption run adopts that occurrence (an
+engine session row) (PAD-944 wave 6).
+test: `backend/padel_app/tests/test_new_coach_starts_on_the_new_engine.py` › `test_a_row_created_for_a_coach_with_classes_starts_new_and_the_next_run_adopts_them`
 
 #### NOTIFICATIONS-CONFIG-85: The run's queries do not grow with a coach's classes or history (rule 18)
 Given switched coaches with weekly classes and past occurrences, drained, and a minute at which nothing
@@ -1190,7 +1182,24 @@ one of those prefixes is gone from the store before the scheduler resumes, the o
 logged for a job it could not restore; a job-store client (the API under the worker split) removes nothing;
 the in-memory store is swept by id the same way.
 test: `backend/padel_app/tests/test_pad944_old_class_jobs_retired.py` › `test_a_boot_that_runs_the_jobs_removes_the_retired_class_jobs` (+2 more)
+
+#### NOTIFICATIONS-CONFIG-94: After the adoption run every not-started class of a coach with a row has an engine session (rule 18)
+Given a coach whose row is on `old` with not-started occurrences (one starting within its open window, one
+whose old vacancy invited, one with a pending semi-automatic approval and a live old invitation) and a
+cancelled and a past one, and a coach with such classes and no row whose row rule 1 then creates, when the
+adoption run (`adopt_due`) runs, then a direct query finds no not-started, non-cancelled occurrence without
+an engine session row, the first coach's row is on `new` switched at that run, and the old vacancies and
+the live old invitation are expired.
+test: `backend/padel_app/tests/test_pad944_every_class_has_a_session.py` › `test_after_the_adoption_run_every_class_of_a_coach_with_a_row_has_a_session` (+1 more)
 ### Decided
+- **Occurrences no engine runs after PAD-944 wave 2a; the drain (rule 18): no class drains any more (the lead,
+  10 Dec 2026, PAD-944 wave 6; the owner can reverse it).** The drain was the swap plan's and the coordinator's
+  (PAD-912), and "a session the old engine started stays on it" was R's with the owner away (PAD-917/918); with
+  the old engine's tick retired (wave 2a) such a session got nothing. Option (a) of the earlier open question,
+  without its exception: the adoption run switches any coach still on `old` and adopts every not-started
+  occurrence; old leftovers expire with no message. CONFIG-51, 61 and 67 retired; CONFIG-50, 63, 77, 78, 81, 83
+  and 84 amended; CONFIG-94 new. Prod read before it (10 Dec 2026, 06:43 UTC): six rows, all on `new` with a
+  switch time; no coach without a row; no not-started, non-cancelled class without an engine session.
 - **A students'-list member skipped by the same-day restriction (rule 6e; PAD-958): rule 6e stands (the owner,
   9 Dec 2026).** The waiting list is not a bypass of the same-day restriction; nothing is built, and the
   waiting-list row shows no coach-facing reason. The coach can invite such a student by hand (a manual
@@ -1203,19 +1212,6 @@ test: `backend/padel_app/tests/test_pad944_old_class_jobs_retired.py` › `test_
   nothing is past due (every class is the new engine's), so the timing save's past-due dialog is never shown;
   confirm the dialog may go from the web and iOS clients in wave 5. (The lead's request, 10 Dec 2026; the
   branch is held, so the owner sees this before it ships.)
-- **Occurrences no engine runs after PAD-944 wave 2a (agent 2, 10 Dec 2026; deferred to wave 6 by the lead).**
-  `adopt_due` adopts only occurrences created after the coach's `engine_switched_at`, and `switch_coach`
-  adopts only the existing ones already due; the rest were left to drain on the old engine, whose tick wave
-  2a retires. So (1) a coach from before with no row gets an `old` row (CONFIG-84) whose classes nothing
-  runs until the operator's switch, and (2) after a switch, an existing occurrence not adopted then gets
-  no engine at all. Not live on prod (all six coaches have rows and are switched, 9 Dec 2026). Options:
-  (a) creating the row, and the switch, adopt every existing not-started occurrence (`adopt_due` without
-  its `created_since`; one the old engine had started stays, CONFIG-61/67), CONFIG-84 rewritten; (b) keep
-  the lazy `old` row but make the switch adopt everything; (c) leave as is. Recommended: (a), with wave 6
-  (the switch machinery), since it rewrites the drain and cutover criteria (CONFIG-50, 63, 77, 79, 88).
-  Reading (PAD-944 wave 2b, 10 Dec 2026): with the per-class jobs retired (rule 18), such an occurrence
-  gets no old reminder either; the hole is unchanged in size (no coach on `old` and no unadopted future
-  occurrence on prod, read 9 Dec 2026), and CONFIG-79 and 88 are retired with the cutover pass.
 - The timing floor (rule on `between_rounds`/`between_groups`, swap decision 7) — Decision (coordinator, owner away, PAD-912, 2026-11-11; the owner can reverse it): the clients'
   15-minute floor drops to const:ENGINE_T_FLOOR with the new timing controls
   (`notifications.engine-settings`, const:ENGINE_T_FLOOR there).

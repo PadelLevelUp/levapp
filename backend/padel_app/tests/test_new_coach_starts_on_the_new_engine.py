@@ -98,25 +98,25 @@ def test_switching_a_coach_without_a_row_adopts_their_existing_occurrences(app, 
 
     adopted = switch_coach(coach_id, now=NOW)
 
-    assert adopted == [not_opened]                      # existed at the switch, window not open: adopted
+    assert set(adopted) == {opened, not_opened}         # every not-started occurrence (PAD-944 wave 6)
     assert engine_for(_instance(not_opened)) == "new"
-    assert engine_for(_instance(opened)) == "old"       # its window had opened: it drains
+    assert engine_for(_instance(opened)) == "new"       # its window had opened: adopted all the same
     assert (_config(coach_id).engine_version, _config(coach_id).engine_switched_at) == ("new", NOW)
 
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-84")
-def test_a_row_created_for_a_coach_with_classes_waits_on_old_for_the_switch(app, pinned):  # noqa: F811
+def test_a_row_created_for_a_coach_with_classes_starts_new_and_the_next_run_adopts_them(app, pinned):  # noqa: F811
     from padel_app.models.notification_config import NotificationConfig
-    from padel_app.services.engine_switch import engine_for, switch_coach
+    from padel_app.services.engine_switch import adopt_due, engine_for
     from padel_app.services.notification_service import get_or_create_config
 
-    _, coach_id, _, not_opened = _classes(app)
+    _, coach_id, opened, not_opened = _classes(app)
     NotificationConfig.query.filter_by(coach_id=coach_id).delete()
     db.session.commit()
 
-    config = get_or_create_config(coach_id)             # an ordinary reader, before the operator's switch
-    assert (config.engine_version, config.engine_switched_at) == ("old", None)
+    config = get_or_create_config(coach_id)             # an ordinary reader: the row is on new, nothing adopted
+    assert (config.engine_version, config.engine_switched_at is not None) == ("new", True)
     assert engine_for(_instance(not_opened)) == "old"
 
-    assert switch_coach(coach_id, now=NOW + timedelta(minutes=5)) == [not_opened]
+    assert set(adopt_due(now=NOW + timedelta(minutes=5))) == {opened, not_opened}   # the next run
     assert engine_for(_instance(not_opened)) == "new"

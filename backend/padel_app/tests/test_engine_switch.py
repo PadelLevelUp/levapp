@@ -1,8 +1,8 @@
 """notifications.config rule 18 (PAD-917): which engine a session runs on.
 
-A coach is on ``old`` until switched. At the switch, the coach's sessions whose invitation window had
-not opened go to the new engine (an ``engine_sessions`` row, adopted by ``engine_switch``), and a
-session already inviting drains on the old engine until it starts. The old engine's start
+A coach is on ``old`` until switched. At the switch (and at every adoption run, PAD-944 wave 6) every
+not-started session of the coach goes to the new engine (an ``engine_sessions`` row, adopted by
+``engine_switch``); nothing drains. The old engine's start
 (``trigger_invitations``) skips a new-engine session; its other entry points are swap step 6.
 """
 import importlib.util
@@ -67,48 +67,26 @@ def _old_vacancies(session):
 
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-50")
-def test_a_switched_coach_drains_old_sessions_and_starts_new_ones_on_the_new_engine(app):
+def test_a_switched_coach_runs_every_not_started_session_on_the_new_engine(app):
+    """PAD-944 wave 6: no session drains. The one whose window had opened is adopted with the other."""
     from padel_app.models.notification_config import NotificationConfig
     from padel_app.services.engine_switch import adopt_due, engine_for, switch_coach
-    from padel_app.services.notification_service import trigger_invitations
 
     store, coach_id, opened, not_opened = _classes(app)
     switch_coach(coach_id, now=NOW)
 
     config = NotificationConfig.query.filter_by(coach_id=coach_id).one()
     assert (config.engine_version, config.engine_switched_at) == ("new", NOW)
-    assert store.sessions() == (not_opened,)
-    assert (engine_for(_instance(opened)), engine_for(_instance(not_opened))) == ("old", "new")
+    assert set(store.sessions()) == {opened, not_opened}
+    assert (engine_for(_instance(opened)), engine_for(_instance(not_opened))) == ("new", "new")
     assert {p.placed_how for p in _instance(not_opened).presences} == {"regular"}   # its regular, placed
-
-    trigger_invitations(_instance(not_opened), coach_id, now=NOW)       # the old start skips it
-    assert _old_vacancies(not_opened) == 0
-    trigger_invitations(_instance(opened), coach_id, now=NOW)           # and drains the other
-    assert _old_vacancies(opened) > 0
 
     # Adopted is for good: a later config change does not move it back, and adopting again is a no-op.
     config.invitation_start_timing = {"type": "hours_before", "value": 24 * 7}
     db.session.commit()
     assert engine_for(_instance(not_opened)) == "new"
     assert adopt_due(now=NOW + timedelta(hours=1)) == []
-    assert store.sessions() == (not_opened,)
-
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-61")
-def test_a_session_the_old_engine_already_started_stays_on_the_old_engine(app):
-    """A session the old engine has invited for (a coach's "invite now", before its window) is
-    inviting: it drains on the old engine whatever its window says."""
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.engine_switch import engine_for, switch_coach
-    from padel_app.services.notification_service import trigger_invitations
-
-    store, coach_id, _, not_opened = _classes(app)
-    assert trigger_invitations(_instance(not_opened), coach_id, now=NOW)           # "invite now": sent
-    assert Vacancy.query.filter(Vacancy.lesson_instance_id == int(not_opened),
-                                Vacancy.last_activity_at.isnot(None)).count() > 0
-    switch_coach(coach_id, now=NOW)
-    assert engine_for(_instance(not_opened)) == "old"
-    assert store.sessions() == ()
+    assert set(store.sessions()) == {opened, not_opened}
 
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-50")
@@ -118,7 +96,7 @@ def test_an_occurrence_created_after_the_switch_is_adopted_when_due(app):
     from padel_app.models.lesson_instances import LessonInstance
     from padel_app.services.engine_switch import adopt_due, engine_for, switch_coach
 
-    store, coach_id, _, not_opened = _classes(app)
+    store, coach_id, opened, not_opened = _classes(app)
     switch_coach(coach_id, now=NOW)
     first = _instance(not_opened)
     later = LessonInstance(lesson_id=first.lesson_id, start_datetime=LATER + timedelta(days=7),
@@ -131,26 +109,14 @@ def test_an_occurrence_created_after_the_switch_is_adopted_when_due(app):
     assert engine_for(later) == "old"                    # no row yet: the engine_sessions row is the truth
     assert adopt_due(now=NOW + timedelta(minutes=1)) == [str(later.id)]
     assert engine_for(later) == "new"
-    assert store.sessions() == (not_opened, str(later.id))
-
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-51")
-def test_a_coach_not_switched_never_reaches_the_new_engine(app):
-    from padel_app.services.engine_switch import adopt_due, engine_for
-    from padel_app.services.notification_service import trigger_invitations
-
-    store, coach_id, opened, not_opened = _classes(app)
-    assert adopt_due(now=NOW) == []
-    assert store.sessions() == ()
-    assert {engine_for(_instance(s)) for s in (opened, not_opened)} == {"old"}
-    trigger_invitations(_instance(not_opened), coach_id, now=NOW)
-    assert _old_vacancies(not_opened) > 0
+    assert set(store.sessions()) == {opened, not_opened, str(later.id)}
 
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-63")
 def test_an_occurrence_that_first_exists_after_the_switch_runs_on_the_new_engine(app):
-    """Invitations open at creation (``none``): the occurrence that existed at the switch drains on the
-    old engine; one materialised after it is on the new engine, its row written as it is created."""
+    """Invitations open at creation (``none``): the occurrence that existed at the switch is adopted by the
+    switch's run (PAD-944 wave 6: nothing drains); one materialised after it is on the new engine, its row
+    written as it is created."""
     from padel_app.models import EngineSession
     from padel_app.models.lessons import Lesson
     from padel_app.models.notification_config import NotificationConfig
@@ -158,14 +124,14 @@ def test_an_occurrence_that_first_exists_after_the_switch_runs_on_the_new_engine
     from padel_app.models.Association_CoachLesson import Association_CoachLesson
     from padel_app.services.lesson_service import get_or_materialize_instance
 
-    store, coach_id, _, existing = _classes(app)
+    store, coach_id, opened, existing = _classes(app)
     config = NotificationConfig.query.filter_by(coach_id=coach_id).one()
     config.invitation_start_timing = {"type": "none"}
     db.session.commit()
     first = _instance(existing)
 
     switch_coach(coach_id, now=NOW)
-    assert engine_for(first) == "old"
+    assert engine_for(first) == "new"
 
     lesson = db.session.get(Lesson, first.lesson_id)
     db.session.add(Association_CoachLesson(coach_id=coach_id, lesson_id=lesson.id))
@@ -173,32 +139,12 @@ def test_an_occurrence_that_first_exists_after_the_switch_runs_on_the_new_engine
     later = get_or_materialize_instance(lesson, (LATER + timedelta(days=7)).date())
     assert db.session.get(EngineSession, later.id) is not None        # written by the creating path
     assert engine_for(later) == "new"
-    assert store.sessions() == (str(later.id),)
+    assert set(store.sessions()) == {opened, existing, str(later.id)}
     # The materialiser enrolled the roster first; the store's placement is the same row, placed.
     assert [(p.enrolment_source, p.placed_how) for p in later.presences] == [("roster", "regular")]
 
 
 # --- #959 review: one engine per session, always (rule 18) -------------------------------------
-
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-50")
-def test_a_session_left_on_the_old_engine_stays_there_after_a_config_change(app):
-    """Assigned once: a session that drained at the switch is not moved by a later window change, so
-    it is never on neither engine."""
-    from padel_app.models.notification_config import NotificationConfig
-    from padel_app.services.engine_switch import adopt_due, engine_for, switch_coach
-    from padel_app.services.notification_service import trigger_invitations
-
-    store, coach_id, opened, not_opened = _classes(app)
-    switch_coach(coach_id, now=NOW)
-    config = NotificationConfig.query.filter_by(coach_id=coach_id).one()
-    config.invitation_start_timing = {"type": "hours_before", "value": 1}   # opened's window: not yet
-    db.session.commit()
-    assert engine_for(_instance(opened)) == "old"
-    assert adopt_due(now=NOW + timedelta(minutes=1)) == []
-    trigger_invitations(_instance(opened), coach_id, now=NOW)
-    assert _old_vacancies(opened) > 0
-    assert store.sessions() == (not_opened,)
 
 
 def _second_coach(engine_version, switched_at=None):
@@ -236,28 +182,6 @@ def test_a_co_coached_class_follows_its_primary_coach(app):
     trigger_invitations(inst, primary, now=NOW)
     assert _old_vacancies(not_opened) > 0
     assert store.sessions() == ()
-
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-67")
-def test_a_pending_approval_counts_as_started_and_adoption_closes_unstarted_vacancies(app):
-    """Two sessions whose windows have not opened, each with an old vacancy from an early absence that
-    sent nothing: the one whose vacancy awaits the coach's semi-automatic approval drains on old; the
-    other is adopted, its unstarted vacancy closed so the old tick cannot start it."""
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.engine_switch import engine_for, switch_coach
-    from padel_app.services.notification_service import _ensure_vacancy_for_player
-
-    store, coach_id, (pending, unstarted), _ = _three_unopened(app)
-    for session in (pending, unstarted):
-        inst = _instance(session)
-        _ensure_vacancy_for_player(inst, coach_id, inst.presences[0].player_id)
-    Vacancy.query.filter_by(lesson_instance_id=int(pending)).one().approval_status = "pending"
-    db.session.commit()
-
-    switch_coach(coach_id, now=NOW)
-    assert (engine_for(_instance(pending)), engine_for(_instance(unstarted))) == ("old", "new")
-    assert Vacancy.query.filter_by(lesson_instance_id=int(pending), status="open").count() == 1
-    assert Vacancy.query.filter_by(lesson_instance_id=int(unstarted), status="open").count() == 0
 
 
 def _three_unopened(app):
