@@ -223,9 +223,9 @@ test("US-73-01: declining before the reminder instant is classified proactive an
   const studentT = await studentToken(request);
   const previous = await setReminderHoursBefore(request, coachT, 1);
 
-  const own = await createOwnClass(request, coachT);
+  let own: OwnClass | null = null;
   try {
-
+    own = await createOwnClass(request, coachT);
     const res = await request.post(`${API_BASE}/notify/cancel_attendance`, {
       headers: { Authorization: `Bearer ${studentT}` },
       data: ownDecline(own),
@@ -242,28 +242,33 @@ test("US-73-01: declining before the reminder instant is classified proactive an
     const presence = await presenceForStudent(request, coachT, await ownInstanceId(request, coachT, own));
     expect(presence).toBeDefined();
     expect(presence.status).toBe("absent");
-    // PAD-944: the seed's coach is on the new engine, which never writes a justification (owner ruling D4,
-    // attendance.confirm's rules for a new-engine session): the coach judges the absence.
+    // PAD-944: this file runs the coach on the new engine (beforeAll), which never writes a justification
+    // (owner ruling D4, attendance.confirm's rules for a new-engine session): the coach judges the absence.
     expect(presence.justification).toBeNull();
     expect(presence.lateCancellation).toBe(false);
   } finally {
     await restoreReminderTiming(request, coachT, previous);
-    await removeOwnClass(request, coachT, own.day);
+    if (own) await removeOwnClass(request, coachT, own.day);
   }
 });
 
 // ---------------------------------------------------------------------------
-// US-73-02: The window closes at the reminder instant, not a fixed interval
+// US-73-02: A student already asked declines non-proactively (new engine: asked, not the instant alone)
 // ---------------------------------------------------------------------------
 
-test("US-73-02: the same class is non-proactive once the reminder instant has passed", async ({
+test("US-73-02: a student already asked declines non-proactively, even with the reminder instant still ahead", async ({
   request,
 }) => {
   const coachT = await coachToken(request);
   const studentT = await studentToken(request);
-  // 10000h before start is comfortably in the past for a class next week, so the
-  // reminder "would already have fired" and the window is closed.
-  const previous = await setReminderHoursBefore(request, coachT, 10000);
+  // PAD-944: on the new engine a No is proactive only before the student was asked (attendance.confirm rules
+  // 10-11; engine_store's Absence reads the student's reminder attempts), not by the reminder instant alone.
+  // The seeded academy class's student has been asked (the seed's reminder attempt, PAD-570), so this test
+  // declines it with the reminder instant still 1 h before the start, the same timing as US-73-01: being
+  // asked is the only difference, and it alone makes the No non-proactive. The old engine's "the window
+  // closes at the reminder instant" has no counterpart here (a class past its instant but never asked
+  // still declines proactively on the new engine).
+  const previous = await setReminderHoursBefore(request, coachT, 1);
 
   try {
     await resetStudentPresence(request, coachT);
@@ -272,8 +277,8 @@ test("US-73-02: the same class is non-proactive once the reminder instant has pa
       headers: { Authorization: `Bearer ${studentT}` },
       data: { lessonInstanceId: INSTANCE_ID },
     });
-    // Still allowed — it is just no longer a PROACTIVE decline.
-    expect(res.ok(), "cancelling after the window should still succeed").toBe(true);
+    // Still allowed — it is just not a PROACTIVE decline.
+    expect(res.ok(), "declining after being asked should still succeed").toBe(true);
     const json = await res.json();
     expect(json.action).toBe("declined");
     expect(json.proactive).toBe(false);
@@ -342,8 +347,9 @@ test("US-73-04: a proactive decline frees the spot immediately without inviting 
     data: { autoNotifyEnabled: true },
   });
 
-  const own = await createOwnClass(request, coachT);
+  let own: OwnClass | null = null;
   try {
+    own = await createOwnClass(request, coachT);
 
     const weekOf = async (t: string) => {
       const res = await request.get(`${API_BASE}/calendar?from=${CAL_FROM}&to=${CAL_TO}`, {
@@ -409,7 +415,7 @@ test("US-73-04: a proactive decline frees the spot immediately without inviting 
       data: { autoNotifyEnabled: autoBefore },
     });
     await restoreReminderTiming(request, coachT, previous);
-    await removeOwnClass(request, coachT, own.day);
+    if (own) await removeOwnClass(request, coachT, own.day);
   }
 });
 
@@ -440,7 +446,7 @@ test("US-73-05: a student not enrolled in the class cannot decline it", async ({
 // US-73-06: The affordance lives in the participants section (UI)
 // ---------------------------------------------------------------------------
 
-test("US-73-06: student proactively declines from the participants section and it survives a reload", async ({
+test("US-73-06: student declines from the participants section and it survives a reload", async ({
   page,
   request,
 }) => {
