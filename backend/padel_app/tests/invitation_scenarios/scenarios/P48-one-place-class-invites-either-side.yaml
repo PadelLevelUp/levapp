@@ -1,0 +1,37 @@
+id: P48
+title: a one-place class invites either side for its one place
+source: {section: "Odd capacities (the owner, 10 Dec 2026: the odd place counts for either side)", lines: [1, 1]}
+what_it_tests: on a class of 1 whose right regular says No, students of both sides are invited and the first Yes is placed on its own side
+tags: [sides, regulars, absences]
+derived_from: [D19]
+corrections: []
+notes: >
+  notifications.engine-spots rule 4 as amended on 10 Dec 2026: SIDE_QUOTA is the half rounded up, so a class of
+  1 has one either spot (must 0, 0; either 1). Before, the quota was 0 and nobody could be placed (prod, a
+  private class on 27 Nov 2026 sent 21 invitations, none placeable). A left-sider and a right-sider are both
+  invited with no side named; the left one says Yes first and is placed left.
+
+class:
+  level: 3
+  capacity: 1
+  start: 2026-11-03 10:30
+
+roster:
+  regulars: {L: 0, R: 1}
+students:
+  - {id: SL, level: 3, side: L}
+  - {id: SR, level: 3, side: R}
+
+timeline:
+  - at: 2026-11-02 10:00
+    events: [{regular_no: R-1}]
+    expect:
+      absences: [{who: R-1, kind: justified}]
+      invitations: [{who: SL, side_named: null}, {who: SR, side_named: null}]
+  - at: 2026-11-02 10:10
+    events: [{accepts: SL}]
+    expect:
+      placed: [{who: SL, side: L, how: invitation}]
+      missing: {total: 0}
+final:
+  roster: {L: 1, R: 0}

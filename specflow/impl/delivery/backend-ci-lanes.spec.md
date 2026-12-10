@@ -90,7 +90,7 @@ another hour, and a test that no lane runs is a test nobody runs.
 #### DELIVERY-BACKEND-CI-LANES-5: The shards split by recorded time
 - **Given** `backend/.test_durations` and `backend-tests.yaml`
 - **Then** the file is a JSON object that maps test ids to seconds above zero, and its ids are
-  tests of the three paths the lane collects
+  tests of the paths the lane collects
 - **And** the lane's pytest command runs from `backend/` with `--splits` equal to the number of groups
   in the job's matrix (three), and its job name ends `group ${{ matrix.group }}/3`, and names no other
   durations path, so pytest-split reads that file

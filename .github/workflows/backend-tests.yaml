@@ -59,7 +59,7 @@ jobs:
       # B-127: the second path is the E2E seed's own pytest file (PAD-223). It lives
       # beside the seed it tests, outside padel_app/tests, and until 2026-09-21 no lane
       # collected it. test_every_test_file_is_collected.py reads THIS line.
-      - run: python -m pytest padel_app/tests ../frontend/apps/web/e2e/scripts ../infra/k8s/tests -q -p no:warnings
+      - run: python -m pytest padel_app/tests ../frontend/apps/web/e2e/scripts ../infra/k8s/tests ../infra/terraform/tests -q -p no:warnings
 
   postgres:
     name: pytest (postgres, real migrations, group ${{ matrix.group }}/3)
@@ -124,7 +124,7 @@ jobs:
       # default path; rule 2 of delivery.backend-ci-lanes). --store-durations re-times this shard's
       # tests into that file on the runner; the upload below keeps it, so a fresh file is three
       # artifacts and scripts/merge_shard_durations.py away. test_backend_ci_shard_durations.py pins it.
-      - run: python -m pytest padel_app/tests ../frontend/apps/web/e2e/scripts ../infra/k8s/tests -q -p no:warnings --splits 3 --group "$SHARD" --store-durations
+      - run: python -m pytest padel_app/tests ../frontend/apps/web/e2e/scripts ../infra/k8s/tests ../infra/terraform/tests -q -p no:warnings --splits 3 --group "$SHARD" --store-durations
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -183,6 +183,6 @@ jobs:
           path: ${{ github.workspace }}/shards
       - name: Compare the shards with a full collection
         run: |
-          python -m pytest padel_app/tests ../frontend/apps/web/e2e/scripts ../infra/k8s/tests --collect-only -q -p no:warnings \
+          python -m pytest padel_app/tests ../frontend/apps/web/e2e/scripts ../infra/k8s/tests ../infra/terraform/tests --collect-only -q -p no:warnings \
             | grep '::' | sort > "$RUNNER_TEMP/all.txt"
           python scripts/check_shards_cover_suite.py "$RUNNER_TEMP/all.txt" "${{ github.workspace }}"/shards/*/shard-ids.txt
