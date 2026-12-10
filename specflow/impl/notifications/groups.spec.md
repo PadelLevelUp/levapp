@@ -62,12 +62,11 @@ Define student notification groups for organizing who gets notified.
 ### Acceptance Criteria
 
 #### NOTIFICATIONS-GROUPS-1: The side criterion says it balances the class (rule 6, PAD-564)
-- **Given** a coach on web Settings → Invitation groups with a group holding a `side same_as_vacancy` rule
+- **Given** a coach on web Settings → Invitation groups (the tiers editor) with a group holding a `side same_as_vacancy` rule
 - **When** they read the rule
 - **Then** its operation reads "Equilibrar lados da aula" (en: "Balance the class sides") and the level rule beside it still reads "Igual à vaga"
 - **And** under it the help text gives rule 6a's intro, three examples and special-cases line
 - **And** saving changes nothing in the stored rule (`side`, `same_as_vacancy`)
-- **And** the "Understand invites" tutorial's round heading reads "Mesmo nível e equilibrar lados da aula" on web and on iOS
 
 #### NOTIFICATIONS-GROUPS-2: The manual-invite groups say what they are (PAD-448)
 - **Given** a coach on web Settings → Notifications

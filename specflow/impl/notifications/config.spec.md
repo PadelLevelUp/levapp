@@ -1086,15 +1086,15 @@ test: `backend/padel_app/tests/test_engine_settings_mapping.py` › `test_the_en
 Given a coach on `new`, when they save a method outside the three, a minutes value of 0, `perTier` with `fixed`, or `perTier` longer than 2 + groups, then each answers 400 naming the key and nothing is saved; given a coach on `old`, when a group with `different_from_vacancy` is saved, then it answers 400 and the old groups stay.
 test: `backend/padel_app/tests/test_engine_settings_mapping.py` › `test_invalid_engine_values_and_an_old_coachs_other_side_rule_are_refused`
 
-#### NOTIFICATIONS-CONFIG-71: Web shows the new engine's controls to a coach on new only, from const:ENGINE_T_FLOOR (rule 20)
-Given web Settings for a coach on `new` and for a coach on `old`
-Then the first sees M, the timing method, the two steppers starting at 1 minute, the two toggles and the tiers editor with the two lists as fixed first tiers and the "Lado contrário" side option; changing each sends the `engine` keys, and they stay editable with `autoNotifyEnabled` off; the second sees today's screen with `maxInactiveTime` starting at 15
-test: `frontend/apps/web/src/components/settings/NotificationsEngineSection.newEngine.test.tsx` › `shows the new engine's controls to a coach on new only`
+#### NOTIFICATIONS-CONFIG-71: Web shows the new engine's controls, from const:ENGINE_T_FLOOR (rule 20)
+Given web Settings for a coach (every coach is on `new` since PAD-944 wave 6)
+Then they see M, the timing method, the two steppers starting at 1 minute, the two toggles and the tiers editor with the two lists as fixed first tiers and the "Lado contrário" side option; changing each sends the `engine` keys, and they stay editable with `autoNotifyEnabled` off; there is no old-engine screen (PAD-944 wave 5)
+test: `frontend/apps/web/src/components/settings/NotificationsEngineSection.newEngine.test.tsx` › `[NOTIFICATIONS-CONFIG-71] shows the new engine's controls`
 
 #### NOTIFICATIONS-CONFIG-72: iOS shows the same controls and the tiers editor (rule 20)
-Given iOS Settings → Auto-Invite Engine for a coach on `new` and for a coach on `old`
-Then the first sees the same controls as web, including the tiers editor (`tiers-editor`, rows `tier-row-<index>`, the two lists `tier-row-0` and `tier-row-1` fixed, `tier-add`, `tier-side-<index>`), saving the same keys and editable with `autoNotifyEnabled` off; the second sees today's screen
-test: `frontend/apps/mobile/src/features/settings/auto-invite-section.new-engine.test.tsx` › `shows the new engine's controls and the tiers editor to a coach on new only`
+Given iOS Settings → Auto-Invite Engine for a coach (every coach is on `new` since PAD-944 wave 6)
+Then they see the same controls as web, including the tiers editor (`tiers-editor`, rows `tier-row-<index>`, the two lists `tier-row-0` and `tier-row-1` fixed, `tier-add`, `tier-side-<index>`), saving the same keys and editable with `autoNotifyEnabled` off; there is no old-engine screen (PAD-944 wave 5)
+test: `frontend/apps/mobile/src/features/settings/auto-invite-section.new-engine.test.tsx` › `[NOTIFICATIONS-CONFIG-72] shows the new engine's controls and the tiers editor`
 
 #### NOTIFICATIONS-CONFIG-73: A student picks own, other or both side when the coach turned the side choice on (rule 20)
 Given a new-engine class whose coach has `waitingListSideChoice` on, on web and on iOS
