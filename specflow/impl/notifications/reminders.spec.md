@@ -264,6 +264,7 @@ batch 2; `notifications.config` rule 18's cutover).
 - **And** a class created six hours ahead with notifications off is not counted and gets the ordinary message
 - **And** a class that started half an hour ago on the club's clock is not counted
 - **And** a series with one occurrence twenty hours ahead and the next sixty-eight hours ahead counts exactly the first
+- **Reading (PAD-944 wave 2b):** the ask job and the ordinary reminder job named above were the old engine's and are retired (`notifications.config` rule 18); the counted-as-coming lines hold as written. On a new-engine session a student added later, or put back, is asked by the engine's next attendance request only (`notifications.engine-timeline` rule 2): see Open questions.
 
 #### NOTIFICATIONS-REMINDERS-6: Two passes at once send one reminder each (PAD-407)
 - **Given** a materialised class with three unanswered students and `reminderCount` 1 or 3
@@ -302,16 +303,19 @@ batch 2; `notifications.config` rule 18's cutover).
 - **When** the coach adds a student who was not on the list
 - **Then** one pass is armed for that class
 - **And** adding a student while the ordinary reminder is still ahead arms nothing — that reminder will ask them
+- **Reading (PAD-944 wave 2b):** the armed pass is the old engine's late ask, retired with rule 18; what remains tested is that a pass run on the class asks the newcomer. On a new-engine session see Open questions.
 
 #### NOTIFICATIONS-REMINDERS-13: A re-added student is asked about the seat they now hold (PAD-318)
 - **Given** a student who answered, cancelled, and was put back by the coach
 - **Then** their earlier reminders no longer count toward the cap, their old bubble is retired, and one pass is armed
 - **And** the class sheet does not show "reminder sent" for them until the new one goes out
+- **Reading (PAD-944 wave 2b):** "one pass is armed" is the old engine's late ask, retired with rule 18; the cap and the retired bubble hold.
 
 #### NOTIFICATIONS-REMINDERS-14: Quiet hours defer the ask to the morning
 - **Given** a coach with quiet hours enabled and a student added at 02:00 on the club's clock
 - **Then** the ask is scheduled for the end of quiet hours, never for a time already past
 - **And** nothing is armed at all when the earliest permitted moment is at or after the class start
+- **Reading (PAD-944 wave 2b):** nothing schedules the ask any more (rule 18 is retired); the instant is still what `next_ask_time` answers.
 
 #### NOTIFICATIONS-REMINDERS-15: Reminder job fires — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** a recurring lesson on Mondays at 10:00 with reminder timing "24 hours before"
@@ -465,3 +469,14 @@ test: `backend/padel_app/tests/test_pad918_reminders_skip_new_engine.py` › `te
 - **Then** they are not asked
 - **And** on a new-engine session the test leaves every placement to the engine
 test: `backend/padel_app/tests/test_pad820_invitation_joiners_are_reminded.py` › `test_an_invitation_joiner_placed_before_the_first_reminder_is_asked` (+3 more)
+
+### Open questions
+- **A student added to, or put back on, a class after its attendance requests went out (PAD-944 wave 2b, 10 Dec
+  2026).** Rule 22 (owner, 2026-10-02) keeps rule 18 for them: they are asked. That ask was the old engine's
+  `ask_*` job, which ran only for an old-engine session (`lesson_service.enrol` skipped it on the new engine since
+  the swap) and is deleted with the old engine. On a new-engine session such a student waits for the engine's next
+  attendance request (`notifications.engine-timeline` rule 2), so once the last send has gone out they are never
+  asked. This is the engine's behaviour since every coach switched (24 Nov 2026), not a change of wave 2b. Options:
+  (a) the engine sends such a student one request of their own when they are placed after the last send (an
+  engine-timeline change); (b) leave as is and amend rule 22's reading for the new engine. Not decided: the
+  owner's words are rule 22's, so the choice is the owner's.
