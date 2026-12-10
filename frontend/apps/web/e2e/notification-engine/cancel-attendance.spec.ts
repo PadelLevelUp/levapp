@@ -17,6 +17,16 @@
 
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { API_APP, API_AUTH } from "../helpers/api";
+import { restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
+
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: the real switch first and
+// back after, as new-engine-bubble does (switching an already-switched coach adopts only what is due).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
 
 const API_BASE = API_APP;
 const AUTH_BASE = API_AUTH;
@@ -102,7 +112,9 @@ test("US-CANCEL-02: cancelling reverts presence to not-attending and frees the s
   // the student marked absent + justified (the same signal a decline produces),
   // which is what frees the spot for the invitation engine.
   expect(studentPresence.status).toBe("absent");
-  expect(studentPresence.justification).toBe("justified");
+  // PAD-944: the seed's coach is on the new engine, where the engine never writes a justification:
+  // owner ruling D4 (attendance.confirm, rules for a new-engine session): the coach judges every absence.
+  expect(studentPresence.justification).toBeNull();
 });
 
 // ---------------------------------------------------------------------------
