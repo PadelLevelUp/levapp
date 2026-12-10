@@ -144,23 +144,7 @@ def test_a_side_only_warning_carries_an_empty_ineligible_list(app, monkeypatch):
         assert (body["ineligible"], body["reasons"]) == ([], ["side"])
 
 
-def _new_engine_class(tag, lefts):
-    """`_class_of_ten` adopted by the new engine as the switch does it (its regulars placed on their
-    side, its unstarted vacancies closed): `lefts` left and 4 right going, no open vacancy row (D1)."""
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.engine_store import TableStore
-    from padel_app.services.engine_switch import _adopt
-    from padel_app.tests.test_pad421_balance_structural_sides import _enrol
-    from padel_app.utils.dates import utcnow_naive
-
-    coach, level, instance, _ = _class_of_ten(tag)
-    for i in range(4, lefts):
-        _enrol(coach, level, instance, f"p715{tag}-l{i}", "left")
-    db.session.commit()
-    assert _adopt(TableStore(clock=utcnow_naive), instance, coach.id, utcnow_naive())
-    db.session.commit()
-    assert Vacancy.query.filter_by(lesson_instance_id=instance.id, status="open").count() == 0
-    return coach, level, instance
+from padel_app.tests.seed_helpers import _new_engine_class  # noqa: E402 — moved there (PAD-944 wave 3b step 3)
 
 
 @pytest.mark.criterion("CLASSES-JOIN-REQUESTS-39")

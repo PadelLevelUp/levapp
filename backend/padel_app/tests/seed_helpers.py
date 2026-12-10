@@ -113,3 +113,36 @@ def _patch_io(monkeypatch):
 
     monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
     monkeypatch.setattr(ns, "publish", lambda *a, **kw: None)
+
+
+def _new_engine_class(tag, lefts):
+    """A class of ten on the new engine (PAD-944 wave 3b step 3): `lefts` left and 4 right going, the class
+    adopted as the switch does it (its regulars placed on their side). Built without the old engine's
+    structural vacancies, which the earlier fixture (`_class_of_ten` then the adoption) wrote and the
+    adoption closed: no vacancy row exists at all (D1)."""
+    from padel_app.models.notification_config import NotificationConfig
+    from padel_app.models.vacancy import Vacancy
+    from padel_app.services.engine_store import TableStore
+    from padel_app.services.engine_switch import _adopt
+    from padel_app.tests.test_effective_level_resolution import _create_class
+    from padel_app.tests.test_effective_level_resolution import _create_coach as _create_coach_named
+    from padel_app.tests.test_effective_level_resolution import _create_level as _create_level_coded
+    from padel_app.tests.test_pad421_balance_structural_sides import _enrol
+    from padel_app.utils.dates import utcnow_naive
+
+    coach = _create_coach_named(f"p715{tag}")
+    level = _create_level_coded(coach, "3", display_order=1)
+    db.session.commit()
+    _, instance = _create_class(coach, f"p715{tag}", instance_level=level, max_players=10)
+    instance.notifications_enabled = True
+    for i in range(4):                                    # the order the earlier fixture enrolled them in
+        _enrol(coach, level, instance, f"p715{tag}-l{i}", "left")
+        _enrol(coach, level, instance, f"p715{tag}-r{i}", "right")
+    for i in range(4, lefts):
+        _enrol(coach, level, instance, f"p715{tag}-l{i}", "left")
+    db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True))
+    db.session.commit()
+    assert _adopt(TableStore(clock=utcnow_naive), instance, coach.id, utcnow_naive())
+    db.session.commit()
+    assert Vacancy.query.filter_by(lesson_instance_id=instance.id).count() == 0
+    return coach, level, instance

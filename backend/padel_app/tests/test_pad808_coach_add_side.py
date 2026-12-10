@@ -8,7 +8,8 @@ import pytest
 from padel_app.models.Association_CoachPlayer import Association_CoachPlayer as CoachPlayer
 from padel_app.sql_db import db
 from padel_app.tests.seed_helpers import _patch_io
-from padel_app.tests.test_pad808_accept_warns_when_the_side_is_gone import _new_engine_class, _request
+from padel_app.tests.seed_helpers import _new_engine_class
+from padel_app.tests.test_pad808_accept_warns_when_the_side_is_gone import _request
 
 
 def _placement(instance, player_id):

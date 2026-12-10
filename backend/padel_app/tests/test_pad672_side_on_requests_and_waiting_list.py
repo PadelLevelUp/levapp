@@ -296,7 +296,8 @@ def test_on_a_new_engine_class_a_request_whose_side_fills_moves_through_the_engi
     the student on a side (engine-answers rule 10, engine-store rule 9)."""
     from padel_app.services.class_join_request_service import decide_join_request_service
     from padel_app.tests.seed_helpers import _patch_io
-    from padel_app.tests.test_pad808_accept_warns_when_the_side_is_gone import _new_engine_class, _request
+    from padel_app.tests.seed_helpers import _new_engine_class
+    from padel_app.tests.test_pad808_accept_warns_when_the_side_is_gone import _request
 
     _patch_io(monkeypatch)
     with app.app_context():
@@ -322,7 +323,8 @@ def test_on_a_new_engine_class_a_move_the_engine_refuses_leaves_the_request_pend
     from padel_app.services.lesson_service import enrol
     from padel_app.tests.test_effective_level_resolution import _create_coach_player
     from padel_app.tests.seed_helpers import _patch_io
-    from padel_app.tests.test_pad808_accept_warns_when_the_side_is_gone import _new_engine_class, _request
+    from padel_app.tests.seed_helpers import _new_engine_class
+    from padel_app.tests.test_pad808_accept_warns_when_the_side_is_gone import _request
 
     _patch_io(monkeypatch)
     with app.app_context():
