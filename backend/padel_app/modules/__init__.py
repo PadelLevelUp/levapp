@@ -8,6 +8,7 @@ from . import (
     admin_api,
     public_api,
     startup,
+    usage_events_api,
 )
 
 
@@ -28,6 +29,8 @@ def register_blueprints(app):
     app.register_blueprint(admin_api.bp)
     # auth.landing-page rule 10 (PAD-617): the site's demo request relay.
     app.register_blueprint(public_api.bp)
+    # client.usage-events (PAD-957): the usage-events route and the opt-out, behind a switch that is off.
+    app.register_blueprint(usage_events_api.bp)
     return True
 
 
@@ -38,6 +41,7 @@ __all__ = [
     "notifications_api",
     "notification_engine_api",
     "admin_api",
+    "usage_events_api",
     "public_api",
     "startup",
 ]

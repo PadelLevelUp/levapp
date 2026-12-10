@@ -118,6 +118,11 @@ class User(db.Model, model.Model):
     notif_block_auto_invitations = Column(
         Boolean, nullable=False, server_default="0", default=False,
     )
+    # client.usage-events rule 9 (PAD-957): the person's opt-out of usage events; their events are dropped
+    # at the route before anything is forwarded. Off by default (the owner's decision: no prompt, an opt-out).
+    usage_events_opt_out = Column(
+        Boolean, nullable=False, server_default="0", default=False,
+    )
     notif_block_manual_invitations = Column(
         Boolean, nullable=False, server_default="0", default=False,
     )
