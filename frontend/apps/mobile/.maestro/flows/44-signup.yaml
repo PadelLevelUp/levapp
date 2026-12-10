@@ -17,13 +17,19 @@ appId: com.padellevelup.app
 # The backend the debug calls hit: Maestro -e API_BASE=http://localhost:<port> for an
 # isolated backend; the shared test backend on :5001 otherwise.
 - evalScript: "${output.api = (typeof API_BASE === 'undefined' ? 'http://localhost:5001' : API_BASE)}"
-- launchApp:
-    clearState: true
+# PAD-710 (Android lane): the freshly forked app process can be killed right after a clearState
+# launch ("Destroy timeout of remove-task"), leaving the splash up; relaunch, as flow 51 does.
+# PR run 48442951745 lost 44 to it twice (shard 3 and the changed job).
+- retry:
+    maxRetries: 3
+    commands:
+      - launchApp:
+          clearState: true
+      - extendedWaitUntil:
+          visible:
+            id: "login-create-account"
+          timeout: 25000
 - evalScript: ${output.stamp = String(Date.now())}
-- extendedWaitUntil:
-    visible:
-      id: "login-create-account"
-    timeout: 25000
 
 # ── Student signup ──
 - tapOn:
