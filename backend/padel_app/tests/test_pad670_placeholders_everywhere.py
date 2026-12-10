@@ -67,21 +67,29 @@ class TestTemplateVariables:
 # ── reminder answers ───────────────────────────────────────────────────────────────────────────
 
 def _remind_and_answer(app, ids, action):
+    """The engine asks the class (the coach's "send reminders") at EVE, and the student answers (PAD-944 wave 3b:
+    the old reminder pass asks nobody on an engine class)."""
+    from padel_app.models.lesson_instances import LessonInstance
     from padel_app.models.players import Player
-    from padel_app.services.notification_service import respond_to_reminder, send_class_reminders
+    from padel_app.services.engine_entry import coach_asks_attendance
+    from padel_app.services.notification_service import respond_to_reminder
+    from padel_app.tests.seed_helpers import _on_engine
 
     with app.app_context():
+        instance = db.session.get(LessonInstance, ids["instance_id"])
+        _on_engine(instance, ids["coach_id"])
         user_id = db.session.get(Player, ids["student_id"]).user_id
         with patch(PATCHES[0]), patch(PATCHES[1]):
-            send_class_reminders(ids["instance_id"], now=EVE)
+            coach_asks_attendance(instance, {}, EVE)
             respond_to_reminder(ids["instance_id"], action, user_id, now=EVE)
         return _all_texts()
 
 
 @pytest.mark.criterion("NOTIFICATIONS-MESSAGE-TEMPLATES-1")
 def test_reminder_confirmed_renders_the_coachs_placeholders(app, monkeypatch):
-    pin_clock(monkeypatch, EVE)
+    pin_clock(monkeypatch, EVE - timedelta(days=3))     # enrolled before the request: the engine asks them (PAD-820)
     ids = _seed430(app, language="pt", lesson_type="academy", court_name="Campo 2")
+    pin_clock(monkeypatch, EVE)
     _set_templates(app, ids["coach_id"], {"reminder_confirmed": "Obrigado {name}, até {day} às {time} no {court}!"})
 
     texts = _remind_and_answer(app, ids, "yes")
@@ -91,8 +99,9 @@ def test_reminder_confirmed_renders_the_coachs_placeholders(app, monkeypatch):
 
 @pytest.mark.criterion("NOTIFICATIONS-MESSAGE-TEMPLATES-1")
 def test_reminder_declined_renders_the_coachs_placeholders(app, monkeypatch):
-    pin_clock(monkeypatch, EVE)
+    pin_clock(monkeypatch, EVE - timedelta(days=3))     # enrolled before the request: the engine asks them (PAD-820)
     ids = _seed430(app, language="pt", lesson_type="academy", court_name="Campo 2")
+    pin_clock(monkeypatch, EVE)
     _set_templates(app, ids["coach_id"], {"reminder_declined": RAW_TEMPLATE})
 
     texts = _remind_and_answer(app, ids, "no")
@@ -121,7 +130,15 @@ def test_waiting_list_offer_and_confirm_render_placeholders(app):
         "waiting_list_confirm": "Na lista {name}: {class} {weekday} {time} {court}",
     })
     with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
+        from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
+        from padel_app.tests.seed_helpers import _on_engine
+
         instance = db.session.get(LessonInstance, ids["instance_id"])
+        # On the engine (PAD-944 wave 3b) the list's yes is the engine's join: the student is the coach's.
+        db.session.add(Association_CoachPlayer(coach_id=ids["coach_id"], player_id=ids["student_id"],
+                                               level_id=instance.level_id))
+        db.session.commit()
+        _on_engine(instance, ids["coach_id"])
         user_id = db.session.get(Player, ids["student_id"]).user_id
         templates = get_or_create_config(ids["coach_id"]).get_message_templates("pt")
         _offer_waiting_list(ids["student_id"], instance, ids["coach_id"], templates, "pt")

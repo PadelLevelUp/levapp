@@ -39,6 +39,8 @@ def _manual_invite_lost_to_a_join(prefix):
 def test_a_batch_the_tick_sends_tells_the_coachs_open_class(app):
     """A later batch (the tick, a decline's follow-up) publishes `notify_sent`, on which both
     clients re-read the class, so the new invite shows without reopening it."""
+    # PAD-944 (M-17519, finding F9): red on purpose until the engine publishes notify_sent (its own PR into
+    # staging); this test then moves onto the engine's run.
     from padel_app.services.notification_service import (
         _ensure_vacancy_for_player,
         _send_batch_locked,
