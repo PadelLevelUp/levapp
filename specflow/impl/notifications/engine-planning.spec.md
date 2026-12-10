@@ -37,6 +37,8 @@ Stated as observable records; storage is the engine package's (PAD-902).
    on another session) apply their own effects at once, but none of them plans: each session they reach is
    planned once, after the whole edit is written, together with every new-engine date the edit reached
    (`lesson_service.edit_class_service`; the store's `plans` defers inside the edit, `engine_store.deferred_plans`).
+   Each date is planned in its own call, so one that fails leaves the others planned (with their outbox and
+   `classes.join-requests` NJ5), and an edit that raises still plans what its requests already wrote.
    A request outside an edit plans as rule 1 says. On prod, an edit planned each date two or three times, each a
    full plan, inside the coach's request (the case of 4 Dec 2026: nine dates, 87 s after the app gave up).
 2. **An invitation is for a student and a session (D1).** Never for a spot. One per student per
@@ -462,6 +464,13 @@ test: `backend/padel_app/tests/test_invitation_engine_planning.py` › `test_a_s
 - **Then** the planner runs exactly once for each of the class's eight future dates (the seven the edit changed, and the one before its boundary, which the edit re-plans as before), and for no other session
 - **And** after the edit each of those dates holds the same invitations, presences and exclusions as when every request planned on its own
 test: `backend/padel_app/tests/test_class_edit_plans_each_date_once.py` › `test_a_series_edit_plans_each_date_once`
+
+#### NOTIFICATIONS-ENGINE-PLANNING-50: A failing date or a failing edit leaves the rest planned (rule 1a)
+- **Given** the same class and edit as PLANNING-49
+- **When** the re-plan of one reached date raises
+- **Then** every other date the edit reached is planned once, and the edit still answers
+- **And** when the edit itself raises after its requests were applied, each date those requests reached is still planned once before the error goes up
+test: `backend/padel_app/tests/test_class_edit_plans_each_date_once.py` › `test_one_failing_date_leaves_the_others_planned` (+1 more)
 
 ### Waves
 Cross-spec order: `notifications/_overview.md`, "Engine waves".
