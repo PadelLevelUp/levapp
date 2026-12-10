@@ -73,6 +73,10 @@ approval.**
   class received every invitee with `playerId` and `playerName` (live on prod from 24 Nov 2026).
   The student's own row carries no `tierSource` and no `groupNumber` either: those are the coach's
   placement of the student (list, group), which the old path never gave a student.
+- **ND5. Who answered** (PAD-944's E2E run): a new-engine invitee row carries `answeredBy` from the engine's
+  invitation (`student`, `coach`, or null while unanswered), as rule 16's old-engine rows do, so a coach-recorded
+  answer shows "registado pelo treinador" / "recorded by the coach" on both shells. Before, the engine reader
+  sent null for every row.
 
 ### Rules
 1. Class events open `ClassDetailSheet`: participants, attendance, edit, delete, notify buttons
@@ -701,6 +705,12 @@ test: `backend/padel_app/tests/test_student_sees_only_own_invitation.py` › `te
 - **When** that student reads the class instance
 - **Then** their own row has no `tierSource` and no `groupNumber` key, while the coach's view of the same row has both keys
 test: `backend/padel_app/tests/test_student_sees_only_own_invitation.py` › `test_a_students_own_row_has_no_tier_or_group`
+
+#### CALENDAR-EVENT-DETAIL-52: A new-engine invitee row says who answered (new-engine section ND5)
+- **Given** a new-engine session with two invitees, one who answered yes themselves and one whose yes the coach recorded
+- **When** the coach reads the class
+- **Then** the first row's `answeredBy` is `student`, the second's `coach`, and an unanswered invitee's is null
+test: `backend/padel_app/tests/test_engine_invitee_answered_by.py` › `test_a_new_engine_invitee_row_says_who_answered`
 #### CALENDAR-EVENT-DETAIL-40: The confirmed count is one shared rule (rule 27)
 - **Given** a list of participants and presence rows, one listed student `present`, one who answered yes, one `absent` (and `confirmed`, as a decline writes), one unanswered, and a `present` row for a student not on the list
 - **Then** the shared helper counts 2, never more than `effectiveFilledSpotsOf` of the same lists, and 0 for no rows
