@@ -41,6 +41,7 @@
     "goBack": "Voltar atrás",
     "done": "Concluído",
     "refreshFailed": "Não foi possível atualizar",
-    "refreshFailedBody": "Verifica a ligação e puxa a lista para baixo para tentar de novo."
+    "refreshFailedBody": "Verifica a ligação e puxa a lista para baixo para tentar de novo.",
+    "listNotRefreshed": "A lista não foi atualizada: recarrega a página."
   }
 }
