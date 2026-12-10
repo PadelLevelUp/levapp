@@ -348,6 +348,12 @@ def serialize_class_instance(obj, viewer_player_id=None, occurrence_date=None) -
         from padel_app.services.engine_switch import engine_for
 
         on_new_engine = engine_for(obj) == "new"
+        if on_new_engine and is_student and viewer_player_id is not None:
+            # attendance.confirm new-engine readings (ATTENDANCE-CONFIRM-55): the engine's own test for the No
+            # this student would send now: before the cancellation cutoff and no attendance request sent yet.
+            from padel_app.services.engine_readers import engine_proactive_open
+
+            can_decline_proactively = engine_proactive_open(obj, viewer_player_id, proactive_config)
         data.update(
             {
                 "parentClassId": str(lesson.id),

@@ -195,3 +195,20 @@ def class_engine_fields(obj) -> dict:
         config = notification_config_for(coach_id)          # the request's one config read (PAD-591)
         choice = bool(config and config.waiting_list_side_choice)
     return {"engineVersion": "new" if new else "old", "waitingListSideChoice": choice}
+
+
+def engine_proactive_open(instance, player_id: int, config=None, now: datetime | None = None) -> bool:
+    """attendance.confirm new-engine readings (ATTENDANCE-CONFIRM-55): whether a No from ``player_id`` now would be
+    recorded ``proactive_decline``, by the store's own test (engine_store ``Absence``): before the cancellation
+    cutoff (later is late, ``cancelled``) and no attendance request sent to them yet (a ``reminder_attempts`` row
+    sent at or before now, a voided one included, makes it ``declined``)."""
+    from padel_app.models.reminder_attempts import ReminderAttempt
+    from padel_app.services.presence_response import cancellation_deadline_utc
+
+    now = now or utcnow_naive()
+    cutoff = cancellation_deadline_utc(instance, config)
+    if cutoff is not None and now >= cutoff:
+        return False
+    return ReminderAttempt.query.filter(
+        ReminderAttempt.lesson_instance_id == instance.id, ReminderAttempt.player_id == int(player_id),
+        ReminderAttempt.sent_at.isnot(None), ReminderAttempt.sent_at <= now).first() is None
