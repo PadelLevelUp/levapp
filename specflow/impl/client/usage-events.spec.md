@@ -83,7 +83,10 @@ event and show nothing new until the client wave (below), which ships on web and
     `usage_events` (`AUTH_RATE_LIMIT_USAGE_EVENTS`, default 60 batches a minute per IP; over it, 429). A
     body over 64 kB is refused (413) before it is read as JSON, and a batch holds at most 50 events. Nothing
     is logged of an event's body or of the keyed id: a dropped or failed batch logs only its count and the
-    reason.
+    reason. The throttle counts every batch, whether the switch is on or off: with the limiter's store set to
+    `database` (`AUTH_RATE_LIMIT_STORE`), each batch writes one row to `auth_rate_limit_hits`, pruned after an
+    hour (`utils/rate_limit.py`). No client sends a batch in wave 1, so on prod the route is never called and
+    writes nothing; the client wave brings those rows with it.
 
 ### The first set of events
 Screen views plus the key actions the ticket names. `*_started` / `*_submitted` pairs answer Q4 (started
