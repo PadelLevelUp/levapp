@@ -449,7 +449,7 @@ approval.**
 - **Then** the participants header reads "12/16 · 4 vagas", the 4 stay listed under "Não vão"
 - **And** with all 16 coming it reads "16/16 · completa"
 
-#### CALENDAR-EVENT-DETAIL-3: A student invited again shows the new invite (rules 8, 16, PAD-773)
+#### CALENDAR-EVENT-DETAIL-3: A student invited again shows the new invite (rules 8, 16, PAD-773) — retired by PAD-944 wave 3b (its only test drove the old engine's code, which is gone)
 - **Given** case 11 was invited by hand to the class's last spot, and case 12's request to join
   took it, so case 11's invite reads "Vaga preenchida" in the chat
 - **When** the class's list is read
