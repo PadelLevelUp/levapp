@@ -57,9 +57,8 @@ The new-engine tutorial (swap step 8, PAD-920), on web and iOS alike:
   `not_in_pool` one line per reason, eligibility failures in their own sentences), and, when the entry
   has a rank, "#rank" with the tier's name. Before, the web rendered that answer with the old engine's
   helper, which reads no top-level stage, so every student read "Not invited this time" (found by the
-  PAD-944 E2E run, 10 Dec 2026). iOS has no "why isn't … invited?" lookup on a new-engine class (the
-  9 Dec PAD-944 survey's parity gap); adding that screen is not this change (owner's decision pending on
-  the night's held work), so NT5's criterion is web only.
+  PAD-944 E2E run, 10 Dec 2026). iOS has the same lookup (`understand-invites-tutorial.tsx`) and had the
+  same fault; it renders the answer through the same helper and test ids (`EngineLookupVerdict`).
 
 ### Rules
 1. `tutorials` is added to the **single section registry** of each app — web `SettingsPage.tsx`
@@ -252,6 +251,12 @@ test: `frontend/packages/config/src/engine-explain.test.ts` › `[SETTINGS-TUTOR
 - **When** the coach picks that student in the lookup
 - **Then** the verdict shows the student's name, the side word and the failure's sentence, never the old "Not invited this time" headline alone
 test: `frontend/apps/web/src/components/settings/tutorials/UnderstandInvitesTutorial.lookup.test.tsx` › `[SETTINGS-TUTORIALS-18] explains a student on a new-engine class`
+
+#### SETTINGS-TUTORIALS-19: The iOS lookup explains a student on a new-engine class (new-engine section NT5)
+- **Given** a new-engine lookup answer with a `not_in_pool` entry (an eligibility failure) on the left and a `waiting` entry ranked 2 on the right
+- **When** the iOS lookup renders it
+- **Then** each entry shows its side word, the left one the failure's sentence and its level, the right one the `waiting` line and `#2`, under the student's name
+test: `frontend/apps/mobile/src/features/settings/understand-invites-lookup-new-engine.test.tsx` › `[SETTINGS-TUTORIALS-19] explains a student on a new-engine class per spot type`
 
 ### Notes
 - The Tutorials section is deliberately a registry so the next tutorial is one row and one
