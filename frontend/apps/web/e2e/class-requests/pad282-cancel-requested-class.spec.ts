@@ -126,7 +126,9 @@ test("US-PAD-282: a student can cancel a class they requested that is still virt
     const presences = (await presRes.json()) as Array<{ status: string | null; justification: string | null }>;
     expect(presences).toHaveLength(1);
     expect(presences[0].status).toBe("absent");
-    expect(presences[0].justification).toBe("justified");
+    // PAD-944: the seed's coach is on the new engine, where the engine never writes a justification:
+    // owner ruling D4 (attendance.confirm, rules for a new-engine session): the coach judges every absence.
+    expect(presences[0].justification).toBeNull();
   } finally {
     // PAD-341: remove the class until it stops re-projecting, drop any hold, and
     // delete the request itself — removing the class leaves it `accepted`.

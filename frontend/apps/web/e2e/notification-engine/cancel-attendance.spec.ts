@@ -102,7 +102,9 @@ test("US-CANCEL-02: cancelling reverts presence to not-attending and frees the s
   // the student marked absent + justified (the same signal a decline produces),
   // which is what frees the spot for the invitation engine.
   expect(studentPresence.status).toBe("absent");
-  expect(studentPresence.justification).toBe("justified");
+  // PAD-944: the seed's coach is on the new engine, where the engine never writes a justification:
+  // owner ruling D4 (attendance.confirm, rules for a new-engine session): the coach judges every absence.
+  expect(studentPresence.justification).toBeNull();
 });
 
 // ---------------------------------------------------------------------------
