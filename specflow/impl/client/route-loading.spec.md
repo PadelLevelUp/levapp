@@ -83,8 +83,8 @@ budget holds the gain.
    **330 kB**, and fails if any single JS chunk exceeds 500 kB raw. CI runs build + check on every
    PR that touches `frontend/`. (300 kB until PAD-406: React 19 added ~15 kB to an entry the
    PAD-656 site had brought to ~288 kB; the owner raised the budget rather than trim the entry.
-   320 kB until PAD-512: react-dom 19.3 adds about 10.5 kB; provisional until the owner decides
-   between 330 kB and a trim.)
+   320 kB until PAD-512: react-dom 19.3 adds about 10.5 kB; the owner chose 330 kB over a trim
+   on 2026-12-10.)
 9. **A chunk that fails twice shows an error screen, not a blank page.** An error boundary above
    the routes catches the rethrow of rule 4 and renders a screen with a reload action.
 
