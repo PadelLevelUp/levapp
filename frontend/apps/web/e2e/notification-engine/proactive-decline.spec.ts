@@ -22,6 +22,7 @@
  * original config afterwards — the seed DB is shared with every other spec.
  */
 
+import { engineTick } from "../helpers/engine";
 import { test, expect, type Page, type APIRequestContext } from "@playwright/test";
 import { loginAsStudent } from "../helpers/auth";
 import { openCalendar } from "../helpers/navigation";
@@ -174,7 +175,9 @@ test("US-73-01: declining before the reminder instant is classified proactive an
     const presence = await presenceForStudent(request, coachT);
     expect(presence).toBeDefined();
     expect(presence.status).toBe("absent");
-    expect(presence.justification).toBe("justified");
+    // PAD-944: the seed's coach is on the new engine, which never writes a justification (owner ruling D4,
+    // attendance.confirm's rules for a new-engine session): the coach judges the absence.
+    expect(presence.justification).toBeNull();
     expect(presence.lateCancellation).toBe(false);
   } finally {
     await restoreReminderTiming(request, coachT, previous);
@@ -324,11 +327,9 @@ test("US-73-04: a proactive decline frees the spot immediately without inviting 
     const afterJson = await after.json();
     expect((afterJson.invitations ?? []).length).toBe(invitesBefore);
 
-    // Even an explicit engine tick must not jump the gun.
-    await request.post(`${API_BASE}/notify/process_rounds`, {
-      headers: { Authorization: `Bearer ${coachT}` },
-      data: {},
-    });
+    // Even an explicit engine run must not jump the gun (PAD-944: the new engine's run; the old
+    // process_rounds tick is retired).
+    engineTick();
     const afterTick = await request.post(
       `${API_BASE}/class_instance?model=LessonInstance&id=${INSTANCE_ID}`,
       { headers: { Authorization: `Bearer ${coachT}` }, data: {} },
