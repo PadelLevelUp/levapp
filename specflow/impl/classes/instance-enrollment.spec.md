@@ -229,6 +229,15 @@ three separate fields on it. Decision record:
     add them back by hand. An add that goes
     through to a new-engine session is a placement: the student's other open
     invitations at that hour close, as for any placement (`notifications.engine-answers` rule 10).
+15a. **A "this and future" removal also keeps the engine from inviting the student back to the dates it
+    reached (class-edit defect, case of 4 and 6 Dec 2026).** When a series edit (`scope: "future"`) removes a
+    student, every materialised new-engine occurrence the edit reaches (`_edit_future_instances_for_lesson`:
+    not ended, not cancelled, from the boundary on) loses the student's presence as today and also gets
+    `CoachExcludes(student)` for that session, as rule 15's one-date removal does. On those dates the coach
+    took the student out; the engine must not fill the freed seat by inviting them straight back. A validated
+    presence the series pass keeps (PAD-515) is not excluded. The coach can still add them back by hand. Dates
+    not yet materialised are not changed by this rule (open question below). An old-engine occurrence sends
+    nothing to the engine.
 
 ### Acceptance Criteria
 
@@ -503,6 +512,20 @@ test: `backend/padel_app/tests/test_pad928_removed_from_class.py` › `test_a_fa
 - **And** a player whose side for this class was set to `right` by the coach (rule 13) with `assignedSide` `right` reads "Dir" as before
 test: `frontend/packages/config/src/participant-groups.test.ts` › `[CLASSES-INSTANCE-ENROLLMENT-42] a one-sided player on the other side reads side → other side` (+2 more)
 
+#### CLASSES-INSTANCE-ENROLLMENT-43: A "this and future" removal excludes the student from the materialised new-engine dates it reached (rule 15a)
+- **Given** a recurring class whose next two occurrences are materialised new-engine sessions with the same regular on both, and the class's automatic invitations on
+- **When** the coach sends the class edit for the first occurrence with `scope: "future"` and `removePlayers: [regular]`
+- **Then** the regular is off the series roster and has no presence on either occurrence, and each of the two sessions holds a coach exclusion for them
+- **And** the engine's re-plan after the edit and its next run invite another student for the freed seat, and never the removed regular
+test: `backend/padel_app/tests/test_class_edit_series_removal_excludes.py` › `test_a_series_removal_excludes_the_student_from_the_dates_it_reached`
+
+### Today (class-edit defect, rule 15a)
+- `edit_lesson_instance_helper(..., series=True)` (`backend/padel_app/services/lesson_service.py`, the
+  `remove_player_ids` loop) deletes the presence but calls `engine_entry.coach_excludes` only `if not series`;
+  the one-date path (rule 15, CLASSES-INSTANCE-ENROLLMENT-35) calls it. On prod, 4 Dec 2026, a series removal of
+  player 1294 (notice 10:34) was followed by the engine inviting him to occurrence 887 on 5 Dec 23:03; on 6 Dec a
+  series removal of player 1319 (notice 17:28:51) was followed by an invitation to 887 at 17:29:10, accepted 17:29:40.
+
 ### Today (PAD-928)
 - Coach removal from one date: `backend/padel_app/services/lesson_service.py` `_edit_class_service` (`payload["remove_player_ids"]`
   about line 1789; scope `single` → `edit_lesson_instance_helper` or, for a virtual occurrence, `create_lesson_instance_helper`
@@ -518,6 +541,8 @@ test: `frontend/packages/config/src/participant-groups.test.ts` › `[CLASSES-IN
 1. -36 … -41 with `classes.enrollment` -1 … -3: a `notify_student_removed(coach, player, source, key)` helper in
    `system_messages.py`, called from the single path and the series path in `lesson_service.py`, and `backend/padel_app/tests/test_pad928_removed_from_class.py`.
    Depends on `notifications.message-templates` wave 1 (the keys).
+2. -43 (rule 15a, class-edit defect): the series branch of `lesson_service.edit_lesson_instance_helper`;
+   `backend/padel_app/tests/test_class_edit_series_removal_excludes.py`. Backend only.
 
 ### Notes
 - Phase 2 shipped as PAD-301 (migration `9812c5f388fc`): `player_in_lesson_instance` dropped, the
@@ -527,6 +552,11 @@ test: `frontend/packages/config/src/participant-groups.test.ts` › `[CLASSES-IN
 - Rule numbers assigned by Session H on 2026-09-11, unconfirmed by the coordinator.
 
 ### Open questions
+- **A "this and future" removal and the dates not yet materialised (rule 15a; for the owner).** Rule 15a excludes the
+  student from the materialised dates the edit reached. On later dates the removed student is no longer a regular and
+  the engine may invite them as a fill like any other student (on prod, player 1294 after the 25 Nov move off lesson
+  151). Should a series removal also keep them out of later dates of that class? Options: (a) no, as built; (b) yes,
+  an exclusion carried to each later date when it is materialised. Not built until decided.
 - **The student's own row stays `both`-only for a one-sided player placed on the other side (PAD-819, agent 3,
   engine stream; the lead can reverse it).** The ticket asks for the coach's list. The student was told the side
   in the invitation (D11), and their own row has no side line today for a one-sided player.

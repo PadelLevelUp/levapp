@@ -192,6 +192,17 @@ stored record — the visitor's cookie choice, in localStorage key `levapp.cooki
     step asserts a score, so this rule has no acceptance criterion. Local Lighthouse runs are not the
     ruler: they apply a heavier CPU slowdown (4x against PSI's 1.2x) and serve HTTP/1.1, and read about
     71 on the same code.
+22. **The frame and the audience page paint together (PAD-955).** On a first visit to `/`, the site
+    frame (header, consent banner, footer) and the URL's audience page (rule 4) reach the screen in
+    the same commit: `SitePage`'s chunk is not handed to React until the URL's audience page chunk has
+    loaded too, and `SitePage` renders that loaded page without suspending, so the empty placeholder
+    of rule 3 never paints on the first visit. Why: on 8 Dec, 3 of 7 PageSpeed Insights captures of the
+    live page read under 95, with LCP 3.5 s against FCP 1.1 s and the hero heading as the element, so
+    something painted before the hero. When the audience chunk is late (reproduced by delaying it in
+    Linux Chromium; that this is PSI's trigger is inferred, not observed), the frame paints first and
+    the hero's heading becomes a second, later largest paint. Switching
+    audience afterwards is unchanged (rule 3). Web only, like the whole site (rule 2): the iOS app has
+    no public front page.
 
 ### Acceptance Criteria
 
@@ -427,6 +438,13 @@ test: `frontend/apps/web/src/site/mockups/CalendarMockup.test.tsx` › `is an im
 - **Then** the page is painted light, and the app's own theme returns when the site is left
 - **And** the burger menu holds the three section links, "Entrar" and the demo button, and closes after a link is chosen
 test: `frontend/apps/web/src/site/SiteFrame.theme.test.tsx` › `paints <html> light under a dark system theme while the site is mounted, and lets go after` (+1 more)
+
+#### AUTH-LANDING-PAGE-35: The first paint of the site carries the audience page, never the placeholder (rule 22)
+- **Given** a visitor with no session opening `/` (with or without `?para=`)
+- **When** the site page's chunk has loaded
+- **Then** the URL's audience page chunk has loaded too, and the first render of the site holds that page's hero, not the empty loading placeholder
+- **And** choosing another audience later still keeps the current page on screen until the next one is in (rule 3)
+test: `frontend/apps/web/src/site/SitePage.test.tsx` › `renders the URL's audience page in the first commit, never the loading placeholder` (+2 more)
 
 ### Open questions
 - Which ruler reads rule 21's 90? — decision (the orchestrator, 2026-12-02, under an assumption):
