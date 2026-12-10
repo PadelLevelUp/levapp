@@ -14,10 +14,7 @@ from padel_app.services.lesson_service import get_or_materialize_instance
 from padel_app.services.notification_service import (
     get_config_dict,
     update_config,
-    send_class_reminders,
     already_invited_players,
-    send_manual_notifications,
-    ClassStartedError,
     class_has_started,
     trigger_invitations,
     process_invitation_batches,
@@ -346,11 +343,8 @@ def manual_notify():
     blocked = list(blocked_by_id.values())
     if on_new_engine:
         return _engine_manual(instance, [p for p in player_ids if p not in blocked_by_id], blocked)
-    try:
-        events = send_manual_notifications(instance.id, player_ids, coach.id)
-    except ClassStartedError:  # the start came while the lists above were worked out
-        return _class_started()
-    return jsonify({"sent": len(events), "blocked": blocked})
+    # notifications.config rule 18 (PAD-944 3b): a class with no engine session gets the started answer.
+    return _class_started()
 
 
 def _engine_manual(instance, player_ids, blocked):
@@ -405,16 +399,8 @@ def send_reminders():
 
     if engine_for(instance) == "new":       # class-reminders-manual rule 5: the engine asks
         return _engine_send_reminders(instance)
-    result = send_class_reminders(instance.id)
-    # PAD-107 + PAD-112: report what the service actually sent. This used to
-    # return ``len(instance.players_relations)`` — the enrolment count — which
-    # lied whenever a student had already responded, had hit their reminder cap,
-    # is unavailable for this slot (PAD-107), or blocked all notifications
-    # (PAD-112). ``blocked`` names them so the short count is explainable.
-    return jsonify({
-        "sent": result.get("sent", 0),
-        "blocked": result.get("blocked", []),
-    })
+    # notifications.config rule 18 (PAD-944 3b): a class with no engine session sends nothing.
+    return jsonify({"sent": 0, "blocked": []})
 
 
 def _engine_send_reminders(instance):
