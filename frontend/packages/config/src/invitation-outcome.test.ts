@@ -10,6 +10,7 @@ import {
   pendingInviteCount,
   outcomeAfterCoachAction,
   outcomeAfterResponse,
+  invitationLiveAction,
   statusForOutcome,
 } from "./invitation-outcome";
 import { localeT } from "./testkit/locale-t";
@@ -36,6 +37,10 @@ describe("PAD-548 invitee outcomes (calendar.event-detail rules 16–18)", () =>
     expect(outcomeAfterResponse("no")).toBe("declined");
     expect(outcomeAfterResponse("spot_filled")).toBe("spot_filled");
     expect(outcomeAfterResponse("withdrawn")).toBe("withdrawn");
+    // calendar.event-detail ND6: the engine's transitions.
+    expect(outcomeAfterResponse("sorry")).toBe("sorry");
+    expect(outcomeAfterResponse("closed_same_hour")).toBe("closed_same_hour");
+    expect(outcomeAfterResponse("reopened")).toBe("pending");
     expect(outcomeAfterResponse("something_new")).toBeNull();
   });
 
@@ -133,5 +138,30 @@ describe("engineInvitationId (invitations NB6)", () => {
   it("[NOTIFICATIONS-INVITATIONS-133] answers a new-engine row by invitationId, an older server's row by its id", () => {
     expect(engineInvitationId({ id: -7, invitationId: 7 })).toBe(7);
     expect(engineInvitationId({ id: 7 })).toBe(7);
+  });
+});
+
+describe("invitationLiveAction (calendar.event-detail ND6, PAD-773)", () => {
+  const sent = (id: unknown) => ({ type: "notify_sent", payload: { lessonInstanceId: id, count: 2, type: "auto" } });
+  const answered = (id: unknown, row: number) => ({
+    type: "notification_responded",
+    payload: { lessonInstanceId: id, notificationEventId: row, response: "yes" },
+  });
+
+  it("[CALENDAR-EVENT-DETAIL-55] a send or an answer acts only for the open class", () => {
+    expect(invitationLiveAction(sent(7), 7, [])).toBe("refetch_and_open");
+    expect(invitationLiveAction(sent("7"), 7, [])).toBe("refetch_and_open");
+    expect(invitationLiveAction(sent(8), 7, [])).toBeNull();
+    expect(invitationLiveAction(sent(7), null, [])).toBeNull();
+    expect(invitationLiveAction(answered(7, -31), 7, [-30, -31])).toBe("patch");
+    expect(invitationLiveAction(answered(7, -32), 7, [-30, -31])).toBe("refetch");
+    expect(invitationLiveAction(answered(8, -40), 7, [-30, -31])).toBeNull();
+    expect(invitationLiveAction(answered(8, -40), null, [])).toBeNull();
+  });
+
+  it("[CALENDAR-EVENT-DETAIL-55] ignores other events and empty ones", () => {
+    expect(invitationLiveAction({ type: "presence_changed", payload: { lessonInstanceId: 7 } }, 7, [])).toBeNull();
+    expect(invitationLiveAction(null, 7, [])).toBeNull();
+    expect(invitationLiveAction({ type: "notify_sent" }, 7, [])).toBeNull();
   });
 });
