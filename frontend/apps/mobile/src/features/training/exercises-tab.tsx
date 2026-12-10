@@ -7,6 +7,7 @@ import {
 } from "@levelup/hooks";
 import type { Exercise, ExercisePayload } from "@levelup/types";
 import { DIFFICULTY_OPTIONS, EXERCISE_TYPE_OPTIONS } from "@levelup/types";
+import type { TFunction } from "i18next";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, View } from "react-native";
@@ -38,22 +39,19 @@ import { Text } from "@/components/ui/text";
 import { toast } from "@/components/ui/toast";
 import { ExerciseForm } from "./exercise-form";
 import { ExerciseThumbnail } from "./board/exercise-thumbnail";
+import { exerciseDifficultyLabel, exerciseTypeLabel } from "./exercise-labels";
 
-function typeLabelOf(exercise: Exercise): string {
+// TRAINING-EXERCISES-9: the card's badges through the web's keys; a custom exercise keeps its own type name.
+function typeLabelOf(t: TFunction, exercise: Exercise): string {
   if (exercise.type === "custom" && exercise.customType) {
     return exercise.customType;
   }
-  return (
-    EXERCISE_TYPE_OPTIONS.find((o) => o.value === exercise.type)?.label ??
-    exercise.type
-  );
+  return exerciseTypeLabel(t, exercise.type);
 }
 
-function difficultyLabelOf(exercise: Exercise): string {
-  const option = DIFFICULTY_OPTIONS.find(
-    (o) => o.value === exercise.difficulty
-  );
-  return option ? `${option.value} · ${option.label}` : String(exercise.difficulty);
+function difficultyLabelOf(t: TFunction, exercise: Exercise): string {
+  const label = exerciseDifficultyLabel(t, exercise.difficulty);
+  return label === String(exercise.difficulty) ? label : `${exercise.difficulty} · ${label}`;
 }
 
 function ListSkeleton() {
@@ -335,10 +333,10 @@ export function ExercisesTab() {
               ) : null}
               <View className="flex-row gap-2">
                 <Badge variant="secondary">
-                  <Text>{typeLabelOf(item)}</Text>
+                  <Text>{typeLabelOf(t, item)}</Text>
                 </Badge>
                 <Badge variant="outline">
-                  <Text>{difficultyLabelOf(item)}</Text>
+                  <Text>{difficultyLabelOf(t, item)}</Text>
                 </Badge>
               </View>
             </Pressable>
