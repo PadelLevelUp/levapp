@@ -24,59 +24,10 @@ def _instance(instance_id):
     return db.session.get(LessonInstance, instance_id)
 
 
-def _event_for(instance_id, player_id):
-    from padel_app.models.notification_event import NotificationEvent
-
-    return (NotificationEvent.query.filter_by(lesson_instance_id=instance_id, player_id=player_id)
-            .order_by(NotificationEvent.id.desc()).first())
-
-
 def _user(player_id):
     from padel_app.models.players import Player
 
     return Player.query.get(player_id).user_id
-
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-62")
-def test_item_4_a_losing_students_repeated_yes_sends_nothing_more(app, monkeypatch):
-    """Two students asked for one spot; A takes it. B's "yes" is told the spot is filled (since PAD-621
-    the bubble offers the list; no offer message). B's second "yes" must send nothing: no second
-    "spot filled", no waiting-list offer."""
-    from padel_app.models import Message
-    from padel_app.services.notification_service import respond_to_notification, trigger_invitations
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, (a, b) = _seed(enrolled=0, candidates=2, max_players=1)
-        trigger_invitations(_instance(instance_id), coach_id, now=NOW)
-        respond_to_notification(_event_for(instance_id, a).id, "yes", _user(a), now=NOW + timedelta(minutes=1))
-        first = respond_to_notification(_event_for(instance_id, b).id, "yes", _user(b), now=NOW + timedelta(minutes=2))
-        assert first["action"] == "spot_filled_waiting_list_offered"
-        messages = Message.query.count()
-
-        second = respond_to_notification(_event_for(instance_id, b).id, "yes", _user(b), now=NOW + timedelta(minutes=3))
-        assert second["action"] == "spot_filled_waiting_list_offered"
-        assert Message.query.count() == messages
-
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-62")
-def test_item_2_the_coach_recording_yes_twice_keeps_the_invitation_confirmed(app, monkeypatch):
-    """The coach records a student's "yes" (rule 9), then records it again (double click, retry):
-    the student keeps the spot and the invitation stays confirmed."""
-    from padel_app.services.notification_service import coach_respond_to_notification, trigger_invitations
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, (a, _b) = _seed(enrolled=0, candidates=2, max_players=1)
-        trigger_invitations(_instance(instance_id), coach_id, now=NOW)
-        event_id = _event_for(instance_id, a).id
-        assert coach_respond_to_notification(event_id, "yes", coach_id, now=NOW + timedelta(minutes=1))["action"] == "confirmed"
-        again = coach_respond_to_notification(event_id, "yes", coach_id, now=NOW + timedelta(minutes=2))
-        assert again["action"] == "confirmed"
-        assert _event_for(instance_id, a).status == "confirmed"
-        assert a in _instance(instance_id).enrolled_player_ids
 
 
 def _failing_second_send(monkeypatch):
@@ -169,52 +120,6 @@ def test_item_9_a_batch_the_daily_limit_skipped_entirely_is_not_counted(app, mon
         assert Vacancy.query.one().last_activity_at is None
 
 
-@pytest.mark.skipif(
-    __import__("os").getenv("LEVAPP_TEST_DB", "sqlite").strip().lower() != "postgres",
-    reason="a lock is only visible with two real connections",
-)
-def test_item_3_two_declines_at_once_invite_two_different_students(app, monkeypatch):
-    """Two students asked for one spot decline at the same moment. Each decline invites the next
-    student; the two follow-ups must not both pick the same one (forced: both reach the follow-up
-    before either sends)."""
-    import threading
-
-    from padel_app.services import notification_service as ns
-    from padel_app.services.notification_service import respond_to_notification, trigger_invitations
-    from padel_app.tests.helpers import pin_clock
-    from padel_app.tests.test_pad493_starts_and_pacing import _race
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, (a, b, c, d) = _seed(enrolled=0, candidates=4, max_players=1, max_sim=2)
-        trigger_invitations(_instance(instance_id), coach_id, now=NOW)
-        asked = sorted(p for _, p in _live_events(instance_id))
-        assert asked == sorted([a, b])
-        events = {p: (_event_for(instance_id, p).id, _user(p)) for p in (a, b)}
-
-    real = ns._send_next_on_decline
-    gate = threading.Barrier(2)
-
-    def gated(*args, **kwargs):
-        try:
-            gate.wait(timeout=1.5)
-        except threading.BrokenBarrierError:
-            pass
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(ns, "_send_next_on_decline", gated)
-
-    def decline(p):
-        event_id, user_id = events[p]
-        return lambda: respond_to_notification(event_id, "no", user_id, now=NOW + timedelta(minutes=1))
-
-    with _io():
-        _race(app, [decline(a), decline(b)])
-    with app.app_context():
-        live = [p for _, p in _live_events(instance_id)]
-        assert sorted(live) == sorted([c, d])
-
-
 def test_item_11_the_server_keeps_max_inactive_time_at_15_minutes_or_more(app):
     """notifications.config rule 14: the clients bound maxInactiveTime to 15–1440; a config saved
     by any other caller is clamped to the same floor, so the timer can never act on a start that is
@@ -227,62 +132,6 @@ def test_item_11_the_server_keeps_max_inactive_time_at_15_minutes_or_more(app):
         assert cfg.get_restrictions()["maxInactiveTime"] == {"enabled": True, "value": 15}
         cfg.restrictions = {"maxInactiveTime": {"enabled": True, "value": 45}}
         assert cfg.get_restrictions()["maxInactiveTime"]["value"] == 45
-
-
-@pytest.mark.skipif(
-    __import__("os").getenv("LEVAPP_TEST_DB", "sqlite").strip().lower() != "postgres",
-    reason="a lock is only visible with two real connections",
-)
-def test_item_3a_a_tick_and_a_decline_follow_up_on_one_spot_invite_different_students(app, monkeypatch):
-    """PAD-495 item 3(a): the tick's next batch and a decline's follow-up, on the SAME spot at the same
-    moment, must not both pick the same student (forced: both enter the batch before either sends).
-    Across two spots of a class this is PAD-509."""
-    import threading
-
-    from padel_app.services import notification_service as ns
-    from padel_app.services.notification_service import (
-        process_invitation_batches,
-        respond_to_notification,
-        trigger_invitations,
-    )
-    from padel_app.tests.helpers import pin_clock
-    from padel_app.tests.test_pad493_starts_and_pacing import _race
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, (a, b, c, d) = _seed(enrolled=0, candidates=4, max_players=1, max_sim=2)
-        trigger_invitations(_instance(instance_id), coach_id, now=NOW)
-        assert sorted(p for _, p in _live_events(instance_id)) == sorted([a, b])
-        event_a, user_a = _event_for(instance_id, a).id, _user(a)
-
-    later = pin_clock(monkeypatch, NOW + timedelta(minutes=121))   # past maxInactiveTime: the tick sends
-    # Forced (#526 review): each sender pauses right after its under-lock re-check of its FIRST
-    # student, before it inserts, until the other has reached the same point. With the per-student
-    # lock the second is still waiting on the lock, so the pause times out and they go one after
-    # the other; without it both pass the re-check for the same student and both insert.
-    real = ns._still_invitable
-    gate = threading.Barrier(2)
-    seen = threading.local()
-
-    def gated(*args, **kwargs):
-        result = real(*args, **kwargs)
-        if not getattr(seen, "done", False):
-            seen.done = True
-            try:
-                gate.wait(timeout=1.5)
-            except threading.BrokenBarrierError:
-                pass
-        return result
-
-    monkeypatch.setattr(ns, "_still_invitable", gated)
-    with _io():
-        _race(app, [
-            lambda: respond_to_notification(event_a, "no", user_a, now=later),
-            lambda: process_invitation_batches(now=later),
-        ])
-    with app.app_context():
-        live = [p for _, p in _live_events(instance_id)]
-        assert len(live) == len(set(live)), f"a student holds two invitations for one spot: {live}"
 
 
 # ── #526 review items 2, 3, 7: the batch re-decides each student under the lock ──────────────

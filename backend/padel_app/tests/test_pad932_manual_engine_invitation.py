@@ -231,39 +231,6 @@ def test_a_manual_reopen_of_no_invitation_is_a_conflict(app):
                                  NOW + timedelta(minutes=30), manual=True)])
 
 
-@pytest.mark.criterion("NOTIFICATIONS-MANUAL-15")
-def test_an_old_invitations_yes_on_a_new_engine_class_tells_the_engine(app):
-    from padel_app.models import NotificationEvent
-    from padel_app.models.coaches import Coach
-    from padel_app.models.players import Player
-    from padel_app.services.notification_service import _send_system_message, respond_to_notification
-
-    store, (s, other), (_, student) = _seed(app, starts=(START, START), players=2, side="right", capacity=2)
-    level = store.snapshot(other).level
-    with store.unit((other,)):
-        store.apply([fx.Invited(other, NOW, student, frozenset({SpotType("R", level)}), None, 0,
-                                NOW + timedelta(minutes=30))])
-    coach_id = store.coach_of(s)
-    event = NotificationEvent(coach_id=coach_id, lesson_instance_id=int(s), player_id=int(student),
-                              type="manual", round_number=1, status="sent")
-    db.session.add(event)
-    db.session.flush()
-    user_id = db.session.get(Player, int(student)).user_id
-    msg = _send_system_message(db.session.get(Coach, coach_id).user_id, user_id, "Vens?",
-                               message_type="notification_invite", push=False,
-                               msg_metadata={"notificationEventId": event.id, "lessonInstanceId": int(s),
-                                             "responded": False})
-    event.message_id = msg.id
-    db.session.commit()
-
-    respond_to_notification(event.id, "yes", user_id)
-
-    from padel_app.models.presences import Presence
-    assert Presence.query.filter_by(lesson_instance_id=int(s), player_id=int(student)).one() is not None
-    elsewhere = _row(other, student)
-    assert (elsewhere.closed_reason, elsewhere.closed_at is not None) == ("same_hour", True)
-
-
 @pytest.mark.criterion("NOTIFICATIONS-MANUAL-13")
 def test_a_counting_engine_invitation_is_not_invited_twice_by_hand(app, client):
     """Rule 9 on a new-engine class (NM1): the student holding a counting engine invitation is named,

@@ -394,10 +394,9 @@ class TodayAdapter:
             raise Unsupported("coach_sets mid-scenario is not mapped onto today's config yet")
         inst_id = self.instances[cls]
         if event in ("accepts", "declines"):
-            ev = self._live_event(who, cls)
-            if ev is None:
-                raise HTTPException(description=f"{who} has no open invitation")
-            ns.respond_to_notification(ev.id, "yes" if event == "accepts" else "no", self.uid[who], now=now)
+            # PAD-944 wave 4 (notifications.invitations NB8): the old engine's answer path is gone; an old
+            # invitation's answer is "expired" and changes nothing. Use INVITATION_ENGINE=app for answers.
+            raise Unsupported("the old engine's answer path is gone (PAD-944 wave 4)")
         elif event == "confirms":
             targets = ([p.id for p in self.sc.regulars(cls) if p.id in self.holding.get(cls, set())]
                        if who == "regulars" else [who])

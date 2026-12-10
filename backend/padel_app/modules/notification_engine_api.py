@@ -12,7 +12,6 @@ from padel_app.modules.frontend_api import (
 from padel_app.utils.dates import utc_to_wall_naive, utcnow_naive
 from padel_app.services.lesson_service import get_or_materialize_instance
 from padel_app.services.notification_service import (
-    withdraw_invitation,
     get_config_dict,
     update_config,
     send_class_reminders,
@@ -25,11 +24,9 @@ from padel_app.services.notification_service import (
     get_notification_activity,
     get_notification_groups,
     get_waiting_list,
-    respond_to_notification,
     respond_to_reminder,
     cancel_attendance,
     respond_to_waiting_list,
-    coach_respond_to_notification,
     get_standing_waiting_list,
     InvalidStandingEndError,
     add_standing_waiting_list_entry,
@@ -534,6 +531,11 @@ def activity():
     return jsonify(items)
 
 
+# notifications.invitations NB8 (PAD-944 wave 4): what the answer and withdrawal routes say for a positive id, an
+# invitation of the old engine (a NotificationEvent). The old builds read "expired" as a closed invitation.
+OLD_ENGINE_ANSWER = {"action": "expired"}
+
+
 @bp.post("/respond")
 @jwt_required()
 def respond():
@@ -553,9 +555,9 @@ def respond():
         from padel_app.services.engine_entry import respond_as_old_client
 
         return jsonify(respond_as_old_client(-notification_event_id, data.get("action"), user_id))
-    action = data.get("action")  # "yes" | "no"
-    result = respond_to_notification(notification_event_id, action, user_id)
-    return jsonify(result)
+    # notifications.invitations NB8 (PAD-944 wave 4): the old engine is gone; a positive id is an old
+    # invitation, closed for good. Nothing is written.
+    return jsonify(OLD_ENGINE_ANSWER)
 
 
 @bp.post("/respond_reminder")
@@ -704,9 +706,7 @@ def coach_respond():
 
         return jsonify(respond_as_old_client(-notification_event_id, data.get("action"), int(get_jwt_identity()),
                                              coach_id=coach.id))
-    action = data.get("action")  # "yes" | "no"
-    result = coach_respond_to_notification(notification_event_id, action, coach.id)
-    return jsonify(result)
+    return jsonify(OLD_ENGINE_ANSWER)  # notifications.invitations NB8: an old invitation, closed for good
 
 
 @bp.delete("/invitations/<int(signed=True):event_id>")
@@ -719,7 +719,7 @@ def withdraw_invitation_route(event_id: int):
         from padel_app.services.engine_entry import withdraw_by_coach
 
         return jsonify(withdraw_by_coach(abs(event_id), coach.id))
-    return jsonify(withdraw_invitation(event_id, coach.id))
+    return jsonify(OLD_ENGINE_ANSWER)  # notifications.invitations NB8: an old invitation, nothing to withdraw
 
 
 @bp.post("/approval/respond")

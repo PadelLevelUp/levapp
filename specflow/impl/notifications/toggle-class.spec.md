@@ -99,7 +99,7 @@ Toggle notification engine on/off for a specific class.
 - **When** the coach sets `autoInvites` `false` on that date and the sweep runs past `maxInactiveTime`
 - **Then** no further batch is sent for the vacancy
 
-#### NOTIFICATIONS-TOGGLE-CLASS-5: A decline doesn't invite the next student when automatic invitations are off (PAD-429)
+#### NOTIFICATIONS-TOGGLE-CLASS-5: A decline doesn't invite the next student when automatic invitations are off (PAD-429) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** an academy class with one invitation out (`maxSimultaneous` 1) and a second eligible student, and `autoInvites` then set to `false` on that date
 - **When** the invited student declines
 - **Then** no invitation is sent to the second student

@@ -65,27 +65,6 @@ def test_capacity_counts_presences_and_a_decline_frees_the_spot(app):
 
 # ── criterion: the vacancy fill path enrols once ──
 
-@pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-10")
-def test_the_fill_path_enrols_once_with_source_fill(app):
-    from padel_app.models import LessonInstance, NotificationEvent, Presence
-    from padel_app.services.notification_service import respond_to_notification, trigger_invitations
-    from padel_app.tests.test_pad261_one_winner import _world
-
-    coach_id, instance_id, players = _world(app)
-    with app.app_context():
-        with patch(PATCHES[0]), patch(PATCHES[1]):
-            trigger_invitations(db.session.get(LessonInstance, instance_id), coach_id)
-        event = NotificationEvent.query.filter_by(lesson_instance_id=instance_id, status="sent").first()
-        user_id = next(u for p, u in players if p == event.player_id)
-        with patch(PATCHES[0]), patch(PATCHES[1]):
-            respond_to_notification(event.id, "yes", user_id)
-            respond_to_notification(event.id, "yes", user_id)
-        rows = Presence.query.filter_by(lesson_instance_id=instance_id, player_id=event.player_id).all()
-        assert len(rows) == 1
-        assert rows[0].enrolment_source == "fill"
-        assert rows[0].confirmed is True
-        assert db.session.get(LessonInstance, instance_id).effective_filled_spots == 1
-
 
 # ── criterion: an answer from a removed player creates nothing (rule 7) ──
 

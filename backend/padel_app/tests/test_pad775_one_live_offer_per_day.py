@@ -141,26 +141,6 @@ def test_the_student_is_eligible_again_once_that_invitation_ends(app, monkeypatc
         assert _stage(instance_id, coach_id, others[0]) not in ("pending_invite_same_day",)
 
 
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-83")
-def test_a_yes_withdraws_the_same_day_invitations_and_that_is_not_a_no(app, monkeypatch):
-    from padel_app.models import Message
-    from padel_app.models.notification_event import NotificationEvent
-    from padel_app.models.players import Player
-    from padel_app.services.notification_service import respond_to_notification
-
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
-        instance_id, coach_id, others = _class_a(monkeypatch)
-        _start(instance_id, coach_id)  # others[0] is invited to class A first
-        mine = NotificationEvent.query.filter_by(lesson_instance_id=instance_id, player_id=others[0]).one()
-        other = _class_b(others[0])  # then coach B invites them by hand (not blocked)
-
-        respond_to_notification(mine.id, "yes", Player.query.get(others[0]).user_id, now=NOW)
-
-        db.session.refresh(other)
-        assert (other.status, other.retired_reason, other.answer) == ("expired", "booked_same_day", None)
-        assert Message.query.get(other.message_id).msg_metadata["response"] == "booked_same_day"
-
-
 @pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-84")
 def test_with_rule_6e_off_a_live_invitation_that_day_does_not_block(app, monkeypatch):
     with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
@@ -169,24 +149,6 @@ def test_with_rule_6e_off_a_live_invitation_that_day_does_not_block(app, monkeyp
 
         _start(instance_id, coach_id)
         assert others[0] in _invited(instance_id)
-
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-84")
-def test_with_rule_6e_off_for_the_other_class_a_yes_leaves_its_invitation_live(app, monkeypatch):
-    from padel_app.models.notification_event import NotificationEvent
-    from padel_app.models.players import Player
-    from padel_app.services.notification_service import respond_to_notification
-
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
-        instance_id, coach_id, others = _class_a(monkeypatch)
-        _start(instance_id, coach_id)
-        mine = NotificationEvent.query.filter_by(lesson_instance_id=instance_id, player_id=others[0]).one()
-        other = _class_b(others[0], same_day_rule=False)
-
-        respond_to_notification(mine.id, "yes", Player.query.get(others[0]).user_id, now=NOW)
-
-        db.session.refresh(other)
-        assert (other.status, other.retired_reason) == ("sent", None)
 
 
 @pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-85")

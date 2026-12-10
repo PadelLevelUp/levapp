@@ -289,7 +289,7 @@ three separate fields on it. Decision record:
 - **When** Carol declines her reminder
 - **Then** `effective_filled_spots` is 1 and the join-request "is full" check says not full
 
-#### CLASSES-INSTANCE-ENROLLMENT-10: The vacancy fill path enrols once
+#### CLASSES-INSTANCE-ENROLLMENT-10: The vacancy fill path enrols once — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** an open vacancy on instance 10 and Dave invited
 - **When** Dave answers yes
 - **Then** Dave has exactly one `Presence` on instance 10 with `enrolment_source="fill"`, `confirmed=True`
