@@ -1167,6 +1167,13 @@ Given a `notification_configs` row inserted with no `engine_version` (a raw SQL 
 when it is read back, then its `engine_version` is `new`; and a `NotificationConfig` built in code without
 one is `new` too.
 test: `backend/padel_app/tests/test_pad944_engine_version_default.py` › `test_a_row_written_without_an_engine_is_on_the_new_engine`
+
+#### NOTIFICATIONS-CONFIG-92: The past-due routes answer nothing past due, in the shapes older builds read (rule 10f)
+- **Given** a coach on the new engine with a class whose reminder time under the saved timing is past
+- **When** they save a timing, and when they call `POST /api/app/notify/past_due/send` with two keys (one repeated)
+- **Then** the save answers `pastDue: {reminders: [], quietUntil: null}` and no `pastDueUnknown`; the send answers `{sent: 0, scheduledFor: null, classes: [], skipped: 2}`, sends nothing and arms nothing; a body that is not a list, or longer than `MAX_KEYS`, still answers `400`
+- **And** the web and iOS form's batch size (`PAST_DUE_SEND_MAX`) is still the server's `MAX_KEYS`
+test: `backend/padel_app/tests/test_pad944_past_due_answers_nothing.py` › `test_the_past_due_routes_answer_nothing_in_todays_shapes` (+1 more)
 ### Decided
 - **A students'-list member skipped by the same-day restriction (rule 6e; PAD-958): rule 6e stands (the owner,
   9 Dec 2026).** The waiting list is not a bypass of the same-day restriction; nothing is built, and the
