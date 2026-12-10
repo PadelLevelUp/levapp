@@ -139,4 +139,12 @@ describe("waitingListResponseOutcome", () => {
     });
     expect(waitingListResponseOutcome("refused").toastKey).toBe("calendar.waitingList.failed");
   });
+
+  it("[CLASSES-JOIN-REQUESTS-63] a refused offer Yes for the same day reads the same-day line", () => {
+    // classes.join-requests NJ6 (the owner, 10 Dec 2026): the real reason, never the eligibility line.
+    expect(waitingListResponseOutcome("refused", "same_day_class")).toEqual({
+      write: null,
+      toastKey: "calendar.joinRequest.refusal.same_day_class",
+    });
+  });
 });

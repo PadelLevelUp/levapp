@@ -867,14 +867,15 @@ def edit_lesson_instance_helper(data, lesson_instance=None, *, series=False):
             # PAD-928 (rule 11a): the coach took them off this date; a series pass tells them once
             # through the lesson (classes.enrollment rule 4), and a date already given up says nothing.
             _owe_removal_notice(lesson_instance, player_id)
-        # PAD-918 (CLASSES-INSTANCE-ENROLLMENT-35): the coach took them out of this occurrence, so the engine
-        # never invites them back to it (CoachExcludes; an old-engine session ignores it). Rule 15a (-43): a
-        # series removal reaching this materialised date took them out of it too (case of 4 and 6 Dec 2026).
-        from padel_app.services.engine_entry import coach_excludes
-        from padel_app.services.engine_switch import engine_for
+        if not series:
+            # PAD-918 (CLASSES-INSTANCE-ENROLLMENT-35): the coach took them out of this occurrence, so the engine
+            # never invites them back to it (CoachExcludes; an old-engine session ignores it). A series removal
+            # takes the student off the roster only: the engine may invite them as a fill (rule 15a, owner 10 Dec).
+            from padel_app.services.engine_entry import coach_excludes
+            from padel_app.services.engine_switch import engine_for
 
-        if engine_for(lesson_instance) == "new":
-            coach_excludes(lesson_instance, int(player_id))
+            if engine_for(lesson_instance) == "new":
+                coach_excludes(lesson_instance, int(player_id))
 
     # Reschedule reminder/invite jobs — start_datetime may have changed
     from padel_app.scheduler import _maybe_drop_followups, _maybe_schedule_instance
@@ -1694,6 +1695,32 @@ def _apply_future_edit_to_lesson(*, lesson, event_date, new_date, payload):
     return lesson_to_edit, from_date
 
 
+def _rows_an_edit_times(model, scope, original_id, series, event_date, new_date):
+    """The rows whose times an ``edit_class`` will write (CLASSES-EDIT-30), each keeping its own start
+    or end when the edit does not send it: one occurrence (the one named, or the one already
+    materialised on the date a series names) or the series for ``single``; for ``future``, the series
+    and the occurrences ``_edit_future_instances_for_lesson`` reaches from the same boundary."""
+    if scope == "single":
+        if model == "LessonInstance":
+            instance = LessonInstance.query.get(original_id)
+            return [instance] if instance is not None else []
+        return _instances_on_date(series, event_date)[:1] or [series]
+    if scope != "future":
+        return [series]
+    from padel_app.utils.dates import club_now_naive
+
+    from_dt = datetime.combine(new_date or event_date, time.min)
+    reached = (
+        LessonInstance.query
+        .filter(LessonInstance.lesson_id == series.id)
+        .filter(LessonInstance.start_datetime >= from_dt)
+        .filter(LessonInstance.end_datetime > club_now_naive())
+        .filter(LessonInstance.status != "canceled")
+        .all()
+    )
+    return [series, *reached]
+
+
 def _edit_future_instances_for_lesson(*, lesson, from_date, payload, notifications_enabled=None):
     """A "this and future" edit reaching the occurrences already materialised from the boundary
     (classes.edit rule 9; PAD-515). Occurrences that have ended or were canceled are left as they
@@ -2032,9 +2059,11 @@ def _edit_class_service(data):
         return {"error": "invalid_fields", "fields": refused}, 400
     # classes.create rule 8e: the times the class will have (a time the edit does not send keeps its
     # current value) must end after they start; checked only when the edit sends a time.
+    # CLASSES-EDIT-30: every row the edit writes keeps its own start or end, so each one is checked.
     if "start_time" in payload or "end_time" in payload:
-        _timed = LessonInstance.query.get(original_id) if model == "LessonInstance" else _series
-        if _timed is not None and _timed.start_datetime is not None and _timed.end_datetime is not None:
+        for _timed in _rows_an_edit_times(model, scope, original_id, _series, event_date, new_date):
+            if _timed.start_datetime is None or _timed.end_datetime is None:
+                continue
             new_start = payload.get("start_time") or _format_time(_timed.start_datetime)
             new_end = payload.get("end_time") or _format_time(_timed.end_datetime)
             if not class_times_in_order(new_start, new_end):

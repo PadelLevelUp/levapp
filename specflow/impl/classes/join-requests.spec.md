@@ -61,7 +61,26 @@ approval.**
     nesta aula privada." / "Please confirm you want to join this private class." (proposed,
     PAD-929). On this code the client also reads the class again and opens rule 22's warning, so
     the student can still say yes.
+  - `same_day_class` (NJ6; the owner, 10 Dec 2026): "Já tens uma aula com este treinador nesse dia. Fala com
+    o teu treinador." / "You already have a class with this coach that day. Talk to your coach." Never the
+    eligibility line.
   Web and iOS show the same line; a code with no copy never shows its raw key.
+- **NJ6. A same-day refusal says the real reason and points to the coach (PAD-965 follow-up).** The owner, 10 Dec 2026, on a student refused when asking to join a class on a day they already have one with the coach: "Keep refusing, but tell the student the real reason", and "This of course depends on the coaches settings. So it should probably say speak to your coach because you already have a class with him that day." The rule itself stays (the owner the same day: "Keep the rule as it is").
+  The coach's same-day setting (`notifications.config` rule 6e) keeps the student out of the session's pool
+  (`engine_store` reason `same_day_class`), and the engine answers that as `ineligible`; the two student acts
+  that REFUSE on it name the real reason instead, as code `same_day_class`, whenever the student's pool
+  exclusions hold `same_day_class`:
+  - the student's own waiting-list join: `409 {code: "same_day_class"}`;
+  - a Yes to a waiting-list offer (`notifications.invitations` NB7): `200 {action: "refused", code:
+    "same_day_class"}`; nothing is recorded and the offer stays answerable.
+  A student refused for any other reason keeps `ineligible`. Both clients show NJ2's `same_day_class` line.
+  - **Old App Store builds** get the same code (read from each build's source commit, 10 Dec 2026: 35
+    `fe4aeb96e`, 36 `475420d9d`, 37 `e6a7ac26f`, 38 `cf8d093a1`, 39 `d6d254219`, 40 `b81875b64`): none
+    knows it, so none shows a reason; the waiting-list join reads "Não foi possível entrar na lista de
+    espera" on all six, and the offer's Yes reads that line on 40 and "Ocorreu um erro" on 35 to 39 (as
+    every refusal there does today). None crashes or shows a raw key, and none shows the eligibility line,
+    which `ineligible` did. So no capability is needed.
+  - **A join request stays as NJ1 says** (pending, "never told why"); see Open questions.
 - **NJ3. The side at accept time (rule 7a) reads the engine's spots (PAD-808).** A new-engine session
   has no vacancy row (`notifications.engine-spots`, D1), so rule 7a's "an open spot of that side" is an
   open spot type of the session's counts that admits the side: `must(v)` for v, and `either` for every v
@@ -721,6 +740,30 @@ test: `backend/padel_app/tests/test_pad920_direct_join_refusals.py` › `test_a_
 - **And** a `both` request, a `right` one, and the same `left` request from a client that does not declare `join-side`, are each written `pending` (`201`); no student is placed by any of them
 test: `backend/padel_app/tests/test_join_request_side_full_direct_join_off.py` › `test_with_direct_join_off_a_full_side_is_refused_as_rule_20_says`
 
+#### CLASSES-JOIN-REQUESTS-61: A same-day student is told the real reason on the two refusals (new-engine section NJ6)
+- **Given** a new-engine class whose coach keeps the same-day setting on, a student going to another of that coach's classes that day, and a student below the class's bar with no other class that day
+- **When** each joins the waiting list, and each answers Yes to a waiting-list offer for the class
+- **Then** the same-day student's join answers `409` with code `same_day_class` and their Yes `200 {action: "refused", code: "same_day_class"}`, with nothing written; the student below the bar gets `ineligible` on both, as before
+test: `backend/padel_app/tests/test_same_day_refusal_reason.py` › `test_a_same_day_student_is_told_the_reason_on_both_refusals`
+
+#### CLASSES-JOIN-REQUESTS-62: The same-day line points to the coach and never reads as eligibility (new-engine section NJ2, NJ6)
+- **Given** the refusal code `same_day_class`
+- **When** either client resolves its line
+- **Then** it is `calendar.joinRequest.refusal.same_day_class`, present in pt and en, different from the `ineligible` line, and it names the coach
+test: `frontend/packages/config/src/join-refusal-copy.test.ts` › `[CLASSES-JOIN-REQUESTS-62] the same-day line points to the coach and never reads as eligibility`
+
+#### CLASSES-JOIN-REQUESTS-63: iOS shows the same-day line on a refused offer Yes (new-engine section NJ6)
+- **Given** a Yes to a waiting-list offer answered `{action: "refused", code: "same_day_class"}`
+- **When** the iOS conversation reads the answer
+- **Then** nothing is written and the toast is the `same_day_class` line
+test: `frontend/apps/mobile/src/features/messages/waiting-list-state.test.ts` › `[CLASSES-JOIN-REQUESTS-63] a refused offer Yes for the same day reads the same-day line`
+
+#### CLASSES-JOIN-REQUESTS-64: Web shows the same-day line on a refused offer Yes (new-engine section NJ6)
+- **Given** a Yes to a waiting-list offer answered `{action: "refused", code: "same_day_class"}`
+- **When** the web bubble reads the answer
+- **Then** the error toast's description is the `same_day_class` line and the offer stays answerable
+test: `frontend/apps/web/src/components/messages/MessageBubble.waitlistRefused.test.tsx` › `[CLASSES-JOIN-REQUESTS-64] web shows the same-day line on a refused offer Yes`
+
 #### CLASSES-JOIN-REQUESTS-38: A direct join that fails a soft check waits for the coach, and a semi-automatic coach never auto-accepts (new-engine section NJ1)
 - **Given** a new-engine class with direct join on, a student on the coach's excluded list and a student below the bar, and a semi-automatic coach's class with the setting on
 - **When** each asks to join, and an eligible student asks to join the semi-automatic coach's class
@@ -1024,7 +1067,19 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
   23:** any door in makes the pending request `accepted`, silently; a No to an invitation for the same class
   makes it `withdrawn`, silently; an enrolled student cannot request (rule 3); never two presences.
 
+### Waves (same-day reason, the owner 10 Dec 2026)
+1. NJ6, NJ2's `same_day_class`, CLASSES-JOIN-REQUESTS-61 to 64 — `services/engine_entry.py`
+   (`student_joins_waiting_list`, `sorry_joins_waiting_list`), `services/engine_store.py` (the pool
+   exclusions read), `packages/config` `join-refusal-copy.ts`, pt and en `calendar.json`; the existing web and
+   iOS refusal sites read the line through `joinRefusalKey`.
+
 ### Open questions
+- **OPEN (NJ6, 10 Dec 2026): should a same-day student's join REQUEST, which stays `pending` and is "never
+  told why" (NJ1, CLASSES-JOIN-REQUESTS-36, -38), also tell the student the reason, still pending?** Options:
+  (a) no, as today; (b) the `201` answer carries the reason and the client says "your coach decides; you
+  already have a class with them that day", the request still pending; (c) refuse it. The lead's ruling:
+  only the two real refusals are built (a), (b) recorded here. Agent 2's pick: (b), since it tells the real
+  reason without changing the rule.
 - What happens on a new-engine class when the engine refuses rule 20's move (NJ4)? — closed (lead,
   2026-11-14): the request stays `pending` and nothing is sent; the coach still sees it, and NJ3's
   warning covers an accept.
