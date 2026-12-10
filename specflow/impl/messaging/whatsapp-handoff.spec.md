@@ -69,7 +69,10 @@ coach sends it, from their own WhatsApp.
    "Aberto no WhatsApp" with the time. The record says "opened", never "sent": the app cannot know what
    the coach did in WhatsApp. It is not an answer: it changes no invitation, attendance request, offer or
    engine state, and it does not make the message automatic (`messaging.messages` rule 6: a coach's text
-   stays a person's message). The student's side of the conversation never shows it.
+   stays a person's message). The student's side of the conversation never shows it. A message holds
+   one record: a later opening, by the same coach or another coach of the student, replaces who and
+   when, so the bubble shows the latest opening. It is recorded only once the open call succeeded,
+   never when the phone number alone was saved.
 10. **The link is one the student can press to do what the message asks** (owner, 10 Dec 2026: "generate
    a link that the student can click for example for enrolling in a class").
    - A message that asks about a class (an invitation, a waiting-list offer, an attendance request): the
@@ -236,6 +239,13 @@ test: `backend/padel_app/tests/test_pad972_whatsapp_handoff.py` › `test_openin
 - **Then** it is still served as not automatic (`messaging.messages` rule 6), and its `message_type` and metadata are unchanged
 test: `backend/padel_app/tests/test_pad972_whatsapp_handoff.py` › `test_recorded_text_stays_a_persons_message`
 
+#### MESSAGING-WHATSAPP-HANDOFF-19: A message holds one record of opening, the latest
+- **Given** a message already recorded as opened in WhatsApp
+- **When** the same coach, or another coach of that student, opens WhatsApp from it again
+- **Then** the server still holds one record for that message, with the later coach and time, and the bubble shows the later time
+- **And** saving the student's phone number without WhatsApp being opened records nothing
+test: `backend/padel_app/tests/test_pad972_whatsapp_handoff.py` › `test_a_second_opening_replaces_the_first`; `frontend/packages/config/src/whatsapp-handoff.test.ts` › `[MESSAGING-WHATSAPP-HANDOFF-19] nothing is recorded when the open call fails`
+
 #### MESSAGING-WHATSAPP-HANDOFF-13: The phone field reached from the action has a list of country codes and saves the number with the chosen one
 - **Given** the student's phone field opened from the action (criterion 8), on web and on iOS
 - **Then** it shows a list of country codes with each country's name, every entry of `const:PHONE_COUNTRY_CODES`, with `const:WHATSAPP_DEFAULT_COUNTRY_CODE` chosen when the stored number has no code
@@ -285,7 +295,7 @@ test: `backend/padel_app/tests/test_pad972_whatsapp_handoff.py` › `test_waitin
    the conversation, with the country list) and iOS (`message-bubble.tsx`, `message-context-menu.tsx`),
    together. The web part is live at the promotion; the iOS part reaches coaches only with the next
    store build (41).
-3. HANDOFF-11, 12 — the record: a migration (a small table keyed by message, not `msg_metadata`), one
+3. HANDOFF-11, 12, 19 — the record: a migration (a small table keyed by message, not `msg_metadata`), one
    route, the field on the coach's message payload, the line in both bubbles. Builds that predate the
    field ignore it.
 4. HANDOFF-14, 15, 16, 17 — the class link: one read-only route that resolves an occurrence for the
