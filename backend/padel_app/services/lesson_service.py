@@ -1229,6 +1229,8 @@ def add_class_service(data, coach, club, *, notify_students=True, counted_player
             refused = list(refused or []) + ["eligibilityRules"]
     if refused:
         raise NotNullableFieldError(refused)
+    if not class_times_in_order(data.get("startTime"), data.get("endTime")):
+        raise EndBeforeStartError()
     lesson_payload = {
         "title": data["name"],
         "type": data["classType"],
@@ -1679,6 +1681,25 @@ def _refused_class_fields(payload, *, recurring):
 _HH_MM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
+class EndBeforeStartError(ValueError):
+    """classes.create rule 8e: a class that would end at or before its start (not rule 8d's midnight end)."""
+
+    code = "end_before_start"
+    body = {"error": "end_before_start", "code": "end_before_start", "fields": ["endTime"]}
+
+    def __init__(self):
+        super().__init__("end_before_start")
+
+
+def class_times_in_order(start, end) -> bool:
+    """classes.create rule 8e. Malformed times are not this check's (B-275 refuses them as fields)."""
+    from padel_app.tools.calendar_tools import ends_after_start
+
+    if not (_is_hh_mm(start) and _is_hh_mm(end)):
+        return True
+    return ends_after_start(start, end)
+
+
 def _is_hh_mm(value):
     return isinstance(value, str) and _HH_MM.match(value) is not None
 
@@ -1870,6 +1891,15 @@ def _edit_class_service(data):
     if refused:
         # Before any write — a "future" edit splits the series before it edits.
         return {"error": "invalid_fields", "fields": refused}, 400
+    # classes.create rule 8e: the times the class will have (a time the edit does not send keeps its
+    # current value) must end after they start; checked only when the edit sends a time.
+    if "start_time" in payload or "end_time" in payload:
+        _timed = LessonInstance.query.get(original_id) if model == "LessonInstance" else _series
+        if _timed is not None and _timed.start_datetime is not None and _timed.end_datetime is not None:
+            new_start = payload.get("start_time") or _format_time(_timed.start_datetime)
+            new_end = payload.get("end_time") or _format_time(_timed.end_datetime)
+            if not class_times_in_order(new_start, new_end):
+                return dict(EndBeforeStartError.body), 400
     if payload["add_player_ids"]:
         # PAD-918 (instance-enrollment rule 15): an add that puts a student in two classes at the same
         # time, one of them new-engine, is refused whole, before any write.

@@ -384,6 +384,13 @@ def bulk_create_lessons(rows, coach, club):
             if not day:
                 errors.append({"row": i, "error": "Missing required field: day"})
                 continue
+            # classes.create rule 8e: a row that ends at or before its start is refused, the rest go on.
+            from padel_app.services.lesson_service import class_times_in_order
+
+            if not class_times_in_order(row.get("start_time"), row.get("end_time")):
+                errors.append({"row": i, "code": "end_before_start",
+                               "error": "The end time must be after the start time."})
+                continue
 
             payload = {
                 "title": title,
