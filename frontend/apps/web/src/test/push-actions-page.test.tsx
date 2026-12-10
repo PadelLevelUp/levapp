@@ -13,10 +13,7 @@ import type { Message } from "@/types";
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } }));
 const auth = vi.hoisted(() => ({ isAuthenticated: true, loading: false }));
-vi.mock("@/auth/AuthContext", async (orig) => ({
-  ...(await orig<Record<string, unknown>>()),
-  useAuth: () => auth,
-}));
+vi.mock("@/auth/AuthContext", () => ({ useAuth: () => auth }));
 const api = vi.hoisted(() => ({
   respondToReminder: vi.fn(),
   respondToWaitingList: vi.fn(),

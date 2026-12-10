@@ -43,6 +43,8 @@ export interface EngineInviteMeta {
 export interface EngineRespondBody {
   invitationId: number;
   action: "yes" | "no";
+  /** notifications.push-actions rule 2 (PAD-936): set only by an answer from a push's button. */
+  messageId?: number;
 }
 
 export type EngineRespondAction =

@@ -14,7 +14,7 @@ const SW = readFileSync(resolve(__dirname, "../../public/sw.js"), "utf8");
 const URL_OF = "/messages/40?message=900";
 const ACTIONS = [{ action: "yes", title: "Sim" }, { action: "no", title: "Não" }];
 
-function worker({ windows = 1, now = () => 1_000_000 } = {}) {
+function worker({ windows = 1, now = (): number => 1_000_000 }: { windows?: number; now?: () => number } = {}) {
   const handlers: Record<string, (e: unknown) => void> = {};
   const opened: { postMessage: ReturnType<typeof vi.fn> }[] = [];
   const open = Array.from({ length: windows }, () => {

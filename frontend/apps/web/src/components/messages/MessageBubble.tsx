@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { motion, useMotionValue, useTransform, PanInfo } from 'framer-motion';
 import { Check, CheckCheck, ChevronRight, Clock, AlertCircle, Reply, X, AlertTriangle, MinusCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -7,7 +7,8 @@ import type { EngineApprovalMeta } from '@levelup/types';
 import { MessageActionMenu } from './MessageActionMenu';
 import { ReportMessageDialog } from './ReportMessageDialog';
 import { ReplacementApprovalCard } from '@/components/notifications/ReplacementApprovalCard';
-import { respondToNotification, respondToReminder, cancelAttendance, respondToWaitingList } from '@/api/notificationEngine';
+import { respondToNotification, respondToReminder, cancelAttendance, respondToWaitingList, isStaleAnswer, type PushAnswerOptions } from '@/api/notificationEngine';
+import { usePushAction } from '@/lib/usePushAction';
 import { reminderAnswerOutcome, reminderRecordedState } from './reminder-answer';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
@@ -222,12 +223,14 @@ export function MessageBubble({
     }
   };
 
-  const handleRespond = async (action: "yes" | "no") => {
+  const handleRespond = async (action: "yes" | "no", push?: PushAnswerOptions) => {
     const eventId = message.metadata?.notificationEventId;
     if (!eventId || responding) return;
     setResponding(true);
     try {
-      const result = await respondToNotification(eventId, action);
+      const result = await (push ? respondToNotification(eventId, action, push) : respondToNotification(eventId, action));
+      // notifications.push-actions rule 12: a push answer to a message no longer live changed nothing.
+      if (isStaleAnswer(result)) return;
       if (result.action === "spot_filled") {
         toast.info(t("messages.spotJustFilled"));
         setLocalResponse('declined');
@@ -282,12 +285,13 @@ export function MessageBubble({
     }
   };
 
-  const handleRespondReminder = async (action: "yes" | "no") => {
+  const handleRespondReminder = async (action: "yes" | "no", push?: PushAnswerOptions) => {
     const instanceId = message.metadata?.lessonInstanceId;
     if (!instanceId || responding) return;
     setResponding(true);
     try {
-      const result = await respondToReminder(instanceId, action);
+      const result = await (push ? respondToReminder(instanceId, action, push) : respondToReminder(instanceId, action));
+      if (isStaleAnswer(result)) return;
       // Trust the SERVER's action, not the tap (PAD-68 "expired" records
       // nothing; PAD-259 "not_enrolled" settles without an absent badge).
       const outcome = reminderAnswerOutcome(result.action);
@@ -302,12 +306,13 @@ export function MessageBubble({
   // PAD-124: answering the waiting-list offer. Same shape as the reminder, but
   // the server can also answer "unknown" (the instance has no coach), which
   // records nothing — so, like PAD-68's "expired", it must not paint a badge.
-  const handleRespondWaitingList = async (action: "yes" | "no") => {
+  const handleRespondWaitingList = async (action: "yes" | "no", push?: PushAnswerOptions) => {
     const instanceId = message.metadata?.lessonInstanceId;
     if (!instanceId || responding) return;
     setResponding(true);
     try {
-      const result = await respondToWaitingList(instanceId, action);
+      const result = await (push ? respondToWaitingList(instanceId, action, push) : respondToWaitingList(instanceId, action));
+      if (isStaleAnswer(result)) return;
       if (result.action === "expired") {
         toast.error(t("messages.waitingListOfferExpired"));
         setLocalResponse('expired');
@@ -329,6 +334,23 @@ export function MessageBubble({
       setResponding(false);
     }
   };
+
+  // notifications.push-actions rule 12 (PAD-936): a web push's Yes or No for this message, handed over
+  // by the service worker, is answered here through the bubble's own handler (its own call, toasts and
+  // badge), with `messageId` so the server applies it only while the question is live. Once.
+  const pushAction = usePushAction(message.id);
+  const pushAnswered = useRef(false);
+  useEffect(() => {
+    if (!pushAction || isMine || pushAnswered.current) return;
+    if (isInvite && isEngineInvite(message.metadata)) return; // EngineInviteResponse answers it
+    pushAnswered.current = true;
+    const push = { messageId: Number(message.id) };
+    if (isReminder) void handleRespondReminder(pushAction, push);
+    else if (isWaitingListOffer) void handleRespondWaitingList(pushAction, push);
+    else if (isInvite) void handleRespond(pushAction, push);
+    // The handlers read the message at call time; the answer fires once, when it arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pushAction]);
 
   const handleCancelAttendance = async () => {
     const instanceId = message.metadata?.lessonInstanceId;
@@ -483,7 +505,8 @@ export function MessageBubble({
 
         {/* PAD-920: a new-engine invitation reads its state from the metadata (NB1–NB4). */}
         {isInvite && isEngineInvite(message.metadata) && (
-          <EngineInviteResponse meta={message.metadata} isMine={isMine} />
+          <EngineInviteResponse meta={message.metadata} isMine={isMine} pushAction={pushAction}
+                                messageId={Number(message.id)} />
         )}
 
         {/* Notification invite response area */}
