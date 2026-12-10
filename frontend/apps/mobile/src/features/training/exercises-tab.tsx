@@ -204,8 +204,8 @@ export function ExercisesTab() {
   return (
     <View className="flex-1">
       <View className="flex-row items-center justify-between py-3">
-        <Text className="text-base font-semibold text-muted-foreground">
-          {exercises?.length ?? 0} exercises
+        <Text className="text-base font-semibold text-muted-foreground" testID="exercises-count">
+          {t("training.folder.exerciseCount", { count: exercises?.length ?? 0 })}
         </Text>
         <Button
           size="sm"

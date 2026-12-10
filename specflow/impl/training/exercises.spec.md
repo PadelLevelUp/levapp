@@ -96,3 +96,10 @@ test: `frontend/packages/validation/src/index.test.ts` › `parses valid input` 
 - **And** the custom exercise's type badge reads "Bandeja"; a type or difficulty with no key shows its raw value
 - **And** the tab's type and difficulty filters read the same keys
 test: `frontend/apps/mobile/src/features/training/exercises-tab-labels.test.tsx` › `[TRAINING-EXERCISES-9]`
+
+#### TRAINING-EXERCISES-10: The iOS Training tabs count their exercises and groups in the user's language (rule 8)
+- **Given** a coach on iOS in Portuguese with one exercise and one group, then with two of each
+- **When** the Exercises and Groups tabs render
+- **Then** the count line reads "1 exercício" / "2 exercícios" (`training.folder.exerciseCount`) and "1 grupo" / "2 grupos" (`training.groups.count`), never the English "exercises" or "groups"
+- **And** both keys have `_one`, `_other` and `_zero` forms in pt and en (the web shows no count line on these pages)
+test: `frontend/apps/mobile/src/features/training/training-tabs-count.test.tsx` › `[TRAINING-EXERCISES-10]`
