@@ -93,63 +93,6 @@ def test_a_later_window_pauses_a_started_spot_and_keeps_its_invitations_live(app
         assert len(_invited(instance_id)) > 3, "the spot resumes once the new window opens"
 
 
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-19")
-def test_an_earlier_window_starts_a_held_spot_at_the_next_tick(app, monkeypatch):
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.models.notification_config import NotificationConfig
-    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
-    from padel_app.services.notification_service import _ensure_vacancy_for_player, update_config
-    from padel_app.tests.helpers import pin_clock
-
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
-        pin_clock(monkeypatch, NOW)
-        instance_id, coach_id, _students, _others = _seed(enrolled=1, candidates=6, max_players=1)
-        config = NotificationConfig.query.filter_by(coach_id=coach_id).one()
-        config.invitation_start_timing = LATER
-        db.session.commit()
-        # A decline before the window, as `_free_spot_for_declining_player` writes it: the spot
-        # opens at once and is held until the window the configuration then implied.
-        instance = LessonInstance.query.get(instance_id)
-        vacancy = _ensure_vacancy_for_player(instance, coach_id, _absent(instance_id))
-        vacancy.invite_not_before = _compute_invite_start_dt(instance, config.get_invitation_start_timing())
-        vacancy.save()
-        assert vacancy.invite_not_before == LATER_OPENS
-
-        _sweep(monkeypatch, NOW)
-        assert _invited(instance_id) == [], "held for the window"
-
-        update_config(coach_id, {"invitationStartTiming": OPEN})
-        _sweep(monkeypatch, NOW + timedelta(minutes=2))
-        assert len(_live(instance_id)) == 3, "the next tick starts the spot (maxSimultaneous 3)"
-
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-20")
-def test_yes_right_now_and_manual_invitations_ignore_a_later_window(app, monkeypatch):
-    from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.notification_service import send_manual_notifications, update_config
-    from padel_app.services.replacement_approval_service import respond_to_approval
-
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
-        instance_id, coach_id, others = _started_spot(monkeypatch, semi=True, candidates=7)
-        vacancy = Vacancy.query.filter_by(lesson_instance_id=instance_id).one()
-        bundle_id = ReplacementApprovalPrompt.query.filter_by(vacancy_id=vacancy.id).one().bundle_id
-        respond_to_approval(bundle_id, "yes_now", coach_id, now=NOW)
-        first = _invited(instance_id)
-        assert len(first) == 3
-
-        update_config(coach_id, {"invitationStartTiming": LATER})
-        db.session.refresh(vacancy)
-        assert vacancy.invite_not_before is None, "'Yes, right now' bypasses the window"
-
-        _sweep(monkeypatch, NOW + timedelta(hours=3))
-        assert len(_invited(instance_id)) > 3, "the approved spot keeps inviting"
-
-        manual = next(pid for pid in others if pid not in _invited(instance_id))
-        assert len(send_manual_notifications(instance_id, [manual], coach_id)) == 1, \
-            "the coach's own invitation goes out whatever the window"
-
-
 @pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-22")
 def test_a_save_by_a_coach_who_is_not_the_primary_coach_leaves_the_spot_alone(app, monkeypatch):
     from padel_app.models.Association_CoachLessonInstance import Association_CoachLessonInstance

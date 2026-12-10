@@ -91,7 +91,7 @@ def _seed_coach_and_student(app, language=None):
         }
 
 
-def _seed_instance(app, coach_id, student_id, start_offset_hours=48):
+def _seed_instance(app, coach_id, student_id, start_offset_hours=48, on_engine=False):
     from padel_app.models.lessons import Lesson
     from padel_app.models.lesson_instances import LessonInstance
     from padel_app.models.coach_levels import CoachLevel
@@ -146,6 +146,10 @@ def _seed_instance(app, coach_id, student_id, start_offset_hours=48):
         from padel_app.services.lesson_service import enrol
 
         enrol(student_id, instance, "coach")
+        if on_engine:
+            # PAD-944 3b: on the engine
+            from padel_app.tests.seed_helpers import _on_engine
+            _on_engine(instance, coach_id)
         return instance.id
 
 
@@ -310,7 +314,7 @@ class TestDeclineConfirmationNeverEmpty:
         from padel_app.models.notification_config import DEFAULT_MESSAGE_TEMPLATES_PT
 
         ids = _seed_coach_and_student(app)
-        instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"])
+        instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], on_engine=True)
         _set_templates(app, ids["coach_id"], {"reminder_declined": ""})
 
         self._decline(app, ids, instance_id)
@@ -333,13 +337,17 @@ class TestDeclineConfirmationNeverEmpty:
         )
 
         ids = _seed_coach_and_student(app)
-        instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"])
+        instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], on_engine=True)
         _set_templates(app, ids["coach_id"], {"reminder_confirmed": "   "})
 
         with app.app_context():
             now = datetime.utcnow()
+            # PAD-944 3b: on the engine, a Yes needs an attendance request sent first
+            from padel_app.models.reminder_attempts import ReminderAttempt
+            db.session.add(ReminderAttempt(lesson_instance_id=instance_id, player_id=ids["student_id"], number=1,
+                                           sent_at=now - timedelta(minutes=5)))
+            db.session.commit()
             with patch(PATCHES[0]), patch(PATCHES[1]):
-                send_class_reminders(instance_id, now=now)
                 respond_to_reminder(instance_id, "yes", ids["student_user_id"], now=now)
 
         texts = _messages(app, message_type="text")
@@ -348,7 +356,7 @@ class TestDeclineConfirmationNeverEmpty:
     def test_custom_decline_template_is_still_used(self, app):
         """The fallback must not shadow a coach who did author a decline message."""
         ids = _seed_coach_and_student(app)
-        instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"])
+        instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], on_engine=True)
         _set_templates(app, ids["coach_id"], {"reminder_declined": "Ok, ficas de fora!"})
 
         self._decline(app, ids, instance_id)

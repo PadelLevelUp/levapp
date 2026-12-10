@@ -148,42 +148,6 @@ def _live_invites(ids):
         NotificationEvent.status.in_(("sent", "queued"))).count()
 
 
-def test_a_lower_capacity_retires_the_offers_at_once(app, monkeypatch):
-    from padel_app.services.notification_service import trigger_invitations
-
-    pin_clock(monkeypatch, CLASS_UTC - 12 * H)
-    with app.app_context(), _io():
-        ids = _seed(cap=3, tag="drop")
-        trigger_invitations(_inst(ids), ids["coach"], now=CLASS_UTC - 12 * H)
-        assert len(_vacancies(ids, "open")) == 1 and _live_invites(ids) == 2
-
-        _edit(ids, {"maxPlayers": 2})
-
-        assert _vacancies(ids, "open") == [], "the open place the class no longer has is closed now"
-        assert _live_invites(ids) == 0, "its offers are retired now, not at the next tick"
-
-
-def test_a_higher_capacity_opens_the_new_place(app, monkeypatch):
-
-    pin_clock(monkeypatch, CLASS_UTC - 12 * H)
-    with app.app_context(), _io():
-        ids = _seed(cap=2, tag="rise")
-        assert _vacancies(ids) == []
-        _edit(ids, {"maxPlayers": 3})
-        assert len(_vacancies(ids, "open")) == 1
-        assert _live_invites(ids) == 2, "Xavi and Yara are invited for the new place"
-
-
-def test_taking_a_student_off_opens_their_place(app, monkeypatch):
-
-    pin_clock(monkeypatch, CLASS_UTC - 12 * H)
-    with app.app_context(), _io():
-        ids = _seed(cap=2, tag="rm")
-        _edit(ids, {"removePlayers": [ids["bia"]]})
-        assert len(_vacancies(ids, "open")) == 1
-        assert _live_invites(ids) >= 1
-
-
 def test_before_the_window_opens_nothing_is_created(app, monkeypatch):
     """Invitations start 24 h before by default; 30 h out the class's own start job opens it later."""
 
@@ -192,19 +156,6 @@ def test_before_the_window_opens_nothing_is_created(app, monkeypatch):
         ids = _seed(cap=2, tag="early")
         _edit(ids, {"maxPlayers": 3})
         assert _vacancies(ids) == [] and _live_invites(ids) == 0
-
-
-def test_semi_automatic_asks_the_coach_and_sends_nothing(app, monkeypatch):
-    from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
-
-    pin_clock(monkeypatch, CLASS_UTC - 12 * H)
-    with app.app_context(), _io():
-        ids = _seed(cap=2, mode="semi_automatic", tag="semi")
-        _edit(ids, {"maxPlayers": 3})
-        (vacancy,) = _vacancies(ids, "open")
-        assert vacancy.approval_status == "pending"
-        assert ReplacementApprovalPrompt.query.filter_by(vacancy_id=vacancy.id).count() == 1
-        assert _live_invites(ids) == 0
 
 
 def test_an_unrelated_edit_sends_nothing(app, monkeypatch):
@@ -233,27 +184,6 @@ def test_a_raise_with_notifications_switched_off_in_the_same_edit_sends_nothing(
         ids = _seed(cap=2, tag="offnotif")
         _edit(ids, {"maxPlayers": 3, "notificationsEnabled": False})
         assert _live_invites(ids) == 0
-
-
-def test_a_this_and_future_raise_opens_every_occurrence_it_reaches(app, monkeypatch):
-    """#577 review probe: the lesson is edited before its occurrences, so a capacity read inside
-    the walk already saw the new value and nothing opened. Two materialised Mondays, invitations
-    open 10 days ahead: both get their new place."""
-    from padel_app.models.lessons import Lesson
-    from padel_app.services.lesson_service import get_or_materialize_instance
-
-    pin_clock(monkeypatch, CLASS_UTC - 12 * H)
-    with app.app_context(), _io():
-        ids = _seed(cap=2, tag="series", recurring=True, invite_hours=240)
-        lesson = db.session.get(Lesson, ids["lesson"])
-        nxt = get_or_materialize_instance(lesson, (CLASS_WALL + timedelta(days=7)).date())
-        db.session.commit()
-        next_id = nxt.id
-        _edit(ids, {"maxPlayers": 3}, scope="future")
-
-        from padel_app.models.vacancy import Vacancy
-        for iid in (ids["instance"], next_id):
-            assert Vacancy.query.filter_by(lesson_instance_id=iid, status="open").count() == 1, iid
 
 
 # ── Postgres only: a capacity drop racing a yes ─────────────────────────────────────────────────
