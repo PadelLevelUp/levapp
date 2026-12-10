@@ -91,64 +91,6 @@ def test_a_coachs_accept_or_add_reaches_the_engine_with_its_side(app, monkeypatc
         assert _placement(instance, cp.player_id) == (("right", "right"), ("R", True))
 
 
-@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-12")
-def test_the_coachs_session_side_and_an_old_yes_reach_the_engine(app, monkeypatch):
-    from padel_app.models import Message, NotificationEvent
-    from padel_app.models.coaches import Coach
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.models.players import Player
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services import notification_service as ns
-    from padel_app.services.class_join_request_service import decide_join_request_service
-    from padel_app.services.presence_side_service import set_presence_side
-    from padel_app.tests.helpers import pin_clock
-    from padel_app.tests.test_pad916_engine_store import NOW, _seed
-
-    _patch_io(monkeypatch)
-    with app.app_context():
-        # The coach's per-session side (PAD-551) on a placed {left, right} student: the engine's, firm, and
-        # neither the old engine's re-count nor a message.
-        coach, level, instance = _new_engine_class("cas4", lefts=4)
-        rid, flexible = _request(coach, level, instance, "pcas4-flex", "left")
-        _flexible(coach, flexible)
-        assert decide_join_request_service(rid, coach, accept=True, confirm=True).status == "accepted"
-        recounts = []
-        monkeypatch.setattr(ns, "rebalance_after_side_change", lambda *a, **kw: recounts.append(a) or [])
-        before = Message.query.count()
-        set_presence_side(coach, instance, flexible, "right")
-        assert _placement(instance, flexible) == (("right", "right"), ("R", True))
-        # No message at all: the re-plan moves the class's alert from the right spot to the left one the move
-        # opened (engine-planning rule 11), same total, so the coach's alert message of this episode is edited
-        # in place, not sent again (dashboard.blocks NA3, DASHBOARD-BLOCKS-73).
-        new = [m.message_type for m in Message.query.order_by(Message.id).all()[before:]]
-        assert (recounts, new) == ([], [])
-        alert = Message.query.filter_by(message_type="engine_alert").one()
-        assert [s["side"] for s in alert.msg_metadata["spots"]] == ["left"]
-
-    with app.app_context():
-        # NM3: a {left, right} student says Yes to an old-engine invitation for a right vacancy of a session
-        # now on the new engine: placed right, not firm. The clock as NOTIFICATIONS-MANUAL-15's test pins it.
-        pin_clock(monkeypatch, NOW)
-        store, (s,), (_, student) = _seed(app, players=2, side="both", capacity=4)
-        coach_id = store.coach_of(s)
-        vacancy = Vacancy(lesson_instance_id=int(s), coach_id=coach_id, status="open", side="right")
-        db.session.add(vacancy)
-        db.session.flush()
-        event = NotificationEvent(coach_id=coach_id, lesson_instance_id=int(s), player_id=int(student),
-                                  vacancy_id=vacancy.id, type="manual", round_number=1, status="sent")
-        db.session.add(event)
-        db.session.flush()
-        user_id = db.session.get(Player, int(student)).user_id
-        msg = ns._send_system_message(db.session.get(Coach, coach_id).user_id, user_id, "Vens?",
-                                      message_type="notification_invite", push=False,
-                                      msg_metadata={"notificationEventId": event.id, "lessonInstanceId": int(s),
-                                                    "responded": False})
-        event.message_id = msg.id
-        db.session.commit()
-        ns.respond_to_notification(event.id, "yes", user_id)
-        assert _placement(db.session.get(LessonInstance, int(s)), int(student)) == (("right", None), ("R", False))
-
-
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-13")
 def test_a_failed_engine_call_on_the_coachs_side_heals_on_the_next_unit(app, monkeypatch):
     """engine-store rule 9: the coach's per-session side stands when the engine's call raises (the request

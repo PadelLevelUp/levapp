@@ -104,25 +104,6 @@ def test_reminder_declined_renders_the_coachs_placeholders(app, monkeypatch):
 
 # ── invitation answers: decline / confirm ──────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("action, key", [("no", "decline"), ("yes", "confirm")])
-@pytest.mark.criterion("NOTIFICATIONS-MESSAGE-TEMPLATES-1")
-def test_invitation_answers_render_placeholders(app, monkeypatch, action, key):
-    from padel_app.models import LessonInstance, NotificationEvent, Player
-    from padel_app.services.notification_service import respond_to_notification, trigger_invitations
-    from padel_app.tests.test_pad493_invitations_run_twice import NOW, _seed
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]):
-        instance_id, coach_id, _, (a, _b) = _seed(enrolled=0, candidates=2, max_players=2)
-        _set_templates(app, coach_id, {key: "Ok {name}: {day} {class} {time} {weekday} {when}"})
-        trigger_invitations(LessonInstance.query.get(instance_id), coach_id, now=NOW)
-        ev = NotificationEvent.query.filter_by(lesson_instance_id=instance_id, player_id=a).one()
-        respond_to_notification(ev.id, action, Player.query.get(a).user_id, now=NOW + timedelta(minutes=1))
-
-        sent = [t for t in _all_texts() if t.startswith("Ok P493Candidate0: amanhã P493 09:00")]
-        assert len(sent) == 1, _all_texts()
-        _no_raw_token(sent[0])
-
 
 # ── waiting list ───────────────────────────────────────────────────────────────────────────────
 

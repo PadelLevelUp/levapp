@@ -16,13 +16,12 @@ With no scheduler in the process (CLI, the rest of the suite) the request still 
 """
 import contextlib
 import time
-from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
 
 from padel_app.sql_db import db
-from padel_app.tests.test_pad493_invitations_run_twice import NOW, PATCHES, _live_events, _seed
+from padel_app.tests.test_pad493_invitations_run_twice import NOW, PATCHES, _seed
 
 
 def _io():
@@ -174,50 +173,6 @@ def test_without_a_scheduler_the_sheet_still_invites_inline(app, client, monkeyp
 
 
 # --- notify/respond --------------------------------------------------------------------------
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-103")
-def test_a_students_no_answers_before_the_next_invitation_and_the_job_sends_one(app, client, live_scheduler, monkeypatch):
-    from padel_app.models.players import Player
-    from padel_app.services.notification_service import trigger_invitations
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, (first, second, third) = _seed(enrolled=0, candidates=3, max_players=1, max_sim=1)
-        from padel_app.models.lesson_instances import LessonInstance
-        trigger_invitations(db.session.get(LessonInstance, instance_id), coach_id, now=NOW)
-        ((spot, invited),) = _invited(instance_id)
-        assert invited == first
-        from padel_app.models.notification_event import NotificationEvent
-        event_id = NotificationEvent.query.filter_by(lesson_instance_id=instance_id, player_id=first).one().id
-        first_user = db.session.get(Player, first).user_id
-
-    pin_clock(monkeypatch, NOW + timedelta(minutes=1))
-    with _io():
-        res = client.post("/api/app/notify/respond", json={"notificationEventId": event_id, "action": "no"},
-                          headers=_token(app, first_user))
-        assert res.status_code == 200, res.get_json()
-        assert res.get_json()["action"] == "declined"
-
-        with app.app_context():
-            assert _invited(instance_id) == [(spot, first)], "nobody else is invited inside the answer"
-        (job,) = _armed(live_scheduler, "decline_next_")
-        assert job.id == f"decline_next_{spot}_{event_id}"
-
-        _run(app, job)
-        with app.app_context():
-            assert _invited(instance_id) == [(spot, first), (spot, second)]
-            assert _live_events(instance_id) == [(spot, second)]
-
-        # The job is one-shot (gone once the scheduler has run it). A repeated "no" is answered
-        # as already taken (B-260, invitations rule 17) and arms nothing: no second follow-up.
-        live_scheduler._scheduler.remove_job(job.id)
-        again = client.post("/api/app/notify/respond", json={"notificationEventId": event_id, "action": "no"},
-                            headers=_token(app, first_user))
-        assert again.status_code == 200
-        assert _armed(live_scheduler, "decline_next_") == []
-        with app.app_context():
-            assert _invited(instance_id) == [(spot, first), (spot, second)]
 
 
 # --- the API's own scheduler (WORKER_SPLIT off) ----------------------------------------------

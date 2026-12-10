@@ -11,8 +11,6 @@ Class times are the club's wall clock; dates in 2027 with a pinned clock. Summer
 """
 import contextlib
 import os
-import threading
-import time
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
@@ -259,81 +257,3 @@ def test_a_this_and_future_raise_opens_every_occurrence_it_reaches(app, monkeypa
 
 
 # ── Postgres only: a capacity drop racing a yes ─────────────────────────────────────────────────
-
-@POSTGRES_ONLY
-@pytest.mark.parametrize("first", ["yes", "drop"])
-def test_a_drop_racing_a_yes_never_leaves_an_offer_for_a_missing_seat(app, monkeypatch, first):
-    """Cap 3, Ana and Bia enrolled, one open place offered to Xavi and Yara. Xavi says yes while the
-    coach lowers the capacity to 2. Each ordering is forced (the other side waits 0.3 s after both
-    arrive). Yes first: Xavi takes the place, the class is over-full by the coach's own edit, and no
-    offer stays live. Drop first: the place closes and its offers expire, so Xavi's yes takes
-    nothing. Never a deadlock, and never a live offer for a seat the class no longer has."""
-    from padel_app.models.notification_event import NotificationEvent
-    from padel_app.models.presences import Presence
-    from padel_app.services import notification_service as ns
-
-    now = CLASS_UTC - 12 * H
-    pin_clock(monkeypatch, now)
-    with app.app_context(), _io():
-        ids = _seed(cap=3, tag=f"race{first}")
-        ns.trigger_invitations(_inst(ids), ids["coach"], now=now)
-        event_id = NotificationEvent.query.filter_by(lesson_instance_id=ids["instance"],
-                                                     player_id=ids["xavi"]).one().id
-        from padel_app.models.players import Player
-        xavi_user = db.session.get(Player, ids["xavi"]).user_id
-
-    gate = threading.Barrier(2)
-
-    def wait(me):
-        try:
-            gate.wait(timeout=1.5)
-        except threading.BrokenBarrierError:
-            pass
-        if me != first:
-            time.sleep(0.3)
-
-    real_lock = ns._lock_vacancy_and_instance
-    real_reconcile = ns.reconcile_vacancies
-
-    def gated_lock(*a, **k):
-        wait("yes")
-        return real_lock(*a, **k)
-
-    def gated_reconcile(*a, **k):
-        wait("drop")
-        return real_reconcile(*a, **k)
-
-    monkeypatch.setattr(ns, "_lock_vacancy_and_instance", gated_lock)
-    monkeypatch.setattr(ns, "reconcile_vacancies", gated_reconcile)
-    errors = []
-
-    def run(fn):
-        def go():
-            try:
-                with app.app_context(), _io():
-                    fn()
-                    db.session.remove()
-            except BaseException as exc:  # noqa: BLE001
-                errors.append(exc)
-        return threading.Thread(target=go)
-
-    def yes():
-        ns.respond_to_notification(event_id, "yes", xavi_user)
-
-    def drop():
-        _edit(ids, {"maxPlayers": 2})
-
-    threads = [run(yes), run(drop)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(timeout=60)
-    assert not any(t.is_alive() for t in threads), "a caller never finished (deadlock?)"
-    assert not errors, errors
-
-    with app.app_context():
-        assert _live_invites(ids) == 0, "an offer is still live for a seat the class no longer has"
-        assert _vacancies(ids, "open") == []
-        xavi_in = Presence.query.filter_by(lesson_instance_id=ids["instance"], player_id=ids["xavi"]).first()
-        if first == "drop":
-            assert xavi_in is None, "the yes took a seat the class no longer had"

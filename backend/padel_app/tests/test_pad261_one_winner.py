@@ -65,24 +65,6 @@ def _enrolled(instance_id):
 
 # ── invitations rule 10 ──────────────────────────────────────────────────────
 
-def test_accept_locks_the_vacancy_then_the_class_before_enrolling(app, locks):
-    from padel_app.models import LessonInstance, NotificationEvent
-    from padel_app.services.notification_service import respond_to_notification, trigger_invitations
-
-    coach_id, instance_id, players = _world(app)
-    with app.app_context():
-        with patch(PATCHES[0]), patch(PATCHES[1]):
-            trigger_invitations(db.session.get(LessonInstance, instance_id), coach_id)
-        event = NotificationEvent.query.filter_by(lesson_instance_id=instance_id, status="sent").first()
-        assert event is not None and event.vacancy_id is not None
-        user_id = next(u for p, u in players if p == event.player_id)
-        locks.clear()
-        with patch(PATCHES[0]), patch(PATCHES[1]):
-            respond_to_notification(event.id, "yes", user_id)
-        assert event.player_id in _enrolled(instance_id)
-    assert "Vacancy" in locks and "LessonInstance" in locks, locks
-    assert locks.index("Vacancy") < locks.index("LessonInstance"), "vacancy first, then the class"
-
 
 @pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-53")
 def test_a_departing_player_gets_one_open_vacancy(app, locks):
@@ -213,55 +195,6 @@ def test_materialising_locks_the_parent_lesson_and_yields_one_instance(app, recu
 
 
 # ── PAD-68 under the lock: the class starts while an answer waits ────────────
-
-def _moved_to_start_while_locking(monkeypatch, instance_id, start):
-    """The class reaches its start while the answer waits on the lock.
-
-    Stands in for another transaction (a coach moving the class to start now)
-    that commits while this one is blocked on SELECT ... FOR UPDATE; only a check
-    on the re-read row can see it.
-    """
-    from sqlalchemy import update
-
-    from padel_app.models import LessonInstance
-    from padel_app.services import notification_service as ns
-
-    original = ns._lock_vacancy_and_instance
-
-    def moved(vacancy, instance):
-        db.session.execute(
-            update(LessonInstance).where(LessonInstance.id == instance_id).values(start_datetime=start)
-        )
-        db.session.commit()
-        return original(vacancy, instance)
-
-    monkeypatch.setattr(ns, "_lock_vacancy_and_instance", moved)
-
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-52")
-def test_a_yes_that_waits_past_the_start_enrols_nobody(app, monkeypatch):
-    from padel_app.models import LessonInstance, NotificationEvent, Vacancy
-    from padel_app.services.notification_service import respond_to_notification, trigger_invitations
-
-    coach_id, instance_id, players = _world(app)
-    with app.app_context():
-        with patch(PATCHES[0]), patch(PATCHES[1]):
-            trigger_invitations(db.session.get(LessonInstance, instance_id), coach_id)
-        event = NotificationEvent.query.filter_by(lesson_instance_id=instance_id, status="sent").first()
-        assert event is not None and event.vacancy_id is not None
-        user_id = next(u for p, u in players if p == event.player_id)
-        event_id, player_id, vacancy_id = event.id, event.player_id, event.vacancy_id
-        # The pinned clock: an hour before the class as loaded, so the early check passes.
-        start_instant = db.session.get(LessonInstance, instance_id).start_datetime - timedelta(hours=1)
-
-    _moved_to_start_while_locking(monkeypatch, instance_id, start_instant)
-    with app.app_context():
-        with patch(PATCHES[0]), patch(PATCHES[1]):
-            result = respond_to_notification(event_id, "yes", user_id, now=start_instant)
-        assert result == {"action": "expired"}
-        assert player_id not in _enrolled(instance_id)
-        assert db.session.get(NotificationEvent, event_id).status == "expired"
-        assert db.session.get(Vacancy, vacancy_id).status == "expired"
 
 
 @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-19")
