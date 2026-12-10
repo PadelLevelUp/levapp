@@ -49,6 +49,19 @@ platform. Nothing is built until the owner answers.
 7. **The answer is the person's.** It records `by: student` (or the coach's, for a coach's kind) exactly as
    the bubble's answer does (`notifications.engine-answers` rule 13); nothing marks it as from a
    notification except the server log line.
+8. **One notification per student and class date on the device** (PAD-774's replace part, moved here by
+   the owner on 10 Dec 2026, 18:56-18:58 UTC, through the orchestrator: "Close PAD-774 as solved by the new
+   engine; do the replace part inside PAD-936"). Every invitation push (a new-engine invitation, its
+   reopen from the waiting list or by the coach's hand, and its waiting-list invitation) carries a replace
+   key built from the class date (`lesson_instance_id`) only, nothing about the student: Expo `collapseId`
+   and `tag`, and the web push `tag` with `renotify: true`, so the newer push replaces the earlier one in
+   the notification list and still alerts. Reminders and every other kind carry no key, and their payloads
+   stay byte for byte what they are today. The newest bubble stays the one with live buttons
+   (`notifications.engine-store` rule 8). Replacement on Android and iOS is from Expo's documentation
+   (`collapseId` replaces on iOS and only coalesces in transit on Android; `tag` replaces on Android), read
+   10 Dec 2026, not tried on a device: proved on one iPhone and one Android phone before it merges (ticket 7).
+   Analysis, counts and the options the owner chose from: `notifications.repeat-invitation` (PAD-774 spec
+   branch, not on staging).
 
 ### Not this spec
 - No new answer buttons in the conversation and no new message kind; "class swap requests", named in the
@@ -197,6 +210,23 @@ test: `backend/padel_app/tests/test_pad936_push_actions.py` › `test_category_o
 - **Then** opening it never posts an answer
 test: `frontend/apps/web/src/test/service-worker-push-actions.test.ts` › `[NOTIFICATIONS-PUSH-ACTIONS-5] a url never answers`
 
+#### NOTIFICATIONS-PUSH-ACTIONS-6: Invitation pushes for one class date share one replace key (rule 8)
+- **Given** a new-engine invitation to a class date, then the same invitation reopened from the waiting list,
+  and then reopened by the coach's hand
+- **When** each push is built
+- **Then** they all carry the same `collapseId` and `tag`, derived from the class date only, and a push for
+  another class date carries a different one
+
+#### NOTIFICATIONS-PUSH-ACTIONS-7: Other pushes carry no replace key (rule 8)
+- **Given** a class reminder, a chat message and a request alert to the same student
+- **When** their pushes are built
+- **Then** none carries `collapseId` or `tag`, and each payload is byte for byte what it is today
+
+#### NOTIFICATIONS-PUSH-ACTIONS-8: Web push replaces the earlier notification and still alerts (rule 8)
+- **Given** a web push payload with a `tag`
+- **When** the service worker shows it
+- **Then** `showNotification` gets that `tag` and `renotify: true`; a payload without one gets neither
+
 ### Waves
 Written after review; the proposed tickets are below.
 
@@ -223,6 +253,10 @@ Not filed: nothing is posted to Linear by a session. In order; each is buildable
 6. **Background answers (if open question 1 chooses them).** The signed answer token (open question 3) on
    the server and the clients; Android's headless task; on iOS only with a native extension, as its own
    spec.
+7. **One notification per class date (rule 8; criteria 6-8).** The replace key in the server payload
+   (`utils/expo_push.py`, `utils/push_notifications.py`) and the web `tag`/`renotify` in `sw.js`. Small,
+   independent of the buttons. It touches the same send path as ticket 2 (#1135, `categoryId`): whichever
+   lands second rebases. Proved on one iPhone and one Android phone before it merges.
 
 ### Open questions
 Each with the recommended answer; the owner decides.
