@@ -1,7 +1,7 @@
 ---
 id: messaging.whatsapp-handoff
 status: draft
-depends_on: [messaging.messages, messaging.conversation-detail, auth.activate, players.edit]
+depends_on: [messaging.messages, messaging.conversation-detail, auth.activate, players.edit, auth.mobile-universal-links]
 serves: [P-MESSAGING-2]
 governed_by: []
 ---
@@ -35,24 +35,27 @@ coach sends it, from their own WhatsApp.
    offered at once.** For a student whose roster row says `pendingRegistration`, the action is on every
    message of rule 2 and on the informational ones, with no waiting time; rule 3's "still answerable"
    still holds for the messages that ask.
-5. **The number comes from the coach's roster row and nowhere else.** The client reads `phone` from the
-   roster row of that student (`CoachPlayer.phone`, by `userId`). The conversation payload never carries
-   a phone number: students' conversations use the same payload. The number is made international by one
-   shared function: spaces, dots, dashes and brackets are dropped; `+` or `00` in front means it already
-   has a country code; 9 digits starting with 9 get `const:WHATSAPP_DEFAULT_COUNTRY_CODE` in front;
-   anything else is unusable. The stored number is not rewritten.
+5. **The number comes from the coach's roster row and nowhere else, and its country comes from a list.**
+   The client reads `phone` from the roster row of that student (`CoachPlayer.phone`, by `userId`). The
+   conversation payload never carries a phone number: students' conversations use the same payload. The
+   number is made international by one shared function: spaces, dots, dashes and brackets are dropped;
+   `+` or `00` in front means it already has a country code, which must be one of
+   `const:PHONE_COUNTRY_CODES`; 9 digits starting with 9 and no code get
+   `const:WHATSAPP_DEFAULT_COUNTRY_CODE` in front (the numbers stored before this spec); anything else is
+   unusable. Where the coach types the student's number for this action (rule 6), the field has a list of
+   country codes (`const:PHONE_COUNTRY_CODES`, each with its country's name, the default
+   `const:WHATSAPP_DEFAULT_COUNTRY_CODE` chosen first) beside the number (owner, 10 Dec 2026: "lets provide
+   a list of extensions not just Portugal"), and the number is saved with the chosen code in front
+   (`+34 612 345 678`). A number already stored is not rewritten until the coach saves that field.
 6. **No usable number: the action still shows, and leads to adding one.** It opens the student's phone
    field (the coach's edit of the student, `players.edit`); once a usable number is saved, the coach is
    back on the message with WhatsApp one tap away. The action never opens WhatsApp without a recipient
    and never fails silently.
 7. **What WhatsApp opens with.** `https://wa.me/<international digits>?text=<text>`, in a new tab on web
    and through the system on iOS (the same https link; WhatsApp's own universal link). The text is the
-   message's text as the coach reads it in the bubble, then a blank line, then one line with a link:
-   - a student who has not claimed their account: their activation link (`auth.activate` rule 2,
-     `/register/<id>?t=<token>`, already given to the owning coach on the roster row), introduced as the
-     way to answer ("Para responderes, cria a tua conta: …");
-   - any other student: the app's address (`https://levapp.app`), introduced as where to answer.
-   The coach can edit the text in WhatsApp before sending. Nothing is sent until they press send there.
+   message's text as the coach reads it in the bubble, then a blank line, then one line with a link the
+   student can press (rule 10 says which). The coach can edit the text in WhatsApp before sending. Nothing
+   is sent until they press send there.
 8. **Where the action is.** On web, a WhatsApp button appears beside the message when the pointer is over
    it (the owner's ask), and the same action is an item of the message's menu (right-click, long-press on
    a touch screen). On iOS it is an item of the message's long-press menu, and a message that carries the
@@ -63,15 +66,40 @@ coach sends it, from their own WhatsApp.
    the coach did in WhatsApp. It is not an answer: it changes no invitation, attendance request, offer or
    engine state, and it does not make the message automatic (`messaging.messages` rule 6: a coach's text
    stays a person's message). The student's side of the conversation never shows it.
+10. **The link is one the student can press to do what the message asks** (owner, 10 Dec 2026: "generate
+   a link that the student can click for example for enrolling in a class").
+   - A message that asks about a class (an invitation, a waiting-list offer, an attendance request): the
+     link is the class link, `https://levapp.app/c/<occurrence reference>`. It names the class occurrence
+     and nothing else: no student, no token, no answer. Opened by the student it is addressed to, signed
+     in, it shows that class with the same answer controls the app shows them there today (accept or
+     decline the invitation or offer, say whether they come). Signed out, it asks them to sign in and then
+     shows the class. Opened by anyone else it shows nothing about the class.
+   - Pressing the link never answers by itself. The student answers on the class with the existing
+     controls, so every rule of the invitation, the offer and the attendance request holds as it does
+     today: a class that is full, an invitation that expired or was withdrawn and a class that started
+     read as they do in the app, and the link reserves nothing.
+   - A student who has not claimed their account: the link is their activation link (`auth.activate`
+     rule 2, `/register/<id>?t=<token>`, already given to the owning coach on the roster row), introduced
+     as the way to answer ("Para responderes, cria a tua conta: …"). When the message asks about a class,
+     activating lands them on that class.
+   - Any other message (the coach's own text, an informational message): the app's address
+     (`https://levapp.app`), introduced as where to answer.
+   - On a phone with the app installed the class link opens the app on that class (a new path for
+     `auth.mobile-universal-links`); builds that predate it open the web page, which works signed in or
+     after sign-in.
 
 ### Not this spec
 - The app does not send WhatsApp messages (no WhatsApp Business API, no template messages, no cost per
   message). The coach sends from their own WhatsApp.
-- No phone number validation or rewriting on the existing write paths (`players.create`, `players.edit`,
-  the import, activation): they keep storing free text. Only rule 5's reading is new.
-- No link that opens the installed app on the conversation or the class. The app's universal links cover
-  only the invitation, registration and join paths (`auth.mobile-universal-links`); adding a conversation
-  path changes what installed builds do with such a link and needs its own spec and a store build.
+- No phone number validation or rewriting on the other write paths (`players.create`, the import,
+  activation): they keep storing free text. The coach's edit of the student's phone (`players.edit`) gains
+  rule 5's country list; nothing else about it changes.
+- No link that opens the installed app on the conversation. The class link of rule 10 is the only new
+  link; a conversation path needs its own spec.
+- No link that answers for the student or that works without their account: a link that enrols whoever
+  holds it would let anyone who sees the WhatsApp message take the place.
+- No country list on the other places a phone is typed (the student's own profile, sign-up, activation,
+  the add-student form, the import): they keep storing free text. Only the field of rule 6 gets the list.
 - No change to who is invited or how invitations are counted (PAD-947, owner, 9 Dec 2026: unclaimed
   students keep being invited and those invitations keep counting).
 - No list of "students I should chase" outside the conversation.
@@ -109,6 +137,12 @@ coach sends it, from their own WhatsApp.
 - Universal links: `/invite/player/*`, `/invite/coach/*`, `/register/*`, `/join/coach/*`
   (`frontend/apps/web/public/.well-known/apple-app-site-association`). Web `/messages/:id` sends a
   signed-out visitor to sign-in and does not bring them back (`ProtectedRoute.tsx`).
+- There is no page for one class: a class opens inside the calendar (`/calendar`), and the web routes have no
+  path that names a class or an occurrence (`frontend/apps/web/src/App.tsx`, read 10 Dec 2026). So rule
+  10's class link is a new route on web and a new universal-link path on iOS.
+- A country list already exists for the student's country on the invite and sign-up forms (`COUNTRIES`,
+  `countryName` in `@levelup/config`, used by `PlayerInvitePage.tsx`). not read in the code: whether it
+  carries dialling codes.
 - `players.profile` "Not this spec" says "No invitation by SMS or e-mail": that line is about that spec's
   profile page and does not forbid this.
 - not read in the code: how the web and iOS conversation screens hold the roster (whether the row for the
@@ -150,9 +184,9 @@ test: `frontend/packages/config/src/whatsapp-handoff.test.ts` › `[MESSAGING-WH
 
 #### MESSAGING-WHATSAPP-HANDOFF-6: One function turns the stored number into the number WhatsApp needs, the same on web and iOS
 - **Given** a stored phone
-- **Then** separators are dropped; a number with `+` or `00` keeps its country code; 9 digits starting with 9 get `const:WHATSAPP_DEFAULT_COUNTRY_CODE`; anything else, and an empty value, is unusable
+- **Then** separators are dropped; a number with `+` or `00` keeps its country code when that code is in `const:PHONE_COUNTRY_CODES`; 9 digits starting with 9 and no code get `const:WHATSAPP_DEFAULT_COUNTRY_CODE`; anything else, and an empty value, is unusable
 - **And** web and iOS call the same function, so the same student never gets two different numbers
-test: `frontend/packages/config/src/whatsapp-handoff.test.ts` › `[MESSAGING-WHATSAPP-HANDOFF-6] one normaliser, default country for a 9-digit mobile, unusable otherwise`
+test: `frontend/packages/config/src/whatsapp-handoff.test.ts` › `[MESSAGING-WHATSAPP-HANDOFF-6] one normaliser, listed country codes, default for a 9-digit mobile, unusable otherwise`
 
 #### MESSAGING-WHATSAPP-HANDOFF-7: The phone number never travels in the conversation payload
 - **Given** any conversation list or conversation detail response, for any viewer
@@ -170,8 +204,9 @@ test: `frontend/apps/web/src/components/messages/MessageBubble.whatsappHandoff.t
 - **Given** a message that carries the action and a usable number
 - **When** the coach uses the action
 - **Then** the link opened is `https://wa.me/<the number of criterion 6>?text=<text>`, and the text is the message's text as the bubble shows it, a blank line, and one link line
-- **And** for an unclaimed student the link is that student's activation link; for any other student it is the app's address; the text holds no other link and no token of another student
-test: `frontend/packages/config/src/whatsapp-handoff.test.ts` › `[MESSAGING-WHATSAPP-HANDOFF-9] the link carries the message and the right link for the student's state`
+- **And** the link is: for an unclaimed student their activation link; otherwise the class link for a message that asks about a class, and the app's address for any other message
+- **And** the text holds no other link, no token of another student, and the class link holds no student, no token and no answer
+test: `frontend/packages/config/src/whatsapp-handoff.test.ts` › `[MESSAGING-WHATSAPP-HANDOFF-9] the link carries the message and the right link for the student's state and the message's kind`
 
 #### MESSAGING-WHATSAPP-HANDOFF-10: The action is reachable by hover on web and from the message's menu on web and iOS
 - **Given** a message that carries the action
@@ -192,15 +227,56 @@ test: `backend/padel_app/tests/test_pad972_whatsapp_handoff.py` › `test_openin
 - **Then** it is still served as not automatic (`messaging.messages` rule 6), and its `message_type` and metadata are unchanged
 test: `backend/padel_app/tests/test_pad972_whatsapp_handoff.py` › `test_recorded_text_stays_a_persons_message`
 
+#### MESSAGING-WHATSAPP-HANDOFF-13: The phone field reached from the action has a list of country codes and saves the number with the chosen one
+- **Given** the student's phone field opened from the action (criterion 8), on web and on iOS
+- **Then** it shows a list of country codes with each country's name, every entry of `const:PHONE_COUNTRY_CODES`, with `const:WHATSAPP_DEFAULT_COUNTRY_CODE` chosen when the stored number has no code
+- **When** the coach picks a code, types the number and saves
+- **Then** the number is stored with that code in front, and criterion 6's function reads it as usable with that code
+- **And** a stored number that already has a listed code opens with that code chosen and the rest in the number box
+test: `frontend/apps/web/src/components/messages/MessageBubble.whatsappHandoff.test.tsx` › `[MESSAGING-WHATSAPP-HANDOFF-13] the phone field offers the country list and saves with the code`; `frontend/apps/mobile/src/features/messages/whatsapp-handoff.test.tsx` › `[MESSAGING-WHATSAPP-HANDOFF-13] the phone field offers the country list and saves with the code`
+
+#### MESSAGING-WHATSAPP-HANDOFF-14: The class link shows the class and its answer controls to the student it is about, and nothing to anyone else
+- **Given** the class link of a class occurrence
+- **When** a signed-in student with an open invitation, offer or attendance request for that occurrence opens it
+- **Then** they see that class with the same answer controls the app shows them for it, and answering there has the same result as answering in the app
+- **And** a signed-in user with no relation to the class, and a coach of another club, are told the link is not for them and see no title, time, place, coach or participant of the class
+test: `backend/padel_app/tests/test_pad972_class_link.py` › `test_the_link_resolves_only_for_a_student_it_concerns`; `frontend/apps/web/src/pages/ClassLinkPage.test.tsx` › `[MESSAGING-WHATSAPP-HANDOFF-14] shows the class and its answer controls, or nothing`
+
+#### MESSAGING-WHATSAPP-HANDOFF-15: Opening the class link answers nothing and reserves nothing
+- **Given** an open invitation, offer or attendance request
+- **When** the class link is opened, any number of times, by anyone
+- **Then** the invitation's, offer's or request's state and count, the class's places and the engine's plan are what they were before
+- **And** when the class is full, started, or the invitation or offer has expired or been withdrawn, the page says so in the words the app already uses for that state and offers only what the app offers then
+test: `backend/padel_app/tests/test_pad972_class_link.py` › `test_opening_the_link_changes_no_state`; `frontend/apps/web/src/pages/ClassLinkPage.test.tsx` › `[MESSAGING-WHATSAPP-HANDOFF-15] full, started, expired and withdrawn read as in the app`
+
+#### MESSAGING-WHATSAPP-HANDOFF-16: A signed-out or unclaimed student reaches the class after signing in or activating
+- **Given** the class link opened by a signed-out visitor
+- **Then** they are asked to sign in, and after signing in they are on that class (criterion 14 then decides what they see)
+- **And** an unclaimed student who opens the activation link sent with a message that asks about a class is on that class once the account is created
+test: `frontend/apps/web/src/pages/ClassLinkPage.test.tsx` › `[MESSAGING-WHATSAPP-HANDOFF-16] sign-in and activation return to the class`
+
+#### MESSAGING-WHATSAPP-HANDOFF-17: With the app installed the class link opens the app on that class
+- **Given** an iPhone with a build that knows the class link path
+- **When** the student presses the class link
+- **Then** the app opens on that class, signed in or after sign-in, with the same answer controls
+- **And** the association file served by the web lists the path, and a build that predates it opens the web page instead
+test: `frontend/apps/mobile/src/features/messages/class-link.test.tsx` › `[MESSAGING-WHATSAPP-HANDOFF-17] the class link opens the class`; `frontend/apps/web/src/aasa.test.ts` › `[MESSAGING-WHATSAPP-HANDOFF-17] the association file lists the class link path`
+
 ### Waves
 1. HANDOFF-6, 9, 1, 2, 3, 4, 5 — the shared decision and link functions and the constants
-   (`frontend/packages/config`); no screen yet.
-2. HANDOFF-7, 8, 10 — web (`MessageBubble.tsx`, `MessageActionMenu.tsx`, the phone field reached from the
-   conversation) and iOS (`message-bubble.tsx`, `message-context-menu.tsx`), together. The web part is
-   live at the promotion; the iOS part reaches coaches only with the next store build (41).
+   (`frontend/packages/config`), the country list included; no screen yet. Until wave 4 lands, criterion
+   9's class link is the app's address.
+2. HANDOFF-7, 8, 10, 13 — web (`MessageBubble.tsx`, `MessageActionMenu.tsx`, the phone field reached from
+   the conversation, with the country list) and iOS (`message-bubble.tsx`, `message-context-menu.tsx`),
+   together. The web part is live at the promotion; the iOS part reaches coaches only with the next
+   store build (41).
 3. HANDOFF-11, 12 — the record: a migration (a small table keyed by message, not `msg_metadata`), one
    route, the field on the coach's message payload, the line in both bubbles. Builds that predate the
    field ignore it.
+4. HANDOFF-14, 15, 16, 17 — the class link: one read-only route that resolves an occurrence for the
+   signed-in student, the web page, the return after sign-in and activation, the iOS path and the
+   association file. **Not started until the owner answers the class-link questions below**: it is new
+   behaviour across enrolment, sign-in and capacity. The iOS half needs a store build.
 
 ### Open questions
 Each has the lead's recommendation; the owner decides.
@@ -221,16 +297,44 @@ Each has the lead's recommendation; the owner decides.
   unclaimed student; (b) show it and lead to adding the number (rule 6). **Recommended: (b).** It asks
   the coach to type the number once per student. Beside this spec, not in it: the roster import and the
   add-student form already take a phone; whether to ask coaches to fill them in is the owner's call.
-- **Numbers from other countries.** A 9-digit number is read as Portuguese. A foreign number works only
-  if written with its country code. Recommended as written; a per-club country can come later.
+- **The country list (owner, 10 Dec 2026: "a list of extensions not just Portugal").** Built as rule 5.
+  Open: (1) **which countries**: (a) every country; (b) a short list. Decision taken to keep building:
+  (b), `const:PHONE_COUNTRY_CODES` = Portugal, Spain, France, United Kingdom, Ireland, Germany, Italy,
+  Netherlands, Belgium, Switzerland, Luxembourg, Brazil, Angola, Mozambique, Cape Verde, United States;
+  because a list of 200 is slow to use on a phone and adding a country is one line. (2) **the default**:
+  Portugal for every coach (taken), or the club's country once a club has one. (3) **where the list
+  shows**: only on the field reached from this action and the coach's edit of the student (taken), or
+  also where the student types their own number (profile, sign-up, activation) and on the add-student
+  form and the import. (4) **numbers stored without a code that are not 9 digits starting with 9**: none
+  on prod on 9 Dec; they read as unusable and the coach picks the country once (taken).
 - **Hover has no equivalent on iOS.** Recommended: the long-press menu on iOS plus a small mark on the
   message (rule 8), and on web both the hover button the owner asked for and the menu item, since hover
   does not exist on a phone's browser either.
-- **The link.** Recommended: the activation link for an unclaimed student (it works today, on web and in
-  the installed app) and the plain app address for the others. A link that opens the conversation itself
-  is left out (Not this spec): it needs a universal-link change and a store build.
-  One thing to accept: the activation link sent by WhatsApp lets whoever holds that phone create the
-  account, exactly as the "copy invite link" the coach has today.
+- **The link the student presses (owner, 10 Dec 2026: "a link that the student can click for example for
+  enrolling in a class").** Specified as rule 10: a link to the class, where the student answers with
+  the controls the app already has. Nothing of wave 4 is built until these are answered:
+  1. **Does pressing the link enrol, or does it open the class for the student to press accept?**
+     Recommended: it opens the class (rule 10). A link that enrols by itself would let anyone who holds
+     or is forwarded the WhatsApp message take the place, and link previews (WhatsApp fetches the page to
+     show a preview) could answer for the student.
+  2. **A claimed student who is signed out.** Recommended: sign in, then land on the class. The other
+     option, a personal link that needs no sign-in, puts a key to the student's answer in a WhatsApp
+     message; not recommended.
+  3. **An unclaimed student.** Recommended: their activation link (as today's "copy invite link"), and
+     after creating the account they land on the class. To accept: whoever holds that phone can create
+     the account, exactly as with the link the coach can copy today.
+  4. **The class is full when they press.** Recommended: the page says what the app says today for that
+     state (full; the waiting list where the class has one), and the link holds no place. The other
+     option, the link reserving a place for some minutes, changes the engine's counts and is not
+     recommended.
+  5. **Expired, withdrawn or started.** Recommended: the page says so in the app's existing words and
+     offers nothing to answer.
+  6. **Does the link ever stop working?** Recommended: no expiry of its own; it only ever shows what the
+     signed-in student may already see.
+  7. **Messages that are not about a class** (the coach's own text, informational messages). Recommended:
+     the app's address, as before. A link to the conversation itself stays out.
+  8. **The phone app.** The class link opens the installed app only from the first store build that knows
+     the path (41 if it is ready, else the one after); older builds open the web page.
 - **Is the WhatsApp send recorded?** Options: (a) nothing recorded: no backend work, but the coach cannot
   tell which messages they already forwarded and nobody can count how often it is used; (b) record that
   WhatsApp was opened, shown to the coach only (rule 9). **Recommended: (b), as its own wave after the
