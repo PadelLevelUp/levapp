@@ -1695,13 +1695,12 @@ test: `backend/padel_app/tests/test_pad258_write_ownership.py` › `test_process
 - **And** a scan for never-filled places that raises does not stop an existing open spot from getting its first batch
 test: `backend/padel_app/tests/test_pad495_answers_and_sends.py` › `test_r6_one_vacancy_failing_does_not_skip_the_rest_of_the_tick` (+1 more)
 
-#### NOTIFICATIONS-INVITATIONS-111: A fill is one commit, and its edits are published only after it (rules 10, 15)
+#### NOTIFICATIONS-INVITATIONS-111: A fill is one commit, and its edits are published only after it (rules 10, 15) — retired by PAD-944 wave 4 (its tests drove the old engine's fill paths, removed with respond_to_notification; the engine's unit and outbox carry the one-commit rule)
 - **Given** an open spot with live invitations, and an enrolment that fails
 - **When** a student says yes, the coach records a yes, a waiting-list student says yes, or a join request is accepted
 - **Then** nothing is changed: the invitation is still live and unanswered, the spot open, nobody enrolled, the others' invitations live, the waiting-list entry active and the request pending; the same answer given again succeeds
 - **And** when a fill succeeds, the edit of each retired invitation's message is published only after the commit that made it real, on every path that closes a spot: a student's or a coach's yes, a waiting-list yes, a join accept, a reconcile, the coach putting a student back
 - **And** after a rollback, or a commit that fails, nothing is published
-test: `backend/padel_app/tests/test_pad499_accept_lock_ends_early.py` › `test_cell_b_an_enrolment_that_raises_after_the_close_leaves_no_confirmed_but_absent_winner` (+13 more)
 
 #### NOTIFICATIONS-INVITATIONS-112: Withdrawing an invitation that is not live changes nothing (rule 19)
 - **Given** two students invited to a class
