@@ -21,8 +21,7 @@ import {
   participantsHeader,
   inviteeActionsFor,
   outcomeAfterCoachAction,
-  invitationLiveAction,
-  outcomeAfterResponse,
+  liveInstanceIdOf,
   statusForOutcome,
   errorStatusOf,
   lisbonNowMs,
@@ -153,6 +152,7 @@ import {
 import { ReplacementApprovalCard } from "@/features/notifications/replacement-approval-card";
 import { type ClassRouteParams } from "@/features/calendar/params";
 import { invalidateClassInstance, useClassRouteEvent } from "@/features/calendar/useClassRouteEvent";
+import { applyLiveInvitationEvent } from "@/features/calendar/class-live-invitations";
 import { ParticipantGroups, type ParticipantGroupRow } from "@/features/calendar/ParticipantGroups";
 import { ParticipantSheet } from "@/features/calendar/ParticipantSheet";
 import type { SideInOccurrence } from "@/features/calendar/SideInOccurrenceControl";
@@ -312,6 +312,9 @@ export default function ClassDetailScreen() {
     if (event?.model === "LessonInstance") return Number(event.originalId);
     return null;
   }, [instance, event]);
+  // calendar.event-detail ND6: the open class's id for live events, as web reads it (liveInstanceIdOf): a class with
+  // no presence opened through a "lessoninstance-<n>" event still has one.
+  const liveInstanceId = suggestionsInstanceId ?? liveInstanceIdOf(instance, event);
   React.useEffect(() => {
     setSuggestionsIgnored(false);
     if (!isCoach || suggestionsInstanceId == null) return;
@@ -484,43 +487,15 @@ export default function ClassDetailScreen() {
         }
         // calendar.event-detail ND6 (CALENDAR-EVENT-DETAIL-55): a send or an answer acts only for THIS class, as on
         // web (PAD-773); an answer whose row is not on screen yet re-reads the class.
-        const rowIds = (queryClient.getQueryData<ClassInstance>(queryKeys.classInstance(event))?.invitations ?? []).map(
-          (inv) => inv.id
-        );
-        const live = invitationLiveAction(evt, suggestionsInstanceId, rowIds);
-        if (live === "refetch") {
-          void invalidateClassInstance(queryClient, event);
-          return;
-        }
-        if (live === "patch") {
-          const payload = evt.payload as {
-            notificationEventId: number;
-            response: string;
-          };
-          queryClient.setQueryData<ClassInstance>(
-            queryKeys.classInstance(event),
-            (old) =>
-              old
-                ? {
-                    ...old,
-                    // PAD-548 (calendar.event-detail rule 16): the row renders `outcome`;
-                    // `status` is kept in step. An unknown response leaves the row alone.
-                    invitations: (old.invitations ?? []).map((inv) => {
-                      if (inv.id !== payload.notificationEventId) return inv;
-                      const outcome = outcomeAfterResponse(payload.response);
-                      return outcome ? { ...inv, outcome, status: statusForOutcome(outcome) } : inv;
-                    }),
-                  }
-                : old
-          );
-          return;
-        }
-        if (live === "refetch_and_open") {
-          void invalidateClassInstance(queryClient, event);
-          setInvitationsOpen(true);
-        }
+        applyLiveInvitationEvent(evt, {
+          queryClient,
+          key: queryKeys.classInstance(event),
+          openInstanceId: liveInstanceId,
+          invalidate: () => void invalidateClassInstance(queryClient, event),
+          openInvitations: () => setInvitationsOpen(true),
+        });
       },
-      [isCoach, event, queryClient, suggestionsInstanceId]
+      [isCoach, event, queryClient, suggestionsInstanceId, liveInstanceId]
     )
   );
 

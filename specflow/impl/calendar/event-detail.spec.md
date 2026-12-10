@@ -86,7 +86,11 @@ approval.**
   invitation reopens it, `closed_same_hour` when a placement at the same hour closes it, and `withdrawn` when the coach
   withdraws it. A yes that places the student also publishes `presence_changed` (rule 24), so the participants regroup.
   The shared `outcomeAfterResponse` maps `sorry`, `closed_same_hour` and `reopened` (to `pending`: a reopened invitation
-  counts again) beside the old four. Before (prod from 24 Nov 2026 to this change) the engine published only the chat
+  counts again) beside the five it already mapped (`yes`, `no`, `spot_filled`, `withdrawn`, `expired`); a `reopened`
+  for the open class re-reads it all the same, since the row's "reopened" note and counting time are not in the event.
+  Both shells match a row's id and the event's the same way (`sameInvitationId`) and patch through one helper
+  (`patchInvitations`); the open class's id is read as web reads it (`liveInstanceIdOf`) on both, and a re-read that
+  lands after the sheet moved to another class leaves that class's list alone. Before (prod from 24 Nov 2026 to this change) the engine published only the chat
   bubble's `message_edited`, which no class view reads, so an open class kept the row's old outcome until reopened.
   **Web:** an answer whose row is not shown re-reads the open class only; before, it fetched the event's own class,
   whatever was open, and showed that class's invitations on the open sheet (dormant while only the old engine
@@ -492,14 +496,15 @@ test: `backend/padel_app/tests/test_engine_answer_live_events.py` › `test_an_e
 #### CALENDAR-EVENT-DETAIL-55: iOS acts on a send or an answer only for the open class, as web does (ND6, PAD-773)
 - **Given** the coach's iOS class screen open on one class
 - **When** a `notify_sent` arrives for that class and for another, and a `notification_responded` arrives for a row on screen, for that class with no matching row, and for another class
-- **Then** only that class's send re-reads the class and opens the invited list; the row on screen is patched; that class's unmatched answer re-reads the class; another class's events change nothing
-test: `frontend/packages/config/src/invitation-outcome.test.ts` › `a send or an answer acts only for the open class` (+1 more); `frontend/apps/mobile/src/features/calendar/class-live-invitations-wiring.test.ts` › `the class screen decides through the shared helper`
+- **Then** only that class's send re-reads the class and opens the invited list; the row on screen is patched (its id matched as text); that class's unmatched answer, and a reopen, re-read the class; another class's events change nothing
+test: `frontend/apps/mobile/src/features/calendar/class-live-invitations.test.ts` › `an answer for a row on screen patches that row, whatever the id's type, and reads nothing` (+2 more); `frontend/packages/config/src/invitation-outcome.test.ts` › `a send or an answer acts only for the open class` (+3 more); `frontend/apps/mobile/src/features/calendar/class-live-invitations-wiring.test.ts` › `the class screen hands every live event to the tested module` (+1 more)
 
 #### CALENDAR-EVENT-DETAIL-56: On web an engine answer re-reads the open class only, never another's (ND6)
 - **Given** the coach's web class sheet open on one class
 - **When** a `notification_responded` arrives for that class with no row on screen, and one for another class
 - **Then** the first re-reads that class; the second reads nothing and leaves the list as it is (before, web fetched the event's class and showed its invitations on the open sheet)
-test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.notifySent.test.tsx` › `an answer in another class reads nothing and leaves this list alone` (+1 more)
+- **And** a re-read that lands after the sheet moved to another class leaves that class's list alone
+test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.notifySent.test.tsx` › `an answer in another class reads nothing and leaves this list alone` (+2 more)
 
 #### CALENDAR-EVENT-DETAIL-5: An empty group is not shown (rule 22)
 - **Given** a class whose 3 participants have all answered "Vou"

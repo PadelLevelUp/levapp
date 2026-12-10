@@ -74,7 +74,7 @@ import {
   getApprovalState,
   recomputeApprovalState,
 } from "@/api/notificationEngine";
-import { isEngineApproval, joinRefusalKey, waitingListSideChoice, INVITATION_OUTCOME_KEY, INVITATION_OUTCOME_TONE, inviteeActionsFor, inviteeNotes, inviteeTierText, isNewEngineInvitee, engineInvitationId, pendingInviteCount, outcomeAfterCoachAction, outcomeAfterResponse, invitationLiveAction, statusForOutcome } from "@levelup/config";
+import { isEngineApproval, joinRefusalKey, waitingListSideChoice, INVITATION_OUTCOME_KEY, INVITATION_OUTCOME_TONE, inviteeActionsFor, inviteeNotes, inviteeTierText, isNewEngineInvitee, engineInvitationId, pendingInviteCount, outcomeAfterCoachAction, invitationLiveAction, patchInvitations, statusForOutcome } from "@levelup/config";
 import { confirmClassPresences, setPresenceSide } from "@/api/presences";
 import { confirmClassTraining } from "@/api/training";
 import { subscribeAppEvents } from "@/api/events";
@@ -565,21 +565,17 @@ export function ClassDetailSheet({
         const live = invitationLiveAction(data, openId, invitationsRef.current.map((inv) => inv.id));
         if (live === "patch") {
           const { notificationEventId, response } = data.payload;
-          setLocalInvitations((prev) =>
-            prev.map((inv) => {
-              if (inv.id !== notificationEventId) return inv;
-              // PAD-548 (rule 16): the row renders `outcome`; `status` is kept in step.
-              const outcome = outcomeAfterResponse(response);
-              if (!outcome) return inv;
-              return { ...inv, outcome, status: statusForOutcome(outcome) };
-            })
-          );
+          // PAD-548 (rule 16): the row renders `outcome`; `status` is kept in step.
+          setLocalInvitations((prev) => patchInvitations(prev, notificationEventId, response));
         } else if (live === "refetch" || live === "refetch_and_open") {
           const ev = eventRef.current;
           if (ev) {
             // This class (the helper checked): read it as the materialised instance the event names.
-            const fetchEvent = { ...ev, model: "LessonInstance", originalId: Number(data.payload.lessonInstanceId) };
+            const asked = Number(data.payload.lessonInstanceId);
+            const fetchEvent = { ...ev, model: "LessonInstance", originalId: asked };
             getClassInstance(fetchEvent as typeof ev).then((updated) => {
+              // A read that lands after the sheet moved to another class leaves that class's list alone.
+              if (liveInstanceIdOf(classInstanceRef.current, eventRef.current) !== asked) return;
               setLocalInvitations(updated.invitations ?? []);
               if (live === "refetch_and_open") setInvitationsOpen(true);
             }).catch(() => {});

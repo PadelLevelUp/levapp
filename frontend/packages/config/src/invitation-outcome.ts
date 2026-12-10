@@ -90,10 +90,34 @@ export function invitationLiveAction(
     openInstanceId != null && payload.lessonInstanceId != null && String(payload.lessonInstanceId) === String(openInstanceId);
   if (evt.type === "notify_sent") return forOpenClass ? "refetch_and_open" : null;
   if (evt.type !== "notification_responded") return null;
-  if (payload.notificationEventId != null && rowIds.some((id) => String(id) === String(payload.notificationEventId))) {
+  // A reopened row gains its "reopened" note and a new counting time, which the event does not carry: re-read.
+  if ((evt.payload as { response?: unknown } | undefined)?.response === "reopened") return forOpenClass ? "refetch" : null;
+  if (payload.notificationEventId != null && rowIds.some((id) => sameInvitationId(id, payload.notificationEventId))) {
     return "patch";
   }
   return forOpenClass ? "refetch" : null;
+}
+
+/** One comparison for a row's id and a live event's `notificationEventId`, wherever a shell matches them. */
+export function sameInvitationId(a: unknown, b: unknown): boolean {
+  return a != null && b != null && String(a) === String(b);
+}
+
+/**
+ * calendar.event-detail ND6: the invited rows after a live answer: the row with the event's id takes the outcome
+ * the response means (its `status` in step); an unknown response, or no such row, leaves the list as it is.
+ */
+export function patchInvitations<T extends { id: unknown; outcome?: unknown; status?: unknown }>(
+  rows: ReadonlyArray<T>,
+  notificationEventId: unknown,
+  response: string
+): T[] {
+  const outcome = outcomeAfterResponse(response);
+  return rows.map((inv) =>
+    outcome && sameInvitationId(inv.id, notificationEventId)
+      ? ({ ...inv, outcome, status: statusForOutcome(outcome) } as T)
+      : inv
+  );
 }
 
 /** A coach action's server answer (`coach_respond`, or the DELETE) → the row's new outcome. */

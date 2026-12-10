@@ -11,6 +11,8 @@ import {
   outcomeAfterCoachAction,
   outcomeAfterResponse,
   invitationLiveAction,
+  patchInvitations,
+  sameInvitationId,
   statusForOutcome,
 } from "./invitation-outcome";
 import { localeT } from "./testkit/locale-t";
@@ -163,5 +165,33 @@ describe("invitationLiveAction (calendar.event-detail ND6, PAD-773)", () => {
     expect(invitationLiveAction({ type: "presence_changed", payload: { lessonInstanceId: 7 } }, 7, [])).toBeNull();
     expect(invitationLiveAction(null, 7, [])).toBeNull();
     expect(invitationLiveAction({ type: "notify_sent" }, 7, [])).toBeNull();
+  });
+});
+
+describe("a reopened row and the row patch (calendar.event-detail ND6)", () => {
+  const reopened = (id: unknown, row: number) => ({
+    type: "notification_responded",
+    payload: { lessonInstanceId: id, notificationEventId: row, response: "reopened" },
+  });
+
+  it("[CALENDAR-EVENT-DETAIL-55] a reopened row re-reads the open class, even when it is on screen", () => {
+    expect(invitationLiveAction(reopened(7, -31), 7, [-31])).toBe("refetch");
+    expect(invitationLiveAction(reopened(8, -40), 7, [-31])).toBeNull();
+  });
+
+  it("[CALENDAR-EVENT-DETAIL-55] matches a row's id and the event's the same way everywhere", () => {
+    expect(sameInvitationId(-31, "-31")).toBe(true);
+    expect(sameInvitationId(-31, -32)).toBe(false);
+    expect(sameInvitationId(null, null)).toBe(false);
+    const rows = [
+      { id: -31, outcome: "pending", status: "open" },
+      { id: -32, outcome: "pending", status: "open" },
+    ];
+    expect(patchInvitations(rows, "-31", "yes")).toEqual([
+      { id: -31, outcome: "accepted", status: "confirmed" },
+      { id: -32, outcome: "pending", status: "open" },
+    ]);
+    expect(patchInvitations(rows, -31, "something_new")).toEqual(rows);
+    expect(patchInvitations(rows, -99, "no")).toEqual(rows);
   });
 });
