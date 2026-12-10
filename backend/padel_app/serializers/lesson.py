@@ -68,13 +68,18 @@ def dedupe_invitation_events(events):
     return [winners[player_id] for player_id in order]
 
 
+def _recurrence_rule(lesson):
+    """The series' stored rule, parsed; None for a one-off class or an unreadable value."""
+    if not lesson.recurrence_rule:
+        return None
+    try:
+        return json.loads(lesson.recurrence_rule)
+    except (TypeError, ValueError):
+        return None
+
+
 def serialize_lesson(lesson):
-    recurrence_rule = None
-    if lesson.recurrence_rule:
-        try:
-            recurrence_rule = json.loads(lesson.recurrence_rule)
-        except (TypeError, ValueError):
-            recurrence_rule = None
+    recurrence_rule = _recurrence_rule(lesson)
 
     return {
         "id": lesson.id,
@@ -255,6 +260,8 @@ def serialize_class_instance(obj, viewer_player_id=None, occurrence_date=None) -
         # B-422 (calendar.event-detail rule 15): a screen opened by deep link has no calendar event
         # to read `isRecurring` from; the payload says it, so the series scopes are offered.
         "isRecurring": bool(lesson.is_recurring),
+        # classes.edit rule 12: the series' days, so the edit form can show them (read-only).
+        "recurrenceRule": _recurrence_rule(lesson),
         "recurrenceEnd": lesson.recurrence_end.isoformat() if lesson.recurrence_end else None,
         "notificationsEnabled": obj.notifications_enabled if hasattr(obj, "notifications_enabled") else True,
         # PAD-129 (eligibility.cascade rule 8): the tier this payload addresses,
