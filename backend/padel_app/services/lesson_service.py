@@ -867,14 +867,15 @@ def edit_lesson_instance_helper(data, lesson_instance=None, *, series=False):
             # PAD-928 (rule 11a): the coach took them off this date; a series pass tells them once
             # through the lesson (classes.enrollment rule 4), and a date already given up says nothing.
             _owe_removal_notice(lesson_instance, player_id)
-        # PAD-918 (CLASSES-INSTANCE-ENROLLMENT-35): the coach took them out of this occurrence, so the engine
-        # never invites them back to it (CoachExcludes; an old-engine session ignores it). Rule 15a (-43): a
-        # series removal reaching this materialised date took them out of it too (case of 4 and 6 Dec 2026).
-        from padel_app.services.engine_entry import coach_excludes
-        from padel_app.services.engine_switch import engine_for
+        if not series:
+            # PAD-918 (CLASSES-INSTANCE-ENROLLMENT-35): the coach took them out of this occurrence, so the engine
+            # never invites them back to it (CoachExcludes; an old-engine session ignores it). A series removal
+            # takes the student off the roster only: the engine may invite them as a fill (rule 15a, owner 10 Dec).
+            from padel_app.services.engine_entry import coach_excludes
+            from padel_app.services.engine_switch import engine_for
 
-        if engine_for(lesson_instance) == "new":
-            coach_excludes(lesson_instance, int(player_id))
+            if engine_for(lesson_instance) == "new":
+                coach_excludes(lesson_instance, int(player_id))
 
     # Reschedule reminder/invite jobs — start_datetime may have changed
     from padel_app.scheduler import _maybe_drop_followups, _maybe_schedule_instance
