@@ -66,7 +66,10 @@ vi.mock("@/components/ui/dialog", async () => {
   const pass = (p: { children?: React.ReactNode; testID?: string }) => React.createElement(View, { testID: p.testID }, p.children);
   return {
     Dialog: (p: { open: boolean; children?: React.ReactNode }) => (p.open ? React.createElement(View, null, p.children) : null),
-    DialogContent: pass, DialogDescription: pass, DialogFooter: pass, DialogHeader: pass, DialogTitle: pass,
+    // Keeps `innerPortalHost`: a Select inside the dialog must render there (B-295).
+    DialogContent: (p: { children?: React.ReactNode; testID?: string; innerPortalHost?: string }) =>
+      React.createElement(View, { testID: p.testID, innerPortalHost: p.innerPortalHost } as object, p.children),
+    DialogDescription: pass, DialogFooter: pass, DialogHeader: pass, DialogTitle: pass,
   };
 });
 // The country list: each option a pressable (the real Select renders through the root PortalHost).
@@ -82,7 +85,8 @@ vi.mock("@/components/ui/select", async () => {
       return React.createElement(View, { testID, accessibilityHint: ctx.value?.value ?? "" }, children);
     },
     SelectValue: () => null,
-    SelectContent: ({ children }: { children: React.ReactNode }) => React.createElement(View, null, children),
+    SelectContent: ({ children, portalHost }: { children: React.ReactNode; portalHost?: string }) =>
+      React.createElement(View, { testID: "select-content", portalHost } as object, children),
     SelectItem: ({ testID, value, label }: { testID?: string; value: string; label: string }) => {
       const ctx = React.useContext(Ctx);
       return React.createElement(Pressable, { testID, onPress: () => ctx.onValueChange?.({ value, label }) },
@@ -205,6 +209,11 @@ describe("the WhatsApp action on iOS", () => {
     expect(label("351")).toBe("Portugal +351");
     expect(label("34")).toBe("Espanha +34");
     expect(n.byTestId("whatsapp-phone-code").props.accessibilityHint).toBe("351");
+    // The list opens above the dialog, not behind it: it renders into the dialog's own portal host
+    // (B-295; simulator look 10 Dec: through the root host the countries sat under the panel).
+    const host = n.byTestId("whatsapp-phone-dialog").props.innerPortalHost;
+    expect(host).toBeTruthy();
+    expect(n.byTestId("select-content").props.portalHost).toBe(host);
     // Pick Spain, type, save: stored with that code in front.
     await n.press("whatsapp-phone-code-option-34");
     await n.changeText("whatsapp-phone-number", "612 345 678");

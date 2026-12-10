@@ -26,10 +26,12 @@ interface Props {
   /** The number box's own test id, where an older one must stay (`player-info-phone-input`). */
   numberTestID?: string;
   numberAccessibilityLabel?: string;
+  /** Inside a dialog: its `innerPortalHost`, so the list opens above the panel, not behind it (B-295). */
+  portalHost?: string;
 }
 
 export function PhoneWithCountryField({
-  value, onChange, disabled, testID = "phone-field", numberTestID, numberAccessibilityLabel,
+  value, onChange, disabled, testID = "phone-field", numberTestID, numberAccessibilityLabel, portalHost,
 }: Props) {
   const { t, i18n } = useTranslation();
   const label = (code: PhoneCountryCode) => `${countryName(PHONE_COUNTRY_ISO[code], i18n?.language ?? "pt")} +${code}`;
@@ -45,7 +47,7 @@ export function PhoneWithCountryField({
           <SelectTrigger testID={`${testID}-code`} accessibilityLabel={t("messages.whatsapp.countryCode")}>
             <SelectValue placeholder={t("messages.whatsapp.noCode")} />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent portalHost={portalHost}>
             {PHONE_COUNTRY_CODES.map((code) => (
               <SelectItem key={code} testID={`${testID}-code-option-${code}`} value={code} label={label(code)} />
             ))}

@@ -143,6 +143,9 @@ export function WhatsappHandoffProvider({
   );
 }
 
+/** The dialog's own portal host: the country list opens above the panel (B-295), not behind it. */
+const PHONE_LIST_HOST = "whatsapp-phone-list";
+
 function StudentPhoneDialog({
   open, onOpenChange, student, name,
 }: {
@@ -178,7 +181,7 @@ function StudentPhoneDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent testID="whatsapp-phone-dialog">
+      <DialogContent testID="whatsapp-phone-dialog" innerPortalHost={PHONE_LIST_HOST}>
         {keyboardUp ? (
           <View className="-mb-2 flex-row justify-end pr-10">
             <Pressable
@@ -199,7 +202,13 @@ function StudentPhoneDialog({
               <DialogTitle>{t("messages.whatsapp.phoneTitle", { name })}</DialogTitle>
               <DialogDescription>{t("messages.whatsapp.phoneDescription")}</DialogDescription>
             </DialogHeader>
-            <PhoneWithCountryField value={value} onChange={setValue} disabled={saving} testID="whatsapp-phone" />
+            <PhoneWithCountryField
+              value={value}
+              onChange={setValue}
+              disabled={saving}
+              testID="whatsapp-phone"
+              portalHost={PHONE_LIST_HOST}
+            />
             {value.number.trim() !== "" && !usable ? (
               <Text testID="whatsapp-phone-unusable" className="text-sm text-destructive">
                 {t("messages.whatsapp.unusable")}
