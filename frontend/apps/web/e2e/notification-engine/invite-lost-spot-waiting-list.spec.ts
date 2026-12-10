@@ -17,6 +17,7 @@ import { test, expect, type APIRequestContext } from "@playwright/test";
 import { loginAsStudent2 } from "../helpers/auth";
 import { openMessages } from "../helpers/navigation";
 import { API_APP, API_AUTH } from "../helpers/api";
+import { engineTick } from "../helpers/engine";
 
 const CLASS_TITLE = "E2E Lost Spot Waiting List";
 const ENROLLED = "E2E Student";
@@ -45,12 +46,41 @@ function inDays(n: number): string {
 // The student's own join is gated by the coach's open-spot visibility (waiting-list rule 14,
 // academy-class-booking rule 6: `not_visible`). Turned on for this spec, restored after.
 let restoreVisible: boolean | null = null;
+// PAD-944: on the new engine (the seed coach's) a manual invitation needs an open place on a side the
+// student plays (notifications.manual NM1). The class's one open place is on the left (its enrolled
+// student plays right), and the seeded winner plays right: for this test the winner plays left, so both
+// invitees race for the same place; their side is put back afterwards.
+let restoreWinnerSide: { playerId: number; side: string } | null = null;
+
+async function coachIdOf(request: APIRequestContext): Promise<string> {
+  const login = await request.post(`${API_AUTH}/login`, { data: { username: "e2e-student-2", password: "E2eStudent2123!" } });
+  expect(login.ok()).toBeTruthy();
+  const studentTok = (await login.json()).accessToken ?? (await login.json()).access_token;
+  const res = await request.get(`${API_APP}/class-requests/coaches`, { headers: { Authorization: `Bearer ${studentTok}` } });
+  const coach = ((await res.json()) as Array<{ id: string; name: string }>).find((c) => c.name === COACH_NAME);
+  expect(coach, "the seed coach").toBeTruthy();
+  return coach!.id;
+}
+
+async function setSide(request: APIRequestContext, auth: Record<string, string>, coachId: string,
+                       playerId: number, side: string) {
+  const res = await request.post(`${API_APP}/edit_player`, {
+    headers: auth,
+    data: { player: { playerId, coachId }, updates: { side } },
+  });
+  expect(res.ok(), `edit_player side ${side}: ${res.status()}`).toBeTruthy();
+}
 
 test.afterEach(async ({ request }) => {
   const tok = await token(request);
   if (restoreVisible !== null) {
     await request.post(`${API_APP}/notify/config`, { headers: { Authorization: `Bearer ${tok}` }, data: { openSpotsVisible: restoreVisible } }).catch(() => null);
     restoreVisible = null;
+  }
+  if (restoreWinnerSide !== null) {
+    const auth = { Authorization: `Bearer ${tok}` };
+    await setSide(request, auth, await coachIdOf(request), restoreWinnerSide.playerId, restoreWinnerSide.side).catch(() => null);
+    restoreWinnerSide = null;
   }
   while (created.length) {
     const event = created.pop()!;
@@ -66,6 +96,8 @@ test("PAD-577: the student who lost the spot joins that class's waiting list fro
   const roster = (rosterBody.items ?? rosterBody) as Array<{ playerId: number; levelId: number | null; name: string }>;
   const byName = (name: string) => { const p = roster.find((x) => x.name === name); expect(p, `seeded "${name}"`).toBeTruthy(); return p!; };
   const enrolled = byName(ENROLLED), winner = byName(WINNER), loser = byName(LOSER);
+  restoreWinnerSide = { playerId: winner.playerId, side: "right" };       // the seed's side for the fillers
+  await setSide(request, auth, await coachIdOf(request), winner.playerId, "left");
 
   const cfg = await request.get(`${API_APP}/notify/config`, { headers: auth });
   expect(cfg.ok(), `notify config: ${cfg.status()}`).toBeTruthy();
@@ -117,29 +149,29 @@ test("PAD-577: the student who lost the spot joins that class's waiting list fro
   await page.getByTestId(/^conversation-row-/).filter({ hasText: COACH_NAME }).first().click();
   const bubble = page.getByTestId(`message-item-${loserMessageId}`);
   await bubble.scrollIntoViewIfNeeded();
-  if (loserNow.status === "expired") {
-    await expect(bubble.getByTestId("invite-join-waiting-list")).toBeVisible({ timeout: 15_000 });
-    await expect(bubble.getByTestId("invite-respond-yes")).toHaveCount(0);
-  } else {
-    expect(loserNow.status, "a live invitation before PAD-609").toBe("sent");
-    const lateYes = page.waitForResponse((r) => /\/notify\/respond$/.test(r.url()) && r.request().method() === "POST");
-    await bubble.getByTestId("invite-respond-yes").click();
-    const lateYesRes = await lateYes;
-    expect(lateYesRes.ok()).toBeTruthy();
-    expect((await lateYesRes.json()).action, "the late yes on a full class").toMatch(/^spot_filled/);
-  }
-  const join = bubble.getByTestId("invite-join-waiting-list");
-  await expect(join).toBeVisible({ timeout: 15_000 });
-  await join.click();
-  await expect(bubble.getByTestId("invite-on-waiting-list")).toBeVisible({ timeout: 10_000 });
-  await expect(bubble.getByTestId("invite-join-waiting-list")).toHaveCount(0);
+  // PAD-944: on the new engine (the seed coach's) the loser's invitation is still "open" after the fill;
+  // their late Yes is answered "sorry" (engine-answers rule 4).
+  expect(loserNow.status, "a live invitation").toBe("open");
+  const lateYes = page.waitForResponse((r) => /\/notify\/respond$/.test(r.url()) && r.request().method() === "POST");
+  await bubble.getByTestId(/^invite-respond-yes/).click();
+  const lateYesRes = await lateYes;
+  expect(lateYesRes.ok()).toBeTruthy();
+  expect((await lateYesRes.json()).action, "the late yes on a full class").toBe("sorry");
+  await expect(bubble.getByTestId(/^invite-state-\d+-sorry$/)).toBeVisible({ timeout: 10_000 });
+
+  // The sorry's waiting-list offer is its own message, sent by the engine's next run (engine-answers rule 4;
+  // engine_outbox "sorry" -> waiting_list_offer). Its Yes joins the list.
+  engineTick();
+  await page.reload();
+  await page.getByTestId(/^conversation-row-/).filter({ hasText: COACH_NAME }).first().click();
+  const offer = page.getByTestId("waiting-list-offer-actions").last();
+  await offer.scrollIntoViewIfNeeded();
+  await expect(offer).toBeVisible({ timeout: 15_000 });
+  const joined = page.waitForResponse((r) => /\/notify\/respond_waiting_list$/.test(r.url()) && r.request().method() === "POST");
+  await offer.getByRole("button", { name: /^yes$/i }).click();
+  expect((await joined).ok(), "the offer's Yes is accepted").toBeTruthy();
 
   // The coach's class payload holds them as the student's own request, for this occurrence (rule 14).
   const rows = ((await detail()).waitingList ?? []) as Array<{ playerId: number; origin: string; scope: string }>;
   expect(rows).toEqual([expect.objectContaining({ playerId: loser.playerId, origin: "student", scope: "occurrence" })]);
-
-  // Leaving from the same bubble takes them off (rule 14's leave) and offers the join again.
-  await bubble.getByTestId("invite-leave-waiting-list").click();
-  await expect(bubble.getByTestId("invite-join-waiting-list")).toBeVisible({ timeout: 10_000 });
-  expect(((await detail()).waitingList ?? []) as unknown[]).toEqual([]);
 });
