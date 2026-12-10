@@ -49,6 +49,13 @@ Edit a class or a specific instance. Supports editing single occurrences or all 
    moves with it and keeps the class's length (an hour when it had none), never past 23:59; an end
    still after the new start is left alone. An end typed at or before the start is refused before
    anything is sent, with the same message as the new-class sheet.
+7c. **The iOS editor refuses an end before the start (10 Dec 2026, orchestrator's go).** On the
+   iOS class screen's edit mode, the end field refuses an end at or before the start as the new-class
+   screen's does (rule 8c's guard: it snaps and says "Tem de ser depois da hora de início" under the
+   field), and Save refuses a start and end out of order with the same reason before any dialog;
+   nothing is sent. The check runs only when the edit changes the times, so a stored class is never
+   blocked by a field the edit does not touch. A 00:00 end is treated as the new-class screen treats
+   it today (`classes.create` rule 8f).
 8. **Moving an occurrence moves its weekday in the series (PAD-464, B-216).** When an edit moves a
    recurring class from `event_date` to another date, the series' `daysOfWeek` swaps the old
    weekday for the new one, in the calendar's convention: **0 = Sunday … 6 = Saturday**
@@ -348,3 +355,11 @@ test: `backend/padel_app/tests/test_class_payload_recurrence_rule.py` › `[CLAS
 - **Then** the answer is 400 with `code` `end_before_start`, and the class and its occurrences keep their times
 - **And** an edit to 18:30–19:30, or to an end of 00:00 (rule 8d), is saved as before
 test: `backend/padel_app/tests/test_class_end_after_start.py` › `[CLASSES-EDIT-28]`
+
+#### CLASSES-EDIT-29: The iOS editor refuses an end at or before the start with the reason, sending nothing (rule 7c)
+- **Given** a class from 18:00 to 19:00 open in the iOS class screen's edit mode
+- **When** the coach sets the end to 17:00 or 18:00, or the start to 19:30, and taps Save
+- **Then** Save is refused with `classDetail.new.mustBeAfterStart` before any overlap or scope dialog, and nothing is sent
+- **And** the end field refuses an end at or before the start in the field, with the same line under it
+- **And** an edit that does not change the times (a name only) is not refused, whatever the stored times
+test: `frontend/apps/mobile/src/features/calendar/class-save-flow.test.ts` › `[CLASSES-EDIT-29]`

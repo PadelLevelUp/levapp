@@ -165,6 +165,17 @@ Coaches create classes (lessons) that can be one-off or recurring. Classes are t
    Dec). Existing rows are not touched: on prod, 0 lessons, 0 occurrences, 0 class requests and 0
    blocks end at or before their start (read by the lead, 10 Dec 06:34 UTC).
 
+8f. **The refusal says what is wrong (10 Dec 2026, orchestrator's go).** On web, an end at or
+   before the start (rules 8b, 8c, and `classes.edit` rule 7b) is refused with a toast whose title
+   names the problem, "Hora de fim antes do início" / "End time before start"
+   (`calendar.addClass.endBeforeStartTitle`), over the line "A hora de fim tem de ser depois da hora
+   de início." (`calendar.addClass.endBeforeStart`); the other missing-field refusals keep "Campos
+   obrigatórios em falta". When `add_class` or `edit_class` answers 400 `end_before_start` (rule 8e),
+   web shows that same title and line instead of the generic "Falha ao criar" / "Falha ao atualizar".
+   iOS's new-class screen already names it under the end field ("Tem de ser depois da hora de
+   início"); its edit screen does the same (`classes.edit` rule 7c). A midnight end stays as each
+   form treats it today (not reopened here).
+
 9. **How a recurring series ends: a date, a number of classes, or the season (PAD-463, D151).**
    Class creation on web (add-class sheet) and iOS (new class) offers one choice of three, the
    first selected by default:
@@ -387,3 +398,11 @@ test: `frontend/apps/web/src/components/ui/time-select.test.tsx` › `a fully ty
 - **And** 22:00–00:00 (rule 8d) and 18:00–19:00 are created as before
 - **And** an import confirm with a 19:00–18:00 row refuses that row with `end_before_start` and creates the others
 test: `backend/padel_app/tests/test_class_end_after_start.py` › `[CLASSES-CREATE-26]`
+
+#### CLASSES-CREATE-27: An end before the start is refused with a title that names it, also when the server refuses it (rule 8f)
+- **Given** a coach on web's new-class sheet or class editor
+- **When** they set an end at or before the start (in the end field, or at Save)
+- **Then** the toast's title is `calendar.addClass.endBeforeStartTitle` and its line `calendar.addClass.endBeforeStart`; nothing is sent
+- **And** a missing name still shows `calendar.addClass.missingFieldsTitle`
+- **And** when the server answers 400 `end_before_start` to an add or an edit, the same title and line show, not the generic failure
+test: `frontend/apps/web/src/components/calendar/endBeforeStart.test.tsx` › `[CLASSES-CREATE-27]`
