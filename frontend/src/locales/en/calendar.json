@@ -430,7 +430,10 @@
       "noParticipantsSelected": "No participants selected",
       "searchPlaceholder": "Search player…",
       "noPlayersFound": "No players found",
-      "noLevel": "No level"
+      "noLevel": "No level",
+      "levelChip": "Level {{level}}",
+      "levelChipSame": "Level {{level}}, the class's level",
+      "levelChipOther": "Level {{level}}, another level"
     },
     "reschedule": {
       "title": "Reschedule \"{{title}}\"?",

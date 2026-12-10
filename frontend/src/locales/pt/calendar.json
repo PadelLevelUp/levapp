@@ -430,7 +430,10 @@
       "noParticipantsSelected": "Nenhum participante selecionado",
       "searchPlaceholder": "Pesquisar jogador…",
       "noPlayersFound": "Nenhum jogador encontrado",
-      "noLevel": "Sem nível"
+      "noLevel": "Sem nível",
+      "levelChip": "Nível {{level}}",
+      "levelChipSame": "Nível {{level}}, o nível da aula",
+      "levelChipOther": "Nível {{level}}, outro nível"
     },
     "reschedule": {
       "title": "Reagendar \"{{title}}\"?",
