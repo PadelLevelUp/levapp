@@ -29,7 +29,6 @@ from padel_app.models.Association_CoachClub import Association_CoachClub
 from padel_app.models.Association_CoachLesson import Association_CoachLesson
 from padel_app.models.Association_PlayerLesson import Association_PlayerLesson
 from padel_app.models.notification_config import NotificationConfig
-from padel_app.models.notification_event import NotificationEvent
 from padel_app.models.conversations import Conversation
 from padel_app.models.conversation_participants import ConversationParticipant
 from padel_app.models.messages import Message
@@ -510,9 +509,10 @@ with app.app_context(), unit_of_work():
     # A class TOMORROW whose invited students have been notified but have not yet
     # responded. The coach dashboard "pending confirmations" card counts these,
     # and the "send manual notification" button targets exactly this set.
-    #   - filler[5] + filler[6]: NotificationEvent status="sent"  -> PENDING
-    #   - filler[7]: status="confirmed"                           -> excluded
-    #   - filler[8]: status="expired" (declined/timed out)        -> excluded
+    # PAD-944: they are the engine's invitations (EngineInvitation), made after the switch:
+    #   - filler[5] + filler[6]: invited, no answer               -> PENDING
+    #   - filler[7]: answered Yes (placed)                        -> excluded
+    #   - filler[8]: answered No                                  -> excluded
     # => pending count for tomorrow = 2.
     #
     # NB: deliberately uses *filler* players (only referenced by pagination /
@@ -524,7 +524,6 @@ with app.app_context(), unit_of_work():
     # PAD-223: TOMORROW at 12:00–13:00 (was 18:00). On a Sunday run "tomorrow"
     # is the first Monday after today — the slot the availability specs
     # reserve for their 18:00–20:00 blocker — and the two collided.
-    pending_students = filler_players[5:7]
     pending_start = DATES.pending_start
     pending_end = DATES.pending_end
 
@@ -574,41 +573,8 @@ with app.app_context(), unit_of_work():
         )
     )
 
-    # Two pending students (invited + notified, no response yet).
-    for pending_member in pending_students:
-        _enrol(pending_instance, pending_member, invited=True, confirmed=False)
-        db.session.add(
-            NotificationEvent(
-                coach_id=coach.id,
-                lesson_instance_id=pending_instance.id,
-                player_id=pending_member.id,
-                type="auto",
-                round_number=1,
-                status="sent",
-            )
-        )
-
-    # One already-confirmed and one already-declined student — must NOT be counted.
-    db.session.add(
-        NotificationEvent(
-            coach_id=coach.id,
-            lesson_instance_id=pending_instance.id,
-            player_id=filler_players[7].id,
-            type="auto",
-            round_number=1,
-            status="confirmed",
-        )
-    )
-    db.session.add(
-        NotificationEvent(
-            coach_id=coach.id,
-            lesson_instance_id=pending_instance.id,
-            player_id=filler_players[8].id,
-            type="auto",
-            round_number=1,
-            status="expired",
-        )
-    )
+    # PAD-944: the four invitations are the engine's, made after the coach's switch at the end of the
+    # seed (see "Pending confirmations class: the engine's asks" there).
     db.session.flush()
 
 
@@ -892,32 +858,6 @@ with app.app_context(), unit_of_work():
         sent_at=yesterday_noon,
     ))
 
-    # Placed AFTER the two seeded coach conversations above (B-505): conversation 1 must stay
-    # e2e-coach <-> e2e-student and 2 coach <-> student 3 — 13 Maestro flows and setup scripts address
-    # them by id, and e2e/messaging/seed-conversation-ids.spec.ts holds that.
-    # PAD-620: every invitation has its chat message (invitations rule 18 — the engine never leaves an
-    # invitation without one), and the "notify pending" nudge re-pushes THAT message. The seeded events
-    # used to have none, so the nudge had nothing to re-push. Stamped two days back, older than every
-    # other seeded message, so the coach's conversation list keeps its order for the messaging specs.
-    from padel_app.services.notification_service import _get_or_create_direct_conversation
-
-    _invite_at = _utcnow_naive() - timedelta(days=2)
-    for _event in NotificationEvent.query.filter_by(lesson_instance_id=pending_instance.id).all():
-        _player = db.session.get(Player, _event.player_id)
-        _conv = _get_or_create_direct_conversation(coach_user.id, _player.user_id)
-        _meta = {"notificationEventId": _event.id, "lessonInstanceId": pending_instance.id,
-                 "responded": _event.status != "sent"}
-        if _event.status == "confirmed":
-            _meta["response"] = "yes"
-        elif _event.status == "expired":
-            _meta["response"] = "no"
-        _msg = Message(conversation_id=_conv.id, sender_id=coach_user.id, sent_at=_invite_at,
-                       text="Abriu uma vaga na E2E Pending Confirm Class amanhã. Queres vir?",
-                       message_type="notification_invite", msg_metadata=_meta)
-        db.session.add(_msg)
-        db.session.flush()
-        _event.message_id = _msg.id
-
     # ── Coach "Next 7 days" fixture (PAD-343) ────────────────────────────────
     # "E2E Upcoming Class": the class the coach dashboard's upcoming list is
     # asserted on. The academy class cannot be — on a Monday it is 7 days out and
@@ -1064,6 +1004,45 @@ with app.app_context(), unit_of_work():
     from padel_app.services.engine_switch import switch_coach
 
     _adopted = switch_coach(coach.id)
+
+    # ── Pending confirmations class: the engine's asks (PAD-78, PAD-944) ──────
+    # On the new engine a class's invitations are its EngineInvitation rows (calendar.event-detail
+    # ND1-ND3), so the four asks are made by the engine itself: the coach invites four fillers by hand
+    # (notifications.manual NM1), filler[7] answers Yes and filler[8] No. The switch adopts this class
+    # only when its invitation window opens after the switch (engine_switch._due_at_switch), which
+    # depends on the hour the seed runs; the creation path's assignment (CONFIG-63) puts it on the new
+    # engine whatever the hour, so the seed is the same at any time of day.
+    from padel_app.models import EngineInvitation
+    from padel_app.services.engine_entry import coach_invites, respond_to_invitation
+    from padel_app.services.engine_switch import engine_for, on_occurrence_created
+
+    on_occurrence_created(pending_instance)
+    db.session.commit()
+    assert engine_for(pending_instance) == "new", "the pending-confirm class is on the new engine"
+    _asked = filler_players[5:9]
+    _sent, _refused = coach_invites(pending_instance, [p.id for p in _asked])
+    assert not _refused and len(_sent) == 4, f"pending-confirm invitations: sent {_sent}, refused {_refused}"
+    for _player, _action in ((filler_players[7], "yes"), (filler_players[8], "no")):
+        _row = EngineInvitation.query.filter_by(lesson_instance_id=pending_instance.id, player_id=_player.id).one()
+        respond_to_invitation(_row.id, _action, _player.user_id)
+    # Every message of those four conversations (the invitations and the coach's replies to the two
+    # answers) is stamped two days back, older than every other seeded message, so the coach's
+    # conversation list keeps its order for the messaging specs (as the old seeded invitations were,
+    # PAD-620).
+    _invite_at = _utcnow_naive() - timedelta(days=2)
+    _convs = set()
+    for _row in EngineInvitation.query.filter_by(lesson_instance_id=pending_instance.id).all():
+        for _mid in _row.message_ids or []:
+            _msg = db.session.get(Message, _mid)
+            if _msg is not None:
+                _convs.add(_msg.conversation_id)
+    for _msg in Message.query.filter(Message.conversation_id.in_(_convs)).all():
+        _msg.sent_at = _invite_at
+    # The list orders by `last_message_at`, which the Message insert listener stamped with the real
+    # time; the old seed inserted these messages already two days back, so it read two days back too.
+    for _conv in Conversation.query.filter(Conversation.id.in_(_convs)).all():
+        _conv.last_message_at = _invite_at
+    db.session.commit()
     print("[seed] Done. Created:")
     print(f"  Coach: {coach_user.username} / E2eCoach123! (new engine, {len(_adopted)} sessions adopted)")
     print(f"  Student 1: {student_user.username} / E2eStudent123!")

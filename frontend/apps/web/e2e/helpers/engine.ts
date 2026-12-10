@@ -40,7 +40,8 @@ export const engineInvite = (classTitle: string, ...usernames: string[]) =>
 
 /** Test-only: the coach's sessions dropped and the coach switched again, so the specs after this one see the
  *  seed's coach as seeded (PAD-944: on the new engine, as every prod coach is). */
-export const restoreOldEngine = (username: string) => run<{ sessionsRemoved: number }>("restore", username);
+export const restoreOldEngine = (username: string) =>
+  run<{ sessionsRemoved: number; adopted: string[] }>("restore", username);
 
 /** Test-only (PAD-935): the coach's "Later" on one needs-you item undone; the app has no route for it. */
 export const unsnoozeNeedsYouItem = (username: string, itemId: string) =>

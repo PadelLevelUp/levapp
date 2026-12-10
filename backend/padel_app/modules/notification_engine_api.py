@@ -1041,6 +1041,15 @@ def debug_schedule_reminder_test():
 
     for student in (student1, student2):
         enrol(student.id, instance, "coach")
+    # PAD-944: a class the coach creates is assigned to an engine when it is created (CONFIG-63); so is
+    # this one. Left unassigned on a switched coach, the engine's minute run adopted it whenever that run
+    # came just before the reminder instant (+N s): the old job then skipped a new-engine session, the
+    # engine's run had not reached the instant yet, and its next run came a minute later, after the
+    # spec's wait. Assigned here, the engine owns it from the start; a spec drives its run (engineTick).
+    from padel_app.services.engine_switch import on_occurrence_created
+
+    on_occurrence_created(instance)
+    db.session.commit()
 
     # Schedule the reminder job — fires at class_start - 48h = now + seconds_until_fire
     schedule_instance_jobs(instance.id, coach.id)
