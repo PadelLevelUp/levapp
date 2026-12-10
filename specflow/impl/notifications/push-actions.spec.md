@@ -18,8 +18,9 @@ The ticket asks for "without opening the app"; on iOS that is not reliable with 
 (Today, "iOS"), so whether a button answers in the background or opens the app and answers there was open
 question 1. **The owner answered it on 10 Dec 2026 at 19:03 UTC, through the orchestrator: "Build the first
 version: the button opens the app and answers at once"** (rule 9). The first version is the four student
-kinds (rule 13); the app part (rules 9–12) is built after the Expo 58 store build merges, on the
-orchestrator's word.
+kinds (rule 13), on iPhone, Android and the web (open question 6, answered 19:15 UTC); the app part
+(rules 9–11) is built after the Expo 58 store build merges, on the orchestrator's word, and the web part
+(rule 12) in the same wave after it.
 
 ### Rules
 1. **Only messages that have answer buttons today, with the same answers.** No new message kind and no new
@@ -336,7 +337,7 @@ Not filed: nothing is posted to Linear by a session. In order; each is buildable
 4. **Web push (rules 4, 12; criteria 5, 12).** `actions` (titled by the server) and the message id in the
    web payload; the service worker's `notificationclick` handing `event.action` to the page it focuses or
    opens; the page answering. Chrome, Edge and Firefox 152+; Safari keeps today's notification. The page and
-   the worker ship in one deploy.
+   the worker ship in one deploy. In the first version, in the same wave after ticket 3 (open question 6).
 5. **Coach kinds (if open question 2 says so).** Approval "Sim, agora mesmo" / "Ignorar", class request
    accept/decline. Each after its own read of what a one-tap answer must skip.
 6. **Background answers: not in the first version** (open question 1, answered (b)). Only if the owner
@@ -385,8 +386,12 @@ Each with the recommended answer; the owner decides.
    (no unlock for a background answer) applies only to ticket 6.
 5. **Does answering from the notification mark the message read?** Settled by question 1 (b): the
    conversation opens on the message, which marks it read as today.
-6. **Web push in the first cut?** Chrome, Edge and Firefox (152+) show buttons, two at most in Chrome and
-   Edge; Safari (Mac and iPhone) does not. **Recommended: in, as ticket 4, after the phones.** It is small,
-   Yes/No fits two buttons, and Safari users keep today's notification.
+6. **Answered (10 Dec 2026, 19:15 UTC, relayed by the orchestrator): web push is in the first version.**
+   The card the owner said yes to read that the first version is "on iPhone, Android and web" and "Web:
+   buttons show on Chrome and Edge only". So ticket 4 is built in the same wave, after the phone part
+   (ticket 3). The card's browser list predates the Firefox read in Today (Firefox 152+ shows buttons
+   too); rule 12 shows them wherever the browser can, which the card's "only" does not forbid.
+   The question as it was put: Chrome, Edge and Firefox (152+) show buttons, two at most in Chrome and
+   Edge; Safari (Mac and iPhone) does not. Recommended: in, as ticket 4, after the phones.
 7. **Another stream (ios-build-40) lists PAD-936 in its lane.** Recommended: this spec is the reference;
    that stream ships ticket 3 in its store build if it is ready, and does not start its own design.
