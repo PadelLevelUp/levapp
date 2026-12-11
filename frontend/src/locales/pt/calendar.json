@@ -509,7 +509,14 @@
       "sideTitle": "Aceitar numa vaga do outro lado?",
       "sideGoneLeft": "Já não há vaga do lado esquerdo nesta aula. Se aceitares, {{name}} entra numa vaga de direita e joga à esquerda. Confirmas?",
       "sideGoneRight": "Já não há vaga do lado direito nesta aula. Se aceitares, {{name}} entra numa vaga de esquerda e joga à direita. Confirmas?",
-      "sideConfirm": "Aceitar mesmo assim"
+      "sideConfirm": "Aceitar mesmo assim",
+      "sideAskTitle": "Escolher o lado",
+      "sideAskBody": "Sem lugar livre do lado deste aluno. Em que lado o adicionas?",
+      "sideAskOver": "Sem lugar livre do lado {{side}}: adicioná-lo aí deixa a aula com mais jogadores desse lado.",
+      "sideAskLeft": "Esquerda",
+      "sideAskRight": "Direita",
+      "sideAskSideLeft": "esquerdo",
+      "sideAskSideRight": "direito"
     },
     "eligibility": {
       "title": "Elegibilidade",

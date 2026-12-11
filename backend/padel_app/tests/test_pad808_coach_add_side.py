@@ -176,6 +176,11 @@ def test_a_failed_engine_call_on_the_coachs_side_heals_on_the_next_unit(app, mon
         monkeypatch.setattr(engine_entry, "handle", real)
         engine_entry.replan([instance.id])                                   # the session's next unit
         assert _placement(instance, flexible) == (("right", "right"), ("R", True))
+        from padel_app.models.engine_store import EngineEffect                # ... and it is logged (PAD-965)
+
+        logged = [(e.payload.get("side"), e.payload.get("firm")) for e in EngineEffect.query.filter_by(
+            lesson_instance_id=instance.id, player_id=flexible, kind="SideAssigned").order_by(EngineEffect.id)]
+        assert logged[-1] == ("R", True) and logged.count(("R", True)) == 1
 
 
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-14")

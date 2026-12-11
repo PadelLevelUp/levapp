@@ -38,7 +38,7 @@ import { toast } from "@/components/ui/toast";
 import { notificationEngineApi } from "@levelup/api";
 import { useEditClass } from "@/features/calendar/hooks";
 import { EligibilityConfirmDialog } from "@/features/calendar/eligibility-confirm-dialog";
-import type { EligibilityCheckEntry } from "@levelup/types";
+import type { EligibilityCheckEntry, SideAskEntry } from "@levelup/types";
 import {
   UnavailableStudentDialog,
   type BlockedStudentLike,
@@ -84,6 +84,9 @@ export function AddToClassesDialog({
   // the same question. One student, many classes — each entry is a CLASS the
   // student fails the bar for (title · date as the "name"), one line per rule.
   const [ineligibleClasses, setIneligibleClasses] = React.useState<EligibilityCheckEntry[]>([]);
+  // PAD-965 (rule 16): one entry per class whose side for this student has no open place; the
+  // entry id is the class index, as for ineligibleClasses.
+  const [sideAskClasses, setSideAskClasses] = React.useState<Array<SideAskEntry & { name: string }>>([]);
   const [pendingTargets, setPendingTargets] = React.useState<typeof classes | null>(null);
 
   const [weekStart, setWeekStart] = React.useState(() =>
@@ -194,18 +197,22 @@ export function AddToClassesDialog({
     // PAD-150: warn (never block) when the bar says no for any target class.
     try {
       const failing: EligibilityCheckEntry[] = [];
+      const asks: Array<SideAskEntry & { name: string }> = [];
       for (const [index, cls] of targets.entries()) {
-        const { ineligible } = await notificationEngineApi.checkEligibility(
+        const { ineligible, sideAsk } = await notificationEngineApi.checkEligibility(
           cls.model,
           String(cls.originalId),
           cls.date,
           [playerId]
         );
         const hit = ineligible.find((e) => String(e.playerId) === String(playerId));
+        const ask = (sideAsk ?? []).find((e) => String(e.playerId) === String(playerId));
+        if (ask) asks.push({ ...ask, playerId: index, name: `${cls.title} · ${cls.date}` });
         if (hit) failing.push({ playerId: index, name: `${cls.title} · ${cls.date}`, failures: hit.failures });
       }
-      if (failing.length > 0) {
+      if (failing.length > 0 || asks.length > 0) {
         setIneligibleClasses(failing);
+        setSideAskClasses(asks);
         setPendingTargets(targets);
         return;
       }
@@ -216,7 +223,7 @@ export function AddToClassesDialog({
     await proceedSave(targets);
   };
 
-  const proceedSave = async (targets: typeof classes) => {
+  const proceedSave = async (targets: typeof classes, sides: Record<string, "left" | "right"> = {}) => {
     setBlockedStudents([]);
     setRefused([]);
     setSaving(true);
@@ -224,11 +231,14 @@ export function AddToClassesDialog({
     let successCount = 0;
     let failureCount = 0;
     const refusedNow: { id: string; title: string; lines: I18nText[] }[] = [];
-    for (const cls of targets) {
+    for (const [index, cls] of targets.entries()) {
       try {
+        const side = sides[String(index)];
         await editClass.mutateAsync({
           event: cls,
-          updates: { addPlayers: [playerId] },
+          updates: side
+            ? { addPlayers: [playerId], addPlayerSides: { [String(playerId)]: side } }
+            : { addPlayers: [playerId] },
           scope: "single",
         });
         successCount++;
@@ -477,15 +487,18 @@ export function AddToClassesDialog({
       <EligibilityConfirmDialog
         open={pendingTargets !== null}
         ineligible={ineligibleClasses}
+        sideAsk={sideAskClasses}
         onCancel={() => {
           setPendingTargets(null);
           setIneligibleClasses([]);
+          setSideAskClasses([]);
         }}
-        onConfirm={() => {
+        onConfirm={(sides) => {
           const parked = pendingTargets;
           setPendingTargets(null);
           setIneligibleClasses([]);
-          if (parked) void proceedSave(parked);
+          setSideAskClasses([]);
+          if (parked) void proceedSave(parked, sides);
         }}
       />
       <UnavailableStudentDialog
