@@ -5,8 +5,9 @@ import { useTranslation } from "react-i18next";
 import type { CoachPlayer, StudentGroup } from "@/types";
 import { checkEligibility, sendManualNotifications, getNotificationGroups } from "@/api/notificationEngine";
 import { PlayerSearchFeedback } from "@/components/players/PlayerSearchFeedback";
-import { REFUSAL_GROUPS, REFUSAL_NOTICE_KEYS, coachDisplayName, notificationGroupLabel, runManualInviteFlow, searchRoster, splitBlockedByCause } from "@levelup/config";
+import { REFUSAL_GROUPS, REFUSAL_NOTICE_KEYS, acrossSidesLine, coachDisplayName, notificationGroupLabel, runManualInviteFlow, searchRoster, splitBlockedByCause } from "@levelup/config";
 import type { EligibilityCheckEntry } from "@/types";
+import type { SideAskEntry } from "@levelup/types";
 import { EligibilityConfirmDialog } from "./EligibilityConfirmDialog";
 import { toast } from "sonner";
 import { sendReport, showSendReport } from "./send-report";
@@ -15,6 +16,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Dialog,
   DialogContent,
@@ -207,30 +218,38 @@ export function ManualNotificationModal({
     proceed: () => Promise<void>;
   } | null>(null);
 
+  // notifications.manual NM5 (the owner, 10 Dec 2026): a student whose side has no open place is invited
+  // for the open side only once the coach says yes here; no sends nothing and keeps the choice.
+  const [pendingAcross, setPendingAcross] = useState<{
+    asked: SideAskEntry[];
+    proceed: () => Promise<void>;
+  } | null>(null);
+
   const handleSend = async () => {
     if (selected.size === 0) return;
     setSending(true);
     try {
       await runManualInviteFlow<EligibilityCheckEntry>({
         playerIds: [...selected],
-        check: async (ids) => (await checkEligibility(eventModel, eventOriginalId, eventDate, ids)).ineligible,
-        send: (ids) => sendTo(ids),
-        ui: { askEligibility: (failing, proceed) => setPendingInvite({ failing, proceed }) },
+        check: async (ids) => checkEligibility(eventModel, eventOriginalId, eventDate, ids),
+        send: (ids, acrossSides) => sendTo(ids, acrossSides),
+        ui: {
+          askEligibility: (failing, proceed) => setPendingInvite({ failing, proceed }),
+          askAcrossSides: (asked, proceed) => setPendingAcross({ asked, proceed }),
+        },
       });
     } finally {
       setSending(false);
     }
   };
 
-  const sendTo = async (ids: string[]) => {
+  const sendTo = async (ids: string[], acrossSides?: string[]) => {
     setSending(true);
     try {
-      const { sent, blocked } = await sendManualNotifications(
-        eventModel,
-        eventOriginalId,
-        eventDate,
-        ids
-      );
+      // NM5: acrossSides only when the coach confirmed some, so a send with none is today's call.
+      const { sent, blocked } = acrossSides && acrossSides.length > 0
+        ? await sendManualNotifications(eventModel, eventOriginalId, eventDate, ids, acrossSides)
+        : await sendManualNotifications(eventModel, eventOriginalId, eventDate, ids);
       // A student can be skipped for several unrelated reasons, and the coach needs to be told a different
       // thing for each, so `blocked` is split by cause. MANUAL-22: every line goes into ONE toast
       // (send-report.tsx); one toast per cause lost all but sonner's front one.
@@ -409,6 +428,39 @@ export function ManualNotificationModal({
           if (proceed) void proceed();
         }}
       />
+      <AlertDialog open={pendingAcross !== null} onOpenChange={(open) => { if (!open) setPendingAcross(null); }}>
+        <AlertDialogContent data-testid="notify-across-sides-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("calendar.notify.acrossSides.title")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("calendar.notify.acrossSides.body")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="space-y-1 text-sm">
+            {(pendingAcross?.asked ?? []).map((entry) => {
+              const line = acrossSidesLine(entry, displayName(entry.playerId, null));
+              return (
+                <li key={entry.playerId} data-testid={`notify-across-sides-${entry.playerId}`}>
+                  {t(line.key, { name: line.name, side: t(line.sideKey), open: t(line.openSideKey) })}
+                </li>
+              );
+            })}
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="notify-across-sides-cancel" onClick={() => setPendingAcross(null)}>
+              {t("calendar.notify.acrossSides.cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="notify-across-sides-confirm"
+              onClick={() => {
+                const proceed = pendingAcross?.proceed;
+                setPendingAcross(null);
+                if (proceed) void proceed();
+              }}
+            >
+              {t("calendar.notify.acrossSides.confirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

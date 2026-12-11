@@ -34,6 +34,8 @@ const CLOSED_LABEL: Partial<Record<EngineInviteStateName, string>> = {
   withdrawn: "messages.engineInvite.withdrawn",
   closed_same_hour: "messages.engineInvite.closedSameHour",
   class_cancelled: "messages.engineInvite.classCancelled",
+  // PAD-669 (notifications.waiting-list-owner-rules rule 2): PAD-725's line, no new copy.
+  credits_spent: "messages.waitingListCreditsSpent",
 };
 
 function answeredLabel(meta: EngineInviteMeta): string | null {

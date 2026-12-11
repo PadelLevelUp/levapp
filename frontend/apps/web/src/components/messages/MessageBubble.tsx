@@ -1,13 +1,14 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { motion, useMotionValue, useTransform, PanInfo } from 'framer-motion';
-import { Check, CheckCheck, ChevronRight, Clock, AlertCircle, Reply, X, AlertTriangle, MinusCircle } from 'lucide-react';
+import { Check, CheckCheck, ChevronRight, Clock, AlertCircle, Reply, X, AlertTriangle, MinusCircle, MessageCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { EligibilityCheckEntry, Message, MessageStatus } from '@/types';
 import type { EngineApprovalMeta } from '@levelup/types';
 import { MessageActionMenu } from './MessageActionMenu';
 import { ReportMessageDialog } from './ReportMessageDialog';
 import { ReplacementApprovalCard } from '@/components/notifications/ReplacementApprovalCard';
-import { respondToNotification, respondToReminder, cancelAttendance, respondToWaitingList } from '@/api/notificationEngine';
+import { respondToNotification, respondToReminder, cancelAttendance, respondToWaitingList, isStaleAnswer, type PushAnswerOptions } from '@/api/notificationEngine';
+import { usePushAction } from '@/lib/usePushAction';
 import { reminderAnswerOutcome, reminderRecordedState } from './reminder-answer';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
@@ -16,6 +17,7 @@ import { queryKeys, refreshAfterRequestChange, useInviteWaitingList } from '@lev
 import { farCancel, classRequestRefusalLines, comeBackFromAnswer, lisbonNowMs, reminderBubbleComeBack, resolveText, retiredInviteLabelKey, wallClockISOMs } from "@levelup/config";
 import { classRequestBubbleState, isEngineApproval, isEngineInvite, joinRefusalKey, joinRequestBubbleState } from '@levelup/config';
 import { EngineInviteResponse } from './EngineInviteResponse';
+import { useWhatsappHandoff } from './WhatsappHandoff';
 import { busySameHourDescription } from '@/components/calendar/busySameHourDescription';
 import { acceptClassRequest, answerClassRequestProposal, classRequestRefusal, declineClassRequest, listClassRequests } from '@/api/classRequests';
 import { acceptClassJoinRequest, joinRequestRefusal, listClassJoinRequests, rejectClassJoinRequest, sideGoneOf } from '@/api/classJoinRequests';
@@ -32,6 +34,13 @@ function engineAlertHref(meta: Message["metadata"]): string | null {
 
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+/** messaging.whatsapp-handoff rule 9: the opening's time; on another local day than today, its short date too. */
+export function formatOpenedAt(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (at.toDateString() === now.toDateString()) return formatTime(iso);
+  return `${at.toLocaleDateString([], { day: '2-digit', month: '2-digit' })} ${formatTime(iso)}`;
 }
 
 interface Props {
@@ -60,6 +69,21 @@ function StatusIcon({ status }: { status: MessageStatus }) {
   }
 }
 
+function WhatsAppHoverButton({ label, id, onPress }: { label: string; id: string; onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      data-testid={`message-whatsapp-${id}`}
+      onClick={onPress}
+      className="pointer-events-none flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+    >
+      <MessageCircle className="h-4 w-4" />
+    </button>
+  );
+}
+
 export function MessageBubble({
   message, isMine, userId, participantName, isHighlighted, showTail, replyToMessage,
   onReply, onEdit, onDelete, onReaction, onScrollToMessage,
@@ -68,6 +92,9 @@ export function MessageBubble({
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [reportOpen, setReportOpen] = useState(false);
+  // messaging.whatsapp-handoff rules 1-5 and 8 (PAD-972): the action, on the messages that carry it.
+  const handoff = useWhatsappHandoff();
+  const sendByWhatsApp = handoff && !message.isDeleted && handoff.offered(message) ? () => handoff.send(message) : null;
   const [responding, setResponding] = useState(false);
   // PAD-124: 'expired' is set only by the waiting-list offer, whose backend can
   // reject a late answer (PAD-68) — the invite and reminder branches never see it.
@@ -218,12 +245,14 @@ export function MessageBubble({
     }
   };
 
-  const handleRespond = async (action: "yes" | "no") => {
+  const handleRespond = async (action: "yes" | "no", push?: PushAnswerOptions) => {
     const eventId = message.metadata?.notificationEventId;
     if (!eventId || responding) return;
     setResponding(true);
     try {
-      const result = await respondToNotification(eventId, action);
+      const result = await (push ? respondToNotification(eventId, action, push) : respondToNotification(eventId, action));
+      // notifications.push-actions rule 12: a push answer to a message no longer live changed nothing.
+      if (isStaleAnswer(result)) return;
       if (result.action === "spot_filled") {
         toast.info(t("messages.spotJustFilled"));
         setLocalResponse('declined');
@@ -278,12 +307,13 @@ export function MessageBubble({
     }
   };
 
-  const handleRespondReminder = async (action: "yes" | "no") => {
+  const handleRespondReminder = async (action: "yes" | "no", push?: PushAnswerOptions) => {
     const instanceId = message.metadata?.lessonInstanceId;
     if (!instanceId || responding) return;
     setResponding(true);
     try {
-      const result = await respondToReminder(instanceId, action);
+      const result = await (push ? respondToReminder(instanceId, action, push) : respondToReminder(instanceId, action));
+      if (isStaleAnswer(result)) return;
       // Trust the SERVER's action, not the tap (PAD-68 "expired" records
       // nothing; PAD-259 "not_enrolled" settles without an absent badge).
       const outcome = reminderAnswerOutcome(result.action);
@@ -298,12 +328,13 @@ export function MessageBubble({
   // PAD-124: answering the waiting-list offer. Same shape as the reminder, but
   // the server can also answer "unknown" (the instance has no coach), which
   // records nothing — so, like PAD-68's "expired", it must not paint a badge.
-  const handleRespondWaitingList = async (action: "yes" | "no") => {
+  const handleRespondWaitingList = async (action: "yes" | "no", push?: PushAnswerOptions) => {
     const instanceId = message.metadata?.lessonInstanceId;
     if (!instanceId || responding) return;
     setResponding(true);
     try {
-      const result = await respondToWaitingList(instanceId, action);
+      const result = await (push ? respondToWaitingList(instanceId, action, push) : respondToWaitingList(instanceId, action));
+      if (isStaleAnswer(result)) return;
       if (result.action === "expired") {
         toast.error(t("messages.waitingListOfferExpired"));
         setLocalResponse('expired');
@@ -325,6 +356,23 @@ export function MessageBubble({
       setResponding(false);
     }
   };
+
+  // notifications.push-actions rule 12 (PAD-936): a web push's Yes or No for this message, handed over
+  // by the service worker, is answered here through the bubble's own handler (its own call, toasts and
+  // badge), with `messageId` so the server applies it only while the question is live. Once.
+  const pushAction = usePushAction(message.id);
+  const pushAnswered = useRef(false);
+  useEffect(() => {
+    if (!pushAction || isMine || pushAnswered.current) return;
+    if (isInvite && isEngineInvite(message.metadata)) return; // EngineInviteResponse answers it
+    pushAnswered.current = true;
+    const push = { messageId: Number(message.id) };
+    if (isReminder) void handleRespondReminder(pushAction, push);
+    else if (isWaitingListOffer) void handleRespondWaitingList(pushAction, push);
+    else if (isInvite) void handleRespond(pushAction, push);
+    // The handlers read the message at call time; the answer fires once, when it arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pushAction]);
 
   const handleCancelAttendance = async () => {
     const instanceId = message.metadata?.lessonInstanceId;
@@ -387,8 +435,13 @@ export function MessageBubble({
   return (
     <div
       data-testid={`message-item-${message.id}`}
-      className={`flex ${isMine ? 'justify-end' : 'justify-start'} px-3 ${showTail ? 'mt-2.5' : 'mt-1.5'}`}
+      className={`group flex items-center gap-1.5 ${isMine ? 'justify-end' : 'justify-start'} px-3 ${showTail ? 'mt-2.5' : 'mt-1.5'}`}
     >
+      {/* messaging.whatsapp-handoff rule 8: beside the message while the pointer is over it (or focus is in it);
+          a touch screen has no hover and uses the menu's item. */}
+      {sendByWhatsApp && (
+        <WhatsAppHoverButton label={t('messages.whatsapp.action')} id={String(message.id)} onPress={sendByWhatsApp} />
+      )}
       <motion.div
         className={`relative max-w-[80%] md:max-w-[65%] ${message.reactions?.length ? 'pb-4' : ''}`}
         drag="x"
@@ -478,11 +531,21 @@ export function MessageBubble({
             </span>
             {isMine && message.status && <StatusIcon status={message.status} />}
           </div>
+          {/* messaging.whatsapp-handoff rule 9 (PAD-972): served only to a coach of the student. */}
+          {message.whatsappOpenedAt && (
+            <p
+              data-testid={`message-whatsapp-opened-${message.id}`}
+              className={`text-[10px] mt-0.5 ${isMine ? 'text-right text-primary-foreground/80' : 'text-muted-foreground'}`}
+            >
+              {t('messages.whatsapp.opened', { time: formatOpenedAt(message.whatsappOpenedAt) })}
+            </p>
+          )}
         </div>
 
         {/* PAD-920: a new-engine invitation reads its state from the metadata (NB1–NB4). */}
         {isInvite && isEngineInvite(message.metadata) && (
-          <EngineInviteResponse meta={message.metadata} isMine={isMine} />
+          <EngineInviteResponse meta={message.metadata} isMine={isMine} pushAction={pushAction}
+                                messageId={Number(message.id)} />
         )}
 
         {/* Notification invite response area */}
@@ -966,6 +1029,7 @@ export function MessageBubble({
             onCopy={() => { navigator.clipboard.writeText(message.content ?? ''); setMenuOpen(false); }}
             onReport={() => { setMenuOpen(false); setReportOpen(true); }}
             onReaction={(emoji) => { onReaction(String(message.id), emoji); setMenuOpen(false); }}
+            onWhatsApp={sendByWhatsApp ? () => { setMenuOpen(false); sendByWhatsApp(); } : undefined}
           />
         )}
 

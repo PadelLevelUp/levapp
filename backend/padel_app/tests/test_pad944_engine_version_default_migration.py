@@ -1,6 +1,6 @@
 """PAD-944 migration 2fd357010352: notification_configs.engine_version defaults to new (notifications.config
-rule 18), and back to old on downgrade. It revises PAD-936's migration, so the chain keeps one head after
-staging took fa8a07fe29a9. Scratch SQLite with a hand-made table, the way test_pad938_migration proves its own."""
+rule 18), and back to old on downgrade. It revises PAD-972's migration (staging took fa8a07fe29a9, then
+f972a1b2c3d4 on it), so the chain keeps one head. Scratch SQLite with a hand-made table, the way test_pad938_migration proves its own."""
 import importlib.util
 import pathlib
 
@@ -31,9 +31,9 @@ def _default_version(conn):
     return conn.execute(sa.text("SELECT engine_version FROM notification_configs")).scalar()
 
 
-def test_it_revises_the_push_actions_migration():
+def test_it_revises_the_whatsapp_opens_migration():
     mod = _load()
-    assert (mod.revision, mod.down_revision) == ("2fd357010352", "fa8a07fe29a9")
+    assert (mod.revision, mod.down_revision) == ("2fd357010352", "f972a1b2c3d4")
 
 
 def test_upgrade_defaults_to_new_and_downgrade_back_to_old():

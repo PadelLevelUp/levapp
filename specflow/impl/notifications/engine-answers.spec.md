@@ -127,11 +127,15 @@ Stated as observable records; storage is the engine package's (PAD-902).
     - refuses with a reason, emitting nothing for them, the first that applies in this order: in the
       session, placed or a regular of it, absent regulars included (`already_in_class`); placed at the
       same hour (`same_hour`, rule 10); holding a counting invitation for it (`already_invited`); no open
-      spot type their playable sides fit (`no_open_spot`);
+      spot type their playable sides fit (`no_open_spot`), unless the coach confirmed them across sides
+      (`CoachInvites.across_sides` names them; the owner, 10 Dec 2026: "Yes: never refuse a manual invitation for side when any place is open", and "But we should ask if the coach is sure." It amends decision 17
+      for that case only);
     - else emits `Invited`, or `Reopened` with `manual` true for an existing row (D1: one per student): a row that
       stopped counting, was answered No or sorry, was withdrawn, or was closed `same_hour` or
       `class_removed` while the student is no longer busy. Either carries the coach's-list tier, `manual`
-      true, the offer every open spot type their sides fit, and the counting-until instant
+      true, the offer every open spot type their sides fit (for a student confirmed across sides whose sides
+      fit none: every open spot type, so the invitation names the open side, `notifications.engine-planning`
+      rule 9, and a Yes places them on it, rule 12), and the counting-until instant
       `notifications.engine-timeline` rule 4 gives a hand invitation. When the coach's tiers have no
       coach's list, the tier is none and the invitation still goes out (shown `tierSource` null all the same). It skips the eligibility bar, the
       coach's gates, "said No for this session", the coach's own exclusions (rule 14's `CoachExcludes`
@@ -403,6 +407,14 @@ when the engine handles `CoachInvites` for all six, then the first four get `no_
 with the coach's-list tier and `manual` true and a const:KIND_INVITE message, one row each; once the store applies it, each row has no answer,
 no `sorry_at`, no `closed_at`, a `reopened_at`, counts again, and shows `tierSource` null and outcome `pending`.
 test: `backend/padel_app/tests/test_invitation_engine_manual.py` › `test_a_coach_invitation_refuses_with_a_reason_or_reopens`
+
+#### NOTIFICATIONS-ENGINE-ANSWERS-37: A student the coach confirmed across sides is invited for the open side (rule 15)
+Given a session whose only open spot is on the right, a left-only student and a second left-only student, when
+the engine handles `CoachInvites` for both with `across_sides` naming the first, then the first gets `Invited`
+with `manual` true, the coach's-list tier, an offer of the open right spot type and `side_named` right, and the
+second is refused `no_open_spot` with no effect; once the first answers Yes they are placed on the right. A
+session with no open spot refuses `no_open_spot` whatever `across_sides` names.
+test: `backend/padel_app/tests/test_invitation_engine_manual.py` › `test_a_coach_invitation_across_sides_names_the_open_side`
 
 #### NOTIFICATIONS-ENGINE-ANSWERS-32: A coach's add places the student on a side, and a firm side holds (rule 10)
 Given a session of 10 with 4 left and 4 right going, when the engine handles `CoachAdded` for a left-only

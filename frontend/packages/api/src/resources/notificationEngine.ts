@@ -125,9 +125,14 @@ export async function sendManualNotifications(
   model: string,
   originalId: string,
   date: string,
-  playerIds: string[]
+  playerIds: string[],
+  /** notifications.manual NM5: the students the coach confirmed across sides; omitted when none. */
+  acrossSides?: string[]
 ): Promise<{ sent: number; blocked: BlockedStudent[] }> {
-  const res = await getApi().post("/app/notify/manual", { model, originalId, date, playerIds });
+  const body = acrossSides && acrossSides.length > 0
+    ? { model, originalId, date, playerIds, acrossSides }
+    : { model, originalId, date, playerIds };
+  const res = await getApi().post("/app/notify/manual", body);
   return { blocked: [], ...res.data };
 }
 
@@ -161,9 +166,34 @@ export async function getNotificationGroups(
   return res.data;
 }
 
+/**
+ * notifications.push-actions rules 2 and 12 (PAD-936): an answer given from a push notification's button
+ * names the message it came from, and the server applies it only while that message is still a live
+ * question. Without `messageId` the body is exactly today's (every bubble tap sends none).
+ */
+export interface PushAnswerOptions {
+  messageId?: number;
+}
+
+/** The server's reply to a push answer whose message is no longer a live question: nothing changed. */
+export interface PushAnswerStale {
+  action: "stale";
+  messageId: number;
+  message: unknown;
+}
+
+export function isStaleAnswer(result: unknown): result is PushAnswerStale {
+  return !!result && typeof result === "object" && (result as { action?: unknown }).action === "stale";
+}
+
+function withMessageId<T extends object>(body: T, opts?: PushAnswerOptions): T & { messageId?: number } {
+  return opts?.messageId != null ? { ...body, messageId: opts.messageId } : body;
+}
+
 export async function respondToNotification(
   notificationEventId: number,
-  action: "yes" | "no"
+  action: "yes" | "no",
+  opts?: PushAnswerOptions
   // "expired" is PAD-68 (the class already started; nothing recorded) and
   // "spot_filled_waiting_list_offered" is the "sorry, just filled" path; since
   // PAD-621 it sends no waiting_list_offer (the bubble offers the list) and the
@@ -178,7 +208,7 @@ export async function respondToNotification(
     | "expired"
     | "unknown";
 }> {
-  const res = await getApi().post("/app/notify/respond", { notificationEventId, action });
+  const res = await getApi().post("/app/notify/respond", withMessageId({ notificationEventId, action }, opts));
   return res.data;
 }
 
@@ -202,7 +232,8 @@ export async function withdrawInvitation(
 
 export async function respondToReminder(
   lessonInstanceId: number,
-  action: "yes" | "no"
+  action: "yes" | "no",
+  opts?: PushAnswerOptions
   // The server's full vocabulary, which this type used to under-declare (B-074):
   // - "confirmed" / "declined" — the answer was recorded;
   // - "expired" (PAD-68) — the class already started, nothing was recorded;
@@ -227,7 +258,7 @@ export async function respondToReminder(
     | "already_marked";
   duplicate?: boolean;
 }> {
-  const res = await getApi().post("/app/notify/respond_reminder", { lessonInstanceId, action });
+  const res = await getApi().post("/app/notify/respond_reminder", withMessageId({ lessonInstanceId, action }, opts));
   return res.data;
 }
 
@@ -258,7 +289,8 @@ export async function cancelAttendance(
 
 export async function respondToWaitingList(
   lessonInstanceId: number,
-  action: "yes" | "no"
+  action: "yes" | "no",
+  opts?: PushAnswerOptions
   // PAD-124: the student answers the `waiting_list_offer` message they get when
   // the spot they wanted was just filled. "expired" mirrors PAD-68 — a class that
   // has already started can no longer take a waiting-list entry, so nothing is
@@ -269,7 +301,7 @@ export async function respondToWaitingList(
   code?: string;
   alreadyWaiting?: boolean;
 }> {
-  const res = await getApi().post("/app/notify/respond_waiting_list", { lessonInstanceId, action });
+  const res = await getApi().post("/app/notify/respond_waiting_list", withMessageId({ lessonInstanceId, action }, opts));
   return res.data;
 }
 

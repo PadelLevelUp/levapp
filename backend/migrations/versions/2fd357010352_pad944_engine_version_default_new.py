@@ -9,14 +9,14 @@ default follows. No row changes: every existing row already says what it is (all
 - Downgrade: back to ``'old'``.
 
 Revision ID: 2fd357010352
-Revises: fa8a07fe29a9
+Revises: f972a1b2c3d4
 Create Date: 2026-12-10 01:10:00.000000
 """
 import sqlalchemy as sa
 from alembic import op
 
 revision = "2fd357010352"
-down_revision = "fa8a07fe29a9"
+down_revision = "f972a1b2c3d4"
 branch_labels = None
 depends_on = None
 

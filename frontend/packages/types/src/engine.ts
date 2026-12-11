@@ -22,7 +22,9 @@ export type EngineInviteStateName =
   | "reopened"
   | "withdrawn"
   | "closed_same_hour"
-  | "class_cancelled";
+  | "class_cancelled"
+  // PAD-669 (notifications.waiting-list-owner-rules rule 2): the standing list's last credit closed it.
+  | "credits_spent";
 
 /** `msg_metadata` of a new-engine `notification_invite` message. */
 export interface EngineInviteMeta {
@@ -43,6 +45,8 @@ export interface EngineInviteMeta {
 export interface EngineRespondBody {
   invitationId: number;
   action: "yes" | "no";
+  /** notifications.push-actions rule 2 (PAD-936): set only by an answer from a push's button. */
+  messageId?: number;
 }
 
 export type EngineRespondAction =
@@ -107,6 +111,19 @@ export interface EngineAlertSpot {
 
 /** One per class (PAD-960): the class's alerts gathered in `spots`; `side`, `levelId` and `levelLabel`
  *  are the one spot type's, null when the class has several (kept for the shipped clients). */
+/** dashboard.blocks NA6: a coach-list student held back by the side the list gave them. */
+export interface HeldBySideStudent {
+  playerId: number;
+  /** The real name. */
+  name: string;
+  /** The requesting coach's display name for them (players.nickname rule 9a). */
+  displayName: string;
+  /** The list entry's side. */
+  side: "left" | "right";
+  /** The side of the class's live alerts: the place a "Convidar na mesma" offers. */
+  openSide: "left" | "right";
+}
+
 export interface DashboardNeedsYouEngineAlert {
   kind: "engine_alert";
   id: string;
@@ -126,6 +143,10 @@ export interface DashboardNeedsYouEngineAlert {
   count: number;
   /** Left, right, then either; absent from a server before PAD-960. */
   spots?: EngineAlertSpot[];
+  /** dashboard.blocks NA6: coach-list students kept out only by the side they were given; absent or 0: none. */
+  heldBySide?: number;
+  /** NA6 (the owner, 10 Dec 2026): the first three of them, each with a "Convidar na mesma"; absent: none (or an older server). */
+  heldBySideStudents?: HeldBySideStudent[];
   href: string;
 }
 

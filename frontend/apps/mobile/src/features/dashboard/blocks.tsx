@@ -19,6 +19,8 @@
  */
 import {
   engineAlertCopy,
+  inviteAnywayAnswer,
+  type HeldStudentRow,
   engineAnswerToast,
   resolveText,
   shortDate,
@@ -69,7 +71,9 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { toast } from "@/components/ui/toast";
 import { useSnoozeNeedsYouItem } from "@levelup/hooks";
+import { useQueryClient } from "@tanstack/react-query";
 import {
+  useSendManualNotifications,
   useRespondEngineInvite,
   useRespondInvite,
   useRespondReminder,
@@ -901,6 +905,33 @@ function EngineAlertCard({ item: it }: { item: DashboardNeedsYouEngineAlert }) {
     snooze.mutate(it.id, {
       onError: () => toast.error(t("dashboard.needsYou.laterFailed")),
     });
+  const send = useSendManualNotifications();
+  const queryClient = useQueryClient();
+  const [inviting, setInviting] = React.useState<number | null>(null);
+  // dashboard.blocks NA6 (the owner, 10 Dec 2026): the row names the student, their side and the open side, so this
+  // one tap is the coach's confirmation of notifications.manual NM5; no dialog. One toast, then the dashboard again.
+  const inviteAnyway = async (row: HeldStudentRow) => {
+    setInviting(row.playerId);
+    const id = String(row.playerId);
+    let answer;
+    try {
+      const res = await send.mutateAsync({
+        model: "LessonInstance", originalId: String(it.lessonInstanceId), date: it.date, playerIds: [id], acrossSides: [id],
+      });
+      answer = inviteAnywayAnswer(res, row.displayName);
+    } catch (err) {
+      const code = (err as { response?: { data?: { code?: string } } }).response?.data?.code;
+      answer = inviteAnywayAnswer({ errorCode: code }, row.displayName);
+    }
+    const text = resolveText((key, params) => String(t(key, params)), answer.text);
+    if (answer.ok) toast.success(text);
+    else toast.error(text);
+    try {
+      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    } finally {
+      setInviting(null);
+    }
+  };
 
   return (
     <ActionCard
@@ -913,6 +944,28 @@ function EngineAlertCard({ item: it }: { item: DashboardNeedsYouEngineAlert }) {
         <Text className="text-[13px] text-muted-foreground">
           {resolveText((key, params) => String(t(key, params)), copy.line)}
         </Text>
+        {copy.heldBySide ? (
+          <Text className="text-[13px] text-muted-foreground" testID={copy.heldBySideTestId}>
+            {resolveText((key, params) => String(t(key, params)), copy.heldBySide)}
+          </Text>
+        ) : null}
+        {copy.heldStudents.map((row) => (
+          <View key={row.playerId} className="mt-1.5 gap-1.5" testID={row.testId}>
+            <Text className="text-[13px] text-foreground">
+              {resolveText((key, params) => String(t(key, params)), row.text)}
+            </Text>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="self-start"
+              disabled={inviting !== null}
+              onPress={() => void inviteAnyway(row)}
+              testID={row.buttonTestId}
+            >
+              <Text className="font-sans-semibold text-foreground">{t(row.buttonKey)}</Text>
+            </Button>
+          </View>
+        ))}
         <Text className="mt-1 text-[13px] text-muted-foreground">{t(copy.hintKey)}</Text>
       </View>
       <View className="mt-3.5 flex-row justify-end">

@@ -3,7 +3,10 @@ import { useEffect } from "react";
 import { Linking } from "react-native";
 
 import { foregroundPresentation } from "@/lib/push/foreground-sound";
-import { externalUrlForPushData, routeForPushData } from "@/lib/push-routing";
+import i18n from "@/lib/i18n";
+import { handlePushResponse } from "@/lib/push/push-actions";
+import { startPushResponses, watchLanguageForCategory } from "@/lib/push/push-categories";
+import { externalUrlForPushData } from "@/lib/push-routing";
 import { offerPushTap } from "@/lib/push-tap-queue";
 
 /**
@@ -20,7 +23,7 @@ const openedExternal = new Set<string>();
 /**
  * Collects a tapped push notification — a live tap while the app runs
  * (`addNotificationResponseReceivedListener`) or the tap that LAUNCHED the app
- * (`getLastNotificationResponseAsync`) — and OFFERS its route to the tap queue.
+ * (`getLastNotificationResponse`, read once and cleared in push-categories) — and OFFERS its route to the tap queue.
  * It never navigates: on a cold start this runs before the root navigator
  * exists, and navigating then loops the root layout and loses the tap (B-166,
  * messaging.push-notifications rule 13). `PushTapRouter`, mounted under the
@@ -47,26 +50,25 @@ export function usePushNotificationRouting(): void {
         }
         // PAD-327: a string for the message shape, a route object for the
         // `path` shape; PAD-408: the message shape may target one message.
-        const target = routeForPushData(response.notification.request.content.data);
-        if (target) offerPushTap(response.notification.request.identifier, target);
+        // PAD-936 (notifications.push-actions rule 11): a Yes/No button's answer
+        // travels with the route and is posted by the message's bubble.
+        void handlePushResponse(response, offerPushTap).catch((error) => {
+          console.warn("[push] tap routing failed", error);
+        });
       } catch (error) {
         console.warn("[push] tap routing failed", error);
       }
     };
 
-    Notifications.getLastNotificationResponseAsync()
-      .then((response) => {
-        if (response) handleResponse(response);
-      })
-      .catch((error) => {
-        console.warn("[push] getLastNotificationResponseAsync failed", error);
-      });
-
-    const subscription =
-      Notifications.addNotificationResponseReceivedListener(handleResponse);
+    // PAD-936 (notifications.push-actions rule 10): the answer category is registered
+    // before the launching response is read or the listener is added; its titles
+    // follow the app's language.
+    const stopResponses = startPushResponses(handleResponse, (key) => i18n.t(key));
+    const stopLanguage = watchLanguageForCategory(i18n);
 
     return () => {
-      subscription.remove();
+      stopResponses();
+      stopLanguage();
     };
   }, []);
 }

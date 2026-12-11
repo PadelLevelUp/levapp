@@ -118,6 +118,54 @@ The coach alert card (swap step 8, PAD-920). **Copy marked "proposed" awaits the
   week's new-engine classes in one batched query, never one per class; the class's counting invitations are the `invitations` rows that
   `invitation_engine/timeline.py` `counting` holds true for.
 
+- **NA6. The alert names the coach's own list's students kept back only by the side they were given, with
+  "Convidar na mesma" in one tap** (case of 8 Dec 2026, class 781; the owner, 10 Dec 2026: "Name the student in the
+  alert, with 'convidar na mesma' in one tap"). A coach-list entry (`waiting_list_entries`
+  with `added_by = "coach"`, active) fixed to one side is invited only for that side (`notifications.engine-tiers`
+  rule 6, `planner._entry_admits`), so with only the other side open the engine alerts "nobody to invite" while the
+  coach's list looks full. The class's **held-by-side count** is the number of its active coach-list entries that
+  have a side, whose side is not the side of any of the class's live alerts, whose student is not going to the class
+  and holds no invitation for it that is open or answered No (an invited student has left the list's
+  problem: their invitation is out); it is 0 when any live alert is for either side (an either spot
+  admits every side). It is read when the card or the message is built, never stored by the engine, so it follows
+  the list without changing `notifications.engine-planning` rule 11 (the alert's trigger and payload stay as they
+  are). With a count of 1 or more:
+  - the NA1 item carries `heldBySide` (the count; absent or 0 otherwise), and both shells' card (NA2) adds under
+    its line, from the shared copy helper, "1 aluno da tua lista de espera está noutro lado." / "{n} alunos da tua
+    lista de espera estão noutro lado." and "1 student on your waiting list is set to the other side." /
+    "{n} students on your waiting list are set to the other side." (proposed; keys
+    `dashboard.needsYou.engineAlert.heldBySide_one` / `_other`), test id `needs-you-held-by-side-<lessonInstanceId>`.
+    The card opens the class as before (NA2), and the class's detail lists its waiting list with each entry's side,
+    which is where the coach changes it; names are only those the list already shows.
+  - The item also carries `heldBySideStudents`: the first three of those students in the list's order
+    (`joined_at`), each `{playerId, name, displayName, side, openSide}`, where `name` is the real name,
+    `displayName` the requesting coach's display name for them (`players.nickname` rule 9a), `side` the list
+    entry's side and `openSide` the side of the class's live alerts (`left` | `right`; when alerts are live on
+    both sides no student is held, by the count's definition). Both shells' card shows, under the count line, one
+    row per student from the shared copy helper: "{name} joga do lado esquerdo; a vaga é do lado direito." /
+    "{name} plays on the left; the open place is on the right." (proposed; key
+    `dashboard.needsYou.engineAlert.heldStudent`, the sides from `sideLeft` / `sideRight`), test id
+    `needs-you-held-student-<lessonInstanceId>-<playerId>`, with a button "Convidar na mesma" / "Invite anyway"
+    (proposed; key `dashboard.needsYou.engineAlert.inviteAnyway`), test id
+    `needs-you-invite-anyway-<lessonInstanceId>-<playerId>`. The count line stays: it is the total, the rows at
+    most three.
+  - **The one tap.** "Convidar na mesma" sends at once, with no dialog: the row names the student, their side and
+    the open side, and that tap is the coach's confirmation of `notifications.manual` NM5 (the owner's "one tap").
+    It calls the shared `sendManualNotifications("LessonInstance", lessonInstanceId, date, [playerId],
+    [playerId])`, the Notificar picker's own API function, so the route, the engine and every refusal are NM1's
+    and NM5's (a student whose sides with this coach already fit the open spot gets an ordinary invitation). The
+    button is disabled while the send runs. Its answer reads as one toast, from the shared copy helper: sent
+    ("Convite enviado a {name}." / "Invitation sent to {name}."; proposed, key
+    `dashboard.needsYou.engineAlert.inviteAnywaySent`); a student in `blocked`, by cause, in the line
+    `notifications.manual` NM4 gives that cause (the picker's keys); 409 `NO_OPEN_SPOT` and `CLASS_STARTED` in the
+    picker's own lines; anything else the picker's generic failure. After any answer the dashboard is read again,
+    so an invited student leaves the rows.
+  - NA3's message adds the same sentence (pt or en, the coach's locale) after the template's text, followed by
+    the names of the same students as the card's rows, each with their side: "1 aluno da tua lista de espera está
+    noutro lado: Ana (lado esquerdo)." / "1 student on your waiting list is set to the other side: Ana (left)."
+    (proposed; names by `coach_display_name`, `players.nickname` rule 9c; "+{n}" after the third). The message has
+    no button: the one tap is the card's. Its `msg_metadata` carries `heldBySide`. The episode, the edit in place and the push rule stay NA3's: a change in
+    this count alone neither posts nor pushes; it shows at the class's next alert run or on the card.
 ### Rules
 1. `GET /api/app/dashboard?from=ISO&to=ISO` returns `DashboardDefinition`
 2. Definition contains ordered `blocks[]`, each with a type
@@ -1020,7 +1068,70 @@ test: `backend/padel_app/tests/test_nobody_to_invite_one_message.py` › `test_o
 - **And** a live unread message beside it still counts once, in one conversation to reply
 test: `backend/padel_app/tests/test_dashboard_unread_skips_deleted.py` › `[DASHBOARD-BLOCKS-76]`
 
+#### DASHBOARD-BLOCKS-77: The card counts and names the coach-list students held back only by their side (NA6)
+- **Given** a new-engine class with a live alert for a right spot, and on its coach's list: student A fixed to the left, student B fixed to the right, student C with no side, student D fixed to the left but already going to the class, student E fixed to the left who answered No to an invitation for it, and student F fixed to the left who holds an open invitation for it
+- **When** the coach's dashboard is read
+- **Then** the class's `engine_alert` item carries `heldBySide` 1 and `heldBySideStudents` naming A only, with `side` left, `openSide` right and the coach's display name for A
+- **And** with the alert for either side instead, the item carries no positive `heldBySide`
+test: `backend/padel_app/tests/test_alert_held_by_side.py` › `test_the_card_counts_list_students_held_back_by_side`
+
+#### DASHBOARD-BLOCKS-78: The coach's alert message says it too (NA6)
+- **Given** the same class, the coach's locale pt, and the store's alert for the right spot
+- **When** the outbox sends the alert
+- **Then** the message's text ends with "1 aluno da tua lista de espera está noutro lado: <A's display name> (lado esquerdo)." and its `msg_metadata` carries `heldBySide` 1
+- **And** in en it ends with "1 student on your waiting list is set to the other side: <A's display name> (left)."; with no held student the text and metadata are as before (no sentence, no `heldBySide`)
+test: `backend/padel_app/tests/test_alert_held_by_side.py` › `test_the_alert_message_says_it_in_the_coachs_locale`
+
+#### DASHBOARD-BLOCKS-79: Both cards show the line from the shared copy helper (NA6)
+- **Given** an `engine_alert` item with `heldBySide` 2, and one with no `heldBySide`
+- **When** web `NeedsYouQueue` and iOS `blocks.tsx` render them, in pt and en
+- **Then** the first shows "2 alunos da tua lista de espera estão noutro lado." / "2 students on your waiting list are set to the other side." under test id `needs-you-held-by-side-<lessonInstanceId>`, and the second shows no such line
+test: `frontend/packages/config/src/engine-alert-copy.test.ts` › `[DASHBOARD-BLOCKS-79] the held-by-side line reads per count and locale`
+
+#### DASHBOARD-BLOCKS-80: Both cards name each held student with their side and the open side (NA6)
+- **Given** an `engine_alert` item with `heldBySide` 4 and `heldBySideStudents` naming three students (one fixed left, the open side right)
+- **When** the shared copy helper builds the card's text, in pt and en
+- **Then** it gives three rows, each "<name> joga do lado esquerdo; a vaga é do lado direito." / "<name> plays on the left; the open place is on the right." with the row's and the button's test ids, and the count line still reads 4
+- **And** an item with no `heldBySideStudents` (an older server) gives no rows
+test: `frontend/packages/config/src/engine-alert-copy.test.ts` › `[DASHBOARD-BLOCKS-80] a row per held student names their side and the open side`
+
+#### DASHBOARD-BLOCKS-81: Web: one tap on "Convidar na mesma" invites the student across sides, with no dialog (NA6)
+- **Given** web `NeedsYouQueue` with an `engine_alert` item holding one held student
+- **When** the coach taps "Convidar na mesma"
+- **Then** `sendManualNotifications` is called once with `("LessonInstance", <lessonInstanceId>, <date>, [<playerId>], [<playerId>])`, no dialog opens, one toast reads the answer and the dashboard is read again
+test: `frontend/apps/web/src/components/dashboard/coach/NeedsYouQueue.engineAlert.test.tsx` › `[DASHBOARD-BLOCKS-81] one tap invites the held student across sides`
+
+#### DASHBOARD-BLOCKS-82: iOS: one tap on "Convidar na mesma" invites the student across sides, with no dialog (NA6)
+- **Given** iOS `blocks.tsx` with an `engine_alert` item holding one held student
+- **When** the coach taps "Convidar na mesma"
+- **Then** `sendManualNotifications` is called once with `("LessonInstance", <lessonInstanceId>, <date>, [<playerId>], [<playerId>])`, no dialog opens, one toast reads the answer and the dashboard is read again
+test: `frontend/apps/mobile/src/features/dashboard/blocks-engine-alert.test.tsx` › `[DASHBOARD-BLOCKS-82] one tap invites the held student across sides`
+
+#### DASHBOARD-BLOCKS-83: The tap's answer reads as one line from the shared helper (NA6)
+- **Given** the answers of a "Convidar na mesma" send: sent 1; sent 0 with the student in `blocked` as `no_open_spot`, `same_hour` or `unavailable`; a 409 `NO_OPEN_SPOT`; a 409 `CLASS_STARTED`; a network failure
+- **When** the shared helper reads each
+- **Then** it gives "Convite enviado a <name>." for the first, the picker's line for that cause for each refusal (NM4's keys), the picker's no-open-spot, class-started and generic-failure lines for the rest, in pt and en
+test: `frontend/packages/config/src/engine-alert-copy.test.ts` › `[DASHBOARD-BLOCKS-83] the invite-anyway answer reads as one line per outcome`
+
+#### DASHBOARD-BLOCKS-84: The tap's request invites the held student across sides, and they leave the card (NA6)
+- **Given** the class of DASHBOARD-BLOCKS-77, A on the left with this coach
+- **When** the coach's client sends `POST /api/app/notify/manual` with `playerIds` and `acrossSides` both `[A]`
+- **Then** A holds one manual engine invitation whose offer is the right spot type and whose side named is right, and the next dashboard read carries no `heldBySide` and no `heldBySideStudents` for the class
+test: `backend/padel_app/tests/test_alert_held_by_side.py` › `test_invite_anyway_invites_across_sides_and_the_student_leaves_the_card`
+
 ### Open questions
+- **NA6, decided by the owner (10 Dec 2026):** "Name the student in the alert, with 'convidar na mesma' in one tap".
+  The held draft's (a) is kept and extended; (b), re-raising the alert when the count changes, and (c) are not built.
+  The readings of that sentence are the lead's (M-18912, 11 Dec 2026), the owner may reverse each: the Assistant message
+  names the students too but has no button (a button in the chat would be a new bubble on both shells); the card
+  names at most three, one row and one button each, and the count line gives the total; a student who holds an open
+  invitation for the class is no longer held (the button would only answer `already_invited`). The across-sides
+  invitation itself is `notifications.manual` NM5 (agent 2's PAD-965), whose text already names this tap as its
+  confirmation. Copy proposed. Not built: a deep link that scrolls the class detail to its waiting list.
+- **OPEN (NA6): should the Assistant chat alert carry the "Convidar na mesma" button too?** Today (the lead's reading
+  above) it names the held students with no button, and the one tap is the dashboard card's. A button there is a new
+  bubble type on web and iOS, and the older iOS builds would show the message without it. Options: (a) no, as built;
+  (b) a button in the message, through the same send. For the owner.
 - Rule 14 (UI idea 1) — decisions by the stream lead under the owner's yes to the sketch (2026-11-25; the owner can
   reverse them): "Abrir" was not in the sketch and is kept, moved to the title's right, because it is the card's
   only way to the class before answering; the hero grows without a strip because the wash does not read on navy.

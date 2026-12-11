@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { EngineInviteMeta, EngineRespondAction } from "@levelup/types";
 import { engineInviteStartMs, engineInviteState, engineInviteTestIds, joinRefusalOf } from "@levelup/config";
-import { respondToEngineInvitation } from "@/api/notificationEngine";
+import { isStaleAnswer, respondToEngineInvitation } from "@/api/notificationEngine";
 
 /**
  * PAD-920 (notifications.invitations NB1–NB4): the answer area of a new-engine invitation bubble.
@@ -20,7 +20,13 @@ const STATE_AFTER: Record<EngineRespondAction, Partial<EngineInviteMeta>> = {
   class_started: {},
 };
 
-export function EngineInviteResponse({ meta, isMine }: { meta: EngineInviteMeta; isMine: boolean }) {
+export function EngineInviteResponse({ meta, isMine, pushAction = null, messageId }: {
+  meta: EngineInviteMeta;
+  isMine: boolean;
+  /** notifications.push-actions rule 12 (PAD-936): a web push's Yes or No for this bubble, once. */
+  pushAction?: "yes" | "no" | null;
+  messageId?: number;
+}) {
   const { t } = useTranslation();
   const [responding, setResponding] = useState(false);
   // The route's answer for this invitation, until the message's own edit replaces the metadata.
@@ -40,11 +46,16 @@ export function EngineInviteResponse({ meta, isMine }: { meta: EngineInviteMeta;
   const view = engineInviteState(shown, isMine ? "coach" : "student", new Date());
   const ids = engineInviteTestIds(meta.invitationId);
 
-  const respond = async (action: "yes" | "no") => {
+  const respond = async (action: "yes" | "no", fromPush = false) => {
     if (responding) return;
     setResponding(true);
     try {
-      const result = await respondToEngineInvitation({ invitationId: meta.invitationId, action });
+      const body = fromPush && messageId != null
+        ? { invitationId: meta.invitationId, action, messageId }
+        : { invitationId: meta.invitationId, action };
+      const result = await respondToEngineInvitation(body);
+      // Rule 12: a push answer to an invitation no longer live changed nothing; the bubble stands.
+      if (isStaleAnswer(result)) return;
       setAnswered({ forState: meta.state, patch: STATE_AFTER[result.action] ?? {} });
     } catch (err) {
       // NB2: a Yes into a class that was cancelled is refused with 409 class_cancelled; the bubble
@@ -58,6 +69,14 @@ export function EngineInviteResponse({ meta, isMine }: { meta: EngineInviteMeta;
       setResponding(false);
     }
   };
+
+  const pushAnswered = useRef(false);
+  useEffect(() => {
+    if (!pushAction || isMine || pushAnswered.current) return;
+    pushAnswered.current = true;
+    void respond(pushAction, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pushAction]);
 
   return (
     <div className="flex gap-2 mt-1.5 ml-1" data-testid={view.testId}>

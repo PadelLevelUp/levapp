@@ -40,6 +40,7 @@ import {
 import { useAuth } from "@/auth/AuthContext";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { ErrorState } from "@/components/error-state";
+import { answerFromPush, staleAnswerMessage, takePushAnswer } from "@/lib/push/push-actions";
 import { EligibilityConfirmDialog } from "@/features/calendar/eligibility-confirm-dialog";
 import {
   AlertDialog,
@@ -58,6 +59,8 @@ import { Text } from "@/components/ui/text";
 import { toast } from "@/components/ui/toast";
 import { busySameHourToast, showBusySameHourToast } from "@/features/calendar/busy-same-hour-toast";
 import { MessageBubble } from "@/features/messages/components/message-bubble";
+import { WhatsappHandoffProvider } from "@/features/messages/whatsapp-handoff";
+import { WEB_APP_URL } from "@/lib/config";
 import { ChatMoreOptionsMenu } from "@/features/messages/components/chat-more-options-menu";
 import {
   MessageContextMenu,
@@ -232,6 +235,7 @@ export default function ConversationScreen() {
   const targetMessageParam = params.message;
   const { user } = useAuth();
   const myId = Number(user?.id);
+  const isCoach = user?.roles?.includes("coach") ?? false;
   const queryClient = useQueryClient();
 
   // The open's four decisions (thread query override, fetch phase, target step, scroll retry)
@@ -1039,9 +1043,20 @@ export default function ConversationScreen() {
     string | number | null
   >(null);
 
+  // PAD-936 (notifications.push-actions rule 11): an answer from a notification whose message is no longer
+  // a live question changed nothing; the server's reply is the message as it stands, shown with no error.
+  const applyStaleReply = (message: Message, result: unknown): boolean => {
+    const current = staleAnswerMessage(result);
+    if (!current) return false;
+    updateMessageInCache(queryClient, conversationId, message.id, (m) => mergeEditedMessage(m, current));
+    return true;
+  };
+
   const handleRespondToInvite = async (
     message: Message,
-    action: "yes" | "no"
+    action: "yes" | "no",
+    // PAD-936 (notifications.push-actions rule 11): set only for an answer from a notification button.
+    push?: { messageId: number }
   ) => {
     // PAD-920 (notifications.invitations NB5): a new-engine invitation is answered by its
     // invitation id, and the server's action is written as the bubble's state (a Yes answered
@@ -1055,7 +1070,9 @@ export default function ConversationScreen() {
         const result = await notificationEngineApi.respondToEngineInvitation({
           invitationId: metadata.invitationId,
           action,
+          ...(push ? { messageId: push.messageId } : {}),
         });
+        if (applyStaleReply(message, result)) return;
         const patch = engineAnswerPatch(result?.action);
         if (patch) {
           // Only a bubble still in the state it was tapped in takes the answer (as web does).
@@ -1080,8 +1097,10 @@ export default function ConversationScreen() {
     try {
       const result = await notificationEngineApi.respondToNotification(
         eventId,
-        action
+        action,
+        push
       );
+      if (applyStaleReply(message, result)) return;
       if (result.action === "spot_filled") {
         // No toast.info in the mobile toast primitive (success/error only);
         // error is the closer fit for "this didn't work out" news.
@@ -1123,7 +1142,8 @@ export default function ConversationScreen() {
 
   const handleRespondToReminder = async (
     message: Message,
-    action: "yes" | "no"
+    action: "yes" | "no",
+    push?: { messageId: number }
   ): Promise<string | null> => {
     const instanceId = lessonInstanceIdOf(message);
     if (!instanceId || respondingReminderId !== null) return null;
@@ -1131,8 +1151,10 @@ export default function ConversationScreen() {
     try {
       const result = await notificationEngineApi.respondToReminder(
         instanceId,
-        action
+        action,
+        push
       );
+      if (applyStaleReply(message, result)) return null;
       // Trust the SERVER's action, not the tap: a late or superseded answer is
       // rejected backend-side, and painting the tapped choice would show a
       // state that was never recorded. PAD-68's "expired" writes nothing.
@@ -1179,7 +1201,8 @@ export default function ConversationScreen() {
 
   const handleRespondToWaitingList = async (
     message: Message,
-    action: "yes" | "no"
+    action: "yes" | "no",
+    push?: { messageId: number }
   ) => {
     const instanceId = lessonInstanceIdOf(message);
     if (!instanceId || respondingWaitingListId !== null) return;
@@ -1187,8 +1210,10 @@ export default function ConversationScreen() {
     try {
       const result = await notificationEngineApi.respondToWaitingList(
         instanceId,
-        action
+        action,
+        push
       );
+      if (applyStaleReply(message, result)) return;
       const outcome = waitingListResponseOutcome(result?.action, result?.code);
       if (outcome.toastKey) toast.error(t(outcome.toastKey));
       if (outcome.write === null) return;
@@ -1427,6 +1452,19 @@ export default function ConversationScreen() {
   }, [conversation?.messages]);
   const messagesByIdRef = React.useRef(messagesById);
   messagesByIdRef.current = messagesById;
+  // PAD-936 (notifications.push-actions rules 9, 11): a Yes or No tapped on this message's notification
+  // opened the thread on it; once the message is here its bubble's own handler posts the answer, once,
+  // with `messageId` (taken within 60 s of the tap, criterion 20).
+  React.useEffect(() => {
+    if (!targetMessageParam) return;
+    const message = messagesById.get(String(targetMessageParam));
+    if (!message) return;
+    answerFromPush(message, takePushAnswer(message.id), {
+      reminder: (m, action, push) => latestRef.current.handleRespondToReminder(m, action, push),
+      waitingList: (m, action, push) => latestRef.current.handleRespondToWaitingList(m, action, push),
+      invite: (m, action, push) => latestRef.current.handleRespondToInvite(m, action, push),
+    });
+  }, [messagesById, targetMessageParam]);
   const stableOnLongPressMenu = React.useCallback(
     (msg: Message, anchor: ContextMenuAnchor) => latestRef.current.setContextMenu({ message: msg, anchor }),
     []
@@ -1572,6 +1610,16 @@ export default function ConversationScreen() {
   );
 
   return (
+    // messaging.whatsapp-handoff (PAD-972): the coach's roster row for the student decides the WhatsApp action.
+    <WhatsappHandoffProvider
+      isCoach={isCoach}
+      conversationId={conversationId}
+      isGroup={conversation?.isGroup === true}
+      fallbackOrigin={WEB_APP_URL}
+      participantId={participantId}
+      participantName={participantName}
+      messages={conversation?.messages}
+    >
     <View className="flex-1 bg-background">
       {/* mobile.status-bar rule 4 (PAD-419): this route paints its own navy top, so it sets light content while shown. */}
       <StatusBar style="light" />
@@ -2045,6 +2093,7 @@ export default function ConversationScreen() {
               : undefined
           }
           onReaction={handleMenuReaction}
+          message={contextMenu.message}
         />
       ) : null}
 
@@ -2091,5 +2140,6 @@ export default function ConversationScreen() {
         }}
       />
     </View>
+    </WhatsappHandoffProvider>
   );
 }

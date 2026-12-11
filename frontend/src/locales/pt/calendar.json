@@ -415,6 +415,15 @@
       "classStarted": "Esta aula já começou; já não é possível convidar.",
       "noOpenSpot": "Esta aula não tem vagas abertas.",
       "alreadyInvited": "Já têm um convite em aberto para esta aula: {{names}}",
+      "acrossSides": {
+        "title": "Convidar para o outro lado?",
+        "body": "Estes alunos não jogam no lado da vaga aberta. Se aceitarem, ficam nesse lado só nesta aula.",
+        "line": "{{name}} joga à {{side}}; a vaga aberta é à {{open}}.",
+        "left": "esquerda",
+        "right": "direita",
+        "confirm": "Convidar na mesma",
+        "cancel": "Cancelar"
+      },
       "refusedNoOpenSpot": "Sem vaga aberta num lado em que joga: {{names}}",
       "refusedAlreadyInClass": "Já estão na aula: {{names}}",
       "refusedSameHour": "Já estão noutra aula a essa hora: {{names}}",

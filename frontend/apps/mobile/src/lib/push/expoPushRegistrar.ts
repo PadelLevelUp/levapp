@@ -3,6 +3,7 @@ import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { api } from "@/lib/api";
+import { answerCategoryAttempted } from "./push-categories";
 import type { PushFailure, PushFailurePhase, PushRegistrar, PushStatus } from "./types";
 
 /**
@@ -158,6 +159,9 @@ export class ExpoPushRegistrar implements PushRegistrar {
       }
 
       const token = await this.getDeviceToken();
+      // notifications.push-actions rule 10 (PAD-936): the token is registered after the launch's
+      // answer-category attempt, so its capabilities say push-actions only when the buttons exist.
+      await answerCategoryAttempted();
       if (!token) {
         this.setStatus("unsupported");
         return;

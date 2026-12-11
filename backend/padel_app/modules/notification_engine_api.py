@@ -343,19 +343,24 @@ def manual_notify():
         blocked_by_id.setdefault(entry["playerId"], entry)
     blocked = list(blocked_by_id.values())
     if on_new_engine:
-        return _engine_manual(instance, [p for p in player_ids if p not in blocked_by_id], blocked)
+        # NM5 (the owner, 10 Dec 2026): the students the coach confirmed across sides. Old clients send none.
+        across = data.get("acrossSides") or []
+        if not isinstance(across, list):
+            return jsonify({"error": "acrossSides must be a list"}), 400
+        return _engine_manual(instance, [p for p in player_ids if p not in blocked_by_id], blocked,
+                              across_sides=[int(p) for p in across])
     # notifications.config rule 18 (PAD-944 3b): a class with no engine session gets the started answer.
     return _class_started()
 
 
-def _engine_manual(instance, player_ids, blocked):
+def _engine_manual(instance, player_ids, blocked, across_sides=()):
     """NM1: ``CoachInvites`` for the students the route let through; the engine's refusals join
     ``blocked`` with their cause and the student's name, as the route's own do."""
     from padel_app.models.players import Player
     from padel_app.services.engine_entry import coach_invites
     from padel_app.sql_db import db
 
-    sent, refused = coach_invites(instance, player_ids)
+    sent, refused = coach_invites(instance, player_ids, across_sides=across_sides)
     for pid, cause in refused.items():
         player = db.session.get(Player, pid)
         blocked.append({"playerId": pid, "name": player.user.name if player and player.user else "",

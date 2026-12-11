@@ -5139,6 +5139,8 @@ def _offer_waiting_list(
         msg_metadata={
             "lessonInstanceId": instance.id,
             "responded": False,
+            # messaging.whatsapp-handoff HANDOFF-18: the club-clock start, naive like the old invitation's.
+            "startsAt": instance.start_datetime.isoformat() if instance.start_datetime else None,
         },
     )
 

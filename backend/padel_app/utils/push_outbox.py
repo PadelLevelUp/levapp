@@ -250,8 +250,11 @@ def send_row(row: dict) -> tuple[str, str | None]:
         subs = [(s.id, s.subscription_json) for s in mine.order_by(PushSubscription.id).all()]
         if not subs:
             return SKIP, "no subscription"
-        body = json.dumps({"title": payload.get("title"), "body": payload.get("body"),
-                           "url": payload.get("url") or "/"})
+        from padel_app.utils.push_notifications import web_push_body
+
+        # PAD-936 (notifications.push-actions rule 12): the row's buttons and ids ride through; a row
+        # without them is today's three fields, byte for byte.
+        body = web_push_body(payload.get("title"), payload.get("body"), payload.get("url") or "/", payload)
         return combine([
             _deliver_web_push_outcome(user_id, sub_id, sub_json, body, key, {"sub": email})
             for sub_id, sub_json in subs
