@@ -1,3 +1,4 @@
+import { pushActionsCapabilities } from "./push/push-categories";
 import { initApi, type TokenStorage } from "@levelup/api";
 import { File, Paths } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
@@ -54,5 +55,8 @@ export const api = initApi({
   // the student dashboard block of a shared evaluation. The next App Store build must keep it.
   // PAD-429 (eligibility.open-spot-visibility rule 12): `class-type-defaults` lets the server
   // send the `type` open-spots source label instead of falling it back to `coach`.
+  // PAD-936 (notifications.push-actions rule 10): `push-actions` is added only once the answer
+  // category is registered (src/lib/push/push-categories.ts).
+  extraCapabilities: pushActionsCapabilities,
   capabilities: ["open-spots", "evaluations", "class-type-defaults", "coach-invite-email", "terms-acceptance", "country-on-completion", "terms-on-completion", "adult-roster-confirmation", "student-relations", "full-classes", "join-side", "notification-sound", "waiting-list-side", "private-confirm"],
 });

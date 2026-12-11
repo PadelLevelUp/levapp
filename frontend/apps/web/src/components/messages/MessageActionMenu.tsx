@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Reply, Pencil, Trash2, Copy, Flag, X } from 'lucide-react';
+import { Reply, Pencil, Trash2, Copy, Flag, X, MessageCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 
@@ -14,11 +14,13 @@ interface Props {
   onCopy: () => void;
   onReport: () => void;
   onReaction: (emoji: string) => void;
+  /** messaging.whatsapp-handoff rule 8: present only on a message that carries the action. */
+  onWhatsApp?: () => void;
 }
 
 const quickReactions = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
 
-export function MessageActionMenu({ position, onClose, onReply, onEdit, onDelete, onCopy, onReport, onReaction }: Props) {
+export function MessageActionMenu({ position, onClose, onReply, onEdit, onDelete, onCopy, onReport, onReaction, onWhatsApp }: Props) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
@@ -63,6 +65,7 @@ export function MessageActionMenu({ position, onClose, onReply, onEdit, onDelete
     { icon: Reply, label: t('messages.reply'), action: onReply },
     ...(onEdit ? [{ icon: Pencil, label: t('common.edit'), action: onEdit }] : []),
     { icon: Copy, label: t('messages.copy'), action: onCopy },
+    ...(onWhatsApp ? [{ icon: MessageCircle, label: t('messages.whatsapp.action'), action: onWhatsApp, testId: 'message-whatsapp' }] : []),
     ...(onDelete ? [{ icon: Trash2, label: t('common.delete'), action: onDelete, destructive: true }] : []),
     { icon: Flag, label: t('messages.report.action'), action: onReport, testId: 'message-report' },
     { icon: X, label: t('messages.cancel'), action: onClose },

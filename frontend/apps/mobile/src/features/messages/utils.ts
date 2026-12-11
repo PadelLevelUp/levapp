@@ -60,6 +60,13 @@ export function formatMessageTime(iso: string): string {
   return format(date, "HH:mm");
 }
 
+/** messaging.whatsapp-handoff rule 9: the opening's time; on another local day than today, its date too (dd/MM HH:mm). */
+export function formatOpenedAt(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toDateString() === now.toDateString() ? format(date, "HH:mm") : format(date, "dd/MM HH:mm");
+}
+
 type ConversationTimeOptions = {
   /** date-fns locale for the month name — from `useDateLocale()`. */
   locale: Locale;
