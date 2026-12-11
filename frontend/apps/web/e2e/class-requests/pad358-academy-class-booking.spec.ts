@@ -69,7 +69,14 @@ test("US-PAD-358: the academy step lists open and full classes; a request carrie
 
   const configRes = await request.get(`${API_ROOT}/app/notify/config`, { headers: coachAuth });
   expect(configRes.ok()).toBeTruthy();
-  const savedVisible = Boolean((await configRes.json()).openSpotsVisible);
+  const savedConfig = await configRes.json();
+  const savedVisible = Boolean(savedConfig.openSpotsVisible);
+  // The seed's academy class is on next Monday, so on a Friday the full class (today + 3) is the student's
+  // second class with this coach that day, and the coach's same-day setting (on in the seed) refuses the
+  // waiting-list join (classes.join-requests NJ6). That restriction is not under test here: pin it off
+  // and put the coach's restrictions back in `finally`, as openSpotsVisible is (the whole restrictions
+  // object travels, as in semi-auto-approval.spec.ts, so no other restriction moves).
+  const savedRestrictions = (savedConfig.restrictions ?? {}) as Record<string, unknown>;
 
   const coachesRes = await request.get(`${API_ROOT}/app/class-requests/coaches`, { headers: studentAuth });
   expect(coachesRes.ok()).toBeTruthy();
@@ -86,7 +93,7 @@ test("US-PAD-358: the academy step lists open and full classes; a request carrie
   try {
     const toggled = await request.post(`${API_ROOT}/app/notify/config`, {
       headers: coachAuth,
-      data: { openSpotsVisible: true },
+      data: { openSpotsVisible: true, restrictions: { ...savedRestrictions, noSameDayClass: { enabled: false } } },
     });
     expect(toggled.ok()).toBeTruthy();
     await addClass(request, coachAuth, { name: OPEN_CLASS, date: openDay, maxPlayers: 4, playerIds: [] });
@@ -165,7 +172,7 @@ test("US-PAD-358: the academy step lists open and full classes; a request carrie
     await deleteClassJoinRequests(request, coachAuth, requestIds);
     await request.post(`${API_ROOT}/app/notify/config`, {
       headers: coachAuth,
-      data: { openSpotsVisible: savedVisible },
+      data: { openSpotsVisible: savedVisible, restrictions: savedRestrictions },
     });
   }
 });
