@@ -3,7 +3,7 @@
  * copy helper; the card opens the class. Asserted by test id and i18n key (`t` returns the key).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { DashboardNeedsYouBlock, DashboardNeedsYouEngineAlert } from "@levelup/types";
 
 vi.mock("react-i18next", () => ({
@@ -14,7 +14,10 @@ vi.mock("react-i18next", () => ({
 }));
 const navigate = vi.fn();
 vi.mock("react-router-dom", async (orig) => ({ ...(await orig<object>()), useNavigate: () => navigate }));
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+const toast = vi.fn();
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
+const sendManual = vi.fn();
+vi.mock("@/api/notificationEngine", () => ({ sendManualNotifications: (...a: unknown[]) => sendManual(...a) }));
 const snooze = vi.fn().mockResolvedValue(undefined);
 vi.mock("@levelup/api/src/resources/dashboard", () => ({ snoozeNeedsYouItem: (...a: unknown[]) => snooze(...a) }));
 
@@ -90,5 +93,46 @@ describe("PAD-920 the coach alert card on web", () => {
     expect(screen.getByTestId("needs-you-engine-alert-13")).toHaveTextContent("dashboard.needsYou.engineAlert.line:");
     fireEvent.click(within(card).getByTestId("needs-you-later"));
     expect(snooze).toHaveBeenCalledWith("lessoninstance-12");
+  });
+
+  it("[DASHBOARD-BLOCKS-79] shows the held-by-side line only when the list holds someone kept out by side", () => {
+    render(<NeedsYouQueue block={block([{ ...alert, heldBySide: 2 }, { ...alert, id: "lessoninstance-13", lessonInstanceId: 13 }])} />);
+    expect(screen.getByTestId("needs-you-held-by-side-12")).toHaveTextContent("dashboard.needsYou.engineAlert.heldBySide");
+    expect(screen.queryByTestId("needs-you-held-by-side-13")).toBeNull();
+  });
+});
+
+describe("dashboard.blocks NA6: 'Convidar na mesma' in one tap (the owner, 10 Dec 2026)", () => {
+  const held = { ...alert, heldBySide: 1,
+    heldBySideStudents: [{ playerId: 7, name: "Ana Real", displayName: "Ana", side: "left" as const, openSide: "right" as const }] };
+
+  it("[DASHBOARD-BLOCKS-81] one tap invites the held student across sides", async () => {
+    sendManual.mockResolvedValue({ sent: 1, blocked: [] });
+    const refetch = vi.fn().mockResolvedValue(undefined);
+    render(<NeedsYouQueue block={block([held])} onAnswered={refetch} />);
+    const row = screen.getByTestId("needs-you-held-student-12-7");
+    expect(row).toHaveTextContent("dashboard.needsYou.engineAlert.heldStudent");
+    expect(row).toHaveTextContent('"name":"Ana"');
+    fireEvent.click(within(row).getByTestId("needs-you-invite-anyway-12-7"));
+    await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(sendManual).toHaveBeenCalledTimes(1);
+    expect(sendManual).toHaveBeenCalledWith("LessonInstance", "12", "2026-11-19", ["7"], ["7"]);
+    expect(navigate).not.toHaveBeenCalled();                     // the tap does not open the class
+    expect(screen.queryByRole("dialog")).toBeNull();              // no second confirmation
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast.mock.calls[0][0].description).toContain("dashboard.needsYou.engineAlert.inviteAnywaySent");
+    expect(toast.mock.calls[0][0].variant).toBeUndefined();
+  });
+
+  it("[DASHBOARD-BLOCKS-81] a refused send reads the picker's line and still refreshes", async () => {
+    sendManual.mockRejectedValue({ response: { data: { code: "NO_OPEN_SPOT" } } });
+    toast.mockClear();
+    const refetch = vi.fn().mockResolvedValue(undefined);
+    render(<NeedsYouQueue block={block([held])} onAnswered={refetch} />);
+    fireEvent.click(screen.getByTestId("needs-you-invite-anyway-12-7"));
+    await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast.mock.calls[0][0].description).toMatch(/^calendar\.notify\.noOpenSpot/);
+    expect(toast.mock.calls[0][0].variant).toBe("destructive");
   });
 });

@@ -80,10 +80,8 @@ onFlowComplete:
       visible:
         id: "overlap-confirm"
     commands:
-      - runFlow:
-          file: ../subflows/press-dialog-action.yaml
-          env:
-            ACTION_ID: "overlap-confirm"
+      - tapOn:
+          id: "overlap-confirm"
 # The screen goes back to where the deep link came from (the dashboard), so wait for it to close.
 - extendedWaitUntil:
     notVisible:
