@@ -4,8 +4,20 @@
  * names each side's ("1 esquerda, 1 direita"), or the one side all of them have, and always the class's
  * day and start time.
  */
-import type { DashboardNeedsYouEngineAlert, EngineAlertSpot } from "@levelup/types";
+import type { DashboardNeedsYouEngineAlert, EngineAlertSpot, HeldBySideStudent } from "@levelup/types";
 import { classDayParts, type I18nText } from "./invite-simulation";
+import { REFUSAL_NOTICE_KEYS, splitBlockedByCause, type BlockedLike } from "./notify-blocked";
+
+/** NA6: one held student's row on the card, with its "Convidar na mesma" (the one tap of notifications.manual NM5). */
+export interface HeldStudentRow {
+  playerId: number;
+  /** The coach's display name, for the answer's toast. */
+  displayName: string;
+  text: I18nText;
+  testId: string;
+  buttonKey: string;
+  buttonTestId: string;
+}
 
 export interface EngineAlertCopy {
   titleKey: string;
@@ -15,10 +27,13 @@ export interface EngineAlertCopy {
   /** NA6: the held-by-side line, or null when the coach's list holds nobody kept out by side. */
   heldBySide: I18nText | null;
   heldBySideTestId: string;
+  /** NA6: the held students' rows, at most three; [] for none or an older server. */
+  heldStudents: HeldStudentRow[];
 }
 
 const BASE = "dashboard.needsYou.engineAlert";
 const SIDE_KEY = { left: `${BASE}.sideLeft`, right: `${BASE}.sideRight` } as const;
+const HELD_SIDE_KEY = { left: `${BASE}.heldSideLeft`, right: `${BASE}.heldSideRight` } as const;
 const PART_KEY = { left: `${BASE}.partLeft`, right: `${BASE}.partRight`, either: `${BASE}.partEither` } as const;
 const PARAM = ["a", "b", "c"] as const;
 const N_PARAM = { left: "nLeft", right: "nRight", either: "nEither" } as const;
@@ -64,5 +79,50 @@ export function engineAlertCopy(item: DashboardNeedsYouEngineAlert, language: st
     testId: `needs-you-engine-alert-${item.lessonInstanceId}`,
     heldBySide: item.heldBySide && item.heldBySide > 0 ? { key: `${BASE}.heldBySide`, params: { count: item.heldBySide } } : null,
     heldBySideTestId: `needs-you-held-by-side-${item.lessonInstanceId}`,
+    heldStudents: (item.heldBySideStudents ?? []).slice(0, HELD_ROWS_MAX).map((s) => heldRow(item, s)),
   };
+}
+
+/** NA6: the card names at most three held students; the count line gives the total. */
+export const HELD_ROWS_MAX = 3;
+
+function heldRow(item: DashboardNeedsYouEngineAlert, s: HeldBySideStudent): HeldStudentRow {
+  const displayName = s.displayName || s.name;
+  return {
+    playerId: s.playerId,
+    displayName,
+    text: { key: `${BASE}.heldStudent`, params: { name: displayName, sideKey: HELD_SIDE_KEY[s.side], openKey: HELD_SIDE_KEY[s.openSide] } },
+    testId: `needs-you-held-student-${item.lessonInstanceId}-${s.playerId}`,
+    buttonKey: `${BASE}.inviteAnyway`,
+    buttonTestId: `needs-you-invite-anyway-${item.lessonInstanceId}-${s.playerId}`,
+  };
+}
+
+/** What a "Convidar na mesma" send came back with: the route's answer, or the error code of a refused call. */
+export type InviteAnywayOutcome =
+  | { sent: number; blocked?: BlockedLike[] | null }
+  | { errorCode: string | undefined };
+
+/**
+ * NA6: the one toast a "Convidar na mesma" send ends with, the same on web and iOS. Sent: "Convite enviado a
+ * {name}."; a refusal: the Notificar picker's own line for its cause (notifications.manual NM4); a refused call:
+ * the picker's no-open-spot, class-started or generic-failure line.
+ */
+export function inviteAnywayAnswer(outcome: InviteAnywayOutcome, name: string): { ok: boolean; text: I18nText } {
+  if ("errorCode" in outcome) {
+    const key = outcome.errorCode === "NO_OPEN_SPOT" ? "calendar.notify.noOpenSpot"
+      : outcome.errorCode === "CLASS_STARTED" ? "calendar.notify.classStarted"
+      : "calendar.notify.failedSendInvitations";
+    return { ok: false, text: { key } };
+  }
+  if (outcome.sent > 0) return { ok: true, text: { key: `${BASE}.inviteAnywaySent`, params: { name } } };
+  const split = splitBlockedByCause(outcome.blocked);
+  const names = { names: name };
+  if (split.unavailable.length) return { ok: false, text: { key: "calendar.unavailable.blocked", params: { count: 1, ...names } } };
+  if (split.optedOut.length) return { ok: false, text: { key: "calendar.notify.blockedByPreference", params: names } };
+  if (split.alreadyInvited.length) return { ok: false, text: { key: "calendar.notify.alreadyInvited", params: names } };
+  for (const group of ["noOpenSpot", "alreadyInClass", "sameHour"] as const) {
+    if (split[group].length) return { ok: false, text: { key: REFUSAL_NOTICE_KEYS[group], params: names } };
+  }
+  return { ok: false, text: { key: REFUSAL_NOTICE_KEYS.other, params: names } };
 }

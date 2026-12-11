@@ -25,7 +25,10 @@ function ptT(key: string, params?: Record<string, unknown>): string {
   return raw.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params?.[name] ?? ""));
 }
 
-const { push, snooze } = vi.hoisted(() => ({ push: vi.fn(), snooze: vi.fn() }));
+const { push, snooze, sendManual, invalidate, toastFns } = vi.hoisted(() => ({
+  push: vi.fn(), snooze: vi.fn(), sendManual: vi.fn(), invalidate: vi.fn(),
+  toastFns: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}));
 vi.mock("expo-router", () => ({ router: { push } }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: ptT, i18n: { language: "pt" } }),
@@ -36,6 +39,15 @@ vi.mock("@levelup/hooks", async (orig) => ({
 }));
 // `./blocks` pulls in `@/components/ui/toast`, which reaches `@expo/vector-icons` at import time.
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("@/components/ui/toast", () => ({ toast: toastFns }));
+vi.mock("@/features/calendar/hooks", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  useSendManualNotifications: () => ({ mutateAsync: sendManual, isPending: false }),
+}));
+vi.mock("@tanstack/react-query", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  useQueryClient: () => ({ invalidateQueries: invalidate }),
+}));
 
 import { NeedsYouQueue } from "./blocks";
 
@@ -118,5 +130,48 @@ describe("PAD-920 the coach alert card on iOS (dashboard.blocks NA2)", () => {
     }));
     expect(text(n.byTestId("needs-you-held-by-side-12"))).toBe("2 alunos da tua lista de espera estão noutro lado.");
     expect(n.queryByTestId("needs-you-held-by-side-13")).toBeNull();
+  });
+});
+
+describe("dashboard.blocks NA6: 'Convidar na mesma' in one tap on iOS (the owner, 10 Dec 2026)", () => {
+  const held: DashboardNeedsYouEngineAlert = {
+    ...alert, heldBySide: 1,
+    heldBySideStudents: [{ playerId: 7, name: "Ana Real", displayName: "Ana", side: "left", openSide: "right" }],
+  };
+  const one = { ...block, data: { count: 1, items: [held] } } as DashboardNeedsYouBlock;
+
+  beforeEach(() => {
+    push.mockClear();
+    sendManual.mockReset();
+    invalidate.mockReset().mockResolvedValue(undefined);
+    toastFns.success.mockClear();
+    toastFns.error.mockClear();
+  });
+
+  it("[DASHBOARD-BLOCKS-82] one tap invites the held student across sides", async () => {
+    sendManual.mockResolvedValue({ sent: 1, blocked: [] });
+    const n = await renderNative(createElement(NeedsYouQueue, { block: one }));
+    expect(text(n.byTestId("needs-you-held-student-12-7"))).toContain("Ana joga do lado esquerdo; a vaga é do lado direito.");
+    expect(text(n.byTestId("needs-you-invite-anyway-12-7"))).toBe("Convidar na mesma");
+
+    await n.press("needs-you-invite-anyway-12-7");
+
+    expect(sendManual).toHaveBeenCalledTimes(1);
+    expect(sendManual).toHaveBeenCalledWith({
+      model: "LessonInstance", originalId: "12", date: "2026-11-19", playerIds: ["7"], acrossSides: ["7"],
+    });
+    expect(push).not.toHaveBeenCalled();                                   // the tap does not open the class
+    expect(toastFns.success).toHaveBeenCalledWith("Convite enviado a Ana.");
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["dashboard"] });
+  });
+
+  it("[DASHBOARD-BLOCKS-82] a refused send shows one error toast and still refreshes the dashboard", async () => {
+    sendManual.mockRejectedValue({ response: { data: { code: "NO_OPEN_SPOT" } } });
+    const n = await renderNative(createElement(NeedsYouQueue, { block: one }));
+    await n.press("needs-you-invite-anyway-12-7");
+    expect(toastFns.error).toHaveBeenCalledTimes(1);
+    expect(toastFns.error.mock.calls[0][0]).toBe("calendar.notify.noOpenSpot");   // the test's t reads dashboard.json only
+    expect(toastFns.success).not.toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["dashboard"] });
   });
 });

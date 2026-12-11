@@ -29,7 +29,8 @@ import { ActionCard, Eyebrow } from "./primitives";
 import { AnswerButtons } from "./AnswerButtons";
 import { useAnswerReminder } from "./useAnswerReminder";
 import { useAnswerEngineInvite, useAnswerVacancyInvite, useAnswerWaitingListOffer } from "./useAnswerAsk";
-import { engineAlertCopy, resolveText, shortDate, validationTier } from "@levelup/config";
+import { engineAlertCopy, inviteAnywayAnswer, resolveText, shortDate, validationTier, type HeldStudentRow } from "@levelup/config";
+import { sendManualNotifications } from "@/api/notificationEngine";
 import { PresencesBadge } from "@/components/layout/PresencesBadge";
 
 export function NeedsYouQueue({
@@ -141,7 +142,30 @@ function EngineAlertCard({
   const navigate = useNavigate();
   const { toast } = useToast();
   const [snoozing, setSnoozing] = useState(false);
+  const [inviting, setInviting] = useState<number | null>(null);
   const copy = engineAlertCopy(item, i18n.language);
+
+  // dashboard.blocks NA6 (the owner, 10 Dec 2026): the row names the student, their side and the open side, so this
+  // one tap is the coach's confirmation of notifications.manual NM5; no dialog. One toast, then the dashboard again.
+  const inviteAnyway = async (e: MouseEvent, row: HeldStudentRow) => {
+    e.stopPropagation();
+    setInviting(row.playerId);
+    const id = String(row.playerId);
+    let answer;
+    try {
+      const res = await sendManualNotifications("LessonInstance", String(item.lessonInstanceId), item.date, [id], [id]);
+      answer = inviteAnywayAnswer(res, row.displayName);
+    } catch (err) {
+      const code = (err as { response?: { data?: { code?: string } } }).response?.data?.code;
+      answer = inviteAnywayAnswer({ errorCode: code }, row.displayName);
+    }
+    toast({ description: resolveText(t, answer.text), ...(answer.ok ? {} : { variant: "destructive" as const }) });
+    try {
+      await onSnoozed?.();
+    } finally {
+      setInviting(null);
+    }
+  };
 
   const later = async (e: MouseEvent) => {
     e.stopPropagation();
@@ -166,6 +190,20 @@ function EngineAlertCard({
             {resolveText(t, copy.heldBySide)}
           </span>
         ) : null}
+        {copy.heldStudents.map((row) => (
+          <div key={row.playerId} className="mt-1 flex flex-wrap items-center justify-between gap-2" data-testid={row.testId}>
+            <span className="text-[13px]">{resolveText(t, row.text)}</span>
+            <Button
+              variant="secondary"
+              className="h-11 lg:h-10"
+              disabled={inviting !== null}
+              onClick={(e) => inviteAnyway(e, row)}
+              data-testid={row.buttonTestId}
+            >
+              {t(row.buttonKey)}
+            </Button>
+          </div>
+        ))}
         <span className="text-[13px] text-muted-foreground">{t(copy.hintKey)}</span>
       </div>
       <div className="flex flex-wrap gap-2">

@@ -121,7 +121,12 @@
         "hint": "Invite someone by hand or widen your invitation groups.",
         "heldBySide_one": "{{count}} student on your waiting list is set to the other side.",
         "heldBySide_other": "{{count}} students on your waiting list are set to the other side.",
-        "heldBySide_zero": "{{count}} students on your waiting list are set to the other side."
+        "heldBySide_zero": "{{count}} students on your waiting list are set to the other side.",
+        "heldSideLeft": "left",
+        "heldSideRight": "right",
+        "heldStudent": "{{name}} plays on the {{side}}; the open place is on the {{open}}.",
+        "inviteAnyway": "Invite anyway",
+        "inviteAnywaySent": "Invitation sent to {{name}}."
       },
       "engineAnswer": {
         "confirmed": "You're in.",

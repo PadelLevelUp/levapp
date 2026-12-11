@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { DashboardNeedsYouEngineAlert } from "@levelup/types";
-import { engineAlertCopy } from "./engine-alert-copy";
+import { engineAlertCopy, inviteAnywayAnswer } from "./engine-alert-copy";
 import { resolveText } from "./invite-simulation";
 import { localeT } from "./testkit/locale-t";
 
@@ -66,5 +66,53 @@ describe("dashboard.blocks NA6: coach-list students held back by side", () => {
       .toBe("1 student on your waiting list is set to the other side.");
     expect(engineAlertCopy(item, "pt").heldBySide).toBeNull();
     expect(engineAlertCopy({ ...item, heldBySide: 0 }, "pt").heldBySide).toBeNull();
+  });
+});
+
+describe("dashboard.blocks NA6: the held students named, with 'Convidar na mesma' (the owner, 10 Dec 2026)", () => {
+  const held = (playerId: number, displayName: string) =>
+    ({ playerId, name: `Real ${playerId}`, displayName, side: "left", openSide: "right" }) as const;
+
+  it("[DASHBOARD-BLOCKS-80] a row per held student names their side and the open side", () => {
+    const with4 = { ...item, heldBySide: 4, heldBySideStudents: [held(7, "Ana"), held(8, "Rui"), held(9, "Eva"), held(10, "Zé")] };
+    const pt = engineAlertCopy(with4, "pt");
+    expect(pt.heldStudents.map((r) => r.playerId)).toEqual([7, 8, 9]);
+    expect(resolveText(localeT("pt"), pt.heldStudents[0].text)).toBe("Ana joga do lado esquerdo; a vaga é do lado direito.");
+    expect(resolveText(localeT("en"), engineAlertCopy(with4, "en").heldStudents[0].text))
+      .toBe("Ana plays on the left; the open place is on the right.");
+    expect(pt.heldStudents[0].testId).toBe("needs-you-held-student-12-7");
+    expect(pt.heldStudents[0].buttonTestId).toBe("needs-you-invite-anyway-12-7");
+    expect(localeT("pt")(pt.heldStudents[0].buttonKey)).toBe("Convidar na mesma");
+    expect(localeT("en")(pt.heldStudents[0].buttonKey)).toBe("Invite anyway");
+    expect(resolveText(localeT("pt"), pt.heldBySide!)).toBe("4 alunos da tua lista de espera estão noutro lado.");
+    // The display name is the coach's; the real name only when the server sent none.
+    expect(engineAlertCopy({ ...item, heldBySideStudents: [{ ...held(7, ""), name: "Ana Real" }] }, "pt").heldStudents[0].displayName)
+      .toBe("Ana Real");
+    // An older server: no rows.
+    expect(engineAlertCopy({ ...item, heldBySide: 1 }, "pt").heldStudents).toEqual([]);
+  });
+
+  it("[DASHBOARD-BLOCKS-83] the invite-anyway answer reads as one line per outcome", () => {
+    const read = (lng: string, o: Parameters<typeof inviteAnywayAnswer>[0]) => {
+      const a = inviteAnywayAnswer(o, "Ana");
+      return [a.ok, resolveText(localeT(lng), a.text)];
+    };
+    expect(read("pt", { sent: 1, blocked: [] })).toEqual([true, "Convite enviado a Ana."]);
+    expect(read("en", { sent: 1, blocked: [] })).toEqual([true, "Invitation sent to Ana."]);
+    const one = (cause: string) => ({ sent: 0, blocked: [{ playerId: 7, name: "Ana", cause }] });
+    const pt = localeT("pt");
+    expect(read("pt", one("no_open_spot"))).toEqual([false, pt("calendar.notify.refusedNoOpenSpot", { names: "Ana" })]);
+    expect(read("pt", one("same_hour"))).toEqual([false, pt("calendar.notify.refusedSameHour", { names: "Ana" })]);
+    expect(read("pt", one("unavailable"))).toEqual([false, pt("calendar.unavailable.blocked", { count: 1, names: "Ana" })]);
+    expect(read("pt", one("something_new"))).toEqual([false, pt("calendar.notify.refusedOther", { names: "Ana" })]);
+    expect(read("pt", { errorCode: "NO_OPEN_SPOT" })).toEqual([false, pt("calendar.notify.noOpenSpot")]);
+    expect(read("pt", { errorCode: "CLASS_STARTED" })).toEqual([false, pt("calendar.notify.classStarted")]);
+    expect(read("pt", { errorCode: undefined })).toEqual([false, pt("calendar.notify.failedSendInvitations")]);
+    // Every line is a real string in both locales, never a raw key.
+    for (const lng of ["pt", "en"]) {
+      for (const o of [one("no_open_spot"), one("same_hour"), one("unavailable"), { errorCode: "NO_OPEN_SPOT" }]) {
+        expect(String(read(lng, o)[1])).not.toMatch(/^calendar\./);
+      }
+    }
   });
 });
