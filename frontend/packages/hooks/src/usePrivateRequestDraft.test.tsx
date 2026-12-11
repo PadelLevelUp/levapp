@@ -170,3 +170,21 @@ describe("the academy kind reads nothing (PAD-358 flow 66)", () => {
     expect(api.getRequestParticipants).toHaveBeenCalled();
   });
 });
+
+describe("a send refused as in the past (rule 8, criterion 70)", () => {
+  it("[CLASSES-CLASS-REQUESTS-70] reread() reads the free times again", async () => {
+    const h = mount();
+    await waitFor(() => expect(h.result.current.slotsState).toBe("ready"));
+    const calls = api.getCoachAvailability.mock.calls.length;
+    expect(h.result.current.starts.map((s) => s.startTime)).toContain("09:00");
+    act(() => h.result.current.setSlot({ startTime: "09:00", endTime: "10:00" }));
+    // The server now starts the day later: the started 09:00 is gone from the answer.
+    api.getCoachAvailability.mockImplementation(async ({ from }: { from: string }) => ({
+      freeWindows: { [from]: [{ startTime: "09:30", endTime: "13:00" }] }, workingHoursSource: "custom",
+    }));
+    act(() => h.result.current.reread());
+    await waitFor(() => expect(api.getCoachAvailability.mock.calls.length).toBe(calls + 1));
+    await waitFor(() => expect(h.result.current.starts[0]?.startTime).toBe("09:30"));
+    expect(h.result.current.slot).toBeNull();
+  });
+});

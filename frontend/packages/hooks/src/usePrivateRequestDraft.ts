@@ -87,6 +87,8 @@ export function usePrivateRequestDraft(coachId: string, reads = true) {
   // Whether the date is the student's own (rule 11): a ref, so the first-free-day read sees it while it is loading.
   const dateOwn = useRef(false);
   const shownAt = useRef<number | null>(null);
+  // Rule 8 (criterion 70): bumped to read the free times again after a send refused as in the past.
+  const [rereads, setRereads] = useState(0);
 
   // Another coach is another draft (rule 21): reset during render, so no frame shows the old coach's answers.
   if (boundCoach !== coachId) {
@@ -187,7 +189,7 @@ export function usePrivateRequestDraft(coachId: string, reads = true) {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coachId, live, inviteesKey, allInviteesOk, recurring, date, startDate, effectiveEndDate, weekdays.join(","), recurrenceValid]);
+  }, [coachId, live, inviteesKey, allInviteesOk, recurring, date, startDate, effectiveEndDate, weekdays.join(","), recurrenceValid, rereads]);
 
   const starts = useMemo(() => {
     if (!availability) return [];
@@ -237,6 +239,8 @@ export function usePrivateRequestDraft(coachId: string, reads = true) {
     setEndCount: (n: number) => patch({ endCount: n }),
     setDuration: (n: number) => patch({ duration: n }),
     setSlot: (s: Window | null) => patch({ slot: s }),
+    /** Rule 8 (criterion 70): read the free times again, as after a send refused as `in_the_past`. */
+    reread: () => setRereads((n) => n + 1),
     setNote: (v: string) => patch({ note: v }),
     setSending: (v: boolean) => patch({ sending: v }),
     /** "Continuar" in `when` makes its date the student's own (rule 21). */
