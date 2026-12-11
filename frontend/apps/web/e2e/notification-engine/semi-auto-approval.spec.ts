@@ -6,17 +6,12 @@
  *
  * In semi-automatic mode (`invitation_mode: "semi_automatic"`), when the coach
  * marks a player absent while confirming presences, NO invitations are sent.
- * Instead the coach gets a replacement-approval prompt (inline bundled card +
- * a persisted message in the Assistant conversation) showing the declining
- * student(s) and the full ordered invite queue, with actions:
- *   "Yes, right now" / "Yes, at {window open time}" / "No"
- * ("Yes, right now" + "No" only, when the invitation window is already open).
- *
- * These tests are expected to FAIL until the feature is implemented (TDD):
- *   - US-NSA-01 fails because the "Invitation mode" control does not exist in
- *     Settings → Notifications.
- *   - US-NSA-02 fails because the backend config does not persist/return
- *     `invitationMode`.
+ * PAD-944: every prod coach is on the new engine, which asks the coach before
+ * each group (notifications.engine-planning rule 14): one planning run raises an
+ * approval request per group about to start, shown on the class (with "Sim" and
+ * "Ignorar") and posted in the coach's Assistant conversation (with "Sim" only).
+ * The old per-vacancy prompt ("Yes, right now" / "Yes, at …" / "No") is the old
+ * engine's and is no longer asserted here.
  *
  * Run:
  *   npx playwright test e2e/notification-engine/semi-auto-approval.spec.ts
@@ -31,6 +26,18 @@ import {
 import { openCalendar, openSettings, openMessages } from "../helpers/navigation";
 import { API_APP, API_AUTH } from "../helpers/api";
 import { ui } from "../helpers/i18n";
+import { engineTick, restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
+
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: the real switch first and
+// back after, as new-engine-bubble does (switching an already-switched coach adopts only what is due).
+// Every prod coach is on the new engine, whose semi-automatic mode asks the coach before each group
+// (notifications.semi-auto-approval, new-engine section N1-N5; notifications.engine-planning rule 14).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
 
 // ---------------------------------------------------------------------------
 // Constants / API helpers
@@ -173,29 +180,28 @@ async function pollForNewInviteMessage(
 // UI helpers
 // ---------------------------------------------------------------------------
 
-/** Next Monday as YYYY-MM-DD (same logic as the seed script). */
-function nextMondayDate(): string {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  const daysUntilMonday = (8 - d.getDay()) % 7 || 7;
-  d.setDate(d.getDate() + daysUntilMonday);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+/** A one-hour slot starting about 20 h from now on the machine's (club) clock, never past 22:00: inside
+ *  the seed coach's invitation window (24 h before the class), so one planning run asks for the group at
+ *  once (PAD-944; notifications.engine-planning rule 14). The same slot as pad672-join-side's. */
+function slotAboutTwentyHoursAhead(): { date: string; startTime: string; endTime: string } {
+  const start = new Date(Date.now() + 20 * 3600_000);
+  if (start.getHours() >= 22) start.setHours(21, 0, 0, 0);
+  start.setMinutes(start.getMinutes() - (start.getMinutes() % 5), 0, 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const date = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
+  const hhmm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return { date, startTime: hhmm(start), endTime: hhmm(new Date(start.getTime() + 3600_000)) };
 }
 
 /**
- * Create a dedicated single class on next Monday with E2E Student enrolled
+ * Create a dedicated single class about 20 h ahead with E2E Student enrolled
  * (test-isolation setup — see the APPROVAL_CLASS_TITLE_A/B note). The class
  * is tracked in `createdClasses` and removed again in afterEach.
  */
 async function createApprovalTestClass(
   request: APIRequestContext,
   coachToken: string,
-  title: string,
-  startTime: string,
-  endTime: string
+  title: string
 ): Promise<void> {
   const playersRes = await request.get(`${API_BASE}/coach_players`, {
     headers: { Authorization: `Bearer ${coachToken}` },
@@ -206,7 +212,7 @@ async function createApprovalTestClass(
   const student = players.find((p) => p.name === "E2E Student");
   expect(student, "seeded E2E Student must exist").toBeTruthy();
 
-  const date = nextMondayDate();
+  const { date, startTime, endTime } = slotAboutTwentyHoursAhead();
   const res = await request.post(`${API_BASE}/add_class`, {
     headers: { Authorization: `Bearer ${coachToken}` },
     data: {
@@ -291,10 +297,16 @@ async function enableAutoInviteEngine(page: Page) {
 }
 
 // ---------------------------------------------------------------------------
-// US-NSA-01: presence-confirmation path → approval card → "Yes, right now"
+// US-NSA-01: presence-confirmation path → the engine asks for the group → "Sim" sends
 // ---------------------------------------------------------------------------
 
-test("US-NSA-01: semi-automatic mode holds invitations behind an approval card and 'Yes, right now' sends them", async ({
+/** The class's open sheet, re-read: the engine's request is planned by a run, then shown on open. */
+async function reopenClassDetail(page: Page, title: string) {
+  await page.keyboard.press("Escape");
+  await openClassDetail(page, title);
+}
+
+test("US-NSA-01: semi-automatic mode holds invitations until the coach approves the group, and 'Sim' sends them", async ({
   page,
   request,
 }) => {
@@ -318,7 +330,6 @@ test("US-NSA-01: semi-automatic mode holds invitations behind an approval card a
 
   await enableAutoInviteEngine(page);
 
-  // The new invitation-mode control (this is the missing feature today)
   await expect(
     page.getByTestId("notification-engine-invitation-mode"),
     "Settings → Notifications must expose an 'Invitation mode' control (automatic | semi-automatic)"
@@ -344,7 +355,6 @@ test("US-NSA-01: semi-automatic mode holds invitations behind an approval card a
   expect(saveResponse.request().postDataJSON()).toMatchObject({ invitationMode: "semi_automatic" });
   await expect(page.getByTestId("settings-header-save")).toBeDisabled();
 
-  // Confirm the backend persisted the mode
   const configRes = await request.get(`${API_BASE}/notify/config`, {
     headers: { Authorization: `Bearer ${coachToken}` },
   });
@@ -357,10 +367,8 @@ test("US-NSA-01: semi-automatic mode holds invitations behind an approval card a
   ).toBe("semi_automatic");
 
   // ── Step 2: Coach marks E2E Student absent via presence confirmation ──────
-  // Dedicated class (see APPROVAL_CLASS_TITLE_A/B note) + invite-count
-  // baseline, so vacancies/invites from earlier specs can't interfere.
   await createApprovalTestClass(
-    request, coachToken, APPROVAL_CLASS_TITLE_A, "12:00", "13:00"
+    request, coachToken, APPROVAL_CLASS_TITLE_A
   );
   const student2Token = await getToken(request, STUDENT2_USERNAME, STUDENT2_PASSWORD);
   const inviteBaseline = await countInviteMessages(request, student2Token);
@@ -368,37 +376,36 @@ test("US-NSA-01: semi-automatic mode holds invitations behind an approval card a
   await openClassDetail(page, APPROVAL_CLASS_TITLE_A);
   await markSeededStudentAbsentAndConfirm(page);
 
-  // ── Step 3: Inline bundled approval card appears, NO invitations sent ─────
-  // The card must show the declining student and the ordered invite queue
-  // (E2E Student Two is the first eligible candidate in the seed data).
+  // ── Step 3: one engine run asks for the group about to start; nothing is sent ─
+  // PAD-944: the new engine raises an ApprovalRequest per group (engine-planning rule 14) in place of
+  // the old per-vacancy prompt; the class's card shows the group and its queue (N1, N5).
+  engineTick();
+  await reopenClassDetail(page, APPROVAL_CLASS_TITLE_A);
+  const card = page.getByTestId("replacement-approval-card").first();
+  await expect(card, "the class shows the engine's approval request").toBeVisible({ timeout: 10_000 });
+  await expect(card.getByTestId("approval-group"), "the card names the group it asks for").toBeVisible();
   await expect(
-    page.getByText("E2E Student", { exact: true }).first(),
-    "approval card must show the declining student"
-  ).toBeVisible({ timeout: 10_000 });
-  await expect(
-    page.getByText("E2E Student Two").first(),
-    "approval card must show the full ordered invite queue"
+    card.getByText("E2E Student Two").first(),
+    "the group's queue lists the first eligible candidate"
   ).toBeVisible({ timeout: 5000 });
-
-  const approveNowBtn = page.getByRole("button", { name: ui("notificationsUi.replacementApproval.yesRightNow") });
-  await expect(
-    approveNowBtn.first(),
-    "approval card must offer a 'Yes, right now' action"
-  ).toBeVisible({ timeout: 5000 });
-  // PAD-545 (rule 8): on the class, the card's way out is "Ignore" (in the conversation there is none).
-  await expect(
-    page.getByTestId("dismiss-invitations").first(),
-    "the class's approval card must offer 'Ignore'"
-  ).toBeVisible();
-
-  // No invitation may have been sent yet (no NEW invites beyond the baseline)
+  await expect(card.getByTestId("approval-yes"), "the class's card offers 'Sim'").toBeVisible();
+  await expect(card.getByTestId("approval-dismiss"), "the class's card offers 'Ignorar' (PAD-545)").toBeVisible();
   expect(
     await countInviteMessages(request, student2Token),
     "no invitation may be sent before the coach approves"
   ).toBe(inviteBaseline);
 
-  // ── Step 4: Coach approves immediately ────────────────────────────────────
-  await approveNowBtn.first().click();
+  // ── Step 4: Coach approves the group; the next run sends from it ───────────
+  const [approveResponse] = await Promise.all([
+    page.waitForResponse(
+      (resp) => resp.url().includes("/notify/approval/respond") && resp.request().method() === "POST",
+      { timeout: 8000 }
+    ),
+    card.getByTestId("approval-yes").click(),
+  ]);
+  expect(approveResponse.status()).toBeLessThan(300);
+  expect(await approveResponse.json()).toMatchObject({ engine: "new", result: "approved" });
+  engineTick();
 
   // ── Step 5: e2e-student-2 receives the invitation ─────────────────────────
   const invited = await pollForNewInviteMessage(
@@ -406,10 +413,10 @@ test("US-NSA-01: semi-automatic mode holds invitations behind an approval card a
   );
   expect(
     invited,
-    "e2e-student-2 must receive a notification_invite message after 'Yes, right now'"
+    "e2e-student-2 must receive a notification_invite message after 'Sim'"
   ).toBe(true);
 
-  // UI proof: student 2 logs in and sees the invitation in Messages
+  // UI proof: student 2 logs in and sees the invitation with its answer buttons
   await page.goto("/auth");
   // Language-agnostic selectors: pre-auth login page renders in the default locale (pt).
   await page.locator("#username").fill(STUDENT2_USERNAME);
@@ -423,19 +430,20 @@ test("US-NSA-01: semi-automatic mode holds invitations behind an approval card a
     timeout: 10_000,
   });
   await page.getByText(/e2e coach/i).first().click();
+  // The new engine's invite bubble (notifications.invitations NB4): its Yes is `invite-respond-yes-<id>`.
   await expect(
-    page.getByRole("button", { name: ui("messages.yes") }).first(),
+    page.getByTestId(/^invite-respond-yes-/).first(),
     "invitation message must offer the usual Yes action to the student"
   ).toBeVisible({ timeout: 10_000 });
 });
 
 // ---------------------------------------------------------------------------
-// US-NSA-02: "Ignore" on the class dismisses without sending; prompt persisted in
-// the Assistant conversation (which has no dismiss button); the class offers a
-// recompute that asks again and still sends nothing (PAD-545, rule 12)
+// US-NSA-02: "Ignorar" on the class dismisses the group without sending; the request is in the
+// Assistant conversation (whose card has no dismiss); the class can recompute, which asks again and
+// still sends nothing (PAD-545, rule 12; new-engine N2-N5)
 // ---------------------------------------------------------------------------
 
-test("US-NSA-02: 'Ignore' on the class dismisses the prompt, sends nothing, the Assistant message has no dismiss, and the class can recompute", async ({
+test("US-NSA-02: 'Ignorar' on the class dismisses the group, sends nothing, the Assistant card has no dismiss, and the class can recompute", async ({
   page,
   request,
 }) => {
@@ -445,92 +453,74 @@ test("US-NSA-02: 'Ignore' on the class dismisses the prompt, sends nothing, the 
     autoNotifyEnabled: true,
     invitationMode: "semi_automatic",
   });
+  await setSameDayRestriction(request, coachToken, false);
 
   const configRes = await request.get(`${API_BASE}/notify/config`, {
     headers: { Authorization: `Bearer ${coachToken}` },
   });
   expect(configRes.ok()).toBeTruthy();
-  const savedConfig = await configRes.json();
   expect(
-    savedConfig.invitationMode,
+    (await configRes.json()).invitationMode,
     "config must persist invitationMode = semi_automatic"
   ).toBe("semi_automatic");
 
   // ── Step 2: coach marks the student absent via presence confirmation ──────
-  // Use a dedicated class: the US-NSA-01 vacancy was already decided, and the
-  // spec's "one prompt per vacancy" idempotency means it can never re-prompt.
   await createApprovalTestClass(
-    request, coachToken, APPROVAL_CLASS_TITLE_B, "13:00", "14:00"
+    request, coachToken, APPROVAL_CLASS_TITLE_B
   );
-
-  // Baseline invite count (US-NSA-01 legitimately sent one earlier in this
-  // run) — "no invitations sent" below means NO NEW invites beyond this.
   const student2Token = await getToken(request, STUDENT2_USERNAME, STUDENT2_PASSWORD);
   const inviteBaseline = await countInviteMessages(request, student2Token);
 
   await loginAsCoach(page);
   await openClassDetail(page, APPROVAL_CLASS_TITLE_B);
   await markSeededStudentAbsentAndConfirm(page);
+  engineTick();
+  await reopenClassDetail(page, APPROVAL_CLASS_TITLE_B);
 
-  // ── Step 3: the class's approval card offers Ignore; the coach ignores ─────
-  const ignoreBtn = page.getByTestId("dismiss-invitations");
-  await expect(
-    ignoreBtn.first(),
-    "the class's approval card must offer 'Ignore' (PAD-545)"
-  ).toBeVisible({ timeout: 10_000 });
-  await ignoreBtn.first().click();
-
-  // The names leave the class and a fresh computation is offered instead.
-  await expect(page.getByTestId("replacement-approval-card")).toHaveCount(0, { timeout: 5000 });
-  await expect(page.getByTestId("recompute-suggestions")).toBeVisible({ timeout: 5000 });
+  // ── Step 3: the class's card offers Ignorar; the coach ignores the group ───
+  const card = page.getByTestId("replacement-approval-card").first();
+  await expect(card, "the class shows the engine's approval request").toBeVisible({ timeout: 10_000 });
+  const firstGroup = (await card.getByTestId("approval-group").textContent())?.trim() ?? "";
+  expect(firstGroup, "the card names its group").not.toBe("");
+  const [dismissResponse] = await Promise.all([
+    page.waitForResponse(
+      (resp) => resp.url().includes("/notify/approval/respond") && resp.request().method() === "POST",
+      { timeout: 8000 }
+    ),
+    card.getByTestId("approval-dismiss").click(),
+  ]);
+  expect(await dismissResponse.json()).toMatchObject({ engine: "new", result: "dismissed" });
 
   // ── Step 4: no invitations were sent ──────────────────────────────────────
-  // Allow a short grace period to catch any erroneous async send
-  await page.waitForTimeout(5000);
+  await page.waitForTimeout(3000);
   expect(
     await countInviteMessages(request, student2Token),
-    "dismissing the prompt must not send any invitations"
+    "dismissing the group must not send any invitations"
   ).toBe(inviteBaseline);
 
-  // ── Step 5: the prompt is persisted in the coach's Assistant conversation ─
+  // ── Step 5: the request is in the coach's Assistant conversation, without a dismiss ─
+  await page.keyboard.press("Escape");
   await openMessages(page);
   const assistantConv = page.getByTestId("conversation-assistant").first();
   await expect(
     assistantConv,
-    "coach must have an Assistant conversation containing the replacement prompt"
+    "coach must have an Assistant conversation containing the approval request"
   ).toBeVisible({ timeout: 10_000 });
   await assistantConv.click();
-  await expect(
-    page.getByText("E2E Student", { exact: true }).first(),
-    "the persisted prompt must reference the declining student"
-  ).toBeVisible({ timeout: 5000 });
-  await expect(
-    page.getByText("E2E Student Two").first(),
-    "the persisted prompt must include the ordered invite queue"
-  ).toBeVisible();
+  const messageCard = page.getByTestId("replacement-approval-card").first();
+  await expect(messageCard, "the request is persisted as a message (rule 6, N4)").toBeVisible({ timeout: 10_000 });
+  await expect(messageCard.getByTestId("approval-dismiss"), "the conversation's card has no 'Ignorar'").toHaveCount(0);
 
-  // ── Step 6: back on the class, the ignored state survived; recompute asks again ─
+  // ── Step 6: back on the class, the dismissed group survived a reload; recompute asks again ─
   await openClassDetail(page, APPROVAL_CLASS_TITLE_B);
   const recompute = page.getByTestId("recompute-suggestions");
-  await expect(recompute, "an ignored class offers a fresh computation after a reload").toBeVisible({ timeout: 10_000 });
+  await expect(recompute, "a class with a dismissed group offers a fresh computation after a reload").toBeVisible({ timeout: 10_000 });
   await recompute.click();
-  await expect(page.getByTestId("replacement-approval-card")).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId("approve-invitations-now")).toBeVisible();
+  await expect(page.getByTestId("replacement-approval-card").first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId("approval-yes").first()).toBeVisible();
   await page.waitForTimeout(3000);
   expect(
     await countInviteMessages(request, student2Token),
-    "recomputing the suggestions must not send any invitations"
+    "recomputing must not send any invitations"
   ).toBe(inviteBaseline);
-
-
-  // ── Step 7: the recompute's NEW message in the Assistant conversation is unanswered and offers
-  // the send buttons only (PAD-545, rule 8). Checked on this message because the first one was
-  // already answered by the Ignore, so it shows a badge and no buttons at all.
-  await page.keyboard.press("Escape");
-  await openMessages(page);
-  await page.getByTestId("conversation-assistant").first().click();
-  const cards = page.getByTestId("replacement-approval-card");
-  await expect(cards.last()).toBeVisible({ timeout: 10_000 });
-  await expect(cards.last().getByTestId("approve-invitations-now")).toBeVisible();
-  await expect(cards.last().getByTestId("dismiss-invitations")).toHaveCount(0);
 });

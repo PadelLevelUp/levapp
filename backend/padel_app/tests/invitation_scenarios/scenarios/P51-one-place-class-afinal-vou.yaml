@@ -1,0 +1,33 @@
+id: P51
+title: on a one-place class the regular who said No can come back
+source: {section: "Odd capacities (the owner, 10 Dec 2026: the odd place counts for either side)", lines: [1, 1]}
+what_it_tests: the one-sided regular of a class of 1 says No and then "Afinal vou" while nobody took the place, and is placed again
+tags: [sides, regulars, absences]
+derived_from: [D19]
+corrections: []
+notes: >
+  Before 10 Dec 2026 the quota of a class of 1 was 0, so the place had no side a return could take and "Afinal
+  vou" had nothing to offer. With the quota rounded up the place is an either spot and the regular returns to it.
+
+class:
+  level: 3
+  capacity: 1
+  start: 2026-11-03 10:30
+
+roster:
+  regulars: {L: 0, R: 1}
+students: []
+
+timeline:
+  - at: 2026-11-02 10:00
+    events: [{regular_no: R-1}]
+    expect:
+      absences: [{who: R-1, kind: justified}]
+  - at: 2026-11-02 12:00
+    events: [{regular_returns: R-1}]
+    expect:
+      placed: [{who: R-1, side: R, how: regular_returns}]
+      absences: [{who: R-1, kind: none}]
+      missing: {total: 0}
+final:
+  roster: {L: 0, R: 1}

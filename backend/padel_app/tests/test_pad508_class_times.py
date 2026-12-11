@@ -40,7 +40,8 @@ def test_add_class_with_a_time_that_is_not_hh_mm_is_refused(app, client, field, 
 @pytest.mark.parametrize("value", ["00:00", "07:05", "23:59"])
 def test_add_class_takes_any_real_hh_mm(app, client, value):
     world = _class_world(app, client)
-    assert _add_class(client, world, startTime=value, endTime="23:59" if value != "23:59" else "23:59").status_code == 200
+    # A 23:59 start ends at midnight (rule 8d): an end at or before the start is refused (rule 8e).
+    assert _add_class(client, world, startTime=value, endTime="23:59" if value != "23:59" else "00:00").status_code == 200
 
 
 @pytest.mark.parametrize("field,column", [("startTime", "start_time"), ("endTime", "end_time")])

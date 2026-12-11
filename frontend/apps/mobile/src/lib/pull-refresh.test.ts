@@ -69,6 +69,14 @@ describe("the screens' pull wiring (rules 1, 5)", () => {
     expect(source).not.toMatch(/refreshing=\{[^}]*isRefetching/);
   });
 
+  it("[CLIENT-PULL-TO-REFRESH-12] Disponibilidade has a RefreshControl driven by usePullToRefresh, reading the blocks again", () => {
+    const source = read("app/(tabs)/availability.tsx");
+    expect(source).toContain('testID="availability-refresh"');
+    expect(source).toMatch(/usePullToRefresh\(\(\) => refetchAll\(refetch\)\)/);
+    expect(source).toMatch(/refreshing=\{pull\.refreshing\}/);
+    expect(source).not.toMatch(/refreshing=\{[^}]*isRefetching/);
+  });
+
   it("[CLIENT-PULL-TO-REFRESH-4] the validation sheet's list takes the pull, and both its scroll areas drop the keyboard on a drag", () => {
     const sheet = read("src/features/presences/ValidateClassesSheet.tsx");
     expect(sheet).toContain('testID="presences-validate-refresh"');
@@ -79,6 +87,16 @@ describe("the screens' pull wiring (rules 1, 5)", () => {
     expect(read("src/features/presences/PresencesScreen.tsx")).toMatch(
       /refreshing=\{sheetPull\.refreshing\}\s*onRefresh=\{sheetPull\.onRefresh\}/
     );
+  });
+
+  it("[CLIENT-PULL-TO-REFRESH-10] the sheet's list hands an unfinished drag to its pull on Android (nested scrolling)", () => {
+    const sheet = read("src/features/presences/ValidateClassesSheet.tsx");
+    // The list's own <ScrollView …> props: from its ref to the RefreshControl it hosts.
+    const list = sheet.slice(sheet.indexOf("ref={listScroll}"), sheet.indexOf('testID="presences-validate-refresh"'));
+    expect(list).toMatch(/^\s*nestedScrollEnabled\s*$/m);
+    expect(list).toContain("refreshControl={");
+    // Only the list hosts a pull; the class detail's scroll area is left as it was.
+    expect(sheet.match(/^\s*nestedScrollEnabled\s*$/gm)).toHaveLength(1);
   });
 });
 

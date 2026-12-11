@@ -1,7 +1,7 @@
 ---
 about: "Draft for the owner: LevApp on Android / Google Play — scope, waves and decisions (PAD-290)"
 permanence: changing
-verified: "2026-09-11 (told)"
+verified: "2026-12-09 (observed)"
 origin:
   - migrated:atlas/decisions/2026-09-11-android-scoping.md@ef7a5f3
 aliases:
@@ -10,6 +10,11 @@ aliases:
 ---
 
 ## Answer
+
+> **Corrected 2026-12-09 (target audience).** This draft was written on 2026-09-11, when a minor could
+> sign up pending a guardian's consent. PAD-198's guardian-consent flow no longer exists: LevApp is adults only (PAD-445, PAD-457, owner 2026-09-24 and 2026-09-25) and PAD-644 dropped its tables and the login gate; see the retired `auth.parental-consent` spec and `auth.register` rule 18.
+> Decision 6 below is answered: the Play target audience is 18 and over only
+> (`frontend/apps/mobile/store/android/README.md`, "Target audience"). The rest of the draft is as written.
 
 # PAD-290 — LevApp on Android / Google Play: scoping (DRAFT for the owner)
 
@@ -42,7 +47,8 @@ PAD-216 (PR #164, batch 2, 2026-09-10) did the release *preparation*, "prepare o
 - An offline `npx expo prebuild --platform android --no-install` **exited 0** on that PR: the native
   project generates without the SDK (manifest with the intent filter, only `INTERNET` and `VIBRATE`).
   **`expo prebuild` is viable here.** Building the result is what needs JDK 17 + SDK 35 or a cloud.
-- PAD-198 (parental consent) shipped in batch 2 (#178), so the audience declaration has a rule to match.
+- PAD-198 (parental consent) shipped in batch 2 (#178) and was later removed (PAD-457, PAD-644); the rule
+  the audience declaration matches today is adults only (`auth.register` rule 18).
 
 No Android binary has ever been built. No Android device or emulator has ever run the app.
 
@@ -244,8 +250,9 @@ the store lead time. Waves A and B need no owner decision beyond "go"; C and D a
    one token type — rather than direct FCM.
 5. **Sign-in:** launch Android with email + password and keep PAD-252 parked (default); if social
    sign-in is wanted, Google + Apple together on all three platforms (~8 days).
-6. **Target audience:** declare the age groups the PAD-198 consent rule admits, under-13 included,
-   and accept Families-policy review (default), or declare 13+ and make Android sign-up refuse minors.
+6. **Target audience:** answered since: 18 and over only, the Families Policy does not apply, Restrict
+   Minor Access on (owner, PAD-445 and PAD-457). As drafted, the choice was between declaring the age
+   groups the PAD-198 consent rule admitted, under-13 included, and declaring 13+.
 7. **App Links:** publish `assetlinks.json` on `levapp.app` and `padellevelup.com` as soon as the
    fingerprints exist (default yes).
 8. **Parity rule:** extend "web and iOS ship together" to Android from the first production release

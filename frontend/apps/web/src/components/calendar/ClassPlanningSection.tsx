@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getExercises, getExerciseGroups } from "@/api/training";
-import type { Exercise } from "@/types/training";
+import { plannedExerciseRows } from "@levelup/config";
+import type { PlannedExercise } from "@levelup/types";
 
 interface Props {
   exerciseIds: string[];
@@ -22,9 +23,13 @@ interface Props {
   disabled?: boolean;
   isEditing: boolean;
   onEditStart: () => void;
+  /** training.lesson-planning rule 10: the plan's rows from the class payload (all a student has). */
+  plannedExercises?: PlannedExercise[];
+  /** Only a coach loads the exercise library (coach-only routes); a student reads `plannedExercises`. */
+  canManage?: boolean;
 }
 
-export function ClassPlanningSection({ exerciseIds, onChange, disabled, isEditing, onEditStart }: Props) {
+export function ClassPlanningSection({ exerciseIds, onChange, disabled, isEditing, onEditStart, plannedExercises, canManage = false }: Props) {
   const { t } = useTranslation();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -35,16 +40,17 @@ export function ClassPlanningSection({ exerciseIds, onChange, disabled, isEditin
   const { data: allExercises = [] } = useQuery({
     queryKey: ["exercises"],
     queryFn: getExercises,
+    enabled: canManage,
   });
 
   const { data: groups = [] } = useQuery({
     queryKey: ["exercise-groups"],
     queryFn: getExerciseGroups,
+    enabled: canManage,
   });
 
-  const planned = exerciseIds
-    .map((id) => allExercises.find((e) => e.id === id))
-    .filter(Boolean) as Exercise[];
+  // training.lesson-planning rule 10: the library when the coach has it, else the payload's rows.
+  const planned = plannedExerciseRows(exerciseIds, allExercises, plannedExercises);
 
   const removeExercise = (id: string) => {
     onChange(exerciseIds.filter((eid) => eid !== id));
@@ -109,6 +115,7 @@ export function ClassPlanningSection({ exerciseIds, onChange, disabled, isEditin
           {planned.map((ex) => (
             <div
               key={ex.id}
+              data-testid="class-planning-item"
               className="flex items-center justify-between gap-2 p-2 rounded-lg bg-muted/50"
             >
               <div className="min-w-0 flex-1">
