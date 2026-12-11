@@ -1774,7 +1774,7 @@ export default function ConversationScreen() {
                     {t("messages.loadingOlder")}
                   </Text>
                 </View>
-              ) : null
+              ) : undefined
             }
             onScrollToIndexFailed={() => {
               // Item not measured yet (variable bubble heights) — retry

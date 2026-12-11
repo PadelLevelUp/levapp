@@ -1,7 +1,7 @@
 import { focusManager } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { AppState, type AppStateStatus, Platform } from "react-native";
-import { isBackgrounded, isForegroundReturn, settleAppState } from "@/lib/app-state-focus";
+import { isBackgrounded, isForegroundReturn, settleAppState, toAppStateStatus } from "@/lib/app-state-focus";
 
 /**
  * Bridges React Native's AppState into React Query's focus tracking.
@@ -28,7 +28,7 @@ import { isBackgrounded, isForegroundReturn, settleAppState } from "@/lib/app-st
  * sequence is unit-tested (`useAppStateFocus.test.ts`); the hook only mounts it.
  */
 export function subscribeAppStateFocus(setFocused: (focused: boolean) => void): () => void {
-  let previous: AppStateStatus | null = settleAppState(null, AppState.currentState ?? "unknown");
+  let previous: AppStateStatus | null = settleAppState(null, toAppStateStatus(AppState.currentState));
   const subscription = AppState.addEventListener("change", (status) => {
     if (isForegroundReturn(previous, status)) setFocused(true);
     else if (isBackgrounded(status)) setFocused(false);

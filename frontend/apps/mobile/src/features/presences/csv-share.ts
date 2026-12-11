@@ -40,7 +40,8 @@ export async function sharePresencesCsv({
   // `create` throws when the file is already there unless told otherwise, and
   // a coach exporting twice in one day is normal, not an error.
   file.create({ overwrite: true, intermediates: true });
-  file.write(csv);
+  // expo-file-system 58: `write` is async. Unawaited, the share sheet could attach a file still being written.
+  await file.write(csv);
 
   // `url`, not `message`: `message` would paste the CSV *text* into Mail's
   // body, which is not a spreadsheet and cannot be opened in Numbers. On iOS

@@ -34,7 +34,9 @@ export default function DashboardScreen() {
         refreshControl={
           <RefreshControl
             refreshing={!isPending && isRefetching}
-            onRefresh={() => refetch()}
+            onRefresh={async () => {
+              await refetch();
+            }}
           />
         }
       >

@@ -15,7 +15,7 @@ import { Stack, router } from "expo-router";
 import * as React from "react";
 import { StatusBar } from "expo-status-bar";
 import { useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, Pressable, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, ScrollView, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queryKeys, usePrivateRequestDraft, type PrivateStep } from "@levelup/hooks";
 import * as classRequestsApi from "@levelup/api/src/resources/classRequests";
@@ -71,7 +71,7 @@ export default function ClassRequestWizardScreen() {
   const coach = coaches?.find((c) => c.id === coachId) ?? null;
   const keyboardOffset = useNativeHeaderKeyboardOffset();
   // PAD-487: the note is the last field; once the keyboard is up the form scrolls to it.
-  const scrollRef = React.useRef<ScrollView>(null);
+  const scrollRef = React.useRef<ScrollViewInstance>(null);
   const onNoteFocus = useScrollToEndOnKeyboard(() => scrollRef.current?.scrollToEnd({ animated: true }));
   const finish = () => router.back();
   const send = usePrivateSend(draft, coachId ?? "", finish);
