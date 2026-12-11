@@ -78,6 +78,19 @@ appId: com.padellevelup.app
     id: "class-auto-invites-source"
 
 # ── Switch it on for this class ──
+# iOS first scrolls DOWN, centred: there the actions row is the screen's last row, found at y 844 on an 874-pt screen and
+# never fully visible while scrolling UP (11 Dec 2026, SDK 58). The UP scroll after it is Android's, unchanged
+# (on iOS it finds the centred button at once).
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "class-edit"
+          direction: DOWN
+          timeout: 30000
+          centerElement: true
 - scrollUntilVisible:
     element:
       id: "class-edit"
