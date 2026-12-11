@@ -314,6 +314,13 @@ test: `backend/padel_app/tests/test_pad936_push_actions.py` › `test_only_the_f
 - **Then** they are placed, the earlier bubbles keep "reopened" with no buttons, and no answer, offer or credit differs from the same flow without a replace key
 test: `backend/padel_app/tests/test_pad936_push_actions.py` › `test_the_newer_invitation_still_fills_the_place`
 
+#### NOTIFICATIONS-PUSH-ACTIONS-20: The app's pending answer is used once, expires and is forgotten at sign-out (rule 11)
+- **Given** a Yes or No tapped on a phone notification, held by the app until the conversation shows that message
+- **When** the message's bubble takes it, takes it again, or takes it 60 seconds after the tap or later
+- **Then** the first take within 60 seconds gets the answer and posts it once; a second take and a late one get nothing and post nothing
+- **And** an answer held when the person signs out is forgotten: nothing is posted after the next sign-in, whoever signs in
+test: `frontend/apps/mobile/src/lib/push/push-actions.test.ts` › `[NOTIFICATIONS-PUSH-ACTIONS-20] the pending answer is used once, expires and is forgotten at sign-out`
+
 ### Waves
 Written after review; the proposed tickets are below.
 
