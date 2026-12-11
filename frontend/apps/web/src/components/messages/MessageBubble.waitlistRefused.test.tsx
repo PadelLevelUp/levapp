@@ -50,8 +50,10 @@ describe("invitations NB7: a refused waiting-list yes", () => {
       await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
       const line = code === "some_new_code" ? "calendar.joinRequest.failed" : `calendar.joinRequest.refusal.${code}`;
       expect(toast.error).toHaveBeenCalledWith("calendar.waitingList.failed", { description: line });
-      expect(screen.getByRole("button", { name: "messages.yes" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "messages.no" })).toBeTruthy();
+      // The toast fires inside the answer's try; the buttons get their labels back only after its finally
+      // re-renders (while it runs Yes reads "…"), so wait for them rather than read them at once.
+      expect(await screen.findByRole("button", { name: "messages.yes" })).toBeTruthy();
+      expect(await screen.findByRole("button", { name: "messages.no" })).toBeTruthy();
       expect(screen.queryByText("messages.waitingListJoined")).toBeNull();
       cleanup();
     }
@@ -65,7 +67,7 @@ describe("invitations NB7: a refused waiting-list yes", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
     expect(toast.error).toHaveBeenCalledWith("calendar.waitingList.failed",
       { description: "calendar.joinRequest.refusal.same_day_class" });
-    expect(screen.getByRole("button", { name: "messages.yes" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "messages.yes" })).toBeTruthy();   // after the re-render, as above
   });
 
   it("[NOTIFICATIONS-INVITATIONS-135] the Home card's answer shows the same line", async () => {
