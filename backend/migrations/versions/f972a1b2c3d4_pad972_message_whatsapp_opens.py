@@ -4,14 +4,14 @@ One row per message a coach opened in WhatsApp: who opened it last and when. Cre
 dropped only when present (prod and staging drift: migrations are idempotent). No data.
 
 Revision ID: f972a1b2c3d4
-Revises: e938a5b1c2d3
+Revises: fa8a07fe29a9
 Create Date: 2026-12-10 23:00:00.000000
 """
 import sqlalchemy as sa
 from alembic import op
 
 revision = "f972a1b2c3d4"
-down_revision = "e938a5b1c2d3"
+down_revision = "fa8a07fe29a9"
 branch_labels = None
 depends_on = None
 

@@ -55,4 +55,4 @@ def test_downgrade_drops_it_and_is_idempotent():
 
 def test_it_revises_the_pad938_migration():
     mod = _load()
-    assert (mod.revision, mod.down_revision) == ("f972a1b2c3d4", "e938a5b1c2d3")
+    assert (mod.revision, mod.down_revision) == ("f972a1b2c3d4", "fa8a07fe29a9")
