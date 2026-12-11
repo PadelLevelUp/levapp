@@ -212,6 +212,7 @@ def _push_message(msg, player_user_id: int, instance_id: int | None) -> None:
     if instance_id is not None:
         push_data["classInstanceId"] = instance_id
     from padel_app.services.messaging_service import get_unread_count
+    from padel_app.services.push_action_guard import push_category
     from padel_app.utils.expo_push import send_expo_push_to_user
     send_expo_push_to_user(
         player_user_id,
@@ -219,6 +220,8 @@ def _push_message(msg, player_user_id: int, instance_id: int | None) -> None:
         body=(msg.text or "")[:100],
         data=push_data,
         badge=get_unread_count(player_user_id),
+        # notifications.push-actions rule 4 (PAD-936): the Yes/No buttons, for a declaring build only.
+        category=push_category(msg),
     )
 
 
