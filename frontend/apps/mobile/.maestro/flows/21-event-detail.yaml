@@ -59,10 +59,10 @@ onFlowComplete:
     visible:
       id: "screen-calendar"
     timeout: 15000
-- extendedWaitUntil:
-    visible:
-      text: "Maestro Test Event"
-    timeout: 20000
+# No wait on the bare title here: the only place it shows before the day list is opened is the week
+# column's chip, and on a crowded day the chip is cut to "Mae str…" beside a "+3" (run 48740311209,
+# Friday 11 Dec 2026: the seeded Monday held four items at 09:00, so the wait timed out with the event
+# saved and on screen). The day list below is where the event is waited for, on both platforms.
 
 # ── THE REGRESSION: tapping the event card opens the detail screen ──
 # Match on the DAY-LIST card, not on text alone. Since PAD-172 the week-strip
@@ -89,12 +89,16 @@ onFlowComplete:
             id: "calendar-sheet-handle"
           direction: UP
           duration: 600
-      - extendedWaitUntil:
-          visible:
+      # Scrolled to, and centred: with several cards that day the event's card can sit below the fold of
+      # the open sheet.
+      - scrollUntilVisible:
+          element:
             text: ".*Maestro Test Event.*"
             childOf:
               id: "calendar-sheet-list"
-          timeout: 10000
+          direction: DOWN
+          timeout: 20000
+          centerElement: true
       - tapOn:
           text: ".*Maestro Test Event.*"
           childOf:
@@ -105,12 +109,14 @@ onFlowComplete:
     commands:
       - tapOn:
           id: "calendar-view-day"
-      - extendedWaitUntil:
-          visible:
+      - scrollUntilVisible:
+          element:
             text: ".*Maestro Test Event.*"
             childOf:
               id: "calendar-day-list"
-          timeout: 10000
+          direction: DOWN
+          timeout: 20000
+          centerElement: true
       - tapOn:
           text: ".*Maestro Test Event.*"
           childOf:
