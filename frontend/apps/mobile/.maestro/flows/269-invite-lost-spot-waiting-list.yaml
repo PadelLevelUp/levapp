@@ -87,6 +87,14 @@ onFlowComplete:
             - tapOn:
                 id: "conversation-item-.*"
                 index: 0
+# Centred: on iOS the Yes counted as visible at y 774-802, under the composer, so the tap focused the message box
+# and nothing was sent (11 Dec 2026).
+- scrollUntilVisible:
+    element:
+      id: "message-waiting-list-yes"
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
 - tapOn:
     id: "message-waiting-list-yes"
 - extendedWaitUntil:
