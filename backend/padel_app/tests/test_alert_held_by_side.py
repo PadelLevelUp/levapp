@@ -1,5 +1,7 @@
-"""dashboard.blocks NA6 (case of 8 Dec 2026, class 781): the "Ninguém para convidar" alert counts the coach-list
-students kept out only by the side the coach gave them, on the dashboard card and in the coach's message.
+"""dashboard.blocks NA6 (case of 8 Dec 2026, class 781; the owner, 10 Dec 2026: "Name the student in the alert, with
+'convidar na mesma' in one tap"): the "Ninguém para convidar" alert counts and names the coach-list students kept out
+only by the side the coach gave them, on the dashboard card and in the coach's message, and the card's one tap
+invites such a student across sides (notifications.manual NM5).
 
 1 Nov 2026 is a Sunday; Tuesday's read covers Thursday.
 """
@@ -25,14 +27,15 @@ def _context(app):
 
 def _class_with_a_list(app):
     """A Thursday class; on its coach's list: A left, B right, C no side, D left but going (placed by invitation),
-    E left who said No to an invitation. Returns (store, session, coach, {name: player id})."""
+    E left who said No to an invitation, F left who holds an open invitation. Returns (store, session, coach,
+    {name: player id})."""
     from padel_app.models.coaches import Coach
     from padel_app.models.waiting_list_entry import WaitingListEntry
 
-    store, (s,), pids = _seed(app, starts=(THU_0900,), players=6, side="left")
+    store, (s,), pids = _seed(app, starts=(THU_0900,), players=7, side="left")
     coach = Coach.query.one()
-    who = dict(zip("ABCDE", pids[1:]))
-    for name, side in (("A", "left"), ("B", "right"), ("C", None), ("D", "left"), ("E", "left")):
+    who = dict(zip("ABCDEF", pids[1:]))
+    for name, side in (("A", "left"), ("B", "right"), ("C", None), ("D", "left"), ("E", "left"), ("F", "left")):
         db.session.add(WaitingListEntry(lesson_instance_id=int(s), player_id=int(who[name]), coach_id=coach.id,
                                         added_by="coach", side=side, is_active=True))
     db.session.commit()
@@ -42,7 +45,8 @@ def _class_with_a_list(app):
                      fx.Answered(s, TUESDAY, who["D"], "yes", "invitation"),
                      fx.Placed(s, TUESDAY, who["D"], "L", "invitation"),
                      fx.Invited(s, TUESDAY, who["E"], offer, "L", 0, TUESDAY + timedelta(minutes=20)),
-                     fx.Answered(s, TUESDAY, who["E"], "no", "invitation")])
+                     fx.Answered(s, TUESDAY, who["E"], "no", "invitation"),
+                     fx.Invited(s, TUESDAY, who["F"], offer, "L", 0, TUESDAY + timedelta(minutes=20))])
     db.session.commit()
     WaitingListEntry.query.filter_by(player_id=int(who["D"])).update({"is_active": True})   # still listed, but going
     db.session.commit()
@@ -53,19 +57,29 @@ def _alert_item(coach):
     return next(i for i in _needs_you(coach.id, coach.user_id) if i["kind"] == "engine_alert")
 
 
+def _name(pid):
+    from padel_app.models.players import Player
+
+    return db.session.get(Player, int(pid)).name
+
+
 @pytest.mark.criterion("DASHBOARD-BLOCKS-77")
 def test_the_card_counts_list_students_held_back_by_side(app):
     store, s, coach, _who = _class_with_a_list(app)
     with store.unit((s,)):
         store.apply([fx.CoachAlert(s, TUESDAY, reason="no_candidate", spot_type=RIGHT, spots=1)])
     db.session.commit()
-    assert _alert_item(coach)["heldBySide"] == 1                        # A only
+    item = _alert_item(coach)
+    assert item["heldBySide"] == 1                                      # A only: F's invitation is out
+    assert item["heldBySideStudents"] == [{"playerId": int(_who["A"]), "name": _name(_who["A"]),
+                                           "displayName": _name(_who["A"]), "side": "left", "openSide": "right"}]
 
     with store.unit((s,)):
         store.apply([fx.AlertCleared(s, TUESDAY, RIGHT),
                      fx.CoachAlert(s, TUESDAY, reason="no_candidate", spot_type=EITHER, spots=1)])
     db.session.commit()
     assert not _alert_item(coach).get("heldBySide")                     # an either spot admits every side
+    assert "heldBySideStudents" not in _alert_item(coach)
 
 
 def _send(store, s, at, *effects):
@@ -87,17 +101,18 @@ def _alert_message(s):
 def test_the_alert_message_says_it_in_the_coachs_locale(app, pushes):  # noqa: F811
     from padel_app.models import User
 
-    store, s, coach, _who = _class_with_a_list(app)
+    store, s, coach, who = _class_with_a_list(app)
     _send(store, s, TUESDAY, fx.CoachAlert(s, TUESDAY, reason="no_candidate", spot_type=RIGHT, spots=1))
     msg = _alert_message(s)
-    assert msg.text.endswith(" 1 aluno da tua lista de espera está noutro lado."), msg.text
+    a = _name(who["A"])
+    assert msg.text.endswith(f" 1 aluno da tua lista de espera está noutro lado: {a} (lado esquerdo)."), msg.text
     assert msg.msg_metadata["heldBySide"] == 1
 
     db.session.get(User, coach.user_id).language = "en"
     db.session.commit()
     later = TUESDAY + timedelta(hours=1)
     _send(store, s, later, fx.CoachAlert(s, later, reason="no_candidate", spot_type=RIGHT, spots=2))
-    assert _alert_message(s).text.endswith(" 1 student on your waiting list is set to the other side.")
+    assert _alert_message(s).text.endswith(f" 1 student on your waiting list is set to the other side: {a} (left).")
 
 
 @pytest.mark.criterion("DASHBOARD-BLOCKS-78")
@@ -142,4 +157,39 @@ def test_the_engines_own_alert_carries_the_count(app, pushes):  # noqa: F811
     from padel_app.services.engine_store import dispatch
 
     dispatch(send_effect, now=wednesday)                   # the run's outbox step (run_tick sends after the pass)
-    assert _alert_message(s).text.endswith(" 1 aluno da tua lista de espera está noutro lado.")
+    assert _alert_message(s).text.endswith(f" 1 aluno da tua lista de espera está noutro lado: {_name(listed)} (lado esquerdo).")
+
+
+@pytest.mark.criterion("DASHBOARD-BLOCKS-84")
+def test_invite_anyway_invites_across_sides_and_the_student_leaves_the_card(app, client, monkeypatch):
+    """The card's one tap is `sendManualNotifications("LessonInstance", id, date, [A], [A])`: A, left with this coach,
+    gets a manual invitation for the right place (NM5), and the next dashboard read holds nobody back."""
+    from flask_jwt_extended import create_access_token
+
+    from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
+    from padel_app.tests.helpers import pin_clock
+    from padel_app.tests.test_pad932_manual_engine_invitation import _row
+    from padel_app.utils import expo_push, push_notifications
+
+    app.config["JWT_SECRET_KEY"] = "test-secret"
+    monkeypatch.setattr(push_notifications, "send_push_notification", lambda **kw: None)
+    monkeypatch.setattr(expo_push, "send_expo_push_to_user", lambda *a, **k: None)
+    pin_clock(monkeypatch, TUESDAY)
+    store, s, coach, who = _class_with_a_list(app)
+    with store.unit((s,)):
+        store.apply([fx.CoachAlert(s, TUESDAY, reason="no_candidate", spot_type=RIGHT, spots=1)])
+    db.session.commit()
+    assert _alert_item(coach)["heldBySide"] == 1
+    assert Association_CoachPlayer.query.filter_by(player_id=int(who["A"])).one().side == "left"
+
+    token = create_access_token(identity=str(coach.user_id))
+    res = client.post("/api/app/notify/manual", headers={"Authorization": f"Bearer {token}"},
+                      json={"model": "LessonInstance", "originalId": int(s), "date": THU_0900.date().isoformat(),
+                            "playerIds": [int(who["A"])], "acrossSides": [int(who["A"])]})
+    assert res.status_code == 200, res.get_json()
+    assert res.get_json()["sent"] == 1, res.get_json()
+    db.session.expire_all()
+    row = _row(s, who["A"])
+    assert (row.manual, row.side_named) == (True, "R")
+    item = _alert_item(coach)
+    assert not item.get("heldBySide") and "heldBySideStudents" not in item

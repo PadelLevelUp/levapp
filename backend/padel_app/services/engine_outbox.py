@@ -293,9 +293,38 @@ _HELD_BY_SIDE = {
 }
 
 
-def _held_by_side_sentence(n: int, locale: str) -> str:
-    one, many = _HELD_BY_SIDE["en" if locale == "en" else "pt"]
-    return one if n == 1 else many.format(n=n)
+_HELD_SIDE_WORD = {"pt": {"left": "lado esquerdo", "right": "lado direito"}, "en": {"left": "left", "right": "right"}}
+
+# NA6 (the lead's reading, 11 Dec 2026): the message names the card's rows, at most three; the rest as "+n".
+HELD_NAMED_MAX = 3
+
+
+def _held_by_side_sentence(n: int, locale: str, named: list[tuple[str, str]] = ()) -> str:
+    """The NA6 sentence; ``named`` is ``[(display name, app side)]`` of the first held students, in list order."""
+    lang = "en" if locale == "en" else "pt"
+    one, many = _HELD_BY_SIDE[lang]
+    sentence = one if n == 1 else many.format(n=n)
+    if not named:
+        return sentence
+    names = ", ".join(f"{name} ({_HELD_SIDE_WORD[lang].get(side, side)})" for name, side in named[:HELD_NAMED_MAX])
+    rest = n - min(len(named), HELD_NAMED_MAX)
+    if rest > 0:
+        names = f"{names}, +{rest}"
+    return f"{sentence[:-1]}: {names}."
+
+
+def _held_names(coach_user_id, students) -> list[tuple[str, str]]:
+    """``(display name, side)`` of the first held students, by the recipient coach's name for each
+    (``players.nickname`` rule 9c: this text is the coach's alone)."""
+    from padel_app.models.players import Player
+    from padel_app.services.player_service import coach_display_name
+
+    out = []
+    for row in students[:HELD_NAMED_MAX]:
+        player = db.session.get(Player, row["playerId"])
+        real = player.user.name if player is not None and player.user is not None else ""
+        out.append((coach_display_name(coach_user_id, row["playerId"], real), row["side"]))
+    return out
 
 
 def _coach_alert(row) -> None:
@@ -333,10 +362,11 @@ def _coach_alert(row) -> None:
     count = sum(spots for _s, _l, spots in live)
     text = ctx.text("coach_no_candidate", None, count=count, side=_sides_phrase(live, ctx.locale),
                     **{"class": getattr(getattr(ctx.instance, "lesson", None), "title", None) or ""})
-    from padel_app.services.engine_readers import held_by_side
-    held = held_by_side(ctx.instance.id, [side for side, _l, _n in live])   # dashboard.blocks NA6
+    from padel_app.services.engine_readers import held_by_side_students
+    held_rows = held_by_side_students(ctx.instance.id, [side for side, _l, _n in live])   # dashboard.blocks NA6
+    held = len(held_rows)
     if held:
-        text = f"{text} {_held_by_side_sentence(held, ctx.locale)}"
+        text = f"{text} {_held_by_side_sentence(held, ctx.locale, _held_names(ctx.coach.user_id, held_rows))}"
     ladder = get_level_ladder(ctx.coach_id)
     spots = [{**spot_type_wire(SpotType(side, level), ladder), "count": n} for side, level, n in live]
     metadata = {"engine": "new", "lessonInstanceId": ctx.instance.id, "reason": ctx.payload.get("reason"),

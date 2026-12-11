@@ -395,7 +395,8 @@ def _engine_alert_items(*, coach_id: int, queue: Sequence[Dict[str, Any]]) -> Li
     then either) and sums ``count``, so a class is one card, never one per side. The store drops an
     alert on ``AlertCleared``, and the item goes when none is left."""
     from padel_app.invitation_engine.constants import ALERT_NO_CANDIDATE
-    from padel_app.services.engine_readers import held_by_side
+    from padel_app.services.engine_outbox import HELD_NAMED_MAX
+    from padel_app.services.engine_readers import held_by_side_students
     from padel_app.services.engine_store import SIDE_TO_APP
     from padel_app.services.level_ladder import get_level_ladder
 
@@ -447,9 +448,29 @@ def _engine_alert_items(*, coach_id: int, queue: Sequence[Dict[str, Any]]) -> Li
             }
         )
         # dashboard.blocks NA6: coach-list students kept out only by the side they were given; no key when none.
-        held = held_by_side(_safe_int(event.get("originalId"), 0), [a[0] for a in alerted])
-        if held:
-            out[-1]["heldBySide"] = held
+        held_rows = held_by_side_students(_safe_int(event.get("originalId"), 0), [a[0] for a in alerted])
+        if held_rows:
+            out[-1]["heldBySide"] = len(held_rows)
+            out[-1]["heldBySideStudents"] = _held_students_payload(coach_id, held_rows[:HELD_NAMED_MAX])
+    return out
+
+
+def _held_students_payload(coach_id: int, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """dashboard.blocks NA6: the card's held students, each with its real ``name`` and the requesting coach's
+    ``displayName`` (``players.nickname`` rule 9a), ``side`` and ``openSide``, in the list's order."""
+    from padel_app.models.players import Player
+    from padel_app.services.player_service import nickname_payload, relations_by_player
+
+    ids = [row["playerId"] for row in rows]
+    players = {p.id: p for p in Player.query.filter(Player.id.in_(ids)).all()} if ids else {}
+    rels = relations_by_player(coach_id, ids)
+    out = []
+    for row in rows:
+        player = players.get(row["playerId"])
+        name = player.name if player is not None else ""
+        names = nickname_payload(rels.get(row["playerId"]), name)
+        out.append({"playerId": row["playerId"], "name": name, "displayName": names["displayName"],
+                    "side": row["side"], "openSide": row["openSide"]})
     return out
 
 

@@ -274,11 +274,13 @@ def class_engine_fields(obj) -> dict:
     return {"engineVersion": "new" if new else "old", "waitingListSideChoice": choice}
 
 
-def held_by_side(instance_id: int, alert_sides) -> int:
-    """dashboard.blocks NA6: how many of the class's active coach-list entries are fixed to a side that none of its
-    live alerts is for (``alert_sides``: the engine's ``"L"``, ``"R"`` or ``None`` per alert), whose student is not
-    going to the class and has not answered No to an invitation for it. 0 when any alert is for either side, which
-    admits every side. Read when the card or the message is built; the engine stores nothing for it."""
+def held_by_side_students(instance_id: int, alert_sides) -> list[dict]:
+    """dashboard.blocks NA6: the class's active coach-list entries fixed to a side that none of its live alerts is
+    for (``alert_sides``: the engine's ``"L"``, ``"R"`` or ``None`` per alert), whose student is not going to the
+    class and holds no invitation for it that is open or answered No; in the list's order (``joined_at``), each
+    ``{playerId, side, openSide}`` (app sides). ``[]`` when any alert is for either side, which admits every side,
+    or when alerts are live on both sides (then no side is held). Read when the card or the message is built; the
+    engine stores nothing for it."""
     from padel_app.models import EngineInvitation
     from padel_app.models.presences import Presence
     from padel_app.models.waiting_list_entry import WaitingListEntry
@@ -286,20 +288,37 @@ def held_by_side(instance_id: int, alert_sides) -> int:
 
     sides = list(alert_sides)
     if not sides or None in sides:
-        return 0
+        return []
     open_sides = {SIDE_TO_APP[s] for s in sides}
-    players = {e.player_id for e in WaitingListEntry.query.filter(
+    if len(open_sides) != 1:
+        return []
+    (open_side,) = open_sides
+    entries = [e for e in WaitingListEntry.query.filter(
         WaitingListEntry.lesson_instance_id == instance_id, WaitingListEntry.is_active.is_(True),
-        WaitingListEntry.added_by == "coach", WaitingListEntry.side.in_(("left", "right"))).all()
-        if e.side not in open_sides}
+        WaitingListEntry.added_by == "coach", WaitingListEntry.side.in_(("left", "right")))
+        .order_by(WaitingListEntry.joined_at, WaitingListEntry.id).all() if e.side != open_side]
+    players = {e.player_id for e in entries}
     if not players:
-        return 0
+        return []
     going = {p.player_id for p in Presence.query.filter(Presence.lesson_instance_id == instance_id,
                                                          Presence.player_id.in_(players)).all() if _going(p)}
-    said_no = {r.player_id for r in EngineInvitation.query.filter(EngineInvitation.lesson_instance_id == instance_id,
-                                                                  EngineInvitation.player_id.in_(players),
-                                                                  EngineInvitation.answer == "no").all()}
-    return len(players - going - said_no)
+    # An invitation answered No, or still open (no answer, not closed, no "sorry"): the coach's tap would only
+    # answer already_invited, and the student is not held by side any more (NA6, the lead's reading 11 Dec).
+    invited = {r.player_id for r in EngineInvitation.query.filter(
+        EngineInvitation.lesson_instance_id == instance_id, EngineInvitation.player_id.in_(players)).all()
+        if r.answer == "no" or (r.answer is None and r.closed_at is None and r.sorry_at is None)}
+    out, seen = [], set()
+    for e in entries:
+        if e.player_id in going or e.player_id in invited or e.player_id in seen:
+            continue
+        seen.add(e.player_id)
+        out.append({"playerId": e.player_id, "side": e.side, "openSide": open_side})
+    return out
+
+
+def held_by_side(instance_id: int, alert_sides) -> int:
+    """dashboard.blocks NA6: how many students ``held_by_side_students`` holds back by side; 0 for none."""
+    return len(held_by_side_students(instance_id, alert_sides))
 
 
 def engine_proactive_open(instance, player_id: int, config=None, now: datetime | None = None) -> bool:
