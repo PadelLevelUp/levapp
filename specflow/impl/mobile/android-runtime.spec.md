@@ -143,6 +143,12 @@ has no Android SDK or emulator (PAD-298, wave B of the 2026-09-11 Android scopin
      fails when a screen with a `KeyboardAvoidingView` is missing from the list;
    - settings, which added the inset itself, adds none on Android (`useScreenBottomInset`), so
      nothing is padded twice.
+   - the forms among the keyboard screens that end in a save button (new class, new event, edit
+     event) get no root padding, so their own scroll content takes the inset: its bottom padding is
+     the form's 48 dp plus the inset (`formContentBottomPadding`). Without it the button, at the end
+     of the scroll, rested exactly at the top of a 48 dp navigation bar, with nothing between them
+     (found reading Android run 48740311209, 11 Dec 2026). The padding is inside the scroll, so it
+     does not change how the keyboard lifts the form;
    iOS is unchanged: its tab bar keeps 24/84 for the home indicator, and its screens keep their
    own insets. `bottom-inset.test.ts` pins the arithmetic; the Play screenshot job
    (`android-store-screenshots.yaml`, pixel_2, 3-button navigation) shows it.
@@ -279,6 +285,13 @@ test: `frontend/apps/mobile/.maestro/flows/44-signup.yaml` (tag `MOBILE-ANDROID-
 - **When** the user taps the password field
 - **Then** the field is above the keyboard (the screen gets no root padding), and every screen
   with a `KeyboardAvoidingView` is in `KEYBOARD_SCREENS` (`bottom-inset.test.ts`)
+
+#### MOBILE-ANDROID-RUNTIME-23: A keyboard form's save button ends clear of the navigation bar (rule 12)
+- **Given** Android with a bottom inset, and the new class, new event or edit event form scrolled to its end
+- **Then** the scroll content's bottom padding is the form's own 48 dp plus the inset, so the save button ends 48 dp above the navigation bar
+- **And** on iOS the padding is the 48 dp it was
+- **And** each of the three forms takes its padding from that one function
+test: `frontend/apps/mobile/src/lib/bottom-inset.test.ts` › `[MOBILE-ANDROID-RUNTIME-23] a keyboard form's scroll content takes the inset on Android` (+1 more)
 
 #### MOBILE-ANDROID-RUNTIME-18: A dialog is never taller than the window between its safe areas (rule 14)
 - **Given** a window 844 pt tall with safe areas of 62 pt at the top and 34 pt at the bottom
