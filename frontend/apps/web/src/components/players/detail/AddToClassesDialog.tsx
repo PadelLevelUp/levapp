@@ -8,7 +8,7 @@ import type { CalendarEvent, CoachPlayer } from "@/types";
 import { editClass, getClassInstances } from "@/api/classes";
 import { checkEligibility } from "@/api/notificationEngine";
 import { EligibilityConfirmDialog } from "@/components/calendar/EligibilityConfirmDialog";
-import type { EligibilityCheckEntry } from "@levelup/types";
+import type { EligibilityCheckEntry, SideAskEntry } from "@levelup/types";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +47,9 @@ export function AddToClassesDialog({ open, onClose, onSave, player }: AddToClass
   // entry here is a CLASS the student fails the bar for (its title and date
   // stand in for the "name"), one line per failed rule.
   const [ineligibleClasses, setIneligibleClasses] = useState<EligibilityCheckEntry[]>([]);
+  // PAD-965 (rule 16): one entry per class whose side for this student has no open place; the
+  // entry id is the class index, as for ineligibleClasses.
+  const [sideAskClasses, setSideAskClasses] = useState<Array<SideAskEntry & { name: string }>>([]);
   const [pendingTargets, setPendingTargets] = useState<CalendarEvent[] | null>(null);
   // PAD-920 (classes.instance-enrollment rule 15): the classes that refused the add because the
   // student is already in another class at the same hour, each with its lines.
@@ -104,18 +107,22 @@ export function AddToClassesDialog({ open, onClose, onSave, player }: AddToClass
     // PAD-150: warn (never block) when the bar says no for any target class.
     try {
       const failing: EligibilityCheckEntry[] = [];
+      const asks: Array<SideAskEntry & { name: string }> = [];
       for (const [index, cls] of targets.entries()) {
-        const { ineligible } = await checkEligibility(
+        const { ineligible, sideAsk } = await checkEligibility(
           cls.model,
           String(cls.originalId),
           cls.date,
           [String(player.playerId)]
         );
         const hit = ineligible.find((e) => String(e.playerId) === String(player.playerId));
+        const ask = (sideAsk ?? []).find((e) => String(e.playerId) === String(player.playerId));
+        if (ask) asks.push({ ...ask, playerId: index, name: `${cls.title} · ${cls.date}` });
         if (hit) failing.push({ playerId: index, name: `${cls.title} · ${cls.date}`, failures: hit.failures });
       }
-      if (failing.length > 0) {
+      if (failing.length > 0 || asks.length > 0) {
         setIneligibleClasses(failing);
+        setSideAskClasses(asks);
         setPendingTargets(targets);
         return;
       }
@@ -125,15 +132,22 @@ export function AddToClassesDialog({ open, onClose, onSave, player }: AddToClass
     await proceedSave(targets);
   };
 
-  const proceedSave = async (targets: CalendarEvent[]) => {
+  const proceedSave = async (targets: CalendarEvent[], sides: Record<string, "left" | "right"> = {}) => {
     setSaving(true);
 
     let successCount = 0;
     let failureCount = 0;
     const refusals: { id: string; lines: string[] }[] = [];
-    for (const cls of targets) {
+    for (const [index, cls] of targets.entries()) {
       try {
-        await editClass(cls, { addPlayers: [String(player.playerId)] }, "single");
+        const side = sides[String(index)];
+        await editClass(
+          cls,
+          side
+            ? { addPlayers: [String(player.playerId)], addPlayerSides: { [String(player.playerId)]: side } }
+            : { addPlayers: [String(player.playerId)] },
+          "single"
+        );
         successCount++;
       } catch (err) {
         // A same-hour refusal names the other class; every other failure stays the generic toast.
@@ -349,15 +363,18 @@ export function AddToClassesDialog({ open, onClose, onSave, player }: AddToClass
       <EligibilityConfirmDialog
         open={pendingTargets !== null}
         ineligible={ineligibleClasses}
+        sideAsk={sideAskClasses}
         onCancel={() => {
           setPendingTargets(null);
           setIneligibleClasses([]);
+          setSideAskClasses([]);
         }}
-        onConfirm={() => {
+        onConfirm={(sides) => {
           const parked = pendingTargets;
           setPendingTargets(null);
           setIneligibleClasses([]);
-          if (parked) void proceedSave(parked);
+          setSideAskClasses([]);
+          if (parked) void proceedSave(parked, sides);
         }}
       />
     </>
