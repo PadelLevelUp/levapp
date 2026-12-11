@@ -20,9 +20,15 @@ appId: com.padellevelup.app
     timeout: 30000
 - tapOn:
     id: "class-remind"
+# PAD-944: the seed's coach is on the new engine, whose Remind names every going student it did not ask
+# with a cause (notifications.class-reminders-manual rule 6: `already_confirmed` covers "marked present by
+# the coach") and shows "reminders sent" only when it sent some or blocked none (rule 7). Flow 04, earlier
+# in the same shard, marks E2E Student present on this class, so the answer is the cause line then; run
+# alone, it is "Reminders sent". Either proves Remind ran on the class (the old engine skipped the marked
+# student silently and always toasted "Reminders sent: 0").
 - extendedWaitUntil:
     visible:
-      text: ".*Reminders sent.*"
+      text: ".*(Reminders sent|Already confirmed, so not reminded).*"
     timeout: 15000
 
 # ── Notify: open the picker, confirm it renders, cancel without sending ──
@@ -32,7 +38,7 @@ appId: com.padellevelup.app
 # auto-dismisses after 3.5 s.
 - extendedWaitUntil:
     notVisible:
-      text: ".*Reminders sent.*"
+      text: ".*(Reminders sent|Already confirmed, so not reminded).*"
     timeout: 8000
 - scrollUntilVisible:
     element:

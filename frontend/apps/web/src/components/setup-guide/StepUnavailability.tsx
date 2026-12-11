@@ -83,7 +83,11 @@ export function StepUnavailability({
 
   const saveAndContinue = async () => {
     if (selected?.kind === "preset") {
-      if (await write(newScheduleId(), presetSchedule(selected.key), newScheduleEnd(today))) onDone();
+      const id = newScheduleId();
+      if (await write(id, presetSchedule(selected.key), newScheduleEnd(today))) {
+        guide.rememberSaved?.(id);
+        onDone();
+      }
     } else if (selected?.kind === "saved") {
       onDone();
     }
@@ -107,6 +111,7 @@ export function StepUnavailability({
     const id = editingSaved ? saved.scheduleId : newScheduleId();
     const endDate = editingSaved && end && end >= today ? end : newScheduleEnd(today);
     if (await write(id, schedule, endDate)) {
+      if (!editingSaved) guide.rememberSaved?.(id);
       setEditor(null);
       setSelection({ kind: "saved" });
     }
@@ -116,6 +121,7 @@ export function StepUnavailability({
     if (!saved) return;
     try {
       await remove.mutateAsync(saved.scheduleId);
+      if (guide.savedInGuide === saved.scheduleId) guide.rememberSaved?.(null);
       setEditor(null);
       setSelection(null);
     } catch {
@@ -226,6 +232,13 @@ export function StepUnavailability({
         onClick={async () => {
           setFailed(false);
           try {
+            // Rule 8 (the owner, 10 Dec 2026): "'sempre disponível' removes a block saved just before" — the
+            // schedule this run of the guide saved, and only that one; rule 24 then gives its places back.
+            const mine = guide.savedInGuide;
+            if (mine && savedSchedules(blockers.data ?? []).some((s) => s.scheduleId === mine)) {
+              await remove.mutateAsync(mine);
+              guide.rememberSaved?.(null);
+            }
             await guide.write({ alwaysAvailable: true });
             onDone();
           } catch {
