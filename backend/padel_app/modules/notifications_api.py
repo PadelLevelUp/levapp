@@ -70,9 +70,11 @@ def register_device_token():
         synchronize_session=False
     )
     # notifications.notification-sound rule 5 (PAD-680): what this build declared, kept on the token.
-    from padel_app.utils.client_capabilities import NOTIFICATION_SOUND, client_declares
+    from padel_app.utils.client_capabilities import NOTIFICATION_SOUND, PUSH_ACTIONS, client_declares
 
     sound_capable = client_declares(NOTIFICATION_SOUND)
+    # notifications.push-actions rule 4 (PAD-936): the same, for the Yes/No category.
+    push_actions_capable = client_declares(PUSH_ACTIONS)
     record = DeviceToken.query.filter_by(token=token, user_id=user_id).first()
     if record is None:
         # messaging.push-notifications rule 9a (PAD-652, B-581): two registrations at once both
@@ -82,7 +84,8 @@ def register_device_token():
         savepoint = db.session.begin_nested()
         try:
             db.session.add(DeviceToken(user_id=user_id, token=token, platform=platform,
-                                       sound_capable=sound_capable))
+                                       sound_capable=sound_capable,
+                                       push_actions_capable=push_actions_capable))
             db.session.flush()
             savepoint.commit()
         except IntegrityError:
@@ -91,6 +94,7 @@ def register_device_token():
     if record is not None:
         record.platform = platform
         record.sound_capable = sound_capable
+        record.push_actions_capable = push_actions_capable
         # admin.engine-health rule 8e (PAD-789): a registration always refreshes the row, so one
         # made after a refusal ends it even when nothing else changed.
         record.updated_at = utcnow_naive()

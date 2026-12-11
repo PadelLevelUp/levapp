@@ -61,7 +61,7 @@ import type {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Locale } from "date-fns";
 import { format, parseISO } from "date-fns";
-import { CommonActions, usePreventRemove, useNavigation } from "@react-navigation/native";
+import { CommonActions, usePreventRemove, useNavigation } from "expo-router/react-navigation";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { openConversation } from "@/features/messages/open-conversation";
 import * as React from "react";

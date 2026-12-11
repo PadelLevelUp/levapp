@@ -384,7 +384,7 @@
       "title": "Auto-Invite Engine",
       "description": "Automatically notify eligible students when a spot opens in a class.",
       "automaticNotifications": "Automatic notifications",
-      "automaticNotificationsDescription": "Notify students automatically when attendance is confirmed",
+      "automaticNotificationsDescription": "Automatic reminders and invitations for all your classes. Off, the app sends nothing on its own.",
       "invitationMode": "Invitation mode",
       "invitationModeDescription": "Send replacement invitations automatically, or ask for your approval first",
       "automatic": "Automatic",

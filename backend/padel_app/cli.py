@@ -154,6 +154,7 @@ def register_cli(app):
 
     _register_onboarding(app)
     _register_engine(app)
+    _register_blockers(app)
 
 
 def _register_onboarding(app):
@@ -388,3 +389,28 @@ def _register_engine(app):
         _set_auto(coach_id, True)
 
     app.cli.add_command(engine)
+
+
+def _register_blockers(app):
+    """calendar.student-blockers rule 24 (the owner, 10 Dec 2026): the repair of block marks a deleted block
+    left behind. A dry run by default (writes and sends nothing); ``--apply`` gives back the places still
+    free, silently. Run by the operator, on the owner's go for prod; nothing runs it automatically."""
+    from flask.cli import AppGroup
+
+    blockers = AppGroup("blockers", help="Students' availability blocks: repair the marks a deleted block left.")
+
+    @blockers.command("repair-marks")
+    @click.option("--apply", "apply_", is_flag=True, default=False, help="Give the places back (default: dry run).")
+    def repair_marks(apply_):
+        """List every orphaned block mark (presence id, class id, start, action); with --apply, give back the free ones."""
+        from padel_app.services.blocker_undo_service import repair_orphan_block_marks
+
+        rows = repair_orphan_block_marks(dry_run=not apply_)
+        click.echo("presence_id\tclass_id\tstart\taction")
+        for r in rows:
+            click.echo(f"{r['presenceId']}\t{r['lessonInstanceId']}\t{r['start']}\t{r['action']}")
+        restored = sum(1 for r in rows if r["action"] == "restored")
+        click.echo(f"{'applied' if apply_ else 'dry run'}: {len(rows)} orphaned marks, {restored} "
+                   f"{'given back' if apply_ else 'would be given back'}")
+
+    app.cli.add_command(blockers)

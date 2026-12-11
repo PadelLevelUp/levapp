@@ -40,6 +40,12 @@ export interface SetupGuide {
   incompleteCoaches: IncompleteCoach[];
   /** PATCH /api/auth/me with guide keys, then update the ["auth-me"] cache and the session. */
   write: (payload: UpdateMePayload) => Promise<void>;
+  /**
+   * Rule 8 (the owner, 10 Dec 2026): the schedule step 3 saved in this run of the guide, which
+   * "Estou sempre disponível" deletes first (calendar.student-blockers rule 24 gives its places back).
+   */
+  savedInGuide?: string | null;
+  rememberSaved?: (scheduleId: string | null) => void;
 }
 
 /**
@@ -122,6 +128,8 @@ export function useSetupGuide(options: { always?: boolean } = {}): SetupGuide {
     blockersForbidden: blockers.isError && isForbidden(blockers.error),
   });
 
+  const [savedInGuide, rememberSaved] = React.useState<string | null>(null);
+
   const write = React.useCallback(
     async (payload: UpdateMePayload) => {
       const answer = await authApi.updateMe(payload);
@@ -136,5 +144,7 @@ export function useSetupGuide(options: { always?: boolean } = {}): SetupGuide {
     device,
     incompleteCoaches: profileBlock?.type === "profile_incomplete" ? profileBlock.data.coaches : [],
     write,
+    savedInGuide,
+    rememberSaved,
   };
 }
