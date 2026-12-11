@@ -13,6 +13,7 @@
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { COACH_PASSWORD, COACH_USERNAME, loginAsCoach } from "../helpers/auth";
 import { API_ROOT } from "../helpers/api";
+import { ui } from "../helpers/i18n";
 import { removeClassesOnDay } from "../helpers/cleanup";
 import { findClassOnCalendar } from "../helpers/calendar-navigation";
 import { openCalendar } from "../helpers/navigation";
@@ -41,7 +42,7 @@ type Close = "x" | "outside" | "escape" | "back";
 
 async function closeSheet(page: Page, how: Close) {
   const sheet = page.getByRole("dialog");
-  if (how === "x") await sheet.getByRole("button", { name: "Close", exact: true }).click();
+  if (how === "x") await sheet.getByRole("button", { name: ui("ui.dialog.close", { exact: true }) }).click();
   else if (how === "outside") await page.mouse.click(10, 300);
   else if (how === "escape") await page.keyboard.press("Escape");
   else {
