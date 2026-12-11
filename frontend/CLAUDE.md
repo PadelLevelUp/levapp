@@ -111,8 +111,8 @@ cleanup assertions mean something). Consequences:
   `@testing-library/react-native` is NOT installed. Screens, layout, motion and gestures stay
   Maestro's job. Hooks are driven with `react-test-renderer` as before (its deprecation notice
   is filtered in `src/test/setup.ts`).
-- **`@levelup/hooks` mounts for real (PAD-406).** The workspace holds one React, 19.1.0 (Expo 54's
-  pin), forced for every package by the root `package.json` `overrides`; `npm ls react` must show
+- **`@levelup/hooks` mounts for real (PAD-406).** The workspace holds one React, 19.3.0 (Expo 58's
+  pin, PAD-512), forced for every package by the root `package.json` `overrides`; `npm ls react` must show
   no second copy. A section test mocks the API resource module its hooks call (e.g.
   `vi.mock("@levelup/api/src/resources/evaluationRecords", …)` over `importOriginal`) and renders
   inside a real `QueryClientProvider` with a fresh `QueryClient` per test (`retry: false`); a

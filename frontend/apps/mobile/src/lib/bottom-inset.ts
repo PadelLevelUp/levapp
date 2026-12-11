@@ -1,7 +1,8 @@
 /**
  * mobile.android-runtime rule 11 (PAD-730): who keeps content out from under the system navigation bar.
  *
- * With `edgeToEdgeEnabled` (app.json) Android draws the app under its navigation bar: 48 dp of
+ * Android draws the app edge to edge (mandatory since Expo SDK 58 / Android 16; before that,
+ * `edgeToEdgeEnabled` in app.json), so the app sits under its navigation bar: 48 dp of
  * back/home/recent buttons with 3-button navigation, about 24 dp with gestures. iOS has only the
  * home indicator, which its screens already handle. So on Android:
  * - the root Stack pads every screen's content by the bottom inset (`rootContentBottomPadding`),
