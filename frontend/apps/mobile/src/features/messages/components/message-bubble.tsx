@@ -37,13 +37,14 @@ import { Text } from "@/components/ui/text";
 import { toast } from "@/components/ui/toast";
 import { lightImpact } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
+import { useWhatsappOffered } from "@/features/messages/whatsapp-handoff";
 import { approvalBundleFrom } from "@/features/notifications/approval-bundle";
 import { ReplacementApprovalCard } from "@/features/notifications/replacement-approval-card";
 import type { EngineAlertClassRoute } from "../engine-message";
 import { inviteState } from "../invite-state";
 import { reminderState } from "../reminder-state";
 import { waitingListOfferState } from "../waiting-list-state";
-import { formatMessageTime } from "../utils";
+import { formatMessageTime, formatOpenedAt } from "../utils";
 import { EngineAlertLink } from "./engine-alert-link";
 import type { ContextMenuAnchor } from "./message-context-menu";
 
@@ -202,6 +203,7 @@ function MessageBubbleImpl({
 }: MessageBubbleProps) {
   countBubbleRender();
   const { t, i18n } = useTranslation();
+  const whatsappOffered = useWhatsappOffered(message);
 
   // PAD-281 / B-077 and rule 10a (PAD-461): the coach's proposal AND the
   // student's very first request are both questions in chat, so their answers
@@ -535,6 +537,16 @@ function MessageBubbleImpl({
             ) : null}
 
             <View className="mt-0.5 flex-row items-center gap-1 self-end">
+              {/* messaging.whatsapp-handoff rule 8 (PAD-972): this message carries "Enviar por WhatsApp" in its menu. */}
+              {whatsappOffered ? (
+                <Ionicons
+                  testID={`message-whatsapp-mark-${message.id}`}
+                  accessibilityLabel={t("messages.whatsapp.mark")}
+                  name="logo-whatsapp"
+                  size={12}
+                  color={own ? withAlpha(lightTheme.primaryForeground, 0.7) : lightTheme.mutedForeground}
+                />
+              ) : null}
               <Text
                 className={cn(
                   "text-[11px]",
@@ -550,6 +562,18 @@ function MessageBubbleImpl({
                 <StatusIcon status={message.status} />
               ) : null}
             </View>
+            {/* messaging.whatsapp-handoff rule 9 (PAD-972): served only to a coach of the student. */}
+            {message.whatsappOpenedAt ? (
+              <Text
+                testID={`message-whatsapp-opened-${message.id}`}
+                className={cn(
+                  "mt-0.5 self-end text-[11px]",
+                  own ? "text-primary-foreground opacity-70" : "text-muted-foreground"
+                )}
+              >
+                {t("messages.whatsapp.opened", { time: formatOpenedAt(message.whatsappOpenedAt) })}
+              </Text>
+            ) : null}
           </View>
 
           {message.reactions && message.reactions.length > 0 ? (
