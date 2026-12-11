@@ -57,6 +57,7 @@ import {
 import { useDateLocale } from "@/lib/date-locale";
 import { cn } from "@/lib/utils";
 import { keyboardAvoidingBehavior } from "@/lib/keyboard-avoiding";
+import { useFormContentBottomPadding } from "@/lib/bottom-inset";
 
 // Monday-first, matching web's EventDetailSheet and app/event/new.tsx. Values
 // only: the chip letter is `availability.dayInitials.<value>` and its a11y label
@@ -82,6 +83,8 @@ function capitalize(value: string): string {
  */
 export default function EventDetailScreen() {
   const { t } = useTranslation();
+  // mobile.android-runtime rule 12 (PAD-730): the save button ends clear of Android's navigation bar.
+  const formBottom = useFormContentBottomPadding();
   const dateLocale = useDateLocale();
   const params = useLocalSearchParams<{
     id?: string;
@@ -251,6 +254,7 @@ export default function EventDetailScreen() {
           <ScrollView
             className="flex-1"
             contentContainerClassName="gap-4 p-4 pb-12"
+            contentContainerStyle={{ paddingBottom: formBottom }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
           >
