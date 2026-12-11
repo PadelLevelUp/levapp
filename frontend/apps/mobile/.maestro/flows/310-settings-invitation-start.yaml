@@ -23,10 +23,18 @@ onFlowComplete:
     timeout: 15000
 - tapOn:
     id: "settings-nav-notifications"
+# PAD-944: the seed's coach is on the new engine, whose controls (notifications.config rule 20,
+# CONFIG-72) sit above this section, so the header is below the fold: wait for the screen, then scroll.
 - extendedWaitUntil:
     visible:
-      id: "settings-reminders-header"
+      id: "settings-auto-invite"
     timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "settings-reminders-header"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - tapOn:
     id: "settings-reminders-header"
 
@@ -80,10 +88,18 @@ onFlowComplete:
     timeout: 10000
 - tapOn:
     id: "settings-nav-notifications"
+# PAD-944: the seed's coach is on the new engine, whose controls (notifications.config rule 20,
+# CONFIG-72) sit above this section, so the header is below the fold: wait for the screen, then scroll.
 - extendedWaitUntil:
     visible:
-      id: "settings-reminders-header"
+      id: "settings-auto-invite"
     timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "settings-reminders-header"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - tapOn:
     id: "settings-reminders-header"
 - scrollUntilVisible:

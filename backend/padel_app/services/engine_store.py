@@ -49,6 +49,7 @@ from datetime import datetime, timedelta
 from typing import Callable, Iterable, Iterator, Mapping
 
 from padel_app.invitation_engine import effects as fx
+from padel_app.invitation_engine.constants import KIND_SORRY
 from padel_app.invitation_engine.settings import EngineSettings
 from padel_app.invitation_engine.store import UnitConflict
 from padel_app.invitation_engine.snapshot import (
@@ -135,9 +136,30 @@ def _parse_naive(value) -> "datetime | None":
         return None
 
 
+#: calendar.student-blockers rule 24 (the owner, 10 Dec 2026): the students whose return gives back a place
+#: a deleted block took. Their return's coach notice and a "sorry" to them are logged, never sent.
+_QUIET_RETURNS: "contextvars.ContextVar[frozenset[str]]" = contextvars.ContextVar("quiet_returns", default=frozenset())
+
+
+@contextlib.contextmanager
+def quiet_return(student) -> Iterator[None]:
+    """While ``student``'s place is given back silently (rule 24): their return's ``Placed`` and a
+    ``Message(sorry)`` to them are written already dispatched, so nobody is told; every other effect of the
+    unit (another student's invitation) goes out as ever."""
+    token = _QUIET_RETURNS.set(_QUIET_RETURNS.get() | {str(student)})
+    try:
+        yield
+    finally:
+        _QUIET_RETURNS.reset(token)
+
+
 def _in_outbox(e: fx.Effect) -> bool:
     """An effect whose ``engine_effects`` row waits for ``dispatch``: one that reaches a person, and a
-    return's placement, whose coach is told (rule 16)."""
+    return's placement, whose coach is told (rule 16); not a quiet return's own (``quiet_return``)."""
+    if getattr(e, "student", None) in _QUIET_RETURNS.get() and (
+            (isinstance(e, fx.Placed) and e.how in RETURNS)
+            or (isinstance(e, fx.Message) and e.kind == KIND_SORRY)):
+        return False
     return isinstance(e, OUTBOX) or (isinstance(e, fx.Placed) and e.how in RETURNS)
 
 

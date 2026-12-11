@@ -163,3 +163,55 @@ describe("saved schedule card text", () => {
     expect(availabilityApi.putSchedule).not.toHaveBeenCalled();
   });
 });
+
+// dashboard.student-setup-guide rule 8 (the owner, 10 Dec 2026: "'sempre disponível' removes a block saved just
+// before"): the schedule this run of the guide saved, and only that one, is deleted before alwaysAvailable.
+describe("StepUnavailability: always available after a save (rule 8, calendar.student-blockers rule 24)", () => {
+  const renderWith = (blockers: availabilityApi.AvailabilityBlocker[], savedInGuide: string | null) => {
+    vi.mocked(availabilityApi.listBlockers).mockResolvedValue(blockers);
+    const guide = { ...makeGuide(), savedInGuide, rememberSaved: vi.fn() };
+    const onDone = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <StepUnavailability guide={guide} onDone={onDone} onLeave={() => {}} />
+      </QueryClientProvider>
+    );
+    return { guide, onDone };
+  };
+
+  it("[DASHBOARD-STUDENT-SETUP-GUIDE-32] always available deletes the schedule this guide saved, and only that one", async () => {
+    const user = userEvent.setup({ advanceTimers: () => {} });
+    const order: string[] = [];
+    vi.mocked(availabilityApi.deleteSchedule).mockImplementation(async (id: string) => { order.push(`delete:${id}`); });
+
+    const mine = renderWith([row(1, { scheduleId: "s1" })], "s1");
+    vi.mocked(mine.guide.write).mockImplementation(async () => { order.push("alwaysAvailable"); });
+    await screen.findByTestId("setup-saved-schedule");
+    await user.click(screen.getByTestId("setup-always-available"));
+    await waitFor(() => expect(mine.onDone).toHaveBeenCalledTimes(1));
+    expect(order).toEqual(["delete:s1", "alwaysAvailable"]);
+    expect(mine.guide.write).toHaveBeenCalledWith({ alwaysAvailable: true });
+    expect(mine.guide.rememberSaved).toHaveBeenCalledWith(null);
+  });
+
+  it("[DASHBOARD-STUDENT-SETUP-GUIDE-32] a schedule saved before the guide opened is not deleted", async () => {
+    const user = userEvent.setup({ advanceTimers: () => {} });
+    const older = renderWith([row(1, { scheduleId: "s1" })], null);
+    await screen.findByTestId("setup-saved-schedule");
+    await user.click(screen.getByTestId("setup-always-available"));
+    await waitFor(() => expect(older.onDone).toHaveBeenCalledTimes(1));
+    expect(availabilityApi.deleteSchedule).not.toHaveBeenCalled();
+    expect(older.guide.write).toHaveBeenCalledWith({ alwaysAvailable: true });
+  });
+
+  it("[DASHBOARD-STUDENT-SETUP-GUIDE-32] a preset saved here is remembered as this guide's schedule", async () => {
+    const user = userEvent.setup({ advanceTimers: () => {} });
+    const fresh = renderWith([], null);
+    await user.click(await screen.findByTestId("setup-preset-work_weekdays"));
+    await user.click(screen.getByTestId("setup-unavailability-save"));
+    await waitFor(() => expect(fresh.onDone).toHaveBeenCalledTimes(1));
+    const [scheduleId] = vi.mocked(availabilityApi.putSchedule).mock.calls[0];
+    expect(fresh.guide.rememberSaved).toHaveBeenCalledWith(scheduleId);
+  });
+});

@@ -26,7 +26,10 @@ test("PAD-284: a reply card opens that conversation", async ({ page }) => {
   await reply.click();
   await expect(page).toHaveURL(/\/messages\/\d+$/, { timeout: 15_000 });
   await expect(page.getByTestId("message-scroller")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/page not found|página não encontrada|404/i)).toHaveCount(0);
+  // Not the not-found page (App.tsx `path="*"`): its heading by its locale key, an exact name, so a "404"
+  // inside other text (a seeded username's random suffix, 10 Dec 2026) is not it.
+  await expect(page.getByRole("heading", { name: ui("misc.notFound.heading") })).toHaveCount(0);
+  await expect(page.getByText(ui("misc.notFound.message"))).toHaveCount(0);
 });
 
 test("PAD-285: Convidar opens the class with Notificar already open", async ({ page }) => {

@@ -302,6 +302,9 @@ test.describe("PAD-202: answering a reminder on the dashboard", () => {
       await expect
         .poll(
           async () => {
+            // PAD-944: the debug class is the new engine's from creation; its run sends the reminder once the
+            // instant has passed, so drive a run on each poll rather than wait for the minute run.
+            engineTick();
             before = await studentDashboard(request, studentJwt);
             const pending = before.rows.find((r) => r.lessonInstanceId === instanceId)?.pendingConfirmation ?? false;
             return pending && before.unread > baseline;

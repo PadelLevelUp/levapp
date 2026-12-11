@@ -25,19 +25,18 @@ test.describe("PAD-18: Player deletion with confirmation dialog", () => {
     await page.getByText("Ghost Player").click();
     await page.waitForURL(/\/players\/\d+/);
 
-    // Click the delete button
-    await page
-      .getByRole("button", { name: /delete player/i })
-      .click({ timeout: 5000 });
+    // Ghost Player is a placeholder with a pending registration (seed.py), so since PAD-834
+    // (players.remove rules 7, 9) its removal reads "Cancel invite", not "Delete player".
+    const remove = page.getByTestId("player-remove");
+    await expect(remove).toHaveText(ui("players.card.cancelInvite"), { timeout: 5000 });
+    await remove.click();
 
     // Confirmation dialog should appear
-    await expect(page.getByText(/are you sure/i)).toBeVisible({
-      timeout: 3000,
-    });
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toBeVisible({ timeout: 3000 });
 
-    // Confirm deletion. Ghost Player is a placeholder (no password, inactive —
-    // seed.py) so `canDelete` is true and the confirm button reads Delete.
-    await page.getByRole("button", { name: ui("common.delete") }).click();
+    // Confirm. A placeholder is deletable, so cancelling its invite deletes the record.
+    await dialog.getByTestId("player-remove-confirm").click();
 
     // Should redirect back to players list
     await page.waitForURL("**/players", { timeout: 5000 });
