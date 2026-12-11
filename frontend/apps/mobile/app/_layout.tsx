@@ -38,6 +38,15 @@ import { usePushNotificationRouting } from "@/hooks/usePushNotificationRouting";
 // breaks taps (both for users of dev builds and for UI automation).
 LogBox.ignoreLogs([
   "Sending `onAnimatedValueUpdate` with no listeners registered",
+  // PAD-512: React Native 0.88 deprecates ImageBackground, and NativeWind's runtime
+  // (react-native-css-interop) touches it at startup. Our own code does not use ImageBackground.
+  "ImageBackground is deprecated",
+  // PAD-512: on RN 0.88 a warning that is not ignored when it fires raises this separate toast
+  // (LogBoxData's Fusebox "warnings moved to the debugger" notice) over the tab bar, and it
+  // swallows taps. NativeWind's JSX runtime is the first import of this file, so its warning fires
+  // before the line above is registered; ignoring the notice clears it on the recheck that
+  // ignoreLogs runs. Warnings still print in Metro and the debugger.
+  "Open debugger to view warnings",
 ]);
 
 // Registers the API singleton (initApi) before anything uses getApi().

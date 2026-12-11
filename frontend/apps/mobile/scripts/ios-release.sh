@@ -19,9 +19,9 @@
 # ReactNativeDependencies-artifacts with the release tarballs of the react-native version in
 # package.json; never under this app's ios/, which the prebuild cleans), RELEASE_OUT (default
 # ~/levapp-ios-archives/<version>-build<build>, outside the worktree), DEVELOPER_DIR (which
-# Xcode; Xcode 27 is refused until PAD-467, see check-xcode.sh), LEVAPP_ALLOW_XCODE_27=1 (build
-# under Xcode 27 anyway; the app will crash at launch), LEVAPP_RELEASE_PREFLIGHT_ONLY=1 (stop
-# with exit 0 once the checks before any change pass; rule 3c).
+# Xcode: 26.x, or 27 and later while the app adopts UIScene; see check-xcode.sh),
+# LEVAPP_RELEASE_PREFLIGHT_ONLY=1 (stop with exit 0 once the checks before any change pass;
+# rule 3c).
 set -euo pipefail
 
 TARGET="${1:-}"
@@ -47,7 +47,7 @@ API_URL="$(node -e 'const t = require("./release-targets.json"); const u = t[pro
 }
 export EXPO_PUBLIC_API_URL="$API_URL"
 
-# Rule 3a: an Xcode 27 archive crashes at launch (PAD-467). Before anything is touched.
+# Rule 3a: a readable Xcode version, before anything is touched (UIScene is checked after the prebuild).
 bash "$MOBILE/scripts/check-xcode.sh"
 echo "== $(date -u +%H:%MZ) target $TARGET -> $EXPO_PUBLIC_API_URL, version $VERSION build $BUILD"
 
@@ -101,14 +101,15 @@ fs.writeFileSync("app.json", JSON.stringify(d, null, 2) + "\n");
 echo "== $(date -u +%H:%MZ) prebuild"
 npm run prebuild:ios
 npm run verify:splash
+# Rule 3a: under Xcode 27 or later, the prebuilt Info.plist must declare a UIScene delegate.
+bash "$MOBILE/scripts/check-xcode.sh" --plist ios/LevApp/Info.plist
 
 echo "== $(date -u +%H:%MZ) pod install from cached prebuilt tarballs"
 export RCT_USE_PREBUILT_RNCORE=1 RCT_USE_RN_DEP=1
 export RCT_TESTONLY_RNCORE_TARBALL_PATH="$RN_CORE_TARBALL"
 export RCT_USE_LOCAL_RN_DEP="$RN_DEPS_TARBALL"
 (cd ios && pod install)
-grep -q "React-Core-prebuilt" ios/Podfile.lock || { echo "GUARD FAILED: React-Core-prebuilt missing"; exit 1; }
-if grep -q "^  - fmt (" ios/Podfile.lock; then echo "GUARD FAILED: fmt pod present (building RN from source)"; exit 1; fi
+bash "$MOBILE/scripts/check-prebuilt-pods.sh" ios/Podfile.lock
 
 echo "== $(date -u +%H:%MZ) archive"
 rm -rf "$ARCHIVE"
