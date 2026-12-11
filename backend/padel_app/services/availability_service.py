@@ -241,7 +241,7 @@ def free_windows_for(coach: Coach, people: list, from_day: _date, to_day: _date,
                      exclude_request_id=None) -> dict:
     """{date -> [(start_min, end_min)]}: working time minus the coach's calendar
     (classes, blocks, other requests' holds) minus every person's busy time,
-    windows >= MIN_FREE_MINUTES, today from the next quarter hour, past days omitted."""
+    windows >= MIN_FREE_MINUTES, today from the next quarter hour that has not started, past days omitted."""
     from padel_app.services.class_request_service import _busy_by_day
 
     range_start = datetime.combine(from_day, time.min)
@@ -257,7 +257,10 @@ def free_windows_for(coach: Coach, people: list, from_day: _date, to_day: _date,
             for pb in people_busy:
                 free = _subtract(free, pb.get(day, []))
             if day == now.date():
-                floor = ((now.hour * 60 + now.minute + 14) // 15) * 15
+                # The next quarter hour that has NOT started (classes.class-requests rule 8): a started
+                # minute counts, so 11:30:58 offers 11:45 and 11:30:00 exactly offers 11:30 (flow 62).
+                started = 1 if (now.second or now.microsecond) else 0
+                floor = ((now.hour * 60 + now.minute + started + 14) // 15) * 15
                 free = [(max(s, floor), e) for s, e in free]
             out[day] = [(s, e) for s, e in free if e - s >= MIN_FREE_MINUTES]
         day += timedelta(days=1)

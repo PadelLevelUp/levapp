@@ -464,6 +464,8 @@ export function usePrivateSend(draft: PrivateRequestDraft, coachId: string, onDo
         : "";
       toast.error(t("classRequests.failed"), detail || undefined);
       draft.setSlot(null);
+      // Rule 8 (criterion 70): a started time was offered; read the free times again so it goes.
+      if (refusal?.code === "in_the_past") draft.reread();
     } finally {
       draft.setSending(false);
     }
