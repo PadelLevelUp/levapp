@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme } from "@levelup/config";
-import { classWhenLabel, effectiveMark, presentCount, sortClassesByStart, validationGroup, walkInEmptyReason, type PresenceMark } from "@levelup/config";
+import { attendanceStateLabelKey, attendanceStateOf, classWhenLabel, effectiveMark, presentCount, sortClassesByStart, validationGroup, walkInEmptyReason, type PresenceMark } from "@levelup/config";
 import { useCoachDisplayName } from "@levelup/hooks";
 import type { PendingValidationClass } from "@levelup/types";
 
@@ -1099,11 +1099,10 @@ function ClassDetail({
                 </Text>
               </View>
               <Text className="text-xs text-muted-foreground">
-                {/* The student's own answer, not the coach's decision — a
-                    validated row reports "no answer" server-side rather than
-                    attributing the coach's mark to the student
-                    (attendance.validation rule 11). */}
-                {t(`presences.response.${player.response}`)}
+                {/* attendance.validation rule 20 (PAD-313, PAD-962): the one state word the class sheet and
+                    web's dialog show. The raw `response` read "Sem resposta" on every validated row, since the
+                    server reports it as "none" there (B-073), whatever the student had answered. */}
+                {t(attendanceStateLabelKey(attendanceStateOf(player), "coach"))}
                 {player.guest ? ` · ${t("presences.guest")}` : ""}
               </Text>
               <PresenceMarkToggle
