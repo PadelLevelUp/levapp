@@ -112,7 +112,7 @@ select engine_version, count(*) from notification_configs group by 1;
    they are under the cap (in practice the next club day). An invitation by the coach's hand is never
    held back by the cap (`notifications.engine-answers` rule 15, `notifications.manual` NM1). A hand
    invitation still counts toward the student's total for the day, as every invitation the student
-   received does today (`engine_store._capped_today`); see Open questions. Only the daily cap is added
+   received does today (`engine_store._capped_today`); see Decided. Only the daily cap is added
    to the coach's list: its other exemptions (rule 4) stand.
 2. **15b on the new engine (the owner, 10 Dec 2026: "build the last-credit rule before the first credit
    entry").** When a placement spends a standing entry's last credit (`notifications.engine-store` rule
@@ -181,20 +181,19 @@ test: `backend/padel_app/tests/test_pad669_waiting_list_owner_rules.py` › `tes
   reach prod before a coach can create an entry with credits; the coach's credits dialog is not blocked
   meanwhile.
 
-### Open questions
-1. **Does an invitation by the coach's hand count toward the student's daily total?** The owner's words
-   say the cap never holds one back; they do not say whether it counts. Today every invitation the student
-   received from the coach that club day counts (`engine_store._capped_today` has no `manual` filter), so a
-   coach's hand invitation can hold back that student's automatic ones later that day. Options: (a) keep
-   counting it, as today; (b) count only automatic invitations. Engine stream's pick: (a), the cap is about
-   how many invitations a student gets in a day, whoever sends them; nothing to build for it. The lead
-   decides; code follows the answer.
-2. **15b's scope (engine stream's reading, differs from this spec's first draft).** The first draft closed
-   "every other open invitation whose session row was fanned out by that entry". Rule 2 now closes only the
-   ones the students'-list tier sent there, so a coach's-group invitation to the same session stays open:
-   the student would have had it without the entry, and the old engine's 15b withdrew only group-0
-   (waiting-list) invitations (`notifications.waiting-list` rule 15b). The lead confirms.
+- **The lead's readings, 11 Dec 2026 (M-18888), on two points the owner's words leave open; the owner can
+  reverse either.**
+  - *A coach's hand invitation keeps counting toward the student's daily total, as today; it is never itself
+    held back* (rule 1). Today `engine_store._capped_today` counts every invitation the student received from
+    the coach that club day, so a hand invitation can postpone that student's automatic ones later that day.
+  - *The last credit closes only the open invitations the students'-list tier sent for the entry's sessions,
+    as the old engine's 15b did (group-0 only); a coach's-group or hand invitation stays open* (rule 2). The
+    owner's card read more broadly: "when a student's last credit is spent, their other open invitations
+    should close"; this spec's first draft closed "every other open invitation whose session row was fanned
+    out by that entry".
 
+### Open questions
+- None open.
 
 ### Not this spec
 - The student's screens for a full class (PAD-673): `classes.full-class-design`.
