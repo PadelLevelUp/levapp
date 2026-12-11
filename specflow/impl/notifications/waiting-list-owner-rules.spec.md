@@ -1,6 +1,6 @@
 ---
 id: notifications.waiting-list-owner-rules
-status: draft
+status: implementing
 depends_on: [notifications.waiting-list, notifications.engine-tiers, notifications.engine-store, notifications.config]
 serves: [P-NOTIFICATIONS-2]
 governed_by: []
@@ -12,9 +12,8 @@ governed_by: []
 PAD-669 holds five waiting-list rules the owner confirmed on 21 Oct 2026 (R1-R5 below, and an edge case).
 They were written for the engine of that time. Since 25 Nov 2026 every coach runs on the new invitation
 engine (`notifications.engine-*`). This spec checks each rule against what runs today, counts how often
-each gap can bite on prod, and proposes what to do. **It stops for review:** two gaps need the owner (open
-questions 1 and 2), and one of them is a conflict between two recorded rulings, which this spec does not
-settle.
+each gap can bite on prod, and proposes what to do. It first stopped for review on three questions for the
+owner; **the owner answered all three on 10 Dec 2026 (Decided)**, and the engine stream builds rules 1 and 2.
 
 The owner's rules (PAD-669, confirmed 2026-10-21):
 - **R1** Three scopes, no duplication: this class only (coach, or the student's request); the whole series
@@ -106,16 +105,38 @@ select engine_version, count(*) from notification_configs group by 1;
    asks to correct, are Linear text: not this spec's (nothing is posted to Linear).
 
 ### Rules
-1. **R3 on the coach's list (if open question 2 is answered A).** On a new-engine session, a coach's-list
-   member held by the daily invitation cap is postponed like any automatic candidate
-   (`notifications.engine-tiers` rule 10). An invitation by the coach's hand is not.
-2. **15b on the new engine (option 3A).** When a placement spends a standing entry's last credit
-   (`notifications.engine-store` rule 11), every other open invitation of that student whose session row was
-   fanned out by that entry is closed in the same unit, `closed_reason` `credits_spent`, its bubble
-   refreshed, and it is not a No for the session. Invitations from the student's own rows or the coach's
-   list are untouched.
-3. **Nothing else changes.** Tier order, gates and R1/R2/R5 stay as the engine specs say until open
-   question 1 is answered.
+1. **R3 on the coach's list (the owner, 10 Dec 2026: "Yes: cap the automatic ones, never the coach's
+   invitations by hand").** On a new-engine session, a coach's-list member held by the daily invitation
+   cap (`maxInvitesPerStudentPerDay`, `notifications.config` rule 6b) is postponed like any automatic
+   candidate (`notifications.engine-tiers` rules 4 and 10): not invited this run, a candidate again once
+   they are under the cap (in practice the next club day). An invitation by the coach's hand is never
+   held back by the cap (`notifications.engine-answers` rule 15, `notifications.manual` NM1). A hand
+   invitation still counts toward the student's total for the day, as every invitation the student
+   received does today (`engine_store._capped_today`); see Open questions. Only the daily cap is added
+   to the coach's list: its other exemptions (rule 4) stand.
+2. **15b on the new engine (the owner, 10 Dec 2026: "build the last-credit rule before the first credit
+   entry").** When a placement spends a standing entry's last credit (`notifications.engine-store` rule
+   11), every other open invitation of that student that the entry paid for is closed in the same unit:
+   an open invitation (not answered, not closed) to a session whose active waiting-list row was fanned
+   out by that entry (`standing_entry_id`), sent by the session's students'-list tier (tier source
+   `students_list`, `notifications.engine-tiers` rule 5; the tier's place in the coach's order is not
+   fixed, so it is read by source, not by number). It is stored `closed_reason` `credits_spent` and
+   `closed_at`, is not a No for that session, and no longer counts (`notifications.engine-planning`
+   rule 3), so that session's next run may invite for the place. Its newest bubble gets state
+   `withdrawn` with `response` `credits_spent`: every client, App Store builds 35 to 40 included, shows
+   it as "Já usaste os créditos da lista de espera" / "Your waiting-list credits are used up"
+   (`retiredInviteLabelKey`, PAD-725), with no new copy and no new message. Nothing is sent for it. A Yes
+   on it afterwards places nothing (as any closed invitation). Invitations to the session the student was
+   just placed in, from the coach's list, from the coach's groups, or by the coach's hand are untouched;
+   so is an invitation to a session whose row another entry or the student's own join made. This is a
+   second exception to `notifications.engine-planning` rule 10 (D4), after the same-hour one.
+3. **R4: the coach's list stays first; origin gives no priority inside each list (the owner, 10 Dec
+   2026: "Keep the coach's list first; inside each list, origin gives no priority").** The tier order of
+   `notifications.engine-tiers` rule 5 stands. Inside the coach's list and inside the students' list,
+   candidates rank by the coach's criteria, then `joined_at`, then a stable order (`engine-tiers` rule 8,
+   `planner._order`); whether a row came from a standing entry, a series entry, the coach's "this class"
+   add or the student's own join gives no rank. Nothing to build: it is what runs today, now recorded.
+   R1, R2 and R5 hold as the table above says; nothing else changes.
 
 ### Acceptance criteria
 
@@ -132,16 +153,48 @@ test: `backend/padel_app/tests/test_pad669_waiting_list_owner_rules.py` › `tes
   to both
 - **When** the student says Yes to one and is placed
 - **Then** the entry has no credit left and is closed, the other invitation is closed `credits_spent` with
-  its bubble refreshed, a Yes on it places nothing, and it is not a No for that session
+  its bubble refreshed (state `withdrawn`, `response` `credits_spent`), a Yes on it places nothing, and it
+  is not a No for that session
+- **And** an open invitation of the same student to a third session from the coach's groups, or one by
+  the coach's hand, stays open; and with 2 credits the first Yes closes nothing
 test: `backend/padel_app/tests/test_pad669_waiting_list_owner_rules.py` › `test_the_last_credit_closes_the_other_offers_from_that_entry`
 
-### Open questions (for the owner; a recommended answer each)
-1. **R4 against the engine's tier order:** keep the coach's list ahead of the students' list (R4 holds
-   inside each list), or merge them? Recommended: keep it ahead (option 1A). **Stops: two recorded rulings
-   disagree.**
-2. **R3 on the coach's list:** apply the daily cap to it (not to an invitation by hand)? Recommended: yes.
-3. **15b on the new engine:** build it now, before any entry with credits exists? Recommended: yes, in the
-   engine stream.
+### Waves
+1. NOTIFICATIONS-WAITING-LIST-OWNER-RULES-1 — `invitation_engine/planner.py` (`passes`: the coach's-list
+   tier also reads `postponed`; `coach_invites` unchanged). Backend only.
+2. NOTIFICATIONS-WAITING-LIST-OWNER-RULES-2 — `services/engine_store.py` (`_spend_standing_credit`: on the
+   last credit, close the other open students'-list invitations of the entry's sessions and refresh their
+   bubbles). Backend only; the clients already show the line (PAD-725).
+
+### Decided
+- **The owner, 10 Dec 2026, on the decisions page (relayed by the orchestrator, M-18129 and M-18885),
+  answering this spec's open questions 1-3.**
+  - Card "PAD-669: does the coach's waiting list go before the students' own list?": picked "Keep the
+    coach's list first; inside each list, origin gives no priority" (rule 3).
+  - Card "PAD-669: should the daily invitation cap also hold back the coach's waiting list?", whose context
+    read "Today automatic invitations from the coach's list skip it" and "Also unbuilt on the new engine:
+    when a student's last credit is spent, their other open invitations should close. No entry with
+    credits has ever existed on prod, but the dialog offers credits": picked "Yes: cap the automatic ones,
+    never the coach's invitations by hand; and build the last-credit rule before the first credit entry"
+    (rules 1 and 2).
+- **"Before the first credit entry", the orchestrator's reading (M-18885):** both rules are built now and
+  reach prod before a coach can create an entry with credits; the coach's credits dialog is not blocked
+  meanwhile.
+
+### Open questions
+1. **Does an invitation by the coach's hand count toward the student's daily total?** The owner's words
+   say the cap never holds one back; they do not say whether it counts. Today every invitation the student
+   received from the coach that club day counts (`engine_store._capped_today` has no `manual` filter), so a
+   coach's hand invitation can hold back that student's automatic ones later that day. Options: (a) keep
+   counting it, as today; (b) count only automatic invitations. Engine stream's pick: (a), the cap is about
+   how many invitations a student gets in a day, whoever sends them; nothing to build for it. The lead
+   decides; code follows the answer.
+2. **15b's scope (engine stream's reading, differs from this spec's first draft).** The first draft closed
+   "every other open invitation whose session row was fanned out by that entry". Rule 2 now closes only the
+   ones the students'-list tier sent there, so a coach's-group invitation to the same session stays open:
+   the student would have had it without the entry, and the old engine's 15b withdrew only group-0
+   (waiting-list) invitations (`notifications.waiting-list` rule 15b). The lead confirms.
+
 
 ### Not this spec
 - The student's screens for a full class (PAD-673): `classes.full-class-design`.
