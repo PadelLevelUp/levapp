@@ -539,6 +539,16 @@ def activity():
     return jsonify(items)
 
 
+def _stale_answer(data, user_id, kind, target):
+    """notifications.push-actions rule 2 (PAD-936): None unless the body names a `messageId` that is
+    no longer a live question (then the reply that ends the answer). No `messageId`: today's path."""
+    if data.get("messageId") is None:
+        return None
+    from padel_app.services.push_action_guard import stale_answer
+
+    return stale_answer(data["messageId"], user_id, kind=kind, target=target)
+
+
 @bp.post("/respond")
 @jwt_required()
 def respond():
@@ -546,12 +556,20 @@ def respond():
     user_id = int(get_jwt_identity())
     data = request.get_json() or {}
     if data.get("invitationId") is not None:
+        # notifications.push-actions rule 2 (PAD-936): an answer from a notification names its message.
+        stale = _stale_answer(data, user_id, "notification_invite", {"invitationId": data["invitationId"]})
+        if stale is not None:
+            return jsonify(stale)
         # PAD-918 (invitations NB5): a new-engine invitation, keyed by its id.
         from padel_app.services.engine_entry import respond_to_invitation
 
         return jsonify(respond_to_invitation(int(data["invitationId"]), data.get("action"), user_id))
     if data.get("notificationEventId") is None:
         abort(400, "notificationEventId or invitationId is required")
+    stale = _stale_answer(data, user_id, "notification_invite",
+                          {"notificationEventId": data["notificationEventId"]})
+    if stale is not None:
+        return jsonify(stale)
     notification_event_id = int(data.get("notificationEventId"))
     if notification_event_id < 0:
         # invitations NB6: an App Store build 33-35 answering a new-engine invitation (-invitationId).
@@ -570,6 +588,9 @@ def respond_reminder_endpoint():
     user_id = int(get_jwt_identity())
     data = request.get_json() or {}
     lesson_instance_id = int(data.get("lessonInstanceId"))
+    stale = _stale_answer(data, user_id, "notification_reminder", {"lessonInstanceId": lesson_instance_id})
+    if stale is not None:
+        return jsonify(stale)
     action = data.get("action")  # "yes" | "no"
     result = respond_to_reminder(lesson_instance_id, action, user_id)
     return jsonify(result)
@@ -604,6 +625,9 @@ def respond_waiting_list_endpoint():
     user_id = int(get_jwt_identity())
     data = request.get_json() or {}
     lesson_instance_id = int(data.get("lessonInstanceId"))
+    stale = _stale_answer(data, user_id, "waiting_list_offer", {"lessonInstanceId": lesson_instance_id})
+    if stale is not None:
+        return jsonify(stale)
     action = data.get("action")  # "yes" | "no"
     result = respond_to_waiting_list(lesson_instance_id, action, user_id)
     return jsonify(result)

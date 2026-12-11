@@ -62,7 +62,7 @@ def _chunks(items, size):
 
 def send_expo_push(
     tokens: list[str], title, body, data: dict | None = None, badge: int | None = None,
-    sound: str | None = None, user_id=None,
+    sound: str | None = None, user_id=None, category: str | None = None,
 ) -> bool:
     """Best-effort Expo push send to one or more Expo push tokens.
 
@@ -80,9 +80,12 @@ def send_expo_push(
     push is silent (notifications.notification-sound rule 5).
 
     `user_id` names the recipient on the tickets kept for their receipts (rule 10b).
+
+    `category` ("answer_yes_no") adds `categoryId`, the notification's buttons; omitted when None,
+    so the payload is exactly what it was before PAD-936 (notifications.push-actions rule 4).
     """
     return send_expo_push_outcome(tokens, title, body, data, badge=badge, sound=sound,
-                                  user_id=user_id)[0] == SENT
+                                  user_id=user_id, category=category)[0] == SENT
 
 
 #: The three outcomes a push outbox row can take from one send (PAD-699, architecture review R2).
@@ -91,7 +94,7 @@ SENT, RETRY, SKIP = "sent", "retry", "skip"
 
 def send_expo_push_outcome(
     tokens: list[str], title, body, data: dict | None = None, badge: int | None = None,
-    sound: str | None = None, user_id=None, outbox_id=None,
+    sound: str | None = None, user_id=None, outbox_id=None, category: str | None = None,
 ) -> tuple[str, str | None]:
     """`send_expo_push`, answering `(outcome, detail)` for the push outbox. `sent` as soon as any token
     accepted (a retry never re-sends to a token that accepted); `skip` when there is nothing to send
@@ -127,6 +130,8 @@ def send_expo_push_outcome(
                 # heads-up priority. iOS ignores both; Expo passes them to FCM.
                 "channelId": ANDROID_CHANNEL_ID,
                 "priority": "high",
+                # PAD-936 (notifications.push-actions rule 4): only for a declaring build's token.
+                **({"categoryId": category} if category else {}),
             }
             for token in batch
         ]
@@ -236,8 +241,35 @@ def sound_groups(user_id, rows) -> dict:
     }
 
 
+def delivery_groups(user_id, rows, category=None) -> list[tuple]:
+    """`sound_groups`, each split again by the Yes/No category (notifications.push-actions rule 4,
+    PAD-936): `(sound, category, tokens)` per non-empty group. A push with no `category` (most of
+    them) is grouped by sound alone, exactly as before. Otherwise the category goes only to a token
+    whose build declared `push-actions`, and to none while that capability is switched off; every
+    other token gets the same message without it. Both send paths (in memory and the outbox's
+    drainer) decide here."""
+    groups = sound_groups(user_id, rows)
+    if not category:
+        return [(sound, None, tokens) for sound, tokens in groups.items() if tokens]
+    from padel_app.utils.client_capabilities import PUSH_ACTIONS, switched_off
+
+    if (switched_off().get(PUSH_ACTIONS) or {}).get("off"):
+        return [(sound, None, tokens) for sound, tokens in groups.items() if tokens]
+    capable = {r.token for r in rows if r.push_actions_capable}
+    out = []
+    for sound, tokens in groups.items():
+        with_buttons = [t for t in tokens if t in capable]
+        without = [t for t in tokens if t not in capable]
+        if with_buttons:
+            out.append((sound, category, with_buttons))
+        if without:
+            out.append((sound, None, without))
+    return out
+
+
 def send_expo_push_to_user(
-    user_id, title, body, data: dict | None = None, badge: int | None = None
+    user_id, title, body, data: dict | None = None, badge: int | None = None,
+    category: str | None = None,
 ) -> bool:
     """Look up the user's registered device tokens on the caller and hand the
     HTTP call to the bounded sender (PAD-294; messaging.push-notifications
@@ -261,14 +293,15 @@ def send_expo_push_to_user(
     # PAD-699 (rule 10a): a row in the outbox. The drainer looks the tokens up again when it sends
     # and makes the sound decision below there, so a switch or a device changed meanwhile counts.
     if push_outbox.enabled():
-        return push_outbox.enqueue("expo", user_id, {"title": title, "body": body, "data": data or {},
-                                                     "badge": badge})
+        payload = {"title": title, "body": body, "data": data or {}, "badge": badge}
+        if category:
+            payload["category"] = category  # PAD-936: decided per token when the row is sent
+        return push_outbox.enqueue("expo", user_id, payload)
     from padel_app.utils.push_sender import submit
 
-    groups = sound_groups(user_id, rows)
     sent = False
-    for sound, tokens in groups.items():
-        if tokens:
-            sent = submit(send_expo_push, tokens, title, body, data, badge=badge, sound=sound,
-                          user_id=user_id, label=f"expo push for user {user_id}") or sent
+    for sound, group_category, tokens in delivery_groups(user_id, rows, category):
+        sent = submit(send_expo_push, tokens, title, body, data, badge=badge, sound=sound,
+                      user_id=user_id, category=group_category,
+                      label=f"expo push for user {user_id}") or sent
     return sent

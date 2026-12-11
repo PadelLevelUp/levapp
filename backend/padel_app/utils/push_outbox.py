@@ -219,7 +219,7 @@ def send_row(row: dict) -> tuple[str, str | None]:
     user_id = row["user_id"]
     if row["channel"] == "expo":
         from padel_app.models import DeviceToken
-        from padel_app.utils.expo_push import expo_push_disabled, send_expo_push_outcome, sound_groups
+        from padel_app.utils.expo_push import delivery_groups, expo_push_disabled, send_expo_push_outcome
 
         if expo_push_disabled():
             return SKIP, "expo disabled"
@@ -230,8 +230,9 @@ def send_row(row: dict) -> tuple[str, str | None]:
         outcomes = [
             send_expo_push_outcome(tokens, payload.get("title"), payload.get("body"), payload.get("data"),
                                    badge=payload.get("badge"), sound=sound, user_id=user_id,
-                                   outbox_id=row.get("id"))
-            for sound, tokens in sound_groups(user_id, rows).items() if tokens
+                                   outbox_id=row.get("id"), category=category)
+            # PAD-936: and the Yes/No category per token (notifications.push-actions rule 4).
+            for sound, category, tokens in delivery_groups(user_id, rows, payload.get("category"))
         ]
         return combine(outcomes)
     if row["channel"] == "webpush":
