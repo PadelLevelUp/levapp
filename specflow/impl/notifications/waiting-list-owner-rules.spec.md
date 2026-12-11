@@ -122,11 +122,19 @@ select engine_version, count(*) from notification_configs group by 1;
    `students_list`, `notifications.engine-tiers` rule 5; the tier's place in the coach's order is not
    fixed, so it is read by source, not by number). It is stored `closed_reason` `credits_spent` and
    `closed_at`, is not a No for that session, and no longer counts (`notifications.engine-planning`
-   rule 3), so that session's next run may invite for the place. Its newest bubble gets state
-   `withdrawn` with `response` `credits_spent`: every client, App Store builds 35 to 40 included, shows
-   it as "Já usaste os créditos da lista de espera" / "Your waiting-list credits are used up"
-   (`retiredInviteLabelKey`, PAD-725), with no new copy and no new message. Nothing is sent for it. A Yes
-   on it afterwards places nothing (as any closed invitation). Invitations to the session the student was
+   rule 3), so that session's next run may invite for the place. Nothing is sent for it.
+   - **The student's bubble:** its newest bubble gets a new state `credits_spent`, with `response`
+     `credits_spent`. Today's web and iOS read the state (`engineInviteState`, shared config) and show
+     the existing line "Já usaste os créditos da lista de espera" / "Your waiting-list credits are used
+     up" (`messages.waitingListCreditsSpent`, PAD-725): no new copy. App Store builds 35 and 36 read
+     `response` (`retiredInviteLabelKey`) and show that same line; builds 37 to 40 read the state, do not
+     know it (`CLOSED_LABEL[state] ?? null`) and show the bubble closed, with no buttons and no line: no
+     wrong reason and no crash. State `withdrawn` is not used: it reads "O treinador retirou este
+     convite" on builds 37-40 and today, a wrong reason.
+   - **The coach's class view** (`engine_readers.invitee_outcome`) shows it `withdrawn`, "Convite
+     retirado" / "Invitation withdrawn", true and known to every build.
+   - A Yes on it afterwards places nothing, as for any closed invitation; the route's answer is the one
+     it gives today for a closed invitation, and no build shows buttons on it. Invitations to the session the student was
    just placed in, from the coach's list, from the coach's groups, or by the coach's hand are untouched;
    so is an invitation to a session whose row another entry or the student's own join made. This is a
    second exception to `notifications.engine-planning` rule 10 (D4), after the same-hour one.
@@ -153,18 +161,25 @@ test: `backend/padel_app/tests/test_pad669_waiting_list_owner_rules.py` › `tes
   to both
 - **When** the student says Yes to one and is placed
 - **Then** the entry has no credit left and is closed, the other invitation is closed `credits_spent` with
-  its bubble refreshed (state `withdrawn`, `response` `credits_spent`), a Yes on it places nothing, and it
-  is not a No for that session
+  its bubble refreshed (state `credits_spent`, `response` `credits_spent`), the coach's class view reads it
+  `withdrawn`, a Yes on it places nothing, and it is not a No for that session
 - **And** an open invitation of the same student to a third session from the coach's groups, or one by
   the coach's hand, stays open; and with 2 credits the first Yes closes nothing
 test: `backend/padel_app/tests/test_pad669_waiting_list_owner_rules.py` › `test_the_last_credit_closes_the_other_offers_from_that_entry`
 
+
+#### NOTIFICATIONS-WAITING-LIST-OWNER-RULES-3: The credits-spent bubble reads the existing credits line on web and iOS (rule 2)
+- **Given** a new-engine invitation bubble with state `credits_spent`, `responded` true and `response` `credits_spent`
+- **When** web or iOS reads it (`engineInviteState`, the shared function both shells use)
+- **Then** it has no buttons and its line is `messages.waitingListCreditsSpent`, in pt and en
+test: `frontend/packages/config/src/engine-invite-state.test.ts` › `[NOTIFICATIONS-WAITING-LIST-OWNER-RULES-3] a credits-spent bubble reads the credits line`
 ### Waves
 1. NOTIFICATIONS-WAITING-LIST-OWNER-RULES-1 — `invitation_engine/planner.py` (`passes`: the coach's-list
    tier also reads `postponed`; `coach_invites` unchanged). Backend only.
-2. NOTIFICATIONS-WAITING-LIST-OWNER-RULES-2 — `services/engine_store.py` (`_spend_standing_credit`: on the
-   last credit, close the other open students'-list invitations of the entry's sessions and refresh their
-   bubbles). Backend only; the clients already show the line (PAD-725).
+2. NOTIFICATIONS-WAITING-LIST-OWNER-RULES-2 and -3 — `services/engine_store.py` (`_spend_standing_credit`:
+   on the last credit, close the other open students'-list invitations of the entry's sessions and refresh
+   their bubbles), `services/engine_readers.py` (`invitee_outcome`), and the shared config's
+   `engine-invite-state.ts` (one map entry, both shells) with `@levelup/types`.
 
 ### Decided
 - **The owner, 10 Dec 2026, on the decisions page (relayed by the orchestrator, M-18129 and M-18885),
