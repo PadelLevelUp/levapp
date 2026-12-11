@@ -16,30 +16,25 @@
 # A DIALOG-PRESS-LOST line is a finding to report (README, Known limitations), not noise to ignore.
 # Maestro has no command that dumps the view hierarchy from inside a flow; the screenshot stands in for it (a
 # failing step's --debug-output carries the hierarchy).
+# Shape: a `retry` with a JS flag, not `runFlow when: visible` (that check waits out Maestro's lookup timeout,
+# ~6.5 s per press on Android, when the dialog is already gone: #1204's first run).
 appId: com.padellevelup.app
 ---
-- evalScript: "${output.dpGone = (typeof GONE_ID === 'undefined' || !GONE_ID) ? ACTION_ID : GONE_ID; output.dpT0 = Date.now()}"
-- tapOn:
-    id: "${ACTION_ID}"
-- extendedWaitUntil:
-    notVisible:
-      id: "${output.dpGone}"
-    timeout: 3000
-    optional: true
-- runFlow:
-    when:
-      visible:
-        id: "${output.dpGone}"
+- evalScript: "${output.dpGone = (typeof GONE_ID === 'undefined' || !GONE_ID) ? ACTION_ID : GONE_ID; output.dpT0 = Date.now(); output.dpTry = 0}"
+- retry:
+    maxRetries: 1
     commands:
-      - evalScript: "${console.log('DIALOG-PRESS-LOST ' + ACTION_ID + ' ' + (Date.now() - output.dpT0))}"
-      - takeScreenshot: "dialog-press-lost-${ACTION_ID}"
+      - runFlow:
+          when:
+            true: "${output.dpTry > 0}"
+          commands:
+            - evalScript: "${console.log('DIALOG-PRESS-LOST ' + ACTION_ID + ' ' + (Date.now() - output.dpT0))}"
+            - takeScreenshot: "dialog-press-lost-${ACTION_ID}"
+      - evalScript: "${output.dpTry = output.dpTry + 1}"
       - tapOn:
           id: "${ACTION_ID}"
       - extendedWaitUntil:
           notVisible:
             id: "${output.dpGone}"
           timeout: 3000
-          optional: true
-      - assertNotVisible:
-          id: "${output.dpGone}"
-          label: "DIALOG-PRESS-LOST twice: ${ACTION_ID} still up after a second tap"
+          label: "DIALOG-PRESS-LOST check: ${ACTION_ID} gone within 3 s of the tap (a second failure fails the flow)"

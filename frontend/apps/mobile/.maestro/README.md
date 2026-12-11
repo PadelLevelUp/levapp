@@ -178,6 +178,8 @@ order-dependent. `config.yaml`'s `executionOrder.flowsOrder` pins the order.
   takes a screenshot `dialog-press-lost-<id>` and taps once more, and fails if the second tap does not take.
   **A `DIALOG-PRESS-LOST` line is a finding: report it with its screenshot, do not ignore it.** Not used where
   a flow tests the dialog layer itself: 49 and 52 (B-089 regression and rate) and 34's Cancel (PAD-323 fallback).
+  Not yet in 21 and 115: both were red on Android on main's own run for other causes (11 Dec), so a change to
+  them would put them in the Android "changed" shard; wrap them when they are green there.
 
 - **iOS "Use Strong Password?" sheet (flows 44, 51, 28; 10 Dec 2026).** A field marked as a new
   password (`autoComplete="new-password"`: sign-up's two password fields, recovery's new password)
