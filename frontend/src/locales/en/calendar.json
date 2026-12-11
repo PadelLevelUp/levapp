@@ -416,6 +416,15 @@
       "classStarted": "This class has already started; invitations are closed.",
       "noOpenSpot": "This class has no open spots.",
       "alreadyInvited": "Already holding an open invitation for this class: {{names}}",
+      "acrossSides": {
+        "title": "Invite for the other side?",
+        "body": "These students do not play on the side of the open place. If they say yes, they take that side for this class only.",
+        "line": "{{name}} plays {{side}}; the open place is on the {{open}}.",
+        "left": "left",
+        "right": "right",
+        "confirm": "Invite anyway",
+        "cancel": "Cancel"
+      },
       "refusedNoOpenSpot": "No open place on a side they play: {{names}}",
       "refusedAlreadyInClass": "Already in the class: {{names}}",
       "refusedSameHour": "Already in another class at that time: {{names}}",
