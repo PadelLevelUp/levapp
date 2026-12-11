@@ -148,8 +148,10 @@ onFlowComplete:
       visible:
         id: "eligibility-confirm-proceed"
     commands:
-      - tapOn:
-          id: "eligibility-confirm-proceed"
+      - runFlow:
+          file: ../subflows/press-dialog-action.yaml
+          env:
+            ACTION_ID: "eligibility-confirm-proceed"
 - extendedWaitUntil:
     visible:
       id: "class-edit"

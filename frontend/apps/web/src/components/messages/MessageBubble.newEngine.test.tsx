@@ -209,3 +209,17 @@ describe("PAD-944 wave 5: an old replacement_approval message", () => {
     noCard();
   });
 });
+
+describe("a started invitation says the answer that was given, on web (the orchestrator's word, 11 Dec 2026)", () => {
+  it("[NOTIFICATIONS-INVITATIONS-138] web shows the answer beside the started line, on both copies", () => {
+    const PAST = "2020-01-01T09:00:00Z";
+    renderAll(bubble("s1", { state: "answered", response: "yes", answeredBy: "student", startsAt: PAST }));
+    expect(screen.getByTestId("invite-state-41-started").textContent).toBe("messages.engineInvite.startedYouYes");
+    cleanup();
+    renderAll(bubble("s2", { state: "answered", response: "yes", answeredBy: "student", startsAt: PAST }, true));
+    expect(screen.getByTestId("invite-state-41-started").textContent).toBe("messages.engineInvite.startedYes");
+    cleanup();
+    renderAll(bubble("s3", { state: "open", startsAt: PAST }));
+    expect(screen.getByTestId("invite-state-41-started").textContent).toBe("messages.engineInvite.classStarted");
+  });
+});

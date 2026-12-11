@@ -276,3 +276,25 @@ describe("PAD-944 wave 5: an old replacement_approval message", () => {
     r.root.unmount();
   });
 });
+
+describe("a started invitation says the answer that was given, on iOS (the orchestrator's word, 11 Dec 2026)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("[NOTIFICATIONS-INVITATIONS-138] iOS shows the answer beside the started line, on both copies", async () => {
+    const answeredYes = invite(61, engine(61, { state: "answered", response: "yes", answeredBy: "student", startsAt: EARLIER }));
+    const student = await mount(answeredYes, false);
+    expect(texts(student.byTestId("invite-state-61-started"))).toContain("messages.engineInvite.startedYouYes");
+    student.root.unmount();
+    const coach = await mount(answeredYes, true);
+    expect(texts(coach.byTestId("invite-state-61-started"))).toContain("messages.engineInvite.startedYes");
+    coach.root.unmount();
+    const unanswered = await mount(invite(62, engine(62, { state: "open", startsAt: EARLIER })), false);
+    expect(texts(unanswered.byTestId("invite-state-62-started"))).toContain("messages.engineInvite.classStarted");
+    unanswered.root.unmount();
+  });
+});

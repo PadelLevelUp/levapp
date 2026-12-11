@@ -75,7 +75,17 @@ export function EventDetailSheet({ event, open, onClose, onSaved, onDeleted }: E
     setBlock(null);
     setIsEditing(false);
     setDraft(null);
-    getCalendarBlock(event.originalId).then(setBlock).catch(() => {});
+    // calendar.event-detail rule 31 (PAD-967): a read that answers after the sheet moved to another
+    // block, or closed, is dropped; it never draws the earlier block on this one.
+    let current = true;
+    getCalendarBlock(event.originalId)
+      .then((data) => {
+        if (current) setBlock(data);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
   }, [event]);
 
   if (!event || event.type !== 'block' || !block) return null;

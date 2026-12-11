@@ -148,6 +148,7 @@
       "markUnjustified": "Marcar a falta de {{name}} como injustificada"
     },
     "detail": {
+      "loadFailed": "Não foi possível carregar esta aula.",
       "typePrivate": "Particular",
       "typeAcademy": "Academia",
       "date": "Data",

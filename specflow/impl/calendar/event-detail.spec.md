@@ -456,6 +456,16 @@ approval.**
     and nothing changes. Web and iOS read one shared helper (`showsNoParticipantsLine`,
     `@levelup/config`). Found on the PAD-673 pairs, 10 Dec 2026; numbering self-assigned.
 
+31. **The sheet shows the class that was clicked, and no other** (PAD-967, a coach's report of 8 Dec
+    2026; numbering self-assigned). The web sheet stays mounted while closed. It shows a class's
+    name, day, time, participants and actions only from that class's own detail, never from the
+    detail an earlier opening loaded. While the clicked class loads, the sheet shows no other class.
+    A load that fails shows the failure and offers nothing to act on. A load that answers after the
+    sheet moved to another class or closed is dropped. Every way of closing (X, a click outside, Esc,
+    leaving the page) ends that class's opening. Before (prod until this change): the sheet kept the
+    last class it loaded across a close and drew it until the next class's detail arrived, or for
+    good if that load failed, so an edit, an invitation or a validation could land on the wrong class.
+
 ### Acceptance Criteria
 
 #### CALENDAR-EVENT-DETAIL-1: Sixteen players fit on a laptop, grouped and ordered (rule 22, PAD-659)
@@ -847,6 +857,13 @@ test: `backend/padel_app/tests/test_pad_superseded_push_link.py` › `[CALENDAR-
 - **Then** the header reads 16/16 and the line "Sem participantes" is not shown
 - **And** a class with nobody in it (count 0, empty list) still shows "Sem participantes", for the student and the coach alike
 test: `frontend/packages/config/src/capacity.test.ts` › `[CALENDAR-EVENT-DETAIL-51]`, `frontend/apps/web/src/components/calendar/ClassDetailSheet.studentCount.test.tsx` › `[CALENDAR-EVENT-DETAIL-51]`, `frontend/apps/mobile/src/features/calendar/class-screen-student-count.test.ts` › `[CALENDAR-EVENT-DETAIL-51]`
+
+#### CALENDAR-EVENT-DETAIL-57: The sheet shows the clicked class, never the one opened before (rule 31, PAD-967)
+- **Given** classes A (09:00) and B (11:00) on one day, on web, in Safari (WebKit) and Chrome
+- **When** the coach opens A, closes the sheet by X, a click outside, Esc or the browser's back, and opens B, three times in a row
+- **Then** each time the sheet shows B's title, day and time
+- **And** when B's detail answers 2 s late, the sheet shows nothing of A while B loads
+test: `frontend/apps/web/e2e/schedule-calendar/pad967-sheet-shows-clicked-class.spec.ts` › `[CALENDAR-EVENT-DETAIL-57]`
 
 ### Waves
 1. 45 — the shared helper (`@levelup/config`).
