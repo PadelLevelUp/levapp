@@ -372,33 +372,42 @@ test.describe("PAD-236: chat-born asks reach the student's queue", () => {
     const named = (name: string) => roster.find((p) => p.name === name)!;
     const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
     const offerClass = `E2E PAD-236 Offer ${Date.now()}`;
-    const add = await request.post(`${API_ROOT}/app/add_class`, {
-      headers: coachAuth,
-      data: { name: offerClass, classType: "academy", maxPlayers: 2, levelId: named("E2E Student Two").levelId, date: day,
-              startTime: "17:00", endTime: "18:00", playerIds: [named("E2E Student Two").playerId], isRecurring: false,
-              notificationsEnabled: true },
-    });
-    expect(add.ok(), `add_class: ${add.status()}`).toBeTruthy();
-    const made = await add.json();
-    const ref = { model: made.model ?? "Lesson", originalId: made.originalId, date: day };
-    const notify = await request.post(`${API_ROOT}/app/notify/manual`, {
-      headers: coachAuth, data: { ...ref, playerIds: [named("Filler Player 16").playerId, named("E2E Student").playerId] },
-    });
-    expect((await notify.json()).sent, "both invited").toBe(2);
-    const detail = await (await request.post(
-      `${API_ROOT}/app/class_instance?model=${ref.model}&id=${ref.originalId}&date=${day}`, { headers: coachAuth })).json();
-    const invitations = detail.invitations as Array<{ id: number; invitationId: number; playerId: string }>;
-    const winner = invitations.find((i) => i.playerId === String(named("Filler Player 16").playerId))!;
-    const mine = invitations.find((i) => i.playerId === String(named("E2E Student").playerId))!;
-    expect((await request.post(`${API_ROOT}/app/notify/coach_respond`, {
-      headers: coachAuth, data: { invitationId: winner.invitationId, action: "yes" } })).ok()).toBeTruthy();
-    const late = await request.post(`${API_ROOT}/app/notify/respond`, {
-      headers: studentAuth, data: { invitationId: mine.invitationId, action: "yes" } });
-    expect((await late.json()).action, "the late yes into a full class").toBe("sorry");
-    engineTick();
-
+    // The seed's academy class (e2e-student, this coach) is on next Monday, so on a Wednesday `day` is the
+    // student's second class with this coach that day and the coach's same-day restriction (on in the
+    // seed, new engine) refuses the Yes to the waiting-list offer. Not under test here: pinned off, and the
+    // whole restrictions object put back in `finally` (as pad358 and semi-auto-approval do).
+    const savedRestrictions = ((await (await request.get(`${API_ROOT}/app/notify/config`, { headers: coachAuth })).json())
+      .restrictions ?? {}) as Record<string, unknown>;
+    const pinned = await request.post(`${API_ROOT}/app/notify/config`, {
+      headers: coachAuth, data: { restrictions: { ...savedRestrictions, noSameDayClass: { enabled: false } } } });
+    expect(pinned.ok()).toBeTruthy();
     const entriesBefore = await cleanupRowIds(request, coachAuth, "waitinglistentry");
     try {
+      const add = await request.post(`${API_ROOT}/app/add_class`, {
+        headers: coachAuth,
+        data: { name: offerClass, classType: "academy", maxPlayers: 2, levelId: named("E2E Student Two").levelId, date: day,
+                startTime: "17:00", endTime: "18:00", playerIds: [named("E2E Student Two").playerId], isRecurring: false,
+                notificationsEnabled: true },
+      });
+      expect(add.ok(), `add_class: ${add.status()}`).toBeTruthy();
+      const made = await add.json();
+      const ref = { model: made.model ?? "Lesson", originalId: made.originalId, date: day };
+      const notify = await request.post(`${API_ROOT}/app/notify/manual`, {
+        headers: coachAuth, data: { ...ref, playerIds: [named("Filler Player 16").playerId, named("E2E Student").playerId] },
+      });
+      expect((await notify.json()).sent, "both invited").toBe(2);
+      const detail = await (await request.post(
+        `${API_ROOT}/app/class_instance?model=${ref.model}&id=${ref.originalId}&date=${day}`, { headers: coachAuth })).json();
+      const invitations = detail.invitations as Array<{ id: number; invitationId: number; playerId: string }>;
+      const winner = invitations.find((i) => i.playerId === String(named("Filler Player 16").playerId))!;
+      const mine = invitations.find((i) => i.playerId === String(named("E2E Student").playerId))!;
+      expect((await request.post(`${API_ROOT}/app/notify/coach_respond`, {
+        headers: coachAuth, data: { invitationId: winner.invitationId, action: "yes" } })).ok()).toBeTruthy();
+      const late = await request.post(`${API_ROOT}/app/notify/respond`, {
+        headers: studentAuth, data: { invitationId: mine.invitationId, action: "yes" } });
+      expect((await late.json()).action, "the late yes into a full class").toBe("sorry");
+      engineTick();
+
       await page.setViewportSize({ width: 1280, height: 900 });
       await loginAsStudent(page);
       await loadDashboard(page);
@@ -429,6 +438,7 @@ test.describe("PAD-236: chat-born asks reach the student's queue", () => {
     } finally {
       await deleteNewCleanupRows(request, coachAuth, "waitinglistentry", entriesBefore);
       await removeClassesOnDay(request, coachAuth, day, (e: { title: string }) => e.title === offerClass);
+      await request.post(`${API_ROOT}/app/notify/config`, { headers: coachAuth, data: { restrictions: savedRestrictions } });
     }
   });
 

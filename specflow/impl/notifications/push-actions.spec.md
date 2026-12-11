@@ -14,10 +14,13 @@ invitation, a waiting-list offer) from the push notification itself, on the lock
 notification list, with the same result as answering in the conversation (PAD-936, reported by a coach via
 Discord, 2026). Coaches and students alike; web push too, where the browser shows buttons.
 
-**This spec stops for review.** What is certain is in Rules 1–7 and the criteria. The ticket asks for
-"without opening the app"; on iOS that is not reliable with the app's current toolkit (Today, "iOS"), so
-whether a button answers in the background or opens the app and answers there is open question 1, per
-platform. Nothing is built until the owner answers.
+The ticket asks for "without opening the app"; on iOS that is not reliable with the app's current toolkit
+(Today, "iOS"), so whether a button answers in the background or opens the app and answers there was open
+question 1. **The owner answered it on 10 Dec 2026 at 19:03 UTC, through the orchestrator: "Build the first
+version: the button opens the app and answers at once"** (rule 9). The first version is the four student
+kinds (rule 13), on iPhone, Android and the web (open question 6, answered 19:15 UTC); the app part
+(rules 9–11) is built after the Expo 58 store build merges, on the orchestrator's word, and the web part
+(rule 12) in the same wave after it.
 
 ### Rules
 1. **Only messages that have answer buttons today, with the same answers.** No new message kind and no new
@@ -49,6 +52,63 @@ platform. Nothing is built until the owner answers.
 7. **The answer is the person's.** It records `by: student` (or the coach's, for a coach's kind) exactly as
    the bubble's answer does (`notifications.engine-answers` rule 13); nothing marks it as from a
    notification except the server log line.
+8. **One notification per student and class date on the device** (PAD-774's replace part, moved here by
+   the owner on 10 Dec 2026, 18:56-18:58 UTC, through the orchestrator: "Close PAD-774 as solved by the new
+   engine; do the replace part inside PAD-936"). Every invitation push (a new-engine invitation, its
+   reopen from the waiting list or by the coach's hand, and its waiting-list invitation) carries a replace
+   key built from the class date (`lesson_instance_id`) only, nothing about the student: Expo `collapseId`
+   and `tag`, and the web push `tag` with `renotify: true`, so the newer push replaces the earlier one in
+   the notification list and still alerts. Reminders and every other kind carry no key, and their payloads
+   stay byte for byte what they are today. The newest bubble stays the one with live buttons
+   (`notifications.engine-store` rule 8). Replacement on Android and iOS is from Expo's documentation
+   (`collapseId` replaces on iOS and only coalesces in transit on Android; `tag` replaces on Android), read
+   10 Dec 2026, not tried on a device: proved on one iPhone and one Android phone before it merges (ticket 7).
+   Analysis, counts and the options the owner chose from: `notifications.repeat-invitation` (PAD-774 spec
+   branch, not on staging).
+9. **A button opens the app and answers at once, on every platform** (the owner, 10 Dec 2026, 19:03 UTC,
+   open question 1: "Build the first version: the button opens the app and answers at once"). No answer
+   is posted in the background, from a killed app or from the service worker; no signed answer token is
+   made (open question 3 is not needed). The person's own session, in the app or the page that opens,
+   posts the answer, so the answer routes stay as they are: `@jwt_required()` and the caller must be the
+   question's person; a phone signed in as someone else gets the route's 403 and nothing changes. The
+   app or page then shows the conversation on that message with the bubble's own result line, exactly as
+   after a tap on the bubble's button (rule 1). A tap on the notification's body is unchanged (rule 5).
+10. **iOS and Android: the build registers the category before it reads any notification response.** At
+    every launch, before `getLastNotificationResponseAsync` and before the response listener is added, the
+    app registers one category, `answer_yes_no` (the id #1135's server sends as `categoryId`,
+    `push_action_guard.ANSWER_YES_NO`), with two actions, identifiers `yes` and `no`, both
+    `opensAppToForeground: true`, titled with the bubble's own Yes and No labels in the app's language; it
+    registers it again when the person changes the app's language. The build declares `push-actions` in
+    `X-LevApp-Capabilities` only once it does both (rule 4): a build that declares it and lacks the
+    category shows buttons that do nothing.
+11. **The app posts the answer once, from the response, then shows it.** For a response whose
+    `actionIdentifier` is `yes` or `no`, the app reads `messageId` and `conversationId` from the push's
+    `data`, loads that message, and answers it through the same client call the bubble's button makes for
+    that kind (`@levelup/api` `notificationEngine`), adding `messageId` (rule 2). It posts before it draws
+    the conversation, while the conversation shows the bubble as answering. Each response is handled at most
+    once across relaunches: the handled notification identifiers are kept on the device (not in memory, as
+    `push-tap-queue.ts` does today), so a cold start that replays the same response posts nothing (rule 3).
+    A stale reply (`action: "stale"`, #1135) shows the message as it stands, with no error. A failed post (no
+    network, a 5xx) leaves the bubble's buttons live and shows the bubble's own error line; nothing is
+    retried by itself. A response that arrives while the person is signed out opens the sign-in screen and
+    is dropped: nothing is posted after a later sign-in, which may be someone else's.
+12. **Web push says what its buttons do.** For a message of rule 13's kinds, the web payload carries the
+    message id and two `actions`, `yes` and `no`, titled by the server in the person's language (the
+    service worker has no translations), and the service worker shows them where the browser can (Chrome,
+    Edge, Firefox 152+; Safari shows today's notification, Today). A click on `yes` or `no` does what a
+    phone's button does (rule 9): the worker focuses an open app window, or opens one, on that conversation,
+    and hands the page `{messageId, action}` by `postMessage`; a window it opens asks the worker for the
+    pending action once it has loaded. The page then answers as in rule 11, through the same client call,
+    with its own session. The answer is never put in the window's address (rule 6), and the worker posts
+    nothing itself (it has no session, Today). A click on the body is unchanged (rule 5).
+13. **First version: the four student kinds** (open question 2's recommended option (a), in the
+    orchestrator's words relaying the owner's approval on 10 Dec 2026 at 19:05 UTC, "students' four kinds
+    first"; not the owner's own words, so question 2 stays open for the coach kinds): the attendance
+    request (`notification_reminder`),
+    the invitation (`notification_invite`, new engine and old), and the waiting-list offer
+    (`waiting_list_offer`).
+    Only an unanswered message of these kinds gets the category or web actions (`push_category`, #1135).
+    The coach's kinds stay a later ticket (5); until then their pushes are today's.
 
 ### Not this spec
 - No new answer buttons in the conversation and no new message kind; "class swap requests", named in the
@@ -197,6 +257,63 @@ test: `backend/padel_app/tests/test_pad936_push_actions.py` › `test_category_o
 - **Then** opening it never posts an answer
 test: `frontend/apps/web/src/test/service-worker-push-actions.test.ts` › `[NOTIFICATIONS-PUSH-ACTIONS-5] a url never answers`
 
+#### NOTIFICATIONS-PUSH-ACTIONS-6: Invitation pushes for one class date share one replace key (rule 8)
+- **Given** a new-engine invitation to a class date, then the same invitation reopened from the waiting list,
+  and then reopened by the coach's hand
+- **When** each push is built
+- **Then** they all carry the same `collapseId` and `tag`, derived from the class date only, and a push for
+  another class date carries a different one
+
+#### NOTIFICATIONS-PUSH-ACTIONS-7: Other pushes carry no replace key (rule 8)
+- **Given** a class reminder, a chat message and a request alert to the same student
+- **When** their pushes are built
+- **Then** none carries `collapseId` or `tag`, and each payload is byte for byte what it is today
+
+#### NOTIFICATIONS-PUSH-ACTIONS-8: Web push replaces the earlier notification and still alerts (rule 8)
+- **Given** a web push payload with a `tag`
+- **When** the service worker shows it
+- **Then** `showNotification` gets that `tag` and `renotify: true`; a payload without one gets neither
+
+#### NOTIFICATIONS-PUSH-ACTIONS-9: The category is registered before any response is read (rule 10)
+- **Given** the app launching, cold, from a tap on a notification's Yes
+- **When** its push setup runs
+- **Then** `answer_yes_no` is registered with the actions `yes` and `no`, both opening the app, titled with the bubble's Yes and No in the app's language, before the last notification response is read or the response listener is added
+- **And** changing the app's language registers it again with the new titles
+- **And** the build sends `push-actions` in `X-LevApp-Capabilities` only when it registers the category
+test: `frontend/apps/mobile/src/lib/push/push-categories.test.ts` › `[NOTIFICATIONS-PUSH-ACTIONS-9] the category is registered before any response is read`
+
+#### NOTIFICATIONS-PUSH-ACTIONS-10: A phone button opens the app, answers at once and shows the result (rules 9, 11)
+- **Given** an unanswered message of each of rule 13's kinds, and its notification
+- **When** the person taps Yes (or No) on the notification, with the app killed, in the background or open
+- **Then** the app posts the answer once, through the bubble's own call for that kind with `messageId` added, and shows the conversation on that message with the bubble's result line
+- **And** a tap on the notification's body opens the conversation and posts nothing
+test: `frontend/apps/mobile/src/lib/push/push-actions.test.ts` › `[NOTIFICATIONS-PUSH-ACTIONS-10] a button answers once and shows the result`
+
+#### NOTIFICATIONS-PUSH-ACTIONS-11: A stale, failed or signed-out answer changes nothing by itself (rule 11)
+- **Given** a notification Yes for a message already answered in the app; then one with no network; then one while signed out
+- **When** each response is handled
+- **Then** the stale one shows the message as it stands with no error; the failed one leaves the bubble's buttons live with the bubble's error line and is not retried; the signed-out one opens sign-in and posts nothing, then or after signing in
+test: `frontend/apps/mobile/src/lib/push/push-actions.test.ts` › `[NOTIFICATIONS-PUSH-ACTIONS-11] a stale, failed or signed-out answer changes nothing by itself`
+
+#### NOTIFICATIONS-PUSH-ACTIONS-12: A web button focuses or opens the app, which answers (rule 12)
+- **Given** a web push for an unanswered message of rule 13's kinds, with `actions` `yes` and `no` and the message id
+- **When** the person clicks Yes, with the app open in a tab, and again with no tab open
+- **Then** the worker focuses that tab (or opens one) on the conversation and hands it `{messageId, action}`; the page posts the answer once with its session, through the bubble's call, and shows the result
+- **And** the worker makes no request itself, the window's address carries no answer, and a click on the body only opens the conversation
+test: `frontend/apps/web/src/test/service-worker-push-actions.test.ts` › `[NOTIFICATIONS-PUSH-ACTIONS-12] a button focuses or opens the app, which answers`
+
+#### NOTIFICATIONS-PUSH-ACTIONS-13: Only the first version's kinds get buttons (rule 13)
+- **Given** a declaring build's token and a web subscription, and one unanswered message of each kind with buttons in the app
+- **When** their pushes are built
+- **Then** the attendance request, both engines' invitation and the waiting-list offer carry the category (and web `actions`); the coach's approval, a class request and a join request carry neither, and their payloads are today's
+test: `backend/padel_app/tests/test_pad936_push_actions.py` › `test_only_the_first_versions_kinds_get_buttons`
+
+#### NOTIFICATIONS-PUSH-ACTIONS-14: The newer invitation still fills the place (rule 8)
+- **Given** the reopened invitation of criterion 6
+- **When** the student answers Yes on the newest bubble, or on its notification
+- **Then** they are placed, the earlier bubbles keep "reopened" with no buttons, and no answer, offer or credit differs from the same flow without a replace key
+test: `backend/padel_app/tests/test_pad936_push_actions.py` › `test_the_newer_invitation_still_fills_the_place`
+
 ### Waves
 Written after review; the proposed tickets are below.
 
@@ -204,30 +321,39 @@ Written after review; the proposed tickets are below.
 Not filed: nothing is posted to Linear by a session. In order; each is buildable and shippable alone.
 
 1. **Device spike (Android and iOS), no merge.** Register one category in a development build and
-   measure, on a real iPhone and a real Android phone, with the app in the foreground, in the background
-   and killed: whether the buttons show, and whether an answer reaches the server. Settles open question 1
-   with numbers. Needs the simulator/xcodebuild slots and an Android device; no store build.
+   check, on a real iPhone and a real Android phone, with the app in the foreground, in the background
+   and killed: whether the buttons show, whether a button opens the app with the response (rule 9), and
+   what a locked phone asks first. Open question 1 is answered, so this now checks rule 9's path, not a
+   choice. Needs the simulator/xcodebuild slots and an Android device; no store build.
 2. **Server: the stale-answer guard and the capability (rules 2, 4; criteria 2, 4).** `messageId` accepted
    on the four student answer routes, `push-actions` in the capability registry and on the device token
    (migration), the category in `_push_message`'s payload for declaring tokens. Ships alone; old builds
    unaffected. No store build.
-3. **iOS and Android: categories and the answer (criteria 1, 3).** Register the categories at launch,
-   answer from the response, persist the de-duplication, declare `push-actions`. JavaScript only, so it can
-   reach installed apps of the same version by an update. Recommended to ship in the expo-58 store build
-   (Android's lost-buttons fix is in SDK 58).
-4. **Web push (rule 4's web half, criterion 5).** `actions` and the message id in the web payload, the
-   service worker's `notificationclick` handling `event.action`. Chrome, Edge and Firefox 152+; Safari keeps
-   today's notification.
+3. **iOS and Android: categories and the answer (rules 9–11; criteria 1, 3, 9–11).** Register
+   `answer_yes_no` at launch, answer from the response with the app open, persist the de-duplication,
+   declare `push-actions`. JavaScript only, so it can reach installed apps of the same version by an
+   update. Built after the expo-58 store build merges, on the orchestrator's word (Android's lost-buttons
+   fix is in SDK 58).
+4. **Web push (rules 4, 12; criteria 5, 12).** `actions` (titled by the server) and the message id in the
+   web payload; the service worker's `notificationclick` handing `event.action` to the page it focuses or
+   opens; the page answering. Chrome, Edge and Firefox 152+; Safari keeps today's notification. The page and
+   the worker ship in one deploy. In the first version, in the same wave after ticket 3 (open question 6).
 5. **Coach kinds (if open question 2 says so).** Approval "Sim, agora mesmo" / "Ignorar", class request
    accept/decline. Each after its own read of what a one-tap answer must skip.
-6. **Background answers (if open question 1 chooses them).** The signed answer token (open question 3) on
-   the server and the clients; Android's headless task; on iOS only with a native extension, as its own
-   spec.
+6. **Background answers: not in the first version** (open question 1, answered (b)). Only if the owner
+   later asks for one: the signed answer token (open question 3), Android's headless task, and on iOS a
+   native extension, as its own spec.
+7. **One notification per class date (rule 8; criteria 6-8).** The replace key in the server payload
+   (`utils/expo_push.py`, `utils/push_notifications.py`) and the web `tag`/`renotify` in `sw.js`. Small,
+   independent of the buttons. It touches the same send path as ticket 2 (#1135, `categoryId`): whichever
+   lands second rebases. Proved on one iPhone and one Android phone before it merges.
 
 ### Open questions
 Each with the recommended answer; the owner decides.
 
-1. **Answer in the background, or open the app and answer there?** Per platform:
+1. **Answered (10 Dec 2026, 19:03 UTC, the owner through the orchestrator): "Build the first version: the
+   button opens the app and answers at once"**: option (b) on iOS, Android and the web (rule 9). The
+   options as they were put:
    - **iOS.** (a) background (`opensAppToForeground: false`): works while the app is in memory, does
      nothing once iOS has killed it, and on a locked phone cannot read the session (`WHEN_UNLOCKED`) unless
      the action requires unlocking or a signed token is used; (b) the button opens the app, which posts the
@@ -247,21 +373,25 @@ Each with the recommended answer; the owner decides.
    as ticket 5.** The ticket says both roles; coach kinds are not dropped, only later, because the approval
    card lets the coach remove students before saying yes, which a button cannot. "Propor outra hora" and
    the join request's `confirm` always open the app.
-3. **How a background answer is authenticated** (only if question 1 chooses a background answer
-   anywhere). (a) the stored session: no new secret, but unreadable on a locked iPhone and absent in a
+3. **How a background answer is authenticated.** Not needed while question 1 stays (b): the app's own
+   session answers (rule 9). Kept for a later background answer. (a) the stored session: no new secret, but unreadable on a locked iPhone and absent in a
    service worker; (b) a per-notification signed token in the push's data: answers only that one message,
    for that person, until the class starts, and nothing else; it crosses Expo, APNs/FCM and the browser's
    push service (web push is encrypted end to end, native payloads are not) and sits on the lock screen's
    notification; (c) open the app (question 1 (b)): no new authentication. **Recommended: (c) now; (b) if
    a background answer is chosen**, with the scope above and refused after logout.
-4. **May a locked phone answer?** iOS can require unlocking for an action (`isAuthenticationRequired`, iOS
-   only); Android cannot through Expo. **Recommended: no unlock required** for Yes/No to one's own class:
-   the notification already shows the question on the lock screen, and the answer can be changed in the
-   app.
-5. **Does answering from the notification mark the message read?** **Recommended: yes**, as opening the
-   conversation does; under question 1 (b) it happens by itself.
-6. **Web push in the first cut?** Chrome, Edge and Firefox (152+) show buttons, two at most in Chrome and
-   Edge; Safari (Mac and iPhone) does not. **Recommended: in, as ticket 4, after the phones.** It is small,
-   Yes/No fits two buttons, and Safari users keep today's notification.
+4. **May a locked phone answer?** Under question 1 (b) the button opens the app, and opening an app from
+   the lock screen asks for the unlock first on both phones (inferred from how an action that opens the app
+   works; seen in ticket 1). So nothing is left to decide for the first version; the earlier recommendation
+   (no unlock for a background answer) applies only to ticket 6.
+5. **Does answering from the notification mark the message read?** Settled by question 1 (b): the
+   conversation opens on the message, which marks it read as today.
+6. **Answered (10 Dec 2026, 19:15 UTC, relayed by the orchestrator): web push is in the first version.**
+   The card the owner said yes to read that the first version is "on iPhone, Android and web" and "Web:
+   buttons show on Chrome and Edge only". So ticket 4 is built in the same wave, after the phone part
+   (ticket 3). The card's browser list predates the Firefox read in Today (Firefox 152+ shows buttons
+   too); rule 12 shows them wherever the browser can, which the card's "only" does not forbid.
+   The question as it was put: Chrome, Edge and Firefox (152+) show buttons, two at most in Chrome and
+   Edge; Safari (Mac and iPhone) does not. Recommended: in, as ticket 4, after the phones.
 7. **Another stream (ios-build-40) lists PAD-936 in its lane.** Recommended: this spec is the reference;
    that stream ships ticket 3 in its store build if it is ready, and does not start its own design.
