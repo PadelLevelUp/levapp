@@ -100,30 +100,6 @@ def test_a_series_with_no_end_or_a_far_end_is_capped_at_twelve_months(app, monke
             assert _end_on(entry) == cap
 
 
-def test_a_yes_on_an_unlimited_entry_spends_nothing_that_closes_it(app, monkeypatch):
-    from types import SimpleNamespace
-
-    from padel_app.models.standing_waiting_list_entry import StandingWaitingListEntry
-    from padel_app.services.notification_service import _settle_waiting_list_entry
-
-    _quiet(monkeypatch)
-    ids = _setup(app)
-    series = _series(app, ids, weeks_to_end=6)
-    carla = _student(app, ids, "carla")
-    second = _materialize(app, series, 7)
-    with app.app_context():
-        entry_id = _add(ids["coach_id"], series["instance_id"], carla, scope="series")["standingEntryId"]
-        # Rule 15's settle, as the accept's commit runs it: a group-0 yes on this class's spot.
-        for inst in (series["instance_id"], second):
-            _settle_waiting_list_entry(
-                SimpleNamespace(lesson_instance_id=inst, player_id=carla, round_number=0), "yes"
-            )
-            db.session.commit()
-        entry = db.session.get(StandingWaitingListEntry, entry_id)
-        assert entry.credits_used == 2 and entry.credits_total is None
-        assert entry.is_active, "no credit limit: the entry never closes on a yes"
-
-
 def test_adding_the_whole_series_repoints_the_classs_existing_row(app, monkeypatch):
     _quiet(monkeypatch)
     ids = _setup(app)

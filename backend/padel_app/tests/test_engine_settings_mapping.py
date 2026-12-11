@@ -405,7 +405,8 @@ def _coach_on_second(app):
     coach = Coach(user_id=user.id)
     db.session.add(coach)
     db.session.flush()
-    db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True))
+    db.session.add(NotificationConfig(engine_version="old", coach_id=coach.id,  # the old coach this test compares
+                                      auto_notify_enabled=True))
     db.session.commit()
     return coach.id, None
 

@@ -98,6 +98,9 @@ def _seed(app, *, levels=("4", "5", "5-"), eligibility_rules=None, max_players=4
         )
         db.session.add(config)
         db.session.commit()
+        from padel_app.tests.seed_helpers import _on_engine
+
+        _on_engine(instance, coach.id)        # PAD-944 wave 3b: the class is the engine's, as every prod class is
 
         return {
             "coach_id": coach.id,
@@ -331,57 +334,6 @@ def test_unset_bar_is_never_defaulted_to_a_rule_set(app):
 # ---------------------------------------------------------------------------
 # eligibility.enforcement — invitations
 # ---------------------------------------------------------------------------
-
-@pytest.mark.criterion("ELIGIBILITY-ENFORCEMENT-7")
-def test_widest_wave_stops_at_the_bar(app):
-    """eligibility.enforcement rule 1 / AC "The widest wave stops at the bar".
-
-    The widest invitation group has NO rules of its own (`DEFAULT_INVITATION_GROUPS`
-    entry 3), i.e. "everyone". With a bar set it must mean "everyone eligible".
-    """
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.models.notification_config import NotificationConfig
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.notification_service import _get_eligible_students_for_group
-
-    ids = _seed(app, eligibility_rules=[
-        {"attribute": "level", "operation": "within_n_of_class", "value": 1}
-    ])
-    with app.app_context():
-        instance = LessonInstance.query.get(ids["instance_id"])
-        near = _add_student(ids["coach_id"], "near", ids["level_ids"]["5-"])
-        exact = _add_student(ids["coach_id"], "exact", ids["level_ids"]["5"])
-        db.session.commit()
-
-        # Add a 4th level far below so it is 2 ladder steps from the class.
-        from padel_app.models.coach_levels import CoachLevel
-        far_level = CoachLevel(coach_id=ids["coach_id"], label="6", code="6", display_order=4)
-        db.session.add(far_level)
-        db.session.flush()
-        far = _add_student(ids["coach_id"], "far", far_level.id)
-
-        vacancy = Vacancy(
-            lesson_instance_id=instance.id, coach_id=ids["coach_id"],
-            status="open", level_id=ids["level_ids"]["5"],
-        )
-        db.session.add(vacancy)
-        db.session.commit()
-
-        config = NotificationConfig.query.filter_by(coach_id=ids["coach_id"]).first()
-        instance = LessonInstance.query.get(ids["instance_id"])
-        vacancy = Vacancy.query.filter_by(lesson_instance_id=instance.id).first()
-
-        # Group 3 = the widest ("Open to all") in DEFAULT_INVITATION_GROUPS.
-        result = _get_eligible_students_for_group(
-            vacancy, instance, ids["coach_id"], config, 3)
-        invited = {cp.player_id for cp in result}
-
-        assert near in invited and exact in invited
-        assert far not in invited, (
-            "the widest wave invited a student below the bar — eligibility is "
-            "not being applied before the wave criteria"
-        )
-
 
 # ---------------------------------------------------------------------------
 # eligibility.enforcement — waiting list (PAD-122)

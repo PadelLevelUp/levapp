@@ -51,6 +51,9 @@ def _instance(app, ids, *, days, title):
         db.session.flush()
         db.session.add(Association_CoachLessonInstance(coach_id=ids["coach_id"], lesson_instance_id=inst.id))
         db.session.commit()
+        from padel_app.tests.seed_helpers import _on_engine
+
+        _on_engine(inst, ids["coach_id"])     # PAD-944 wave 3b: the engine's class, as every prod class is
         return inst.id
 
 

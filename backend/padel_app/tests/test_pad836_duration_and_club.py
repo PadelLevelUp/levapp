@@ -66,11 +66,20 @@ def _seed(app, *, language="pt", minutes=(60,)):
 
 
 def _invite(app, ids, instance_id):
-    from padel_app.services.notification_service import send_manual_notifications
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.services.engine_entry import coach_invites
+    from padel_app.tests.seed_helpers import _on_engine
 
     with app.app_context():
+        # PAD-944 3b: on the engine
+        from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
+        if not Association_CoachPlayer.query.filter_by(coach_id=ids["coach_id"], player_id=ids["student_id"]).first():
+            db.session.add(Association_CoachPlayer(coach_id=ids["coach_id"], player_id=ids["student_id"]))
+            db.session.commit()
+        inst = db.session.get(LessonInstance, instance_id)
+        _on_engine(inst, ids["coach_id"])
         with patch(PATCHES[0]), patch(PATCHES[1]):
-            send_manual_notifications(instance_id, [ids["student_id"]], ids["coach_id"])
+            coach_invites(inst, [ids["student_id"]], datetime(2027, 3, 1, 12, 0))
     return _texts(app, "notification_invite")[-1]
 
 

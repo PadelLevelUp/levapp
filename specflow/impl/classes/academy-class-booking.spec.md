@@ -72,6 +72,11 @@ point that composes them (PAD-358).
    student is invited first (PAD-446) — this rule adds an entry, it never enrols anyone.
    A private class's waiting list also needs the private-lesson confirmation
    (`classes.join-requests` rule 22).
+   **Replaced in part (the owner, 10 Dec 2026): "Keep the engine's behaviour and retire the old refusal".** The
+   check "that the class is full" and its `409 has_spots` refusal are retired: a student may join the waiting list
+   of a class that still has room, as the engine's students' list takes them (`notifications.waiting-list`, every
+   class being a new-engine session since 24-25 Nov 2026): the server no longer refuses the join when the
+   class has room (Decided below).
 7. **Each class shows what the student already did**: their latest join request for it (and its
    status) and whether they are on its waiting list. A class they have a pending request for, or are
    on the waiting list of, shows that status instead of the action. **Every place the list reports,
@@ -109,15 +114,12 @@ point that composes them (PAD-358).
    - `POST /api/app/class-waiting-list` `{model, originalId, date}` → `201 {lessonInstanceId,
      onWaitingList: true, side}`, `side` being the side the entry was stored with, or null
      (PAD-672), or `200` with the same body when the entry was already active. Refusals
-     are `409` with a `code`: `already_enrolled`, `class_closed`, `not_visible`, `ineligible`,
-     `has_spots` (the class has room: request it instead) — except for a student whose invitation to
-     that class the engine withdrew for side balance, who may join while it has places
-     (`notifications.invitations` rule 2d, PAD-581).
+     are `409` with a `code`: `already_enrolled`, `class_closed`, `not_visible`, `ineligible`.
+     (`has_spots`, "the class has room: request it instead", is retired: the owner, 10 Dec 2026, rule 6.)
      **PAD-672 slice 1 (numbering unconfirmed):** the body may carry `side` (`left`|`right`|`both`),
      stored on the entry (`waiting_list_entries.side`). With a side and the `join-side` capability
-     (`classes.join-requests` rule 20), `has_spots` refuses only when an open spot **of that side**
-     exists (a spot of the side, `both` or none; any spot for `both`); "not full, but no spot of my
-     side" is the reason to be on the list. Without the capability the join is as before (no side
+     (`classes.join-requests` rule 20), the side is stored with the entry (the side-based `has_spots`
+     refusal is retired with `has_spots`, rule 6). Without the capability the join is as before (no side
      check; `side` stored as the profile side or `null`). The answer echoes the stored `side`. The standing list's
      `POST /api/app/notify/standing_waiting_list` takes `side` the same way, chosen per entry (Q4),
      and the entries it fans out carry it. `POST /api/app/class-waiting-list` also takes
@@ -207,10 +209,10 @@ point that composes them (PAD-358).
 - **When** they join again
 - **Then** the response is 200 and there is still exactly one entry
 
-#### CLASSES-ACADEMY-CLASS-BOOKING-7: The waiting list is only for a full class
-- **Given** an open class
-- **When** the student tries to join its waiting list
-- **Then** the response is 409 `has_spots` and no entry is written
+#### CLASSES-ACADEMY-CLASS-BOOKING-7: A class with room takes a waiting-list join (rule 6, the owner, 10 Dec 2026)
+- **Given** an open class, for an old client and for a capable client whose own side has a spot
+- **When** the student joins its waiting list
+- **Then** the response is 201 with `onWaitingList: true` and one active entry is written; no `409 has_spots`
 
 #### CLASSES-ACADEMY-CLASS-BOOKING-8: Leaving the waiting list
 - **Given** a student on a class's waiting list through this step
@@ -262,7 +264,7 @@ test: `backend/padel_app/tests/test_pad358_academy_classes.py` › `test_the_coa
 - **When** the student GETs `/api/app/academy-classes?coachId=<id>`
 - **Then** the answer is 200 with the window, `openSpotsVisible`, the classes with their state, spots left, own request and waiting-list flag, and the student's profile side; without `coachId` it is 400, and for a caller who is not a student 403
 - **And** a join request with a note is created with it, and a note over 500 characters answers 400
-- **And** joining the full class's waiting list answers 201, joining again 200, and joining the open class 409 `has_spots`; leaving answers 200 once and 404 after
+- **And** joining the full class's waiting list answers 201, joining again 200, and joining the open class 201 (rule 6, the owner, 10 Dec 2026); leaving answers 200 once and 404 after
 test: `backend/padel_app/tests/test_pad358_academy_classes.py` › `test_a_note_over_500_characters_is_refused` (+1 more)
 
 #### CLASSES-ACADEMY-CLASS-BOOKING-17: Joining a waiting list passes the same checks as a request (rules 2, 6)
@@ -313,6 +315,12 @@ test: `backend/padel_app/tests/test_pad929_private_lessons.py` › `test_an_olde
 - **When** a second join of the same student arrives whose first read did not see that row (the other tap committed after it), and the engine answers `already_on_list`
 - **Then** the route answers as already on the list (the active row, `created` false: 200), never 409, and the student is on the list once
 test: `backend/padel_app/tests/test_waiting_list_engine_gaps.py` › `test_a_double_tap_on_the_waiting_list_answers_as_already_on_it`
+
+### Decided
+- **A waiting-list join of a class with room is taken, not refused (the owner, 10 Dec 2026, 18:42 UTC).** Asked whether
+  to keep booking rule 6's `409 has_spots` (the old engine's path) or the engine's behaviour (the join is taken,
+  finding F1 of PAD-944): "Keep the engine's behaviour and retire the old refusal". Rule 6's full-class check and
+  `has_spots` are retired; BOOKING-7 and -16 say so.
 
 ### Notes
 - **[PAD-358, 2026-09-17]** Coordinator decisions: "eligible" is the PAD-352 open-spot eligibility

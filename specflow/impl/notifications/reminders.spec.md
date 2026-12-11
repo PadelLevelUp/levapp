@@ -20,22 +20,42 @@ below holds as written.** For a session on the new engine the engine sends the a
 `attendance_request` (`notifications.config` rule 19), and the requests render through today's reminder
 templates and `ReminderAttempt` records. Rule 22 (owner, 2026-10-02) holds: a student the system recorded
 as coming (`Presence.response` `confirmed`, any `recorded_by`) counts as confirmed in the engine's
-snapshot and is not asked (`notifications.engine-store` rule 6). Which of the rules below the engine
-replaces one by one is written at this spec's swap step; until then every rule here describes the old
-engine only.
+snapshot and is not asked (`notifications.engine-store` rule 6). **Since PAD-944 (spec wave):** the old
+engine is gone and every coach is on the new engine, so the rules below are read as this table says.
+**PAD-944 wave 2b retired the old engine's per-class jobs (`notifications.config` rule 18):**
+rules 1, 2, 15a, 18 and 20, and rule 21's lesson-date chains, hold for no session any more; they stay as
+the record of what the old engine did.
+
+| Rule | What holds now |
+|---|---|
+| 1, 2, 15a, 18, 20 | retired for every session (`notifications.config` rule 18) |
+| 3 | replaced by the engine: it sends the attendance requests (`notifications.engine-timeline` rule 2) |
+| 4, 5 | replaced by the engine's answer: a Yes reaches the presence (`notifications.engine-store` rule 13) |
+| 6 | the decline opens no old vacancy; the engine frees the seat (`notifications.engine-store` rule 14, `notifications.engine-answers`) |
+| 7, 8 | still live: the request renders through today's templates, with the push |
+| 9, 10, 11 | still live (`ReminderAttempt` rows, expiry on the club's clock, `not_enrolled`); the old invitation engine's own expiry in rule 10 is gone |
+| 12 | still live, read as the reading under rule 12 says |
+| 13, 14, 16, 17 | still live |
+| 15 | replaced by the engine's `attendance_request` timing (`notifications.config` rule 19); the club-clock reading of "started" still holds |
+| 19 | still live for the `ReminderAttempt` count and voided rounds; the engine's own count is `notifications.engine-timeline` rule 2 |
+| 21 | holds for no session: the old pass and its lock are gone; the engine sends each request once (`notifications.engine-timeline` rule 2) |
+| 22 | still live (owner); the engine's snapshot counts the student as confirmed (`notifications.engine-store` rule 6) |
+| 23 | replaced by the engine: the request goes only to going students not absent (`notifications.engine-timeline` rule 2); an answer survives a cleared mark through the engine's snapshot |
+| 24 | replaced by the engine: it asks the placements (`notifications.engine-timeline` rule 2) |
 The app's reminder flow skips a new-engine session at every entry: `send_class_reminders`,
-`arm_ask_for_student` and the past-due pass send and arm nothing for it, so a switched coach's students
+`arm_ask_for_student` (removed by PAD-944 wave 2b) and the past-due pass send and arm nothing for it, so a switched coach's students
 never get both the app's reminder and the engine's attendance request (the coordinator's ruling for
 batch 2; `notifications.config` rule 18's cutover).
 
 
 ### Rules
-1. Scheduler creates a DateTrigger job per lesson occurrence: `reminder_lesson_{lesson_id}_{date}`
-2. At trigger time: materializes instance (if not exists), calls `send_class_reminders()`
+1. *(Retired by PAD-944 wave 2b, `notifications.config` rule 18.)* Scheduler creates a DateTrigger job per lesson occurrence: `reminder_lesson_{lesson_id}_{date}`
+2. *(Retired by PAD-944 wave 2b, `notifications.config` rule 18.)* At trigger time: materializes instance (if not exists), calls `send_class_reminders()`
 3. Reminders sent to all presences for the instance
 4. Players respond: confirm (yes) or decline (no) via `respond_to_reminder()`
 5. Confirmation updates Presence.confirmed
 6. Decline may trigger a vacancy for the invitation engine; in semi-automatic mode, the vacancy awaits coach approval before any invitations are sent (see notifications.semi-auto-approval)
+   - **Since PAD-944 (spec wave), reading:** a decline opens no old vacancy and has no `approval_status`; the engine records the No and frees the seat (`notifications.engine-store` rule 14, `notifications.engine-answers`).
 7. Reminders sent via in-app messaging (system message in conversation)
 8. Push notification also sent
 9. Only the latest reminder for a given (player, instance) is actionable (PAD-49). When a newer reminder is sent for the same (player, instance), every prior reminder message for that pair that the player has NOT yet actioned is marked **superseded** (`msg_metadata.superseded = true`). A superseded reminder renders its action area as a disabled "expired" indicator instead of live Yes/No buttons; responding to it is a no-op. Reminders the player already actioned (confirmed/declined) keep their existing status badge and are never marked superseded. Superseding is idempotent and is delivered to live clients via a `message_edited` event so the buttons update without a reload.
@@ -47,6 +67,10 @@ batch 2; `notifications.config` rule 18's cutover).
 11. A player's answer is always durably recorded (PAD-69). When the player has no Presence on that date (the coach took them off after the reminder went out), the answer is recorded on the reminder attempt as `not_enrolled` and nothing else is written: no Presence, no spot, no follow-up (`classes.instance-enrollment` rule 7).
 12. Responding is **idempotent** (PAD-94). Re-submitting the answer already on record for a (player, instance) is a no-op that returns the recorded action plus `"duplicate": True`. It sends no second `reminder_confirmed`/`reminder_declined` system message, creates no extra Vacancy, and does not re-drive the invitation engine — so N rapid taps on **No** produce exactly ONE decline message and ONE round of replacement invitations, not N.
     - "Already on record" means the Presence row still reflects that same answer **and** no un-actioned reminder message is pending for that (player, instance). A newer reminder (rule 9) is a fresh question and is always answerable, even with the same answer.
+    - **Since PAD-944 (spec wave), reading:** on the engine a repeat Yes answers `duplicate`
+      (`notifications.engine-store` rule 13), and a repeat No answers `{"action": "declined", "duplicate": true}`
+      (NOTIFICATIONS-REMINDERS-21, PR #1164). The "fresh reminder is always answerable" sentence above is the
+      old engine's: on the engine a newer attendance request does not make the same answer a new one.
     - Changing yes to no always goes through. Changing no to yes goes through while the class has a spot (`attendance.confirm` rules 27 and 28); otherwise it answers `spot_filled` and records nothing.
     - The invitation engine enforces the same guarantee independently: the decline path does not re-trigger invitations when the player's spot already has an open Vacancy with live (`sent`/`queued`/`confirmed`) invitations out for it.
 13. **Answering is reading (PAD-202).** A reminder can be answered from outside the chat — the
@@ -81,12 +105,12 @@ batch 2; `notifications.config` rule 18's cutover).
     never with UTC. That covers the send guard (rule 10) and the follow-up pass, which is never
     armed at or after the start. Before PAD-256, every reminder fired an hour late from April to
     October, and a class at 23:00 or later got its day-before reminder a day late.
-15a. **A class that moves drops its pending follow-ups (PAD-623; PAD-612 R6).** A follow-up reminder
+15a. *(Retired by PAD-944 wave 2b, `notifications.config` rule 18.)* **A class that moves drops its pending follow-ups (PAD-623; PAD-612 R6).** A follow-up reminder
    job (`reminder_<id>_retry_<ts>`) is armed `hoursBetweenReminders` after a pass, on the class's
    schedule at that moment. When an edit changes the occurrence's start, its pending follow-ups are
    removed (`drop_pending_followups`) before the base job is re-armed for the new time (PAD-478); the
    re-armed pass then sends whatever reminder is still owed, with the count and the spacing as
-   always. Only an edit that moves the class does this: startup, the daily pass and a settings save
+   always. Only an edit that moves the class does this: startup and a settings save
    (which re-times follow-ups, `notifications.config` rule 10b) leave the chain alone. The jobs are
    found by the id prefixes read from the occurrence before the edit (both id forms; the date in a
    lesson-occurrence id is the old one), and the drop is best-effort after the edit's commit, like
@@ -112,7 +136,7 @@ batch 2; `notifications.config` rule 18's cutover).
     created, which lowered `effective_filled_spots`, opened a phantom Vacancy and fanned out
     replacement invitations for a spot that was never theirs.
 
-18. **A late arrival is asked (PAD-331, PAD-318; rule numbers self-assigned, unconfirmed).** Reminder passes are a chain: a pass schedules the next one only while it reports `more_due`. With the default `reminderCount` of 1 the first pass reports `false` — everyone has had their reminder — so **the chain ends after one pass** and the occurrence's job is spent. Anyone who joins the class after that was therefore never asked by anything: a coach's fresh add, a coach re-adding someone who had cancelled, any late arrival, with no cancellation anywhere in the story.
+18. *(Retired by PAD-944 wave 2b, `notifications.config` rule 18.)* **A late arrival is asked (PAD-331, PAD-318; rule numbers self-assigned, unconfirmed).** Reminder passes are a chain: a pass schedules the next one only while it reports `more_due`. With the default `reminderCount` of 1 the first pass reports `false` — everyone has had their reminder — so **the chain ends after one pass** and the occurrence's job is spent. Anyone who joins the class after that was therefore never asked by anything: a coach's fresh add, a coach re-adding someone who had cancelled, any late arrival, with no cancellation anywhere in the story.
     So enrolling a student **arms one pass for them** when, and only when, the ordinary reminder has already come and gone. While that reminder is still ahead it asks them at the coach's configured moment, and arming here would ask a student the instant they were added — three weeks early for a class three weeks out, which is exactly what the configured timing exists to prevent.
     Nothing is armed when the student has already answered, when the student accepted an invitation (rule 24), when a reminder of theirs is still live and unanswered (asking again is the noise `notifications.reminders` removed in PAD-49 and PAD-94), when the class is over or cancelled, or when the earliest permitted moment falls at or after the class starts.
     **Quiet hours defer it forward, never back.** Outside the permitted window the ask is scheduled for the next permitted instant — the end of quiet hours on the club's clock. It is deliberately *not* deferred to the occurrence's configured fire time, which is in the past for exactly the cases this rule exists for; deferring to it would reinstate the bug on the path hardest to test.
@@ -121,12 +145,12 @@ batch 2; `notifications.config` rule 18's cutover).
     **An accepted class request is not told, but it is asked (deliberate).** Accepting a student's own request stays silent on "told" (`add_class_service(..., notify_students=False)`, PAD-330). "Asked" follows this rule like any other enrolment: a request accepted for a class whose reminder time is still ahead is asked by the ordinary reminder, as before; one accepted *inside* the reminder window — tomorrow's class — is asked once, when its occurrence first materialises (the one-off's instance is created lazily and enrols through `enrol()` as `roster`). Before PAD-331 that student was asked by nothing: the ordinary job is skipped when its fire time has passed. Treating a request as the student's own confirmation (recording them `coming` rather than asking) would silence both cases and is a separate product decision, not taken here.
     **Reading the coach's timing creates nothing.** Arming runs inside every enrolment, so it reads the coach's `NotificationConfig` and, when there is none, answers with the defaults an unsaved row carries — the timing the reminder pass would create and use. It never inserts the row (the PAD-330 lesson: an enrolment that creates settings collides with the row its caller makes next).
 19. **The cap counts the seat a student holds now (PAD-318).** A student who cancelled and was put back by their coach has a new seat; the reminders from before the cancellation asked about a seat they no longer held, so they no longer count toward `reminderCount` and their bubbles are retired — an un-actioned Yes/No about a surrendered seat must not stay tappable. `superseded` alone is not the discriminator: every new reminder supersedes the previous one, so a cap that ignored superseded attempts would uncap reminders entirely. A voided round is also excluded from `reminderSentAt` (`attendance.presence` rule 1a), so the class sheet does not tell a coach a reminder is outstanding for a student who is about to be asked for the first time about the seat they now hold
-20. **One reminder job per occurrence (PAD-347, B-097; rule number self-assigned, unconfirmed).**
+20. *(Retired by PAD-944 wave 2b, `notifications.config` rule 18.)* **One reminder job per occurrence (PAD-347, B-097; rule number self-assigned, unconfirmed).**
     Rule 1's `reminder_lesson_{lesson_id}_{date}` job exists only while the occurrence is NOT
     materialised. Once a `LessonInstance` exists, `reminder_{instance_id}` is the occurrence's
     only reminder job: arming it cancels the occurrence job, and the lesson-occurrence scheduler
-    (class creation, future edits, the startup re-arm, the daily window extension, a settings
-    save) hands a date that already has an instance to `schedule_instance_jobs` instead of
+    (class creation, future edits, the startup re-arm, a settings
+    save; the daily window extension is retired, `notifications.config` rule 18) hands a date that already has an instance to `schedule_instance_jobs` instead of
     arming its own job — a canceled or completed instance gets no job at all. The instance job
     is the truth because its `start_datetime` survives a single-occurrence edit; the occurrence
     job's fire time is derived from the template. Second and later reminders still arrive
@@ -224,7 +248,7 @@ batch 2; `notifications.config` rule 18's cutover).
 
 ### Acceptance Criteria
 
-#### NOTIFICATIONS-REMINDERS-1: Moving a class drops the follow-up armed on the old schedule (rule 15a, PAD-623)
+#### NOTIFICATIONS-REMINDERS-1: Moving a class drops the follow-up armed on the old schedule (rule 15a, PAD-623) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** a class with 2 reminders 2 hours apart; reminder 1 went out and the follow-up is armed for 2 hours later
 - **When** the coach moves the class a week later
 - **Then** that follow-up is no longer armed, and the base reminder is armed for the new time
@@ -257,36 +281,37 @@ batch 2; `notifications.config` rule 18's cutover).
 - **And** a student added later to an existing class whose reminder time has passed is still asked (rule 18)
 - **And** a student who cancelled and is put back late is still asked
 - **And** a student whose own request is accepted six hours before the class is counted as coming and not asked
-- **And** `POST /app/notify/config` with a timing save lists no such class in `pastDue.reminders`
+- **And** `POST /app/notify/config` with a timing save lists no such class in `pastDue.reminders` (since PAD-944 wave 3a the list is always empty: `notifications.config` rule 10f)
 - **And** the invitees of a request accepted six hours before the class are not counted: told the ordinary message, and not asked while that class is off (`classes.class-requests` rule 22)
 - **And** a class created six hours ahead with notifications off is not counted and gets the ordinary message
 - **And** a class that started half an hour ago on the club's clock is not counted
 - **And** a series with one occurrence twenty hours ahead and the next sixty-eight hours ahead counts exactly the first
+- **Reading (PAD-944 wave 2b):** the ask job and the ordinary reminder job named above were the old engine's and are retired (`notifications.config` rule 18); the counted-as-coming lines hold as written. On a new-engine session a student added later, or put back, is asked by the engine's next attendance request only (`notifications.engine-timeline` rule 2): see Open questions.
 
 #### NOTIFICATIONS-REMINDERS-6: Two passes at once send one reminder each (PAD-407)
 - **Given** a materialised class with three unanswered students and `reminderCount` 1 or 3
 - **When** two reminder passes run at the same moment (Postgres)
 - **Then** each student has exactly one reminder (one message, one `reminder_attempts` row)
 
-#### NOTIFICATIONS-REMINDERS-7: The doubled retry chains already stored send the follow-up once (PAD-407)
+#### NOTIFICATIONS-REMINDERS-7: The doubled retry chains already stored send the follow-up once (PAD-407) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** each student has had their first reminder `hoursBetweenReminders` ago, and both `reminder_<instance>_retry_*` and `reminder_lesson_<lesson>_<date>_retry_*` are due at the same second
 - **When** both run at once
 - **Then** each student receives exactly one second reminder, and only one retry chain goes on
 
-#### NOTIFICATIONS-REMINDERS-8: The occurrence job asks the roster once (PAD-407)
+#### NOTIFICATIONS-REMINDERS-8: The occurrence job asks the roster once (PAD-407) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** a one-off class not yet materialised, with three students on its roster
 - **When** its `reminder_lesson_<lesson>_<date>` job runs
 - **Then** no ask pass is armed and each student receives exactly one reminder
 - **And** a student added after that pass is still asked (rule 18)
 
-#### NOTIFICATIONS-REMINDERS-9: Materialising an occurrence leaves one reminder job (PAD-347)
+#### NOTIFICATIONS-REMINDERS-9: Materialising an occurrence leaves one reminder job (PAD-347) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** a one-off class with its `reminder_lesson_<lesson>_<date>` job armed
 - **When** the occurrence materialises (attendance confirmed, a single edit, the runner itself)
 - **Then** `reminder_<instance>` is armed and `reminder_lesson_<lesson>_<date>` is gone
 
-#### NOTIFICATIONS-REMINDERS-10: The re-arm does not bring the pair back (PAD-347)
+#### NOTIFICATIONS-REMINDERS-10: The re-arm does not bring the pair back (PAD-347) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** a materialised occurrence with only `reminder_<instance>` armed
-- **When** the startup re-arm or the daily window extension schedules the lesson's occurrences again
+- **When** the startup re-arm schedules the lesson's occurrences again
 - **Then** the occurrence still has exactly one reminder job
 
 #### NOTIFICATIONS-REMINDERS-11: Two reminders are two passes, not one minute (PAD-347)
@@ -300,18 +325,21 @@ batch 2; `notifications.config` rule 18's cutover).
 - **When** the coach adds a student who was not on the list
 - **Then** one pass is armed for that class
 - **And** adding a student while the ordinary reminder is still ahead arms nothing — that reminder will ask them
+- **Reading (PAD-944 wave 2b):** the armed pass is the old engine's late ask, retired with rule 18; what remains tested is that a pass run on the class asks the newcomer. On a new-engine session see Open questions.
 
 #### NOTIFICATIONS-REMINDERS-13: A re-added student is asked about the seat they now hold (PAD-318)
 - **Given** a student who answered, cancelled, and was put back by the coach
 - **Then** their earlier reminders no longer count toward the cap, their old bubble is retired, and one pass is armed
 - **And** the class sheet does not show "reminder sent" for them until the new one goes out
+- **Reading (PAD-944 wave 2b):** "one pass is armed" is the old engine's late ask, retired with rule 18; the cap and the retired bubble hold.
 
-#### NOTIFICATIONS-REMINDERS-14: Quiet hours defer the ask to the morning
+#### NOTIFICATIONS-REMINDERS-14: Quiet hours defer the ask to the morning — retired by PAD-944 wave 3b (`next_ask_time`, the late ask's instant, goes with the old engine; rule 18 is retired)
 - **Given** a coach with quiet hours enabled and a student added at 02:00 on the club's clock
 - **Then** the ask is scheduled for the end of quiet hours, never for a time already past
 - **And** nothing is armed at all when the earliest permitted moment is at or after the class start
+- **Reading (PAD-944 wave 2b):** nothing schedules the ask any more (rule 18 is retired); the instant is still what `next_ask_time` answers.
 
-#### NOTIFICATIONS-REMINDERS-15: Reminder job fires
+#### NOTIFICATIONS-REMINDERS-15: Reminder job fires — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** a recurring lesson on Mondays at 10:00 with reminder timing "24 hours before"
 - **When** the scheduler fires at Sunday 10:00
 - **Then** the Monday instance is materialized (if needed)
@@ -323,11 +351,10 @@ batch 2; `notifications.config` rule 18's cutover).
 - **Then** their Presence.confirmed = True
 
 #### NOTIFICATIONS-REMINDERS-17: Player declines reminder
-- **Given** player received a reminder for instance 10
+- **Given** player received an attendance request for instance 10 (a new-engine session)
 - **When** they respond with action `no`
-- **Then** their presence is updated
-- **And** a Vacancy is created (if auto_notify_enabled)
-- **And** if `invitation_mode` is `semi_automatic`, the vacancy is created with approval_status "pending" and no invitations are sent until the coach approves
+- **Then** the answer is `declined` and their presence is `absent`, with no justification written (owner ruling D4; the coach judges the absence)
+- **And** no old Vacancy and no approval status is created; the engine records the No and frees the seat (`notifications.engine-store` rule 14)
 
 #### NOTIFICATIONS-REMINDERS-18: Late response to a reminder for a class that already happened (PAD-68)
 - **Given** a player who received a reminder for instance 10 and never answered it
@@ -463,3 +490,19 @@ test: `backend/padel_app/tests/test_pad918_reminders_skip_new_engine.py` › `te
 - **Then** they are not asked
 - **And** on a new-engine session the test leaves every placement to the engine
 test: `backend/padel_app/tests/test_pad820_invitation_joiners_are_reminded.py` › `test_an_invitation_joiner_placed_before_the_first_reminder_is_asked` (+3 more)
+
+### Open questions
+- **A repeated answer to a reminder (PAD-944 spec wave; for the owner).** Rule 12 says a fresh reminder is
+  always answerable, even with the same answer; `notifications.engine-store` rule 13 says a repeat yes the
+  engine already counts answers `duplicate`, and since #1164 a repeat No answers `declined` with `duplicate`
+  (REMINDERS-21). The engine follows engine-store, and every class is the engine's. Options: (a) rule 12 reads
+  as the engine does (a repeat answer is a duplicate); (b) the engine changes to rule 12. The lead's pick: (a).
+- **A student added to, or put back on, a class after its attendance requests went out (PAD-944 wave 2b, 10 Dec
+  2026).** Rule 22 (owner, 2026-10-02) keeps rule 18 for them: they are asked. That ask was the old engine's
+  `ask_*` job, which ran only for an old-engine session (`lesson_service.enrol` skipped it on the new engine since
+  the swap) and is deleted with the old engine. On a new-engine session such a student waits for the engine's next
+  attendance request (`notifications.engine-timeline` rule 2), so once the last send has gone out they are never
+  asked. This is the engine's behaviour since every coach switched (24 Nov 2026), not a change of wave 2b. Options:
+  (a) the engine sends such a student one request of their own when they are placed after the last send (an
+  engine-timeline change); (b) leave as is and amend rule 22's reading for the new engine. Not decided: the
+  owner's words are rule 22's, so the choice is the owner's.

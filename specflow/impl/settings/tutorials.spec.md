@@ -31,8 +31,15 @@ drained, the old engine is deleted and the replaced items go with it.
 
 | Item | For a new-engine session | Source |
 |---|---|---|
-| Rules 4.3–4.5, 5 (one waiting list, the leaver's side and level, rounds, first batch and waiting badges) | the dry run's per-type queues by tier, two waiting lists, side and level from the counts and the class | `notifications.engine-tiers` rule 12; `notifications.engine-spots` rules 6–8 |
-| Criteria 3, 4, 5, 8, 12 | replaced with their rules; new criteria at swap step 7 | — |
+| Rules 4.3–4.5, 5 (one waiting list, the leaver's side and level, rounds, first batch and waiting badges) | the dry run's per-type queues by tier, two waiting lists, side and level from the counts and the class | `notifications.engine-tiers` rule 12; `notifications.engine-spots` rules 6–8. Folded (PAD-944 spec wave) |
+| Criteria 3, 4, 5, 8, 12 | replaced with their rules; new criteria at swap step 7 | — Folded (PAD-944 spec wave) |
+
+**Since PAD-944 (spec wave):** the old simulation and the old engine are gone, so the table's old-engine reading holds
+for no session any more. The tutorial draws only the engine's answer (PAD-944 wave 5): rules 4.3-4.5 and 5 (rounds,
+first-batch and waiting badges, one waiting list, the leaver's side and level) and criteria 3, 4, 8 and 12 describe a
+result body that no client draws; the new-engine section (NT1-NT5) and criteria 14-20 are what runs. Criterion 5 is
+retired already. The remaining old-body criteria are left unretired for now: whether a test still cites them was
+not checked (load stop); see the spec wave notes.
 
 Readings:
 - Rule 6 and criteria 6, 11: unchanged in purpose; they read the simulation's new payload (`notifications.invite-simulation`).
@@ -159,7 +166,7 @@ The new-engine tutorial (swap step 8, PAD-920), on web and iOS alike:
 - **Then** a row with `testID="settings-nav-tutorials"` is offered after Notifications
 - **And** for an authenticated student that row is absent
 
-#### SETTINGS-TUTORIALS-3: Picking a class then a player shows the ordered rounds
+#### SETTINGS-TUTORIALS-3: Picking a class then a player shows the ordered rounds — retired by PAD-944 wave 5 (the old simulation's result body and verdicts are gone; no test cites it; invite-simulation N8)
 - **Given** a coach with `maxSimultaneous` enabled at 2 and an upcoming class "Terça 19:00" with
   enrolled players Alice, Bob and Carol, and five eligible students on the roster
 - **When** the coach opens Tutorials → Understand invites, picks "Terça 19:00", then picks Alice
@@ -167,14 +174,14 @@ The new-engine tutorial (swap step 8, PAD-920), on web and iOS alike:
 - **And** the first two candidates carry the **first batch** badge and the rest carry **waiting**
 - **And** neither Alice, Bob nor Carol is listed
 
-#### SETTINGS-TUTORIALS-4: The spot says why its side was chosen (rule 4.4, PAD-566)
+#### SETTINGS-TUTORIALS-4: The spot says why its side was chosen (rule 4.4, PAD-566) — retired by PAD-944 wave 5 (the old simulation's result body and verdicts are gone; no test cites it; invite-simulation N8)
 - **Given** a class with 6 left-side and 2 right-side students going and a left-side student who cancels, on web and on iOS
 - **When** the coach picks that class and student in the tutorial
 - **Then** under the spot line it reads "A aula tem 5 de esquerda e 2 de direita a ir. Para equilibrar os lados, damos prioridade a jogadores de direita." — the same numbers `spot.sideCounts` carries
 - **And** for a class of 2 + 2 losing a left-side student it reads that left is kept to stay balanced
 - **And** for a class of 3 + 3 losing a student with no set side it reads that the side did not influence the choice
 
-#### SETTINGS-TUTORIALS-5: The side counts read as a projection, next to the roster (rule 4.4, PAD-825)
+#### SETTINGS-TUTORIALS-5: The side counts read as a projection, next to the roster (rule 4.4, PAD-825) — retired by PAD-944 wave 5 (the old simulation's result body is gone from both clients; invite-simulation N8)
 - **Given** a class with 8 left-side and 5 right-side students going, 4 open right spots freed by absences, and a right-side student who cancels (PAD-822's class), on web and on iOS
 - **When** the coach picks that class and student in the tutorial
 - **Then** the side line opens "Contando quem vai e as vagas abertas…" and gives 8 left and 8 right, the projection `spot.sideCounts` carries
@@ -194,7 +201,7 @@ The new-engine tutorial (swap step 8, PAD-920), on web and iOS alike:
 - **And** the failed rule renders as "2 levels below this class", identical to what the manual-add
   warning shows for Eve on this class
 
-#### SETTINGS-TUTORIALS-8: The lookup explains an invited student's position
+#### SETTINGS-TUTORIALS-8: The lookup explains an invited student's position — retired by PAD-944 wave 5 (the old simulation's result body and verdicts are gone; no test cites it; invite-simulation N8)
 - **Given** the simulation lists Hugo third in round 1 with `sendStatus` `queued`
 - **When** the coach looks Hugo up
 - **Then** the verdict reads "Invited in round 1, position 3 — waiting"
@@ -218,14 +225,13 @@ The new-engine tutorial (swap step 8, PAD-920), on web and iOS alike:
 - **And** the waiting-list students are named in the server's order, and a server that sends no waiting list shows none
 test: `frontend/packages/config/src/invite-simulation.test.ts` › `keys on the gate code and formats the window-open instant on the club clock` (+3 more)
 
-#### SETTINGS-TUTORIALS-12: The lookup puts every verdict the engine can give into words (rules 5, 6)
+#### SETTINGS-TUTORIALS-12: The lookup puts every verdict the engine can give into words (rules 5, 6) — retired by PAD-944 wave 5 (the old simulation's result body and verdicts are gone; no test cites it; invite-simulation N8)
 - **Given** the engine's answer for a student who was not invited
 - **When** the lookup renders it
 - **Then** a failed level rule reads as a number of levels below or above the class, with its own wording for one level
 - **And** a class with no level, a student with no level, a level outside the ladder and an unknown operation each have their own sentence, and an absence rule names the count and the limit
 - **And** a student no round matched gets each round's reasons, prefixed with the round
 - **And** a stage this build does not know reads "Not invited this time."
-test: `frontend/packages/config/src/invite-simulation.test.ts` › `names a known stage and falls back to a generic line for one this build does not know` (+8 more)
 
 #### SETTINGS-TUTORIALS-13: The class row names the weekday in the user's language with the day/month (rule 3, PAD-517)
 - **Given** the occurrence date `2026-10-14`

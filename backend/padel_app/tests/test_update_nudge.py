@@ -139,7 +139,7 @@ def test_two_requests_at_once_post_once(app, sent):
     the gate times out for it and it then finds the first's message."""
     uid = _user(app)
     with app.app_context():  # the conversation exists already, so only the lock can serialise the two
-        from padel_app.services.replacement_approval_service import _get_or_create_assistant_conversation
+        from padel_app.services.assistant_conversation import get_or_create_assistant_conversation as _get_or_create_assistant_conversation
 
         _get_or_create_assistant_conversation(uid)
         db.session.commit()

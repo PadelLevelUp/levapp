@@ -6,46 +6,14 @@ instead of being retired ("Vaga preenchida") and re-sent.
 The move cells fail on the engine before PAD-679 (run against staging 68b62ac59: 7 failed, the 6
 no-move controls passed); the controls pass on both.
 """
-from datetime import timedelta
 
 import pytest
 
 from padel_app.sql_db import db
-from padel_app.tests.test_pad493_invitations_run_twice import NOW, _live_events, _seed, _vacancies
-from padel_app.tests.test_pad497_a_no_is_final import _answer, _events, _instance, _io, _tick
-from padel_app.tests.test_pad581_side_rebalance import _bubble, _event, _invite, _patch_io, _setup
-
-
-def test_a_yes_on_the_first_spot_moves_the_other_invitations_to_the_second(app, monkeypatch):
-    """The real case of 15/10: two spots, three students asked for the first, the second waits on
-    them (rule 18, offered_another_spot). One says yes to the first spot. Expected: the other two keep
-    their live invitation, now for the second spot; nobody is told "spot filled" or asked again."""
-    from padel_app.services.notification_service import trigger_invitations
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, candidates = _seed(enrolled=0, candidates=3, max_players=2, max_sim=3)
-        trigger_invitations(_instance(instance_id), coach_id, now=NOW)
-        first_spot, second_spot = (v[0] for v in _vacancies(instance_id))
-        asked = [p for v, p in _live_events(instance_id) if v == first_spot]
-        assert len(asked) == 3 and [p for v, p in _live_events(instance_id) if v == second_spot] == []
-
-        winner, *others = asked
-        _answer(instance_id, winner, "yes", NOW + timedelta(minutes=1))
-        _tick(monkeypatch, 3)
-
-        events = _events(instance_id)
-        # No new invitation was sent, and nobody's invitation ended.
-        assert len(events) == 3, events
-        assert sorted(p for v, p in _live_events(instance_id)) == sorted(others)
-        assert {v for v, p in _live_events(instance_id)} == {second_spot}
-        # Their bubbles were never told "Vaga preenchida".
-        from padel_app.models import Message
-        from padel_app.models.notification_event import NotificationEvent
-
-        for e in NotificationEvent.query.filter(NotificationEvent.player_id.in_(others)).all():
-            assert not Message.query.get(e.message_id).msg_metadata.get("responded")
+from padel_app.tests.test_pad493_invitations_run_twice import NOW, _seed, _vacancies
+from padel_app.tests.test_pad497_a_no_is_final import _instance, _io
+from padel_app.tests.test_pad581_side_rebalance import _bubble, _event, _invite, _setup
+from padel_app.tests.seed_helpers import _patch_io
 
 
 # ── the conditions of rule 18a, on PAD-581's sided class (4 places, 1 left + 1 right going,
@@ -185,69 +153,6 @@ def test_a_balance_withdrawal_with_nowhere_to_go_is_withdrawn_as_before(app, mon
 
 # ── the engine around a move (two spots, three students, no sides) ─────────────────────────────
 
-def test_the_receiving_spot_keeps_the_invitations_clock_and_batch(app, monkeypatch):
-    """Rule 18a, the clock and the batch: the moved invitations were sent at NOW; the move happens at NOW+20. The second spot's
-    maxInactiveTime counts from NOW (its `last_activity_at` is the first spot's batch stamp) and the
-    moved invitations are its current batch; nothing new is sent on the next ticks."""
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.notification_service import trigger_invitations
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, _ = _seed(enrolled=0, candidates=3, max_players=2, max_sim=3)
-        trigger_invitations(_instance(instance_id), coach_id, now=NOW)
-        first, second = (v[0] for v in _vacancies(instance_id))
-        stamp = db.session.get(Vacancy, first).last_activity_at
-        winner = [p for v, p in _live_events(instance_id) if v == first][0]
-        _answer(instance_id, winner, "yes", NOW + timedelta(minutes=20))
-        receiving = db.session.get(Vacancy, second)
-        assert receiving.last_activity_at == stamp and receiving.current_batch_number >= 1
-        for m in (22, 24):
-            _tick(monkeypatch, m)
-        assert len(_events(instance_id)) == 3
-
-
-def test_after_a_move_the_next_yes_takes_the_second_spot_and_the_last_offer_ends(app, monkeypatch):
-    """After the move, one student's yes takes the second spot; the class is full, so
-    the third student's offer ends as "spot_filled" and nobody is asked again."""
-    from padel_app.models.notification_event import NotificationEvent
-    from padel_app.services.notification_service import trigger_invitations
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, _ = _seed(enrolled=0, candidates=3, max_players=2, max_sim=3)
-        trigger_invitations(_instance(instance_id), coach_id, now=NOW)
-        first, second = (v[0] for v in _vacancies(instance_id))
-        winner, ana, joao = [p for v, p in _live_events(instance_id) if v == first]
-        _answer(instance_id, winner, "yes", NOW + timedelta(minutes=1))
-        _answer(instance_id, ana, "yes", NOW + timedelta(minutes=2))
-        assert {winner, ana} <= set(_instance(instance_id).enrolled_player_ids)
-        assert [v[1] for v in _vacancies(instance_id)] == ["filled", "filled"]
-        last = NotificationEvent.query.filter_by(lesson_instance_id=instance_id, player_id=joao).one()
-        assert last.status == "expired"
-        _tick(monkeypatch, 4)
-        assert len(_events(instance_id)) == 3
-
-
-def test_a_coach_recorded_yes_moves_the_others_too(app, monkeypatch):
-    """Rule 18a (every closer): the coach recording the yes for a student closes the spot through the same routine."""
-    from padel_app.models.notification_event import NotificationEvent
-    from padel_app.services.notification_service import coach_respond_to_notification, trigger_invitations
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, _ = _seed(enrolled=0, candidates=3, max_players=2, max_sim=3)
-        trigger_invitations(_instance(instance_id), coach_id, now=NOW)
-        first, second = (v[0] for v in _vacancies(instance_id))
-        winner, *others = [p for v, p in _live_events(instance_id) if v == first]
-        event = NotificationEvent.query.filter_by(lesson_instance_id=instance_id, player_id=winner).one()
-        coach_respond_to_notification(event.id, "yes", coach_id, now=NOW + timedelta(minutes=1))
-        assert sorted(_live_events(instance_id)) == sorted((second, p) for p in others)
-        assert len(_events(instance_id)) == 3
-
 
 def test_a_waiting_list_invitation_of_a_side_less_spot_moves(app, monkeypatch):
     """Rule 18a item 6: a group-0 invitation whose spot has no side moves under the same rule, and stays group 0."""
@@ -279,40 +184,3 @@ def test_a_waiting_list_invitation_of_a_side_less_spot_moves(app, monkeypatch):
         db.session.commit()
         moved = NotificationEvent.query.filter_by(lesson_instance_id=instance_id).one()
         assert (moved.status, moved.vacancy_id, moved.round_number) == ("sent", second, 0)
-
-
-def test_at_most_one_batch_moves_into_a_spot(app, monkeypatch):
-    """Rule 18a item 4: four students were asked for the first spot; the coach's maxSimultaneous is
-    then 2. One takes the first spot: two of the other three move (send order), the third ends."""
-    from padel_app.models.notification_config import NotificationConfig
-    from padel_app.services.notification_service import trigger_invitations
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, _ = _seed(enrolled=0, candidates=4, max_players=2, max_sim=4)
-        trigger_invitations(_instance(instance_id), coach_id, now=NOW)
-        first, second = (v[0] for v in _vacancies(instance_id))
-        asked = [p for v, p in _live_events(instance_id) if v == first]
-        assert len(asked) == 4
-        config = NotificationConfig.query.filter_by(coach_id=coach_id).one()
-        config.restrictions = {**config.restrictions, "maxSimultaneous": {"enabled": True, "value": 2}}
-        db.session.commit()
-        _answer(instance_id, asked[0], "yes", NOW + timedelta(minutes=1))
-        assert sorted(_live_events(instance_id)) == sorted((second, p) for p in asked[1:3])
-
-
-def test_with_two_spots_waiting_the_lowest_id_takes_them(app, monkeypatch):
-    """Rule 18a: three spots, three students all asked for the first. One takes it: the other two
-    move to the second spot (lowest id), and the third spot is untouched."""
-    from padel_app.services.notification_service import trigger_invitations
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        instance_id, coach_id, _, _ = _seed(enrolled=0, candidates=3, max_players=3, max_sim=3)
-        trigger_invitations(_instance(instance_id), coach_id, now=NOW)
-        first, second, third = (v[0] for v in _vacancies(instance_id))
-        winner, *others = [p for v, p in _live_events(instance_id) if v == first]
-        _answer(instance_id, winner, "yes", NOW + timedelta(minutes=1))
-        assert sorted(_live_events(instance_id)) == sorted((second, p) for p in others)

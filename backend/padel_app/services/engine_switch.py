@@ -1,27 +1,18 @@
-"""Which engine a session runs on (notifications.config rule 18, swap plan §7; PAD-917).
+"""Which engine a session runs on (notifications.config rule 18, swap plan §7; PAD-917; PAD-944 wave 6).
 
-Each coach's ``NotificationConfig.engine_version`` is ``old`` until the coach is switched;
-``engine_switched_at`` records when. **A session runs on the new engine exactly when it has an
-``engine_sessions`` row** (``engine_for``); no row is the old engine. Nothing else is recomputed later,
-so a session is never on both engines or on neither: every failure to adopt leaves it on the old
-engine, which still runs it.
-
-A class belongs to its primary coach (``lesson_service.primary_coach``, the coach the old engine runs it
-on): the switch reads only that coach's ``engine_version`` (CONFIG-51).
+**A session runs on the new engine exactly when it has an ``engine_sessions`` row** (``engine_for``); no
+row is the old engine, which is retired: since PAD-944 wave 6 no class waits on it or drains. A class
+belongs to its primary coach (``lesson_service.primary_coach``): the switch reads only that coach's
+``engine_version`` (CONFIG-51).
 
 The row is written once, here only:
-- at the switch, for the coach's future occurrences that existed then, when the old engine had not
-  started inviting for them and their invitation window had not opened (CONFIG-50, CONFIG-61). An old
-  vacancy that never invited does not count as started; adoption closes it;
-- by ``on_occurrence_created`` when the app creates an occurrence after the switch, whatever its window
-  (CONFIG-63); a failure there is logged and leaves the occurrence on the old engine;
-- by ``adopt_due``, which retries every post-switch occurrence still without a row (a failed hook, a
-  creation path without the hook). The new engine's tick calls it (swap step 6).
-An occurrence that existed at the switch and was not adopted then drains on the old engine for good.
-
-The old engine skips a new-engine session where it would start one (``trigger_invitations``) or open
-a vacancy for it (``notification_service._on_new_engine``); its other entry points move behind the
-switch in swap step 6.
+- by ``on_occurrence_created`` when the app creates an occurrence for a coach on ``new``, whatever its
+  window (CONFIG-63); a failure there is logged and left to the next run;
+- by ``adopt_due`` (the engine tick's first step): it switches every coach whose row is not on ``new``
+  yet, then adopts every not-started, non-cancelled occurrence of theirs still without a row, whatever the
+  old engine had done for it (CONFIG-94). Adoption ends the old engine's leftovers with no message: open
+  vacancies (a pending semi-automatic approval's too) and live old invitations expire.
+``switch_coach`` (the operator's ``flask engine switch``) is the same run for one coach.
 """
 from __future__ import annotations
 
@@ -67,38 +58,11 @@ def _switched_config(instance):
     return config
 
 
-def _window_opens(instance, config) -> datetime:
-    """When the session's invitation window opens, naive UTC: the coach's invitation start
-    (``scheduler._fire_time_utc``), or the occurrence's creation for ``none``."""
-    from padel_app.scheduler import _compute_invite_start_dt
-
-    opens = _compute_invite_start_dt(instance, config.get_invitation_start_timing())
-    return opens if opens is not None else instance.created_at
-
-
-def _started_vacancies(instance):
-    """The old engine's vacancies that have invited or asked the coach (CONFIG-61): filled, any send
-    (``last_activity_at``), or a semi-automatic approval asked or given. An open, never-sent vacancy (an
-    absence before the window) is not a start."""
-    from padel_app.models.vacancy import Vacancy
-
-    return Vacancy.query.filter(
-        Vacancy.lesson_instance_id == instance.id,
-        (Vacancy.status == "filled") | Vacancy.last_activity_at.isnot(None)
-        | Vacancy.approval_status.in_(("pending", "approved")),
-    )
-
-
-def _due_at_switch(instance, config) -> bool:
-    """An occurrence that existed at the switch: adopted only when nothing had started inviting for it."""
-    return (_started_vacancies(instance).first() is None
-            and _window_opens(instance, config) >= config.engine_switched_at)
-
-
 def _adopt(store, instance, coach_id: int, now: datetime) -> bool:
     """The session's ``engine_sessions`` row and its going regulars, placed (``TableStore.add_session``), in
     one unit; the old engine's unstarted vacancies are closed in it, and its absences become the engine's
     (engine-store rule 10). Returns whether it wrote the row."""
+    from padel_app.models import NotificationEvent
     from padel_app.models.presences import Presence
     from padel_app.models.vacancy import Vacancy
     from padel_app.services.level_ladder import ladder_index_map
@@ -119,8 +83,13 @@ def _adopt(store, instance, coach_id: int, now: datetime) -> bool:
     with store.unit((session,)):
         if store.has_session(session):                     # adopted meanwhile, under the same lock
             return False
+        # PAD-944 wave 6 (CONFIG-94): the old engine's leftovers end with no message. Its open vacancies (a
+        # pending approval's too) and its live invitations expire; a seat it filled stays a going presence.
         for vacancy in Vacancy.query.filter_by(lesson_instance_id=instance.id, status="open").all():
-            vacancy.status = "expired"                     # never invited (CONFIG-61): the old tick keeps off
+            vacancy.status = "expired"
+        NotificationEvent.query.filter(NotificationEvent.lesson_instance_id == instance.id,
+                                       NotificationEvent.status.in_(("sent", "queued"))).update(
+            {"status": "expired"}, synchronize_session="fetch")
         store.add_session(session, store._level(ladder_index_map(coach_id), instance.effective_level_id),
                           instance.effective_max_players, instance.start_datetime, regulars, now)
         for p in absent:                                   # rule 10: the old engine's absence, kept as it is
@@ -196,7 +165,7 @@ def _adopt_each(instances, coach_id: int, now: datetime) -> list[str]:
 
 
 #: How far ahead a switched coach's occurrences are materialised when invitations open at creation
-#: (``first_invite`` none): the scheduler's own window (``schedule_lesson_reminder_jobs``).
+#: (``first_invite`` none): the window the old engine's lesson-date jobs used (60 days).
 MATERIALISE_HORIZON_DAYS = 60
 
 
@@ -230,7 +199,7 @@ def _materialise_due(config, now: datetime) -> int:
     if not lessons:
         return 0
     ids = [lesson.id for lesson in lessons]
-    # The primary coach of each class: its first coach row (scheduler._lesson_primary_coach_id), in one query.
+    # The primary coach of each class: its first coach row, in one query.
     primary: dict[int, int] = {}
     for lesson_id, coach_id in (db.session.query(Association_CoachLesson.lesson_id, Association_CoachLesson.coach_id)
                                 .filter(Association_CoachLesson.lesson_id.in_(ids))
@@ -271,30 +240,39 @@ def _materialise_due(config, now: datetime) -> int:
 
 
 def adopt_due(*, now: datetime | None = None, coach_ids=None, stats: dict | None = None) -> list[str]:
-    """For every switched coach: materialise the recurring occurrences now due (``_materialise_due``,
-    CONFIG-80), then adopt every occurrence created since the switch that has no row yet (a failed or
-    missing creation hook). Occurrences that existed at the switch are never re-evaluated. Returns the
-    adopted session ids. Idempotent. One coach's failure is logged and rolled back and the others go on
-    (CONFIG-87). ``stats``, when given, gets ``materialised`` added."""
+    """The adoption run (rule 18, PAD-944 wave 6; CONFIG-94). First every coach whose row is not on ``new``
+    yet is switched now (the old engine is retired; nothing waits on it). Then, for every coach on ``new``:
+    materialise the recurring occurrences now due (``_materialise_due``, CONFIG-80), and adopt every
+    not-started, non-cancelled occurrence of theirs with no row, whenever it was created. Returns the adopted
+    session ids. Idempotent. One coach's failure is logged and rolled back and the others go on (CONFIG-87).
+    ``stats``, when given, gets ``materialised`` added."""
     from padel_app.models.notification_config import NotificationConfig
 
     now = now or utcnow_naive()
-    query = NotificationConfig.query.filter(NotificationConfig.engine_version == "new",
-                                            NotificationConfig.engine_switched_at.isnot(None))
-    if coach_ids is not None:
-        query = query.filter(NotificationConfig.coach_id.in_(list(coach_ids) or [-1]))
+
+    def scoped(query):
+        if coach_ids is not None:
+            query = query.filter(NotificationConfig.coach_id.in_(list(coach_ids) or [-1]))
+        return query
+
+    waiting = scoped(NotificationConfig.query.filter(
+        (NotificationConfig.engine_version != "new") | NotificationConfig.engine_switched_at.is_(None))).all()
+    for config in waiting:
+        config.engine_version, config.engine_switched_at = "new", now
+    if waiting:
+        db.session.commit()
     adopted = []
     materialised = 0
-    for config in query.order_by(NotificationConfig.coach_id).all():
-        coach_id, switched_at = config.coach_id, config.engine_switched_at
+    for config in scoped(NotificationConfig.query.filter(NotificationConfig.engine_version == "new")) \
+            .order_by(NotificationConfig.coach_id).all():
+        coach_id = config.coach_id
         try:
             materialised += _materialise_due(config, now)
         except Exception:
             db.session.rollback()
             log.exception("engine_switch: materialising coach %s's occurrences failed", coach_id)
         try:
-            due = _future_occurrences(coach_id, now, created_since=switched_at)
-            adopted += _adopt_each(due, coach_id, now)
+            adopted += _adopt_each(_future_occurrences(coach_id, now), coach_id, now)
         except Exception:
             db.session.rollback()
             log.exception("engine_switch: adopting coach %s's occurrences failed; the run goes on", coach_id)
@@ -304,25 +282,18 @@ def adopt_due(*, now: datetime | None = None, coach_ids=None, stats: dict | None
 
 
 def switch_coach(coach_id: int, *, now: datetime | None = None) -> list[str]:
-    """Switch the coach to the new engine (rule 18): the switch is one way. The coach's occurrences that
-    exist now are assigned once, here; any created since are left to ``adopt_due``. Switching an already
-    switched coach adopts nothing more from before its switch. Returns the adopted session ids."""
+    """Switch the coach to the new engine now (rule 18; the operator's ``flask engine switch``): their row,
+    created on ``new`` when they have none, and the adoption run for them, which adopts every not-started
+    occurrence of theirs (CONFIG-94). Switching an already switched coach only runs it again. Returns the
+    adopted session ids."""
     from padel_app.services.notification_service import get_or_create_config
 
     now = now or utcnow_naive()
-    config = get_or_create_config(coach_id, on_new_engine=False)   # a coach without a row: the full switch
-    if config.engine_version == "new":
-        return adopt_due(now=now, coach_ids=[coach_id])
-    config.engine_version, config.engine_switched_at = "new", now
-    db.session.commit()
-    existing = [inst for inst in _future_occurrences(coach_id, now)
-                if inst.created_at is None or inst.created_at < now]
-    adopted = _adopt_each([inst for inst in existing if _due_at_switch(inst, config)], coach_id, now)
-    # One created at the switch instant itself counts as created after it (CONFIG-63): adopt it now.
-    return adopted + adopt_due(now=now, coach_ids=[coach_id])
+    get_or_create_config(coach_id)
+    return adopt_due(now=now, coach_ids=[coach_id])
 
 
-# --- the cutover (PAD-921): drain state, and the old jobs removed at drain -----------------------------
+# --- the cutover (PAD-921): drain state (its old-job removal went with PAD-944 wave 2b) ---------------
 
 def drain_state(coach_id: int, *, now: datetime | None = None) -> dict:
     """How far the coach has drained (rule 18, CONFIG-77), computed, never stored: their engine, the
@@ -347,86 +318,3 @@ def drain_state(coach_id: int, *, now: datetime | None = None) -> dict:
         "drained": engine == "new" and not old and not open_vacancies,
     }
 
-
-def _old_job_owners(keys) -> dict:
-    """The coach each old-engine job key belongs to, as the cutover assigns it: an occurrence's
-    primary coach (its own coach rows first, else its lesson's, each in junction id order;
-    ``lesson_service.coaches_for``), a lesson's primary coach, a vacancy's coach. A fixed number of
-    queries whatever the number of keys (CONFIG-85)."""
-    from padel_app.models.Association_CoachLesson import Association_CoachLesson
-    from padel_app.models.Association_CoachLessonInstance import Association_CoachLessonInstance
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.models.vacancy import Vacancy
-
-    ids = {kind: [i for k, i in keys if k == kind] for kind in ("instance", "lesson", "vacancy")}
-    lesson_of = dict(db.session.query(LessonInstance.id, LessonInstance.lesson_id)
-                     .filter(LessonInstance.id.in_(ids["instance"] or [-1])).all())
-    own_first: dict[int, int] = {}
-    for iid, cid in (db.session.query(Association_CoachLessonInstance.lesson_instance_id,
-                                      Association_CoachLessonInstance.coach_id)
-                     .filter(Association_CoachLessonInstance.lesson_instance_id.in_(list(lesson_of) or [-1]))
-                     .order_by(Association_CoachLessonInstance.id.asc()).all()):
-        own_first.setdefault(iid, cid)
-    lesson_first: dict[int, int] = {}
-    lessons = {lid for lid in lesson_of.values() if lid is not None} | set(ids["lesson"])
-    for lid, cid in (db.session.query(Association_CoachLesson.lesson_id, Association_CoachLesson.coach_id)
-                     .filter(Association_CoachLesson.lesson_id.in_(lessons or [-1]))
-                     .order_by(Association_CoachLesson.id.asc()).all()):
-        lesson_first.setdefault(lid, cid)
-    owners = {}
-    for iid, lid in lesson_of.items():
-        owner = own_first.get(iid, lesson_first.get(lid))
-        if owner is not None:
-            owners[("instance", iid)] = owner
-    for lid in ids["lesson"]:
-        if lid in lesson_first:
-            owners[("lesson", lid)] = lesson_first[lid]
-    for vid, cid in (db.session.query(Vacancy.id, Vacancy.coach_id)
-                     .filter(Vacancy.id.in_(ids["vacancy"] or [-1])).all()):
-        owners[("vacancy", vid)] = cid
-    return owners
-
-
-def cutover_pass(*, now: datetime | None = None) -> dict[int, list[str]]:
-    """Each switched coach who is drained has their remaining old-engine jobs removed (rule 18,
-    CONFIG-79). Idempotent: a drained coach whose old jobs are gone removes nothing. The engine's tick
-    runs it after ``adopt_due``. Returns the removed job ids per coach.
-
-    Bounded (CONFIG-85): the scheduler's jobs are read once per run; with no old-engine job nothing more
-    is read; otherwise each job's coach is found in a fixed number of queries, and only a coach who owns
-    one is asked whether they are drained."""
-    from padel_app import scheduler
-    from padel_app.models.notification_config import NotificationConfig
-
-    try:
-        jobs = scheduler.old_engine_jobs_by_key()
-        if not jobs:
-            return {}
-        owners = _old_job_owners(jobs)
-    except Exception:
-        db.session.rollback()
-        log.exception("engine_switch: the cutover pass's shared reads failed")
-        return {}
-    now = now or utcnow_naive()
-    owned: dict[int, list] = {}
-    for key, coach_id in owners.items():
-        owned.setdefault(coach_id, []).extend(jobs[key])
-    out = {}
-    for config in NotificationConfig.query.filter(NotificationConfig.engine_version == "new",
-                                                  NotificationConfig.coach_id.in_(list(owned) or [-1])).all():
-        try:
-            if drain_state(config.coach_id, now=now)["drained"]:
-                removed = []
-                for job in owned[config.coach_id]:
-                    try:
-                        scheduler._scheduler.remove_job(job.id)
-                        removed.append(job.id)
-                    except Exception:  # noqa: BLE001 — gone meanwhile
-                        pass
-                if removed:
-                    log.info("engine_switch: coach %s drained; removed %d old jobs", config.coach_id, len(removed))
-                    out[config.coach_id] = removed
-        except Exception:
-            db.session.rollback()
-            log.exception("engine_switch: the cutover pass failed for coach %s", config.coach_id)
-    return out

@@ -18,7 +18,6 @@ export const COACH_NAME_LIST: readonly CoachNameListEntry[] = [
   { file: "src/components/calendar/ParticipantGroups.tsx", max: 3, kind: "allowed", reason: "row.name is resolved in the participant-groups model (rule 3)" },
   { file: "src/components/calendar/ParticipantPopup.tsx", max: 3, kind: "allowed", reason: "row.name is resolved in the participant-groups model; realName is shown under it on purpose (rule 3)" },
   { file: "src/components/class-requests/wizard/CoachStep.tsx", max: 1, kind: "allowed", reason: "a coach's name in the student's class-request wizard" },
-  { file: "src/components/notifications/ReplacementApprovalCard.tsx", max: 1, kind: "allowed", reason: "the fallback argument of the displayName( call on the line above" },
   { file: "src/components/players/detail/PlayerHeader.tsx", max: 1, kind: "allowed", reason: "the real name shown under the nickname on the profile (rule 3)" },
   { file: "src/components/presences/PresencePlayersTable.tsx", max: 1, kind: "allowed", reason: "the CSV keeps the real name, as it did before PAD-837 (the coach's file, players.nickname rule 7: the nickname stays out of app exports); every screen cell resolves displayName through cellOf(" },
   { file: "src/components/presences/ValidateClassesDialog.tsx", max: 2, kind: "allowed", reason: "the walk-in row keeps the real name (`name` stays real, rule 2), and inClassOptions (PAD-787) keeps it as the search key beside the nickname; every render resolves it through displayName(" },

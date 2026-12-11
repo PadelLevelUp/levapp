@@ -164,6 +164,7 @@ him a text every day for something he decided." Rules 19–26 state the correcte
     detail (`attendance.confirm` rule 25). A virtual occurrence of a lesson the student is on can
     hold no presence for them once materialised (`build_lesson_events`); it is skipped, not an
     error.
+    - **Since PAD-944 (spec wave), reading:** every session is on the engine. A block's decline sends no coach notice (`notifications.engine-store` rule 22, PAD-959) and opens no old vacancy, approval prompt or invitation start. The old engine's approval prompt, invitation start and coach push in this rule hold for no session.
 20. **An edit marks only what it newly covers.** For an edit (the two `PUT`s on a blocker, the
     schedule `PUT`, and `reschedule_block`), the occurrences marked are the covered set of the block
     as saved minus the covered set of the same row(s) as they were before the write, computed in the
@@ -250,6 +251,7 @@ him a text every day for something he decided." Rules 19–26 state the correcte
       rule 22, PAD-959): `cancel_attendance` passes the block source to `engine_entry.student_not_going`,
       which sends neither the notice nor the student's reply for it. On both engines the coach sees the reason on the student's row as
       a detail line (`attendance.confirm` rule 30), the "indisponível" line.
+    - **Since PAD-944 (spec wave), reading:** the old-engine bullets of this rule (the coach notice and push, the justified absence, the semi-automatic approval prompt per class, the reminder-pass skip) hold for no session. A block's decline sends no coach notice (`notifications.engine-store` rule 22), opens no old vacancy, and the absence is as the engine writes it (`notifications.engine-timeline` rule 5).
 24. **Deleting, shortening or moving a block gives back the places it took that are still free.** The owner, 10 Dec 2026: "Yes, change the rule: deleting a block undoes its marks where the place is still free, the orphaned marks are repaired, and 'sempre disponível' removes a block saved just before".
     (It replaces the 26 Nov rule "Deleting or shortening a block undoes nothing", M-9669.) The lead's
     readings of that sentence (10 Dec 2026, M-18264/M-18268), apart from the owner's words:

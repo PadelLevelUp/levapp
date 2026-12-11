@@ -55,8 +55,8 @@ until B8 has proven it.
      it; an exit under `--restart unless-stopped` would re-run the boot every few seconds;
    - **wakes its scheduler every `WORKER_WAKE_SECONDS` (5) while it leads.** APScheduler sleeps
      until the next run time it knows of, and jobs the API adds are not ones it knows: without
-     the wakeup a reminder the API arms for the next minute would wait for `process_batches`
-     (up to 120 s);
+     the wakeup a reminder the API arms for the next minute would wait for the next job the
+     worker knows of (`engine_tick`, up to `ENGINE_RUN_EVERY`);
    - **answers `/livez` on `WORKER_LIVEZ_PORT` (8081)**, with no database call:
      `{"status": "alive", "leader": bool, "split": "on"|"off"}`;
    - logs one line a minute: leader, job count, push queue, push stats (PAD-689 may extend it);
@@ -80,13 +80,13 @@ until B8 has proven it.
 4. **A daily job fires whatever the deploy rhythm (B-667).** Every recurring job of a day or more
    runs at a fixed UTC minute (`CronTrigger`), never `IntervalTrigger(days=…)`: the scheduler
    re-registers its jobs with `replace_existing` on every boot, which put an interval's next run at
-   boot + 24 h, so with a deploy a day it never fired. The daily jobs are `extend_schedule_window`
-   02:47, `prune_delivery_incidents` 03:07, `retention_sweep` 03:17 and `finance_gcp_import` 04:07 (admin.finance, PAD-742), each with a 6 h misfire
+   boot + 24 h, so with a deploy a day it never fired. The daily jobs are `prune_delivery_incidents` 03:07, `retention_sweep` 03:17 and `finance_gcp_import` 04:07 (admin.finance, PAD-742), each with a 6 h misfire
    grace (a run due while the leader is paused for a lock handover still runs). A boot whose job
    store holds a daily job whose next run is already past (no leader was running at its minute)
    adds one `<id>_catchup` run now. The jobs are idempotent, so a catch-up that races the outgoing
-   leader's own run costs one extra pass. Sub-hour intervals (`process_batches`, 2 min) stay
-   intervals: a boot delays them at most one interval.
+   leader's own run costs one extra pass. Sub-hour intervals (`engine_tick`, `read_push_receipts`) stay
+   intervals: a boot delays them at most one interval. (`extend_schedule_window`, 02:47, and
+   `process_batches`, 2 min, are retired by PAD-944 wave 2a: `notifications.config` rule 18.)
 
 ### Acceptance Criteria
 
@@ -133,9 +133,9 @@ until B8 has proven it.
   of an hour or more is an `IntervalTrigger`
 
 #### DELIVERY-WORKER-ROLE-10: A missed daily run is caught up once (rule 4)
-- **Given** a job store where `extend_schedule_window`'s next run is 2 h in the past
+- **Given** a job store where `prune_delivery_incidents`'s next run is 2 h in the past
 - **When** the process boots
-- **Then** `extend_schedule_window_catchup` runs now, `extend_schedule_window` is back on its fixed
+- **Then** `prune_delivery_incidents_catchup` runs now, `prune_delivery_incidents` is back on its fixed
   minute, and no catch-up is added for a daily job that was not missed (nor on a first boot)
 
 #### DELIVERY-WORKER-ROLE-11: Only the worker role runs the worker loop, and it says whether it leads (rule 2)
@@ -152,4 +152,4 @@ test: `backend/padel_app/tests/test_pad695_worker_role.py` › `test_a_non_worke
 - Leaderless windows: about 5 s per deploy (the old worker stops; the waiting new one takes the
   lock on its next try); up to about 65 s once, on the first deploy that turns the flag on (the
   old API leader stops at the API swap; the worker starts after it). Reminder jobs have a 300 s
-  grace, `process_batches` coalesces.
+  grace, `engine_tick` coalesces.

@@ -28,23 +28,28 @@ def _jwt_secret(app, monkeypatch):
 
 
 def _world(app, *, spot_sides=("right",), going=2, profile_side="left"):
-    """A class of 4 with `going` students and one open vacancy per entry of `spot_sides`; a student
-    whose profile side is `profile_side` who may see it."""
+    """A class of 4 on the engine with `going` students placed through it, on the sides that leave the open
+    places `spot_sides` names: ("right",) two left going, ("left",) two right, anything else one of each (both
+    sides open); and a student whose profile side is `profile_side` who may see it. (PAD-944 wave 3b: the open
+    spots are the engine's, from the going students' sides, no longer old vacancy rows.)"""
     from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
+    from padel_app.models.lesson_instances import LessonInstance
     from padel_app.models.players import Player
-    from padel_app.models.vacancy import Vacancy
+    from padel_app.services.engine_entry import coach_added
+    from padel_app.services.lesson_service import enrol
 
+    sides = {("right",): ["left"] * going, ("left",): ["right"] * going}.get(
+        tuple(spot_sides), (["left", "right"] * going)[:going])
     ids = _seed(app, eligibility_rules=None)
     _config(app, ids, open_spots_visible=True)
     ids["class"] = _instance(app, ids, days=4, title="Sided")
     with app.app_context():
-        for i in range(going):
-            pid = _add_student(ids["coach_id"], f"going{i}", level_id=ids["level_ids"]["5"])
-            db.session.add(Presence(player_id=pid, lesson_instance_id=ids["class"], invited=True,
-                                    confirmed=True, enrolment_source="coach"))
-        for side in spot_sides:
-            db.session.add(Vacancy(lesson_instance_id=ids["class"], coach_id=ids["coach_id"], status="open",
-                                   side=side, current_round_number=1, current_batch_number=0))
+        instance = db.session.get(LessonInstance, ids["class"])
+        for i, side in enumerate(sides):
+            pid = _add_student(ids["coach_id"], f"going{i}", level_id=ids["level_ids"]["5"], side=side)
+            enrol(pid, instance, "coach")
+            db.session.commit()
+            coach_added(instance, [pid])
         pid = _add_student(ids["coach_id"], "seeker", level_id=ids["level_ids"]["5"])
         Association_CoachPlayer.query.filter_by(coach_id=ids["coach_id"], player_id=pid).one().side = profile_side
         db.session.commit()
@@ -119,17 +124,20 @@ def test_a_capable_client_joins_its_sides_waiting_list_while_the_other_side_has_
     assert resp.status_code == 201, resp.get_data(as_text=True)[:300]
     with app.app_context():
         entry = WaitingListEntry.query.filter_by(player_id=ids["player_id"]).one()
-        assert (entry.is_active, entry.side) == (True, "left")
+        # The engine stores the student's own choice as `sides`, no fixed side (engine-settings rule 4: only
+        # rule 20's move writes one; PAD-944 finding F7, accepted).
+        assert (entry.is_active, entry.side, entry.sides) == (True, None, "own")
 
 
 @pytest.mark.parametrize("headers,body", [(OLD_CLIENT, {}), (CAPABLE, {"side": "left"})],
                          ids=["old-client", "capable-own-side-open"])
 @pytest.mark.criterion("CLASSES-ACADEMY-CLASS-BOOKING-7")
-def test_has_spots_still_refuses_where_it_did(app, client, headers, body):
-    """An old client on a class with room, and a capable one whose own side has a spot."""
+def test_a_class_with_room_takes_the_join_where_has_spots_refused(app, client, headers, body):
+    """An old client on a class with room, and a capable one whose own side has a spot: both are on the list."""
+    # The owner, 10 Dec 2026: "Keep the engine's behaviour and retire the old refusal" (booking rule 6, BOOKING-7).
     ids = _world(app, spot_sides=("left",) if body else ("right",))
     resp = _wait(client, ids, headers, **body)
-    assert resp.status_code == 409 and resp.get_json()["code"] == "has_spots"
+    assert resp.status_code == 201 and resp.get_json()["onWaitingList"] is True, resp.get_json()
 
 
 # ── the accept and the coach's rows ──────────────────────────────────────────────────────────────
@@ -203,28 +211,6 @@ def test_a_pending_request_whose_side_spot_is_taken_moves_to_that_sides_waiting_
 
 # ── waiting-list rule 4e: group 0 by the entry's side ────────────────────────────────────────────
 
-@pytest.mark.parametrize("entry_side,spot_side,asked", [
-    ("left", "right", False), ("left", "left", True), ("left", None, True), ("both", "right", True), (None, "right", True),
-])
-def test_group_0_asks_an_entry_only_for_a_spot_its_side_can_take(app, entry_side, spot_side, asked):
-    from padel_app.models.notification_config import NotificationConfig
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.models.waiting_list_entry import WaitingListEntry
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.services.notification_service import _waiting_list_candidates
-
-    ids = _world(app, spot_sides=(spot_side,))
-    with app.app_context():
-        db.session.add(WaitingListEntry(lesson_instance_id=ids["class"], player_id=ids["player_id"],
-                                        coach_id=ids["coach_id"], is_active=True, side=entry_side))
-        db.session.commit()
-        vacancy = Vacancy.query.filter_by(lesson_instance_id=ids["class"]).one()
-        config = NotificationConfig.query.filter_by(coach_id=ids["coach_id"]).one()
-        found = [cp.player_id for _, cp in _waiting_list_candidates(
-            vacancy, db.session.get(LessonInstance, ids["class"]), ids["coach_id"], config)]
-    assert (ids["player_id"] in found) is asked
-
-
 def test_a_standing_entry_carries_its_side_to_the_classes_it_fans_out_to(app):
     from padel_app.models.lessons import Lesson
     from padel_app.models.waiting_list_entry import WaitingListEntry
@@ -250,7 +236,8 @@ def test_the_side_full_answer_names_the_requested_side_and_the_waiting_list_echo
     refused = _ask(client, ids, CAPABLE, side="left").get_json()
     assert (refused["code"], refused["requestedSide"]) == ("side_full", "left")
     joined = _wait(client, ids, CAPABLE, side="left")
-    assert joined.status_code == 201 and joined.get_json()["side"] == "left"
+    # The list's answer echoes the stored side, none on the engine (finding F7: the choice is `sides`).
+    assert joined.status_code == 201 and joined.get_json()["side"] is None
 
 
 @pytest.mark.parametrize("profile_side", ["left", None])
@@ -295,8 +282,9 @@ def test_on_a_new_engine_class_a_request_whose_side_fills_moves_through_the_engi
     The side branch (the left side fills, the class keeps a seat) was red until a coach's accept placed
     the student on a side (engine-answers rule 10, engine-store rule 9)."""
     from padel_app.services.class_join_request_service import decide_join_request_service
-    from padel_app.tests.test_pad581_side_rebalance import _patch_io
-    from padel_app.tests.test_pad808_accept_warns_when_the_side_is_gone import _new_engine_class, _request
+    from padel_app.tests.seed_helpers import _patch_io
+    from padel_app.tests.seed_helpers import _new_engine_class
+    from padel_app.tests.test_pad808_accept_warns_when_the_side_is_gone import _request
 
     _patch_io(monkeypatch)
     with app.app_context():
@@ -321,8 +309,9 @@ def test_on_a_new_engine_class_a_move_the_engine_refuses_leaves_the_request_pend
     from padel_app.services.engine_entry import coach_added, coach_excludes
     from padel_app.services.lesson_service import enrol
     from padel_app.tests.test_effective_level_resolution import _create_coach_player
-    from padel_app.tests.test_pad581_side_rebalance import _patch_io
-    from padel_app.tests.test_pad808_accept_warns_when_the_side_is_gone import _new_engine_class, _request
+    from padel_app.tests.seed_helpers import _patch_io
+    from padel_app.tests.seed_helpers import _new_engine_class
+    from padel_app.tests.test_pad808_accept_warns_when_the_side_is_gone import _request
 
     _patch_io(monkeypatch)
     with app.app_context():

@@ -839,8 +839,9 @@ test: `backend/padel_app/tests/test_pad952_history_proof.py` › `test_the_dry_r
   run is not listed on a later staging copy.
 - **The command starts no scheduler.** `init_scheduler` skips every Flask CLI process except
   `flask run` (PAD-264), so a run never competes for scheduler leadership. Its classes get no
-  reminder jobs at creation; the daily window pass derives them (`notifications.reminders` rule
-  10c), and with notifications off nothing would be sent anyway.
+  reminder jobs at creation; the next startup pass derives them for a coach on the old engine (the
+  daily window pass is retired, `notifications.config` rule 18), the new engine adopts them for a
+  switched coach, and with notifications off nothing would be sent anyway.
 - Tests use invented names only.
 - OPEN (owner): where onboarding files are kept, given the repository is public.
 - **History runs: decisions taken in this draft, for review.** (1) A history run is its own file

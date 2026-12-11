@@ -52,11 +52,13 @@ def test_an_edit_naming_a_student_in_both_lists_leaves_her_row_alone(app, monkey
     pin_clock(monkeypatch, wall_to_utc_naive(start) - timedelta(hours=1))      # after the deadline: late
     with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]), patch(PATCHES[2]), patch(PATCHES[3]):
         assert cancel_attendance(uid, lesson_instance_id=iid)["proactive"] is False
+        # Each step at its own instant: the engine treats two effects at one instant as one (a repeat).
+        pin_clock(monkeypatch, wall_to_utc_naive(start) - timedelta(minutes=50))
         assert respond_to_reminder(iid, "yes", uid)["action"] == "confirmed"          # "Afinal vou"
+        pin_clock(monkeypatch, wall_to_utc_naive(start) - timedelta(minutes=40))
         cancel_attendance(uid, lesson_instance_id=iid)
     with app.app_context():
         assert _row(iid, her).status == "absent"
-        vacancy = Vacancy.query.filter_by(lesson_instance_id=iid, original_player_id=her, status="open").one()
         filled_before = db.session.get(LessonInstance, iid).effective_filled_spots
         date = start.strftime("%Y-%m-%d")
 
@@ -70,6 +72,5 @@ def test_an_edit_naming_a_student_in_both_lists_leaves_her_row_alone(app, monkey
         row = _row(iid, her)
         assert row is not None and row.status == "absent"
         assert _told_added(her) == []
-        assert db.session.get(Vacancy, vacancy.id).status == "open"
         assert _row(iid, bruno) is not None and _row(iid, bruno).status is None
         assert db.session.get(LessonInstance, iid).effective_filled_spots == filled_before + 1   # Bruno only

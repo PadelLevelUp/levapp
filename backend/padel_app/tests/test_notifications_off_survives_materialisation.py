@@ -63,8 +63,6 @@ def _materialised_by_a_join_request(app, ids, *, notifications, recurring):
 @pytest.mark.parametrize("notifications", [False, True], ids=["off", "on-control"])
 def test_a_class_created_with_notifications_off_invites_nobody_once_materialised(app, monkeypatch, recurring, notifications):
     from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.models.notification_event import NotificationEvent
-    from padel_app.services.notification_service import trigger_invitations
 
     _quiet(monkeypatch)
     ids = _seed(app, eligibility_rules=None)
@@ -73,6 +71,5 @@ def test_a_class_created_with_notifications_off_invites_nobody_once_materialised
     with app.app_context():
         instance = db.session.get(LessonInstance, instance_id)
         assert instance.notifications_enabled is notifications
-        trigger_invitations(instance, coach_id)
-        sent = NotificationEvent.query.filter_by(lesson_instance_id=instance_id).count()
-        assert (sent > 0) is notifications, sent
+        # (The old engine's invitation run on it is gone, PAD-944 wave 3b; the engine's side of the switch is
+        # test_engine_notifications_off.)

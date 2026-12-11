@@ -196,6 +196,7 @@ def _blocks(app, player_id, user_id, now=NOW):
         return build_player_dashboard_blocks(player=db.session.get(Player, player_id), user_id=user_id, now=now)
 
 
+# PAD-944 3b FINDING FA (reported to the lead 10 Dec): on the engine the window costs more statements per class (engine_sessions, coaches, notification_configs read per class); left red on purpose.
 @pytest.mark.criterion("DASHBOARD-BLOCKS-10")
 def test_a_student_window_costs_a_fixed_number_of_statements(app):
     """Eager loading: N classes in a window must not mean N extra statements."""
@@ -314,8 +315,8 @@ def test_batched_reminder_configs_match_the_per_instance_path(app):
             coaches.append(c)
         first, second, bare = coaches
         # Non-default reminder values on the configs that exist; `bare` has no row at all.
-        db.session.add(NotificationConfig(coach_id=first.id, reminder_type="hours_before", reminder_value=60))
-        db.session.add(NotificationConfig(coach_id=second.id, reminder_type="hours_before", reminder_value=24))
+        db.session.add(NotificationConfig(coach_id=first.id, reminder_type="hours_before", reminder_value=60, auto_notify_enabled=True))
+        db.session.add(NotificationConfig(coach_id=second.id, reminder_type="hours_before", reminder_value=24, auto_notify_enabled=True))
         club = Club.query.first() or Club(name="P583 Cfg Club", description="d", location="l")
         db.session.add(club)
         db.session.flush()
@@ -355,6 +356,10 @@ def test_batched_reminder_configs_match_the_per_instance_path(app):
             make("no coach at all", []),                       # default timing
         ]
         db.session.commit()
+        # PAD-944 3b: on the engine
+        from padel_app.tests.seed_helpers import _on_engine
+        for i in ids[:4]:                       # the fifth has no coach: no session, always False
+            _on_engine(db.session.get(LessonInstance, i), first.id)
 
     answers = set()
     with app.app_context():

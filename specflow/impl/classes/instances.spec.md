@@ -17,7 +17,8 @@ Lesson instances are the actual scheduled occurrences of a class. For recurring 
 
 ### Rules
 1. **Lazy materialization**: Instances for recurring lessons are NOT pre-created. They are created on-demand when:
-   - A reminder job fires for that date
+   - A reminder job fires for that date (until PAD-944 wave 2b retired the lesson-date jobs; a new-engine
+     coach's occurrences are materialised by the engine's tick, `notifications.config` rule 18)
    - A coach manually opens that date on the calendar
    - `get_or_materialize_instance(lesson, date)` is called
    - A student acts on the occurrence: a join request (`classes.join-requests` rule 2) or a
@@ -26,7 +27,7 @@ Lesson instances are the actual scheduled occurrences of a class. For recurring 
 2. On materialization:
    - Instance created from lesson template (`data_for_instance()`)
    - Presences created (invited=True, confirmed=False, enrolment_source=roster) for all enrolled players through `enrol()` — the presence row IS the per-occurrence enrolment (`classes.instance-enrollment` rule 1, PAD-259)
-   - Scheduler jobs set up for reminders and invitation batches
+   - Scheduler jobs set up for reminders and invitation batches (retired by PAD-944 wave 2b: none is set up)
    - Standing waiting list entries synced
 3. Materialization is idempotent (safe to call multiple times)
 4. Status transitions: scheduled → completed, scheduled → canceled, scheduled → rescheduled

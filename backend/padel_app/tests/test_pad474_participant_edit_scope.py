@@ -54,12 +54,7 @@ def _edit(app, instance_id, day, scope, updates):
     from padel_app.services.lesson_service import edit_class_service
 
     with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]), \
-            patch("padel_app.utils.expo_push.send_expo_push_to_user"), \
-            patch("padel_app.scheduler._maybe_schedule_instance"), \
-            patch("padel_app.scheduler.cancel_lesson_reminder_jobs"), \
-            patch("padel_app.scheduler.schedule_lesson_reminder_jobs"), \
-            patch("padel_app.scheduler.prune_lesson_reminder_jobs"), \
-            patch("padel_app.scheduler.move_lesson_reminder_jobs"):
+            patch("padel_app.utils.expo_push.send_expo_push_to_user"):
         result, status = edit_class_service({
             "event": {"model": "LessonInstance", "originalId": instance_id, "date": day.isoformat()},
             "scope": scope,

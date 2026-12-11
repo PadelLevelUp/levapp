@@ -32,9 +32,6 @@ from padel_app.services.conversation_access import message_recipient_ids
 from padel_app.utils.dates import utc_to_wall_naive, utcnow_naive
 from padel_app.utils.push_notifications import send_push_notification
 
-ASSISTANT_USERNAME = "levelup-assistant"
-ASSISTANT_NAME = "LevelUp Assistant"
-
 VALID_ACTIONS = ("yes_now", "yes_at_window", "dismiss")
 
 
@@ -42,40 +39,14 @@ VALID_ACTIONS = ("yes_now", "yes_at_window", "dismiss")
 # Assistant user / conversation helpers
 # ---------------------------------------------------------------------------
 
-def get_or_create_assistant_user():
-    """Dedicated system user that owns the Assistant conversations.
-
-    MUST stay status="disabled" so GET /api/app/users (which filters
-    status="active") never lists it.
-    """
-    from padel_app.models import User
-
-    user = User.query.filter_by(username=ASSISTANT_USERNAME).first()
-    if user is None:
-        user = User(
-            name=ASSISTANT_NAME,
-            username=ASSISTANT_USERNAME,
-            status="disabled",
-            password=None,
-        )
-        db.session.add(user)
-        # flush (not commit) so the user is created in the SAME transaction as
-        # the prompts/conversation/message — the caller owns the commit, keeping
-        # the whole bundle atomic (no orphaned prompts if a later step fails).
-        db.session.flush()
-    return user
-
-
-def _get_or_create_assistant_conversation(coach_user_id: int):
-    """Return (conversation, assistant_user) for the coach's Assistant
-    conversation, creating both atomically when missing."""
-    from padel_app.models import Conversation
-
-    assistant = get_or_create_assistant_user()
-    # PAD-411: race-safe; flush only — the caller (create_approval_prompts) commits once at
-    # the end so prompts + conversation + message persist atomically.
-    conv = Conversation.get_or_insert([assistant.id, coach_user_id])
-    return conv, assistant
+# PAD-944 (wave 3a): moved to assistant_conversation; the old names stay for this module's own callers.
+from padel_app.services.assistant_conversation import (  # noqa: E402,F401
+    ASSISTANT_NAME,
+    ASSISTANT_USERNAME,
+    coached_instance as _coached_instance,
+    get_or_create_assistant_conversation as _get_or_create_assistant_conversation,
+    get_or_create_assistant_user,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -247,7 +218,7 @@ def create_approval_prompts(
     """
     from padel_app.models import Coach, Message
     from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
     from padel_app.serializers.message import serialize_message
 
     existing_prompts = []
@@ -303,26 +274,6 @@ def create_approval_prompts(
 
     db.session.flush()
     return _post_bundle(bundle_id, instance, coach_user_id, window_open_dt, vacancies_payload, prompts)
-
-
-def create_vacancy_approval_prompt(vacancy_id: int, coach_id: int) -> dict | None:
-    """PAD-733 / PAD-764 (invitations rule 1b): the ``approval_now_<instance>_<vacancy>`` job. Asks
-    about its own vacancy, if it is still open and pending approval; ``create_approval_prompts``
-    skips a vacancy that already has a prompt, so a second run asks nothing. One vacancy per job, so
-    two jobs running side by side never ask about the same spot."""
-    from padel_app.models import Vacancy
-    from padel_app.services.notification_service import get_or_create_config
-
-    vacancy = db.session.get(Vacancy, vacancy_id)
-    if vacancy is None or vacancy.status != "open" or vacancy.approval_status != "pending":
-        return None
-    from padel_app.services.engine_switch import engine_for
-
-    if vacancy.lesson_instance is not None and engine_for(vacancy.lesson_instance) == "new":
-        return None                                      # rule 18 (CONFIG-81): the engine asks for its own
-    return create_approval_prompts(
-        [vacancy], vacancy.lesson_instance, coach_id, get_or_create_config(coach_id)
-    )
 
 
 def _post_bundle(bundle_id, instance, coach_user_id, window_open_dt, vacancies_payload, prompts) -> dict:
@@ -407,22 +358,15 @@ def respond_to_approval(
     if engine_approval.is_request_id(bundle_id):
         return engine_approval.respond(bundle_id, action, coach_id, removed, now=now)
 
-    from padel_app.models import Message
+    # notifications.config rule 18 (PAD-944 3b, CONFIG-96): an old bundle decides nothing any more. Every
+    # spot answers "stale" and nothing is written or sent; an unknown bundle is still a 404.
     from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
-    from padel_app.scheduler import _compute_invite_start_dt
-    from padel_app.serializers.message import serialize_message
-    from padel_app.services.notification_service import (
-        get_or_create_config,
-        trigger_invitations,
-    )
 
     if action not in VALID_ACTIONS:
         abort(400, "action must be one of: yes_now, yes_at_window, dismiss")
-
     prompts = ReplacementApprovalPrompt.query.filter_by(bundle_id=bundle_id).all()
     if not prompts:
-        # PAD-545: a recompute moved this bundle's prompts to a newer bundle. The old message's
-        # buttons decide nothing and say so (every vacancy "stale"), instead of a 404.
+        # PAD-545: a recompute moved this bundle's prompts to a newer bundle; its buttons decide nothing.
         superseded = _superseded_bundle(bundle_id, coach_id)
         if superseded is None:
             abort(404, "Approval bundle not found")
@@ -431,104 +375,9 @@ def respond_to_approval(
         ]}
     if any(p.coach_id != coach_id for p in prompts):
         abort(403, "Not authorized")
-    # One order for every multi-vacancy locker (recompute too): ascending vacancy id.
-    prompts.sort(key=lambda p: p.vacancy_id or 0)
+    return {"action": action, "vacancies": [{"vacancyId": p.vacancy_id, "result": "stale"}
+                                            for p in sorted(prompts, key=lambda p: p.vacancy_id or 0)]}
 
-    _now = now or utcnow_naive()
-    config = get_or_create_config(coach_id)
-
-    results = []
-    instances_to_trigger = {}
-    for prompt in prompts:
-        # PAD-545 (rule 12): the engine's one lock order starts with the vacancy. Lock it, then
-        # re-read the prompt: a recompute that committed first moved the prompt to a newer bundle,
-        # and this decision is then a no-op for it.
-        vacancy = (
-            Vacancy.query.filter_by(id=prompt.vacancy_id).with_for_update().populate_existing().first()
-            if prompt.vacancy_id is not None else None
-        )
-        db.session.refresh(prompt)
-        instance = vacancy.lesson_instance if vacancy else None
-        if prompt.bundle_id != bundle_id:
-            results.append({"vacancyId": prompt.vacancy_id, "result": "stale"})
-            continue
-
-        is_stale = (
-            prompt.status != "pending"
-            or vacancy is None
-            or vacancy.status != "open"
-            or instance is None
-            or instance.start_datetime <= utc_to_wall_naive(_now)  # PAD-256: on the club's clock
-        )
-        if is_stale:
-            # No-op decision; mark still-pending prompts whose vacancy closed.
-            if prompt.status == "pending":
-                prompt.status = "stale"
-                prompt.decided_at = _now
-            results.append({"vacancyId": prompt.vacancy_id, "result": "stale"})
-            continue
-
-        if action == "dismiss":
-            # The engine never sends for this vacancy on its own, and the vacancy REMAINS OPEN for
-            # the manual flow. PAD-545 (rule 12): the coach can bring it back only by recomputing
-            # the suggestions from the class.
-            vacancy.approval_status = "dismissed"
-            prompt.status = "dismissed"
-            prompt.decided_at = _now
-            results.append({"vacancyId": vacancy.id, "result": "dismissed"})
-            continue
-
-        window_open_dt = _compute_invite_start_dt(
-            instance, config.get_invitation_start_timing()
-        )
-        window_already_open = window_open_dt is None or _now >= window_open_dt
-
-        if action == "yes_now" or (action == "yes_at_window" and window_already_open):
-            # "Yes, at window" with the window already open executes as yes_now.
-            vacancy.approval_status = "approved"
-            prompt.status = "approved"
-            prompt.decided_at = _now
-            instances_to_trigger[instance.id] = instance
-            results.append({"vacancyId": vacancy.id, "result": "approved_now"})
-        else:  # yes_at_window, window not open yet
-            vacancy.approval_status = "approved"
-            vacancy.invite_not_before = window_open_dt
-            prompt.status = "approved"
-            prompt.decided_at = _now
-            results.append({"vacancyId": vacancy.id, "result": "approved_at_window"})
-
-    db.session.commit()
-
-    # Mark the persisted assistant message as responded
-    # #573 review: only the prompts still on THIS bundle. A recompute that committed while this
-    # answer waited moved some prompts to a new bundle and a new message; marking that message
-    # answered would leave the coach a pending vacancy behind an "answered" card.
-    message_ids = {p.message_id for p in prompts if p.message_id and p.bundle_id == bundle_id}
-    for message_id in message_ids:
-        msg = Message.query.get(message_id)
-        if msg and msg.msg_metadata is not None:
-            msg.msg_metadata = {
-                **msg.msg_metadata,
-                "responded": True,
-                "response": action,
-                "decidedAt": _now.isoformat(),
-            }
-            msg.save()
-            publish(
-                {"type": "message_edited", "payload": serialize_message(msg, None)},
-                message_recipient_ids(msg),
-            )
-
-    # Send invitations once per instance (not per vacancy)
-    for instance in instances_to_trigger.values():
-        trigger_invitations(instance, coach_id, now=now)
-
-    return {"action": action, "vacancies": results}
-
-
-# ---------------------------------------------------------------------------
-# PAD-765 (rule 11): a spot that fills or expires resolves its prompt at once
-# ---------------------------------------------------------------------------
 
 def resolve_prompts_for(vacancy, *, session=None, now: datetime | None = None) -> None:
     """Mark ``vacancy``'s pending prompt ``stale`` and its Assistant message's entry
@@ -631,20 +480,6 @@ def _superseded_bundle(bundle_id: str, coach_id: int) -> dict | None:
     return None
 
 
-def _coached_instance(instance_id: int, coach_id: int):
-    from flask import abort
-
-    from padel_app.models import LessonInstance
-    from padel_app.services.lesson_service import coach_instance_ids
-
-    instance = LessonInstance.query.get(instance_id)
-    if instance is None:
-        abort(404, "Class not found")
-    if instance.id not in set(coach_instance_ids(coach_id)):
-        abort(403, "Not authorized")
-    return instance
-
-
 def instance_suggestions(instance_id: int, coach_id: int) -> dict:
     """What the class view shows about semi-automatic suggestions (rule 12).
 
@@ -655,8 +490,6 @@ def instance_suggestions(instance_id: int, coach_id: int) -> dict:
     ``{"state": "none"}`` — nothing to suggest (no open vacancy awaiting a decision).
     Each answer carries ``semiAutomatic`` (PAD-542: the class view's loader is for that mode).
     """
-    from padel_app.models import Message
-    from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
 
     from padel_app.services.notification_service import _is_semi_auto, get_or_create_config
 
@@ -664,35 +497,9 @@ def instance_suggestions(instance_id: int, coach_id: int) -> dict:
     from padel_app.services import engine_approval, engine_simulation
     if engine_simulation.is_new_engine_session(instance):          # PAD-919: the engine's request
         return engine_approval.state(instance, coach_id)
-    config = get_or_create_config(coach_id)
+    # notifications.config rule 18 (PAD-944 3b, CONFIG-96): no engine session, nothing to suggest.
     # PAD-542: the class view shows "preparing suggestions" only for a semi-automatic coach.
-    semi = _is_semi_auto(config)
-    vacancies = Vacancy.query.filter_by(lesson_instance_id=instance.id, status="open").all()
-    pending = {v.id: v for v in vacancies if v.approval_status == "pending"}
-    if pending:
-        prompts = (
-            ReplacementApprovalPrompt.query
-            .filter(ReplacementApprovalPrompt.vacancy_id.in_(list(pending)),
-                    ReplacementApprovalPrompt.status == "pending")
-            .order_by(ReplacementApprovalPrompt.vacancy_id.asc())  # decline order
-            .all()
-        )
-        bundles: dict[str, dict] = {}
-        for prompt in prompts:
-            msg = Message.query.get(prompt.message_id) if prompt.message_id else None
-            meta = msg.msg_metadata if msg is not None else None
-            if not meta or meta.get("bundleId") != prompt.bundle_id:
-                continue
-            bundle = bundles.setdefault(prompt.bundle_id, {**meta, "vacancies": []})
-            vacancy = pending[prompt.vacancy_id]
-            queue = compute_full_invite_queue(vacancy, instance, coach_id, config)
-            bundle["vacancies"].append(_vacancy_payload(vacancy, queue, None, instance, coach_id, config))
-        if bundles:
-            ordered = list(bundles.values())
-            return {"state": "pending", "bundles": ordered, "bundle": ordered[0], "semiAutomatic": semi}
-    if any(v.approval_status == "dismissed" for v in vacancies):
-        return {"state": "dismissed", "semiAutomatic": semi}
-    return {"state": "none", "semiAutomatic": semi}
+    return {"state": "none", "semiAutomatic": _is_semi_auto(get_or_create_config(coach_id))}
 
 
 def recompute_suggestions(instance_id: int, coach_id: int, *, now: datetime | None = None) -> dict:
@@ -710,56 +517,11 @@ def recompute_suggestions(instance_id: int, coach_id: int, *, now: datetime | No
     """
     from flask import abort
 
-    from padel_app.models import Coach
-    from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
-    from padel_app.scheduler import _compute_invite_start_dt
-    from padel_app.services.notification_service import _instance_is_over, get_or_create_config
 
     instance = _coached_instance(instance_id, coach_id)
     _now = now or utcnow_naive()
     from padel_app.services import engine_approval, engine_simulation
     if engine_simulation.is_new_engine_session(instance):          # PAD-919: ask the engine again
         return engine_approval.recompute(instance, coach_id, now=_now)
-    if _instance_is_over(instance, _now):
-        abort(409, "The class is over")
-    # #573 review: suggestions are a semi-automatic mode's; an automatic coach has nothing to ask.
-    from padel_app.services.notification_service import _is_semi_auto
-    if not _is_semi_auto(get_or_create_config(coach_id)):
-        abort(409, "Suggestions are for the semi-automatic mode")
-
-    vacancies = (
-        Vacancy.query
-        .filter(Vacancy.lesson_instance_id == instance.id, Vacancy.status == "open",
-                Vacancy.approval_status.in_(("pending", "dismissed")))
-        .order_by(Vacancy.id.asc())
-        .with_for_update()
-        .populate_existing()
-        .all()
-    )
-    if not vacancies:
-        db.session.commit()  # release the locks; nothing was written
-        return {"state": "none"}
-
-    config = get_or_create_config(coach_id)
-    coach = Coach.query.get(coach_id)
-    window_open_dt = _compute_invite_start_dt(instance, config.get_invitation_start_timing())
-    bundle_id = str(uuid.uuid4())
-    prompts, payload = [], []
-    for vacancy in vacancies:
-        vacancy.approval_status = "pending"
-        queue = compute_full_invite_queue(vacancy, instance, coach_id, config)
-        prompt = ReplacementApprovalPrompt.query.filter_by(vacancy_id=vacancy.id).first()
-        if prompt is None:
-            prompt = ReplacementApprovalPrompt(coach_id=coach_id, vacancy_id=vacancy.id,
-                                               declined_player_id=vacancy.original_player_id)
-            db.session.add(prompt)
-        prompt.bundle_id = bundle_id
-        prompt.status = "pending"
-        prompt.decided_at = None
-        prompt.queue_snapshot = queue
-        prompt.waiting_list_player_id = None
-        prompts.append(prompt)
-        payload.append(_vacancy_payload(vacancy, queue, None, instance, coach_id, config))
-    db.session.flush()
-    bundle = _post_bundle(bundle_id, instance, coach.user_id if coach else None, window_open_dt, payload, prompts)
-    return {"state": "pending", "bundle": bundle}
+    # notifications.config rule 18 (PAD-944 3b, CONFIG-96): no engine session, the class's answer.
+    abort(409, "The class is over")

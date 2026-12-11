@@ -15,7 +15,6 @@ import { RestrictionsPanel } from "./RestrictionsPanel";
 
 const RESTRICTIONS = {
   maxSimultaneous: { enabled: true, value: 3 },
-  maxTotal: { enabled: true, value: 10 },
   maxInactiveTime: { enabled: false, value: 60 },
   minTimeBeforeClass: { enabled: false, value: 30 },
   maxInvitesPerStudentPerDay: { enabled: false, value: 3 },

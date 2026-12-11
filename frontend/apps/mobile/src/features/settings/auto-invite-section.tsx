@@ -20,7 +20,6 @@ import { cn } from "@/lib/utils";
 import { EligibilitySection } from "./eligibility-section";
 import { engineConfigOf, setTimingMethod } from "./engine-config-edits";
 import { EngineSettingsSection } from "./engine-settings-section";
-import { PastDueRemindersDialog, pastDueOutcome, sendPastDueInParts } from "./past-due-reminders-dialog";
 import { REMINDER_FALLBACKS, RemindersSection } from "./reminders-section";
 import { EligibilityImpactNote } from "./eligibility-impact-note";
 import { RestrictionsSection } from "./restrictions-section";
@@ -73,7 +72,7 @@ const RESTRICTION_FALLBACKS: Partial<NotificationRestrictions> = {
 };
 
 export function AutoInviteSection() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
 
   // settings.explicit-save (PAD-506), as web's card: every control changes `config` (what the screen
   // holds); `stored` is what the server last confirmed; the screen's one Save sends the difference.
@@ -108,13 +107,6 @@ export function AutoInviteSection() {
   const [restrictionsOpen, setRestrictionsOpen] = React.useState(false);
   const [remindersOpen, setRemindersOpen] = React.useState(false);
   const [tiersOpen, setTiersOpen] = React.useState(false);
-  // notifications.config rule 10c: the timing is saved, but the server could not re-arm the jobs.
-  const [rescheduleFailed, setRescheduleFailed] = React.useState(false);
-  // Rule 10f: what a timing save made past due, asked about once per class during the visit.
-  const [pastDue, setPastDue] = React.useState<notificationEngineApi.PastDue | null>(null);
-  const [pastDueUnknown, setPastDueUnknown] = React.useState(false);
-  const [pastDueSend, setPastDueSend] = React.useState<"idle" | "sending" | "failed">("idle");
-  const answeredPastDue = React.useRef(new Set<string>());
 
   // A control's change is held (settings.explicit-save rule 2).
   const save = (patch: Partial<NotificationConfig>) => {
@@ -150,37 +142,11 @@ export function AutoInviteSection() {
       setStored((prev) => (prev ? { ...prev, ...patch, ...confirmed } : prev));
       setConfig((prev) => (prev ? { ...prev, ...confirmed } : prev));
       if ("eligibilityRules" in patch) setEligibilityImpact(saved.eligibilityImpact?.affected ?? []);
-      // Rules 10c and 10f, as web: only a Save that carried the timing changes these.
-      if ("reminderTiming" in patch) {
-        setRescheduleFailed(saved.rescheduleFailed === true);
-        setPastDueUnknown(saved.pastDueUnknown === true);
-        setPastDueSend("idle");
-        setPastDue(saved.pastDue ?? null);
-      }
       // notifications.config rule 3a (PAD-672): the save switched the mode to semi-automatic, which
       // turned automatic acceptance off in the same save; say so rather than leave it silent.
       if (saved.notice === "auto_accept_off") toast.warning(t("settings.engine.autoAcceptJoinRequests.turnedOff"));
     },
   });
-
-  const pastDueToAsk = (pastDue?.reminders ?? []).filter((c) => !answeredPastDue.current.has(c.key));
-  const answerPastDue = () => {
-    for (const c of pastDueToAsk) answeredPastDue.current.add(c.key);
-    setPastDue(null);
-    setPastDueSend("idle");
-  };
-  const sendPastDue = async () => {
-    const keys = pastDueToAsk.map((c) => c.key);
-    setPastDueSend("sending");
-    try {
-      const result = await sendPastDueInParts(keys);
-      answerPastDue();
-      const outcome = pastDueOutcome(result, keys.length, i18n?.language ?? "pt");
-      toast.success(t(outcome.key, outcome.values));
-    } catch {
-      setPastDueSend("failed");
-    }
-  };
 
   if (loading) {
     return (
@@ -198,8 +164,6 @@ export function AutoInviteSection() {
   const mode = config.invitationMode ?? "automatic";
   // Rule 3a: automatic acceptance does not work in semi-automatic mode, whether or not the engine is on.
   const autoAcceptBlocked = mode === "semi_automatic";
-  // PAD-920 (rule 20): only a coach whose GET says `new` sees the new engine's controls.
-  const newEngine = config.engineVersion === "new";
   const engine = engineConfigOf(config.engine);
   const groups: InvitationGroup[] = config.invitationGroups ?? [];
   // Rule 19: a null side of the pair is `maxInactiveTime`'s value, enabled or not.
@@ -318,44 +282,40 @@ export function AutoInviteSection() {
           ) : null}
         </View>
 
-        {newEngine ? (
-          <View className="gap-3 border-t border-border pt-4">
-            <EngineSettingsSection
+        <View className="gap-3 border-t border-border pt-4">
+          <EngineSettingsSection
+            engine={engine}
+            pair={pair}
+            onChange={(next) => save({ engine: next })}
+            onMethodChange={(method) => save({ engine: setTimingMethod(engine, method, groups.length) })}
+          />
+        </View>
+
+        <View className="gap-3 border-t border-border pt-4">
+          <Pressable
+            testID="settings-tiers-header"
+            accessibilityRole="button"
+            accessibilityState={{ expanded: tiersOpen }}
+            onPress={() => setTiersOpen((open) => !open)}
+            className="flex-row items-center justify-between"
+          >
+            <Text className="text-sm font-medium">{t("settings.engine.invitationGroups")}</Text>
+            <Ionicons name={tiersOpen ? "chevron-up" : "chevron-down"} size={16} color={lightTheme.mutedForeground} />
+          </Pressable>
+          {tiersOpen ? <Text className="text-xs text-muted-foreground">{t("settings.engine.invitationGroupsHint")}</Text> : null}
+          {tiersOpen ? (
+            <TiersEditor
+              groups={groups}
               engine={engine}
               pair={pair}
-              onChange={(next) => save({ engine: next })}
-              onMethodChange={(method) => save({ engine: setTimingMethod(engine, method, groups.length) })}
+              // Rule 20: editable with the engine off, so a coach can set it up before turning it on.
+              // A groups-only edit leaves `engine` as it is (the same object), so it is not sent.
+              onChange={(next) =>
+                save(next.engine === engine ? { invitationGroups: next.groups } : { invitationGroups: next.groups, engine: next.engine })
+              }
             />
-          </View>
-        ) : null}
-
-        {newEngine ? (
-          <View className="gap-3 border-t border-border pt-4">
-            <Pressable
-              testID="settings-tiers-header"
-              accessibilityRole="button"
-              accessibilityState={{ expanded: tiersOpen }}
-              onPress={() => setTiersOpen((open) => !open)}
-              className="flex-row items-center justify-between"
-            >
-              <Text className="text-sm font-medium">{t("settings.engine.invitationGroups")}</Text>
-              <Ionicons name={tiersOpen ? "chevron-up" : "chevron-down"} size={16} color={lightTheme.mutedForeground} />
-            </Pressable>
-            {tiersOpen ? <Text className="text-xs text-muted-foreground">{t("settings.engine.invitationGroupsHint")}</Text> : null}
-            {tiersOpen ? (
-              <TiersEditor
-                groups={groups}
-                engine={engine}
-                pair={pair}
-                // Rule 20: editable with the engine off, so a coach can set it up before turning it on.
-                // A groups-only edit leaves `engine` as it is (the same object), so it is not sent.
-                onChange={(next) =>
-                  save(next.engine === engine ? { invitationGroups: next.groups } : { invitationGroups: next.groups, engine: next.engine })
-                }
-              />
-            ) : null}
-          </View>
-        ) : null}
+          ) : null}
+        </View>
 
         {/* Reminders — PAD-776 part 3, the port of web's Reminders panel (rules 5, 10c-10f). Visible
             whatever the engine state but disabled while it is off, as web's `disabled` does. */}
@@ -374,25 +334,6 @@ export function AutoInviteSection() {
               color={lightTheme.mutedForeground}
             />
           </Pressable>
-          {/* Outside the collapsible part: the answer can arrive after the coach closed it. */}
-          {rescheduleFailed ? (
-            <Text
-              accessibilityRole="alert"
-              testID="notification-engine-reschedule-failed"
-              className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
-            >
-              {t("settings.engine.rescheduleFailed")}
-            </Text>
-          ) : null}
-          {pastDueUnknown ? (
-            <Text
-              accessibilityRole="alert"
-              testID="notification-engine-past-due-unknown"
-              className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
-            >
-              {t("settings.engine.pastDueUnknown")}
-            </Text>
-          ) : null}
           {remindersOpen ? (
             <View className="gap-3">
               <Text className="text-xs text-muted-foreground">{t("settings.engine.remindersHint")}</Text>
@@ -470,18 +411,6 @@ export function AutoInviteSection() {
           ) : null}
         </View>
       </CardContent>
-      {/* Rule 10f: the dialog belongs to the card, not the section, so it appears even when the
-          Save's answer arrives after the coach closed Reminders. */}
-      {pastDueToAsk.length > 0 ? (
-        <PastDueRemindersDialog
-          classes={pastDueToAsk}
-          quietUntil={pastDue?.quietUntil ?? null}
-          sending={pastDueSend === "sending"}
-          failed={pastDueSend === "failed"}
-          onSend={() => void sendPastDue()}
-          onDecline={answerPastDue}
-        />
-      ) : null}
     </Card>
   );
 }

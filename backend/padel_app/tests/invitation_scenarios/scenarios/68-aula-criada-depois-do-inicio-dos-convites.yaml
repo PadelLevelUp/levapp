@@ -11,6 +11,10 @@ notes: >
 
   Re-derived (PAD-820, owner 2026-11-14, option b: everyone going when the reminder is sent gets it): r1 accepted an invitation before the reminder, so they get it too.
 
+  Re-derived again (PAD-964, owner's ticket of 7 Dec 2026, engine-timeline rule 9): r1's invitation was sent at
+  12:00 on 2 Nov, 22 h 30 before the 10:30 start, under NO_REMINDER_AFTER_INVITATION_WITHIN (24 h), so r1 is not
+  sent the attendance request; the regulars are.
+
 class:
   level: 3
   capacity: 8
@@ -39,6 +43,6 @@ timeline:
   - at: 2026-11-02 17:00
     expect:
       reminders:
-        to: [regulars, r1]
+        to: [regulars]
 final:
   roster: {L: 4, R: 4}

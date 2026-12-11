@@ -122,7 +122,7 @@ def test_two_first_system_messages_at_once_make_one_conversation_and_both_arrive
 
 
 def test_two_first_assistant_prompts_at_once_make_one_conversation(app):
-    from padel_app.services.replacement_approval_service import _get_or_create_assistant_conversation
+    from padel_app.services.assistant_conversation import get_or_create_assistant_conversation as _get_or_create_assistant_conversation
 
     (coach_uid,) = _users(app, 1)
 
@@ -131,7 +131,7 @@ def test_two_first_assistant_prompts_at_once_make_one_conversation(app):
         return conv.id, assistant.id
 
     with app.app_context():  # the assistant user exists before the race, as in prod
-        from padel_app.services.replacement_approval_service import get_or_create_assistant_user
+        from padel_app.services.assistant_conversation import get_or_create_assistant_user
 
         assistant_uid = get_or_create_assistant_user().id
         db.session.commit()

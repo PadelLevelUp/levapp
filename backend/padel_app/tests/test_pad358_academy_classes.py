@@ -71,6 +71,10 @@ def _add_class(app, ids, *, days, title, level="5", max_players=4, filled=0, vis
                 enrol(pid, instance, "coach")
             instance_id = instance.id
         db.session.commit()
+        if materialize:
+            from padel_app.tests.seed_helpers import _on_engine
+
+            _on_engine(instance, ids["coach_id"])     # PAD-944 wave 3b: the engine's class, as on prod
         return {"lesson_id": lesson.id, "instance_id": instance_id, "date": start.date().isoformat()}
 
 
@@ -310,14 +314,13 @@ def test_joining_a_virtual_full_occurrence_materialises_it(app):
 # ── AC: the waiting list is only for a full class ────────────────────────────
 
 @pytest.mark.criterion("CLASSES-ACADEMY-CLASS-BOOKING-7")
-def test_an_open_class_has_no_waiting_list(app):
+def test_a_class_with_room_takes_a_waiting_list_join(app):
+    # The owner, 10 Dec 2026: "Keep the engine's behaviour and retire the old refusal" (booking rule 6, BOOKING-7).
     ids = _setup(app)
     open_class = _add_class(app, ids, days=1, title="Open Tomorrow", max_players=6, filled=1)
-    with pytest.raises(HTTPException) as exc:
-        _join(app, ids, model="LessonInstance", original_id=open_class["instance_id"])
-    assert exc.value.response.status_code == 409
-    assert exc.value.response.get_json()["code"] == "has_spots"
-    assert _count(app, "WaitingListEntry", lesson_instance_id=open_class["instance_id"]) == 0
+    instance_id, active, _standing, created = _join(app, ids, model="LessonInstance", original_id=open_class["instance_id"])
+    assert (instance_id, active, created) == (open_class["instance_id"], True, True)
+    assert _count(app, "WaitingListEntry", lesson_instance_id=open_class["instance_id"]) == 1
 
 
 def test_the_waiting_list_join_rechecks_what_the_list_checks(app):
@@ -389,9 +392,10 @@ def test_routes_follow_the_wire_contract(app, client):
     assert first.status_code == 201
     assert first.get_json() == {"lessonInstanceId": full["instance_id"], "onWaitingList": True, "side": None}  # PAD-672: the stored side
     assert client.post("/api/app/class-waiting-list", headers=student, json=target).status_code == 200
-    has_spots = client.post("/api/app/class-waiting-list", headers=student,
+    # The owner, 10 Dec 2026: "Keep the engine's behaviour and retire the old refusal" (booking rule 6, BOOKING-7).
+    with_room = client.post("/api/app/class-waiting-list", headers=student,
                             json={"model": "LessonInstance", "originalId": open_class["instance_id"]})
-    assert has_spots.status_code == 409 and has_spots.get_json()["code"] == "has_spots"
+    assert with_room.status_code == 201 and with_room.get_json()["onWaitingList"] is True
 
     left = client.post(f"/api/app/class-waiting-list/{full['instance_id']}/leave", headers=student)
     assert left.status_code == 200 and left.get_json() == {"lessonInstanceId": full["instance_id"], "onWaitingList": False}
@@ -439,32 +443,48 @@ def test_the_payload_says_whether_the_coach_advertises_open_spots(app):
 @pytest.mark.criterion("CLASSES-ACADEMY-CLASS-BOOKING-6")
 def test_a_double_tap_that_races_the_first_insert_is_the_idempotent_200(app, monkeypatch):
     """Cross-review F5 (Session A): two parallel first joins by the same student. The
-    second request finds no row, the first commits one, and the second's insert hits
-    the unique (instance, player) index — which must answer "already on the list",
-    never a 500."""
-    from padel_app.models import WaitingListEntry
-    from padel_app.services import academy_class_service
+    second request finds no row, the first commits one, and the second's join meets that
+    row: it must answer "already on the list", never a 500. PAD-944: the class is on the
+    engine, so the race is on the engine path's first read."""
+    from padel_app.models import waiting_list_entry as wle
 
     ids = _setup(app)
     full = _add_class(app, ids, days=3, title="Full In Three", max_players=1, filled=1)
-    real_lookup = academy_class_service._existing_entry
+    real = wle.WaitingListEntry
     raced = []
 
-    def racing_lookup(instance_id, player_id):
-        found = real_lookup(instance_id, player_id)
-        if raced:  # the other tap happens once; a re-read after it is a plain read
-            return found
-        raced.append(True)
-        # The other tap commits its row on its own connection, after our read.
-        with db.engine.begin() as other:
-            other.execute(WaitingListEntry.__table__.insert().values(
-                lesson_instance_id=instance_id, player_id=player_id, coach_id=ids["coach_id"],
-                is_active=True, joined_at=utcnow_naive(),
-                created_at=utcnow_naive(), updated_at=utcnow_naive(),
-            ))
-        return found
+    class _RacingQuery:
+        """The engine path's first read (engine_entry.student_joins_waiting_list) misses; the other tap then
+        commits its row on its own connection. Every later read is a plain read."""
 
-    monkeypatch.setattr(academy_class_service, "_existing_entry", racing_lookup)
+        def filter_by(self, **kw):
+            found = real.query.filter_by(**kw)
+            if raced:
+                return found
+            raced.append(True)
+
+            class _Missed:
+                def first(self):
+                    with db.engine.begin() as other:
+                        other.execute(real.__table__.insert().values(
+                            lesson_instance_id=kw["lesson_instance_id"], player_id=kw["player_id"],
+                            coach_id=ids["coach_id"], is_active=True, joined_at=utcnow_naive(),
+                            created_at=utcnow_naive(), updated_at=utcnow_naive(),
+                        ))
+                    return None
+
+            return _Missed()
+
+        def __getattr__(self, name):
+            return getattr(real.query, name)
+
+    class _Racing:
+        query = _RacingQuery()
+
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+    monkeypatch.setattr(wle, "WaitingListEntry", _Racing())
     instance_id, active, standing, created = _join(app, ids, model="LessonInstance", original_id=full["instance_id"])
     assert (instance_id, active, created) == (full["instance_id"], True, False)
     assert _count(app, "WaitingListEntry", lesson_instance_id=full["instance_id"], player_id=ids["student_id"]) == 1

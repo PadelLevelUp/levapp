@@ -1,4 +1,8 @@
 """
+PAD-944 wave 2b: the lesson-level ``invite_start_lesson_*`` / ``reminder_lesson_*`` jobs (cell 1, the pair
+test, the reminders-off ask test, the cancel-and-move test) are gone and their tests were retired. Cells 2
+and 3, the tick's window and the race stay.
+
 PAD-540 — a never-filled spot is invited only if a one-shot job happens to be armed.
 
 The engine opens a class's never-filled places (`_create_structural_vacancies`) only from
@@ -91,7 +95,7 @@ def _seed(*, invite_hours: int, reminder_hours: int | None, tag: str):
     db.session.add(Association_CoachLesson(coach_id=coach.id, lesson_id=lesson.id))
     db.session.add(Association_PlayerLesson(player_id=enrolled.id, lesson_id=lesson.id))
 
-    cfg = NotificationConfig(
+    cfg = NotificationConfig(engine_version="old",   # exercises the old engine's vacancies; goes with PAD-944 wave 3b
         coach_id=coach.id, auto_notify_enabled=True,
         invitation_groups=[{"id": "1", "rules": []}],
         restrictions={"quietHours": {"enabled": False},
@@ -125,61 +129,6 @@ def _vacancies_for_class(instance_id) -> int:
 def _instance_for(ids):
     from padel_app.models.lesson_instances import LessonInstance
     return LessonInstance.query.filter_by(lesson_id=ids["lesson"]).one_or_none()
-
-
-def _jobs(sched, prefix):
-    return sorted(j.id for j in sched._scheduler.get_jobs() if j.id.startswith(prefix))
-
-
-def _run(sched, job_id):
-    job = sched._scheduler.get_job(job_id)
-    assert job is not None, f"{job_id} is not armed"
-    job.func(*job.args)
-
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-2")
-def test_cell_1_a_window_that_opens_before_the_reminder_still_invites(app, live_scheduler, monkeypatch):
-    """Invitations start 72 h before, the first reminder 48 h before, the occurrence not materialised.
-    Before rule 1c nothing fired at 72 h and the reminder at 48 h materialised the occurrence with
-    its invite time already past (red on 7db0e3f4a: 0 vacancies, 0 invitations). Now the lesson-level
-    start job fires at 72 h, materialises and invites; the reminder arms no second start."""
-    from padel_app.services.notification_service import process_invitation_batches
-
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]), patch(PATCHES[2]):
-        ids = _seed(invite_hours=72, reminder_hours=48, tag="c1")
-        four_days = CLASS_UTC - 96 * H
-        pin_clock(monkeypatch, four_days)
-        live_scheduler.schedule_lesson_reminder_jobs(ids["lesson"], ids["coach"], now=four_days)
-        occ = f"{ids['lesson']}_{ids['date']}"
-        assert _jobs(live_scheduler, "reminder_lesson_") == [f"reminder_lesson_{occ}"]
-        start_job = live_scheduler._scheduler.get_job(f"invite_start_lesson_{occ}")
-        assert start_job is not None, "the occurrence has no lesson-level invitation-start job"
-        assert start_job.trigger.run_date.replace(tzinfo=None) == CLASS_UTC - 72 * H
-        assert _instance_for(ids) is None
-
-        # The window opens at 72 h: the lesson-level job materialises the occurrence and starts it.
-        window = CLASS_UTC - 72 * H
-        pin_clock(monkeypatch, window)
-        _run(live_scheduler, f"invite_start_lesson_{occ}")
-        instance = _instance_for(ids)
-        assert instance is not None, "the start job did not materialise the occurrence"
-        assert _vacancies_for_class(instance.id) == 1
-        assert _invites_for_class(instance.id) == 1
-        assert live_scheduler._scheduler.get_job(f"invite_start_lesson_{occ}") is None, (
-            "the lesson-level start job survived materialisation"
-        )
-
-        # The reminder at 48 h reminds the enrolled student and starts nothing more.
-        at_reminder = CLASS_UTC - 48 * H + timedelta(minutes=1)
-        pin_clock(monkeypatch, at_reminder)
-        assert _jobs(live_scheduler, "reminder_") == [f"reminder_{instance.id}"], "one reminder job, the instance's"
-        _run(live_scheduler, f"reminder_{instance.id}")
-        for hours in (47, 24, 2):
-            t = CLASS_UTC - hours * H
-            pin_clock(monkeypatch, t)
-            process_invitation_batches(now=t)
-        assert _vacancies_for_class(instance.id) == 1
-        assert _invites_for_class(instance.id) == 1
 
 
 @pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-3")
@@ -253,105 +202,6 @@ def test_control_3_the_engine_opens_the_place_when_something_calls_it(app, live_
         assert [int(n["id"]) for n in notified] == [ids["free"]]
         assert _vacancies_for_class(instance.id) == 1
         assert _invites_for_class(instance.id) == 1
-
-
-def test_control_4_reminder_before_the_window_arms_the_start_and_invites(app, live_scheduler, monkeypatch):
-    """Default order: reminder 48 h, invitations 24 h. The reminder materialises the occurrence
-    while the invite time is still ahead, the start job is armed, fires, and invites."""
-    from padel_app.services.notification_service import process_invitation_batches
-
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]), patch(PATCHES[2]):
-        ids = _seed(invite_hours=24, reminder_hours=48, tag="c4")
-        four_days = CLASS_UTC - 96 * H
-        pin_clock(monkeypatch, four_days)
-        live_scheduler.schedule_lesson_reminder_jobs(ids["lesson"], ids["coach"], now=four_days)
-
-        at_reminder = CLASS_UTC - 48 * H + timedelta(minutes=1)
-        pin_clock(monkeypatch, at_reminder)
-        _run(live_scheduler, f"reminder_lesson_{ids['lesson']}_{ids['date']}")
-        instance = _instance_for(ids)
-        assert instance is not None
-        job = live_scheduler._scheduler.get_job(f"invite_start_{instance.id}")
-        assert job is not None and job.trigger.run_date.replace(tzinfo=None) == CLASS_UTC - 24 * H
-
-        at_window = CLASS_UTC - 24 * H
-        pin_clock(monkeypatch, at_window)
-        _run(live_scheduler, f"invite_start_{instance.id}")
-        process_invitation_batches(now=at_window + timedelta(minutes=2))
-
-        assert _vacancies_for_class(instance.id) == 1
-        assert _invites_for_class(instance.id) == 1
-
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-4")
-def test_materialising_leaves_one_start_job(app, live_scheduler, monkeypatch):
-    """Rule 1c, the reminders rule 20 shape: once the occurrence exists, `invite_start_<instance>` is
-    its only start job; the lesson-level one is removed, so the two never both fire. Cancelling the
-    series' occurrence jobs removes both families."""
-    from padel_app.models.lessons import Lesson
-    from padel_app.services.lesson_service import get_or_materialize_instance
-
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]), patch(PATCHES[2]):
-        ids = _seed(invite_hours=24, reminder_hours=48, tag="pair")
-        four_days = CLASS_UTC - 96 * H
-        pin_clock(monkeypatch, four_days)
-        live_scheduler.schedule_lesson_reminder_jobs(ids["lesson"], ids["coach"], now=four_days)
-        occ = f"{ids['lesson']}_{ids['date']}"
-        assert _jobs(live_scheduler, "invite_start_") == [f"invite_start_lesson_{occ}"]
-
-        instance = get_or_materialize_instance(db.session.get(Lesson, ids["lesson"]), CLASS_WALL.date())
-        db.session.commit()
-        assert _jobs(live_scheduler, "invite_start_") == [f"invite_start_{instance.id}"], (
-            "materialising must leave the instance job as the only start job"
-        )
-        assert _jobs(live_scheduler, "reminder_") == [f"reminder_{instance.id}"]
-
-        # The daily walk, run again, does not bring the lesson-level pair back for a materialised date.
-        live_scheduler.schedule_lesson_reminder_jobs(ids["lesson"], ids["coach"], now=four_days)
-        assert _jobs(live_scheduler, "invite_start_") == [f"invite_start_{instance.id}"]
-
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-12")
-def test_with_reminders_off_the_window_asks_nobody_on_the_roster(app, live_scheduler, monkeypatch):
-    """Rule 1c: the lesson-level start job materialises the occurrence, and materialising enrols the
-    roster, which arms a late ask per student when no reminder is ahead (PAD-331). With reminders
-    off that would ask everyone the instant the window opened. The job touches never-filled
-    places only."""
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]), patch(PATCHES[2]):
-        ids = _seed(invite_hours=72, reminder_hours=None, tag="noask")
-        four_days = CLASS_UTC - 96 * H
-        pin_clock(monkeypatch, four_days)
-        live_scheduler.schedule_lesson_reminder_jobs(ids["lesson"], ids["coach"], now=four_days)
-        occ = f"{ids['lesson']}_{ids['date']}"
-        assert _jobs(live_scheduler, "reminder_lesson_") == [], "reminders off: no reminder job"
-        assert _jobs(live_scheduler, "invite_start_lesson_") == [f"invite_start_lesson_{occ}"]
-
-        window = CLASS_UTC - 72 * H
-        pin_clock(monkeypatch, window)
-        _run(live_scheduler, f"invite_start_lesson_{occ}")
-        instance = _instance_for(ids)
-        assert instance is not None
-        assert _invites_for_class(instance.id) == 1
-        assert _jobs(live_scheduler, "ask_") == [], (
-            "materialising from the start job armed a roster-wide ask"
-        )
-
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-4")
-def test_cancelling_and_moving_the_series_jobs_takes_both_families(app, live_scheduler, monkeypatch):
-    with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]), patch(PATCHES[2]):
-        ids = _seed(invite_hours=24, reminder_hours=48, tag="mv")
-        four_days = CLASS_UTC - 96 * H
-        pin_clock(monkeypatch, four_days)
-        live_scheduler.schedule_lesson_reminder_jobs(ids["lesson"], ids["coach"], now=four_days)
-        occ = f"{ids['lesson']}_{ids['date']}"
-        assert live_scheduler.move_lesson_reminder_jobs(ids["lesson"], 999_540) == 2
-        assert _jobs(live_scheduler, "invite_start_lesson_999540") == [f"invite_start_lesson_999540_{ids['date']}"]
-        assert _jobs(live_scheduler, "reminder_lesson_999540") == [f"reminder_lesson_999540_{ids['date']}"]
-        live_scheduler.cancel_lesson_reminder_jobs(999_540)
-        assert _jobs(live_scheduler, "invite_start_lesson_") == []
-        assert _jobs(live_scheduler, "reminder_lesson_") == []
-        assert occ  # the original ids are gone with the move
 
 
 @pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-5")

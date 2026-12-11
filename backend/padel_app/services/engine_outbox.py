@@ -340,7 +340,7 @@ def _coach_alert(row) -> None:
     from padel_app.serializers.message import serialize_message
     from padel_app.services.conversation_access import message_recipient_ids
     from padel_app.services.level_ladder import get_level_ladder
-    from padel_app.services.replacement_approval_service import _get_or_create_assistant_conversation
+    from padel_app.services.assistant_conversation import get_or_create_assistant_conversation as _get_or_create_assistant_conversation
     from padel_app.utils.push_notifications import send_push_notification
 
     ctx = _Ctx(row)
@@ -467,7 +467,7 @@ def send_approval_request(row) -> None:
     from padel_app.serializers.message import serialize_message
     from padel_app.services.conversation_access import message_recipient_ids
     from padel_app.services.engine_store import TableStore
-    from padel_app.services.replacement_approval_service import _get_or_create_assistant_conversation
+    from padel_app.services.assistant_conversation import get_or_create_assistant_conversation as _get_or_create_assistant_conversation
     from padel_app.utils.push_notifications import send_push_notification
 
     store = TableStore()

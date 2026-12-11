@@ -204,6 +204,10 @@ three separate fields on it. Decision record:
     `notifications.engine-timeline` rule 2) and no `added_to_class` message is sent (rule 11; the
     engine sends its own `added` notice or invitation confirmation). Every old-engine enrolment is
     unchanged.
+    **Since PAD-944 wave 3b step 7:** the old engine is gone, so the last sentence holds for no enrolment any more.
+    Enrolment writes only the presence for a class with no engine session too (started, ended, cancelled, or created
+    less than a run ago; `notifications.config` rule 18, NOTIFICATIONS-CONFIG-98), and the old vacancy close and
+    reconcile no longer run.
 15. **A coach's add at an hour the student is already going elsewhere is refused (PAD-913;
     `notifications.engine-answers` rule 10, the coordinator's ruling: no override).** When a coach adds a
     student to a class (one occurrence, a series, a class created with students, or accepting a join
@@ -309,7 +313,7 @@ three separate fields on it. Decision record:
 - **When** Carol declines her reminder
 - **Then** `effective_filled_spots` is 1 and the join-request "is full" check says not full
 
-#### CLASSES-INSTANCE-ENROLLMENT-10: The vacancy fill path enrols once
+#### CLASSES-INSTANCE-ENROLLMENT-10: The vacancy fill path enrols once — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** an open vacancy on instance 10 and Dave invited
 - **When** Dave answers yes
 - **Then** Dave has exactly one `Presence` on instance 10 with `enrolment_source="fill"`, `confirmed=True`
@@ -389,7 +393,7 @@ three separate fields on it. Decision record:
 - **And** without the override the same cancellation is the same 2 / 2 tie and asks **left**, Ana's
   usual side: the override changed the answer
 
-#### CLASSES-INSTANCE-ENROLLMENT-21: A change re-counts the open spots (rule 13, PAD-551)
+#### CLASSES-INSTANCE-ENROLLMENT-21: A change re-counts the open spots (rule 13, PAD-551) — retired by PAD-944 wave 3b (its only test drove the old engine's code, which is gone)
 - **Given** a class with one open freed spot asking left and a live round-1 invitation to a left
   student
 - **When** the coach sets a going player's side to left for this occurrence so that left is no
@@ -512,11 +516,10 @@ test: `backend/padel_app/tests/test_pad928_removed_from_class.py` › `test_no_n
 - **Then** no `removedFromClass` message exists for any of them
 test: `backend/padel_app/tests/test_pad928_removed_from_class.py` › `test_the_students_own_leaving_sends_no_removal_notice`
 
-#### CLASSES-INSTANCE-ENROLLMENT-40: The freed seat follows the vacancy flow as before (rule 11a)
+#### CLASSES-INSTANCE-ENROLLMENT-40: The freed seat follows the vacancy flow as before (rule 11a) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
 - **Given** an occurrence with automatic invitations and a candidate on its waiting list
 - **When** the coach removes Rita from it
 - **Then** the vacancy opens and the same invitation goes out as before PAD-928, besides Rita's notice
-test: `backend/padel_app/tests/test_pad928_removed_from_class.py` › `test_the_freed_seat_follows_the_vacancy_flow_unchanged`
 
 #### CLASSES-INSTANCE-ENROLLMENT-41: A failed notice never fails the edit (rule 11a)
 - **Given** a message send that raises

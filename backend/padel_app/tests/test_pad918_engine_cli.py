@@ -19,7 +19,7 @@ def test_the_engine_commands_switch_pause_and_resume_a_coach(app, monkeypatch):
         store, (session,), _ = _seed(app, starts=(START + timedelta(days=3),))
         coach = store.coach_of(session)
         EngineSession.query.delete()                       # not on the new engine until switched
-        db.session.add(NotificationConfig(coach_id=coach, auto_notify_enabled=True))
+        db.session.add(NotificationConfig(coach_id=coach, auto_notify_enabled=True, engine_version="old"))  # PAD-944
         db.session.commit()
     run = lambda *args: app.test_cli_runner().invoke(args=["engine", *args])  # noqa: E731
 

@@ -2944,14 +2944,7 @@ def _player_in_class(player_id, lesson_id, instance_id=None):
 @bp.post("/class_instance/presences/confirm")
 @jwt_required()
 def confirm_presences():
-    from padel_app.scheduler import _compute_invite_start_dt
-    from padel_app.services.notification_service import (
-        _ensure_vacancy_for_player,
-        _is_semi_auto,
-        get_or_create_config,
-        trigger_invitations,
-    )
-    from padel_app.utils.dates import utcnow_naive
+    from padel_app.services.notification_service import _is_semi_auto, get_or_create_config
 
     data = request.get_json() or {}
     # PAD-258 / audit H4 — attendance.confirm rule 17: this was JWT-only with
@@ -3004,7 +2997,11 @@ def confirm_presences():
     approval_bundle = None
     if cleared_an_absence and presences:
         instance = presences[0].lesson_instance
-        if instance and instance.start_datetime > club_now_naive():
+        from padel_app.services.engine_switch import engine_for
+
+        # notifications.config rule 18 (PAD-944 review, CONFIG-98): with no engine session there is nothing to
+        # re-derive, and the recompute's 409 would answer an error for a save that was written.
+        if instance and instance.start_datetime > club_now_naive() and engine_for(instance) == "new":
             config = get_or_create_config(coach.id)
             if _is_semi_auto(config):
                 # A suggestion born of the cleared absence is withdrawn and the class's
@@ -3014,50 +3011,8 @@ def confirm_presences():
                 recomputed = _approvals.recompute_suggestions(instance.id, coach.id)
                 if recomputed.get("state") == "pending":
                     approval_bundle = recomputed.get("bundle")
-    has_absences = any(p.status == "absent" for p in presences)
-    if has_absences and presences:
-        coach = current_coach()
-        instance = presences[0].lesson_instance
-        # PAD-256: class times are wall-clock (R-023).
-        if instance and instance.start_datetime > club_now_naive():
-            config = get_or_create_config(coach.id)
-            if _is_semi_auto(config):
-                # Semi-automatic: create pending vacancies for the absent
-                # players and bundle ONE approval prompt instead of sending.
-                from padel_app.services.replacement_approval_service import (
-                    create_approval_prompts,
-                )
-                pending_vacancies = []
-                for p in presences:
-                    if p.status != "absent":
-                        continue
-                    vacancy = _ensure_vacancy_for_player(instance, coach.id, p.player_id)
-                    if vacancy is not None and vacancy.approval_status == "pending":
-                        pending_vacancies.append(vacancy)
-                if pending_vacancies:
-                    approval_bundle = create_approval_prompts(
-                        pending_vacancies, instance, coach.id, config
-                    )
-            else:
-                invite_start_dt = _compute_invite_start_dt(instance, config.get_invitation_start_timing())
-                # Only send invitations if the invitation window has opened.
-                # If not yet open, the invite_start scheduler job will call trigger_invitations
-                # at the configured time, which will find the absent presences and invite.
-                if invite_start_dt is None or utcnow_naive() >= invite_start_dt:
-                    # PAD-733: the sheet is committed; the invitations go out from the scheduler
-                    # within seconds (notifiedPlayers stays empty, invitationsQueued says so), or
-                    # inline when no scheduler runs in this process.
-                    from padel_app.scheduler import arm_invitations_now
-
-                    if arm_invitations_now(instance.id, coach.id):
-                        invitations_queued = True
-                    else:
-                        try:
-                            notified_players = trigger_invitations(instance, coach.id) or []
-                        except Exception:
-                            from padel_app.sql_db import db
-                            db.session.rollback()
-
+    # PAD-944 3b (notifications.config rule 18): an absence the sheet saves reaches the engine through
+    # confirm_presences_service (add_presences); nothing here invites outside it.
     return jsonify({
         "presences": serialize_presences(presences),
         "notifiedPlayers": notified_players,

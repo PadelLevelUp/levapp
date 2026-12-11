@@ -63,9 +63,6 @@ function answer(gates: InviteSimulation["gates"]): InviteSimulation {
     evaluatedAt: "2026-11-12T10:00:00",
     approvalRequired: false,
     gates,
-    waitingListPlacement: null,
-    spot: { side: null, levelCode: null, levelSource: "none" } as unknown as InviteSimulation["spot"],
-    rounds: [],
     engine: "new",
     spotTypes: [
       {

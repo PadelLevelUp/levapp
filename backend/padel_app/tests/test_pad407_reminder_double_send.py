@@ -111,12 +111,10 @@ def _seed(app, *, reminder_count, hours_between=2.0, n_players=3):
 def _materialise(app, ids):
     """The occurrence, materialised with no ask pass armed (setup, not under test)."""
     from padel_app.models.lessons import Lesson
-    from padel_app.scheduler import _asks_suppressed
     from padel_app.services.lesson_service import get_or_materialize_instance
 
     with app.app_context():
-        with _asks_suppressed():
-            instance = get_or_materialize_instance(db.session.get(Lesson, ids["lesson_id"]), ids["date"])
+        instance = get_or_materialize_instance(db.session.get(Lesson, ids["lesson_id"]), ids["date"])
         db.session.commit()
         return instance.id
 
@@ -230,35 +228,6 @@ def test_without_the_lock_the_same_race_double_sends(app, monkeypatch):
     assert set(_attempts(app, iid).values()) == {2}, "every student got the first reminder twice"
 
 
-@POSTGRES_ONLY
-@pytest.mark.criterion("NOTIFICATIONS-REMINDERS-7")
-def test_the_doubled_retry_chains_already_in_prod_send_the_follow_up_once(app, monkeypatch, live_scheduler):
-    """Prod holds `reminder_<inst>_retry_*` AND `reminder_lesson_<L>_<date>_retry_*` for the
-    same second. Both fire together: one follow-up each, and only one chain goes on."""
-    from padel_app import scheduler as sched
-
-    ids = _seed(app, reminder_count=3, hours_between=2)
-    iid = _materialise(app, ids)
-    from padel_app.services.notification_service import send_class_reminders
-
-    with app.app_context(), _io_patched():
-        send_class_reminders(iid, scheduled=True)          # the first reminder, once
-    live_scheduler._scheduler.remove_all_jobs()
-    _backdate_attempts(app, iid, ids["hours"])             # the retries' moment has come
-
-    with _io_patched(), _forced_interleave(monkeypatch):
-        _race(app, [
-            lambda: sched._run_send_reminders(iid),
-            lambda: sched._run_reminder_for_lesson_occurrence(ids["lesson_id"], ids["date_str"]),
-        ])
-
-    got = _attempts(app, iid)
-    assert got == {**{(pid, 1): 1 for pid in ids["player_ids"]},
-                   **{(pid, 2): 1 for pid in ids["player_ids"]}}, got
-    retries = [j.id for j in live_scheduler._scheduler.get_jobs() if "_retry_" in j.id]
-    assert len(retries) == 1, f"the twin chain must end, not re-arm: {retries}"
-
-
 # ── the spacing guard, sequential (SQLite and Postgres) ─────────────────────
 
 
@@ -302,45 +271,7 @@ def test_the_coachs_manual_send_is_unchanged(app):
     assert manual["sent"] == 3
 
 
-# ── the arming: the occurrence job arms no ask passes; a late add still does ─
-
-
-@pytest.mark.criterion("NOTIFICATIONS-REMINDERS-8")
-def test_the_occurrence_job_arms_no_ask_passes_and_sends_once(app, live_scheduler):
-    from padel_app import scheduler as sched
-
-    ids = _seed(app, reminder_count=1)
-    with _io_patched():
-        sched._run_reminder_for_lesson_occurrence(ids["lesson_id"], ids["date_str"])
-    asks = [j.id for j in live_scheduler._scheduler.get_jobs() if j.id.startswith("ask_")]
-    assert asks == [], f"materialising inside the job armed ask passes: {asks}"
-    with app.app_context():
-        from padel_app.models import LessonInstance
-
-        iid = LessonInstance.query.filter_by(lesson_id=ids["lesson_id"]).one().id
-    assert _attempts(app, iid) == {(pid, 1): 1 for pid in ids["player_ids"]}
-
-
-@pytest.mark.criterion("NOTIFICATIONS-REMINDERS-8")
-def test_a_student_added_after_the_chain_stopped_is_still_asked(app, live_scheduler):
-    """PAD-331 stands: outside the occurrence job, an enrolment arms its ask pass."""
-    from padel_app.models import LessonInstance
-    from padel_app.services.lesson_service import enrol
-    from padel_app.services.notification_service import send_class_reminders
-    from padel_app.tests.test_pad259_readers import _second_student
-
-    ids = _seed(app, reminder_count=1)
-    iid = _materialise(app, ids)
-    with app.app_context(), _io_patched():
-        send_class_reminders(iid, scheduled=True)
-        live_scheduler._scheduler.remove_all_jobs()
-        late, _uid = _second_student(app, ids["coach_id"], "late407")
-        enrol(late, db.session.get(LessonInstance, iid), "coach")
-    asks = [j for j in live_scheduler._scheduler.get_jobs() if j.id.startswith(f"ask_{iid}_{late}_")]
-    assert len(asks) == 1
-    with _io_patched():
-        asks[0].func(*asks[0].args)
-    assert _attempts(app, iid).get((late, 1)) == 1
+# PAD-944 wave 2b retired the arming tests (the occurrence job and the late-add ask pass are gone).
 
 
 @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-13")

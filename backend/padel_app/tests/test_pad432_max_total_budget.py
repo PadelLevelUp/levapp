@@ -13,7 +13,7 @@ import pytest
 from unittest.mock import patch
 
 from padel_app.sql_db import db
-from padel_app.tests.test_notification_integration import (
+from padel_app.tests.seed_helpers import (
     PATCHES,
     _create_coach,
     _create_coach_player,

@@ -283,7 +283,7 @@ def test_a_deleted_student_on_a_roster_consumes_no_invite_round(app, client):
     from padel_app.models import LessonInstance, NotificationEvent, Vacancy
     from padel_app.services.account_service import delete_account_service
     from padel_app.services.notification_service import evaluate_candidates, trigger_invitations
-    from padel_app.tests.test_notification_integration import (
+    from padel_app.tests.seed_helpers import (
         _create_coach,
         _create_coach_player,
         _create_instance,

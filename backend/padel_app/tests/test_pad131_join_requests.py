@@ -116,7 +116,9 @@ def test_eligible_student_requests_and_the_coach_is_told(app):
     assert from_student and "asker" in text and meta["joinRequest"] == {"id": rid, "status": "pending"}
 
 
-def test_server_refuses_what_the_calendar_would_not_show(app):
+@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-1")
+def test_a_hidden_class_is_refused_and_a_request_below_the_bar_waits_for_the_coach(app):
+    # The owner, 10 Dec 2026: "It waits for the coach, who decides; the older rule is marked replaced" (join-requests rule 1, NJ1).
     from padel_app.services.class_join_request_service import create_join_request_service
 
     ids = _seed(app, eligibility_rules=LEVEL_SAME)
@@ -129,9 +131,8 @@ def test_server_refuses_what_the_calendar_would_not_show(app):
         assert _refusal(e)["code"] == "not_visible"
     _config(app, ids, open_spots_visible=True)
     with app.app_context():
-        with pytest.raises(HTTPException) as e:
-            create_join_request_service(_player(weak), "LessonInstance", ids["instance_id"], None)
-        assert _refusal(e)["code"] == "ineligible"
+        row, created = create_join_request_service(_player(weak), "LessonInstance", ids["instance_id"], None)
+        assert created is True and row.status == "pending"
 
 
 # ── AC: a student cannot request a class they are already in ────────────────
@@ -155,21 +156,13 @@ def test_an_enrolled_student_cannot_request(app):
 # ── AC: coach accepts / rejects ──────────────────────────────────────────────
 
 @pytest.mark.criterion("CLASSES-JOIN-REQUESTS-2")
-def test_coach_accepts_and_the_student_is_enrolled_with_the_vacancy_attributed(app):
-    from padel_app.models import Vacancy
-
+def test_coach_accepts_and_the_student_is_enrolled(app):
     ids = _seed(app, eligibility_rules=None)
     _config(app, ids, open_spots_visible=True)
     pid = _student(app, ids, "asker")
-    with app.app_context():
-        db.session.add(Vacancy(lesson_instance_id=ids["instance_id"], coach_id=ids["coach_id"], status="open"))
-        db.session.commit()
     rid, _, _ = _request(app, ids, pid)
     assert _decide(app, ids, rid, accept=True) == "accepted"
     assert _enrolled(app, ids, pid) == (True, True)
-    with app.app_context():
-        v = Vacancy.query.filter_by(lesson_instance_id=ids["instance_id"]).first()
-        assert (v.status, v.filled_by_player_id) == ("filled", pid)
     assert any((not from_student) and meta.get("joinRequest", {}).get("status") == "accepted"
                for from_student, _, meta in _messages_for(app, ids, pid))
 
@@ -250,6 +243,9 @@ def test_an_invitation_filling_the_spot_supersedes_pending_requests(app, auto_re
         # The invitation "yes" path enrols through this very function.
         _add_player_to_instance(invited, db.session.get(LessonInstance, ids["instance_id"]))
         db.session.commit()
+        from padel_app.services.engine_entry import coach_added
+
+        coach_added(db.session.get(LessonInstance, ids["instance_id"]), [invited], fill=True)   # the engine's fill
     assert (_status(app, ra), _status(app, rb)) == ("superseded", "superseded")
     for pid in (a, b):
         msgs = _messages_for(app, ids, pid)
@@ -264,9 +260,11 @@ def test_an_invitation_filling_the_spot_supersedes_pending_requests(app, auto_re
 
 
 @pytest.mark.criterion("CLASSES-JOIN-REQUESTS-8")
-def test_an_accepted_request_retires_outstanding_invitations(app):
-    from padel_app.models import Coach, Message, NotificationEvent, Player, Vacancy
-    from padel_app.services.system_messages import _get_or_create_direct_conversation
+def test_an_accepted_request_leaves_outstanding_invitations_open(app):
+    """JOIN-REQUESTS-8 read for the engine (owner ruling D4, the new-engine table): the coach accepts a join
+    request into the last place; the two invitations already sent stay open, and a late yes is "sorry"."""
+    from padel_app.models import EngineInvitation, LessonInstance, Player
+    from padel_app.services.engine_entry import coach_invites, respond_to_invitation
 
     ids = _seed(app, eligibility_rules=None)
     _config(app, ids, open_spots_visible=True)
@@ -274,32 +272,20 @@ def test_an_accepted_request_retires_outstanding_invitations(app):
     asker = _student(app, ids, "asker")
     invitees = [_student(app, ids, "inv1"), _student(app, ids, "inv2")]
     with app.app_context():
-        coach_uid = db.session.get(Coach, ids["coach_id"]).user_id
-        vacancy = Vacancy(lesson_instance_id=ids["instance_id"], coach_id=ids["coach_id"], status="open")
-        db.session.add(vacancy)
-        db.session.flush()
-        event_ids = []
-        for pid in invitees:
-            conv = _get_or_create_direct_conversation(coach_uid, db.session.get(Player, pid).user_id)
-            msg = Message(text="invite", sender_id=coach_uid, conversation_id=conv.id,
-                          message_type="class_invitation", msg_metadata={"responded": False})
-            db.session.add(msg)
-            db.session.flush()
-            ev = NotificationEvent(coach_id=ids["coach_id"], lesson_instance_id=ids["instance_id"], player_id=pid,
-                                   type="auto", status="sent", message_id=msg.id, vacancy_id=vacancy.id)
-            db.session.add(ev)
-            db.session.flush()
-            event_ids.append(ev.id)
+        invited, refused = coach_invites(db.session.get(LessonInstance, ids["instance_id"]), invitees)
         db.session.commit()
+        assert invited == sorted(invitees), refused
     rid, _, _ = _request(app, ids, asker)
     assert _decide(app, ids, rid, accept=True) == "accepted"
+    assert _enrolled(app, ids, asker) == (True, True)
     with app.app_context():
-        v = Vacancy.query.filter_by(lesson_instance_id=ids["instance_id"]).first()
-        assert (v.status, v.filled_by_player_id) == ("filled", asker)
-        for eid in event_ids:
-            ev = db.session.get(NotificationEvent, eid)
-            assert ev.status == "expired"
-            assert db.session.get(Message, ev.message_id).msg_metadata.get("response") == "spot_filled"
+        db.session.expire_all()
+        rows = EngineInvitation.query.filter_by(lesson_instance_id=ids["instance_id"]).all()
+        assert sorted(r.player_id for r in rows) == sorted(invitees)
+        assert all((r.answer, r.closed_at, r.sorry_at) == (None, None, None) for r in rows), "open (D4)"
+        late = rows[0]
+        answer = respond_to_invitation(late.id, "yes", db.session.get(Player, late.player_id).user_id)
+        assert answer["action"] == "sorry"
 
 
 # ── AC: a student who fell below the bar is not silently enrolled ───────────

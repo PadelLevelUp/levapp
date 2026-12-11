@@ -63,32 +63,6 @@ def _refusal_code(exc_info):
     return exc_info.value.response.get_json()["code"]
 
 
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-38")
-def test_invitation_recipients_group_admits_stronger_not_weaker(app):
-    """Reader: invitation recipients, `_get_eligible_students_for_group`.
-    PAD-481 / eligibility.rules rule 7 (one evaluator)."""
-    from padel_app.models.notification_config import NotificationConfig
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.notification_service import _get_eligible_students_for_group
-
-    ids = _seed(app, eligibility_rules=BAR)
-    with app.app_context():
-        strong, weak = _pair(ids)
-        instance = _instance(ids)
-        db.session.add(Vacancy(
-            lesson_instance_id=instance.id, coach_id=ids["coach_id"],
-            status="open", level_id=ids["level_ids"]["5"]))
-        db.session.commit()
-        config = NotificationConfig.query.filter_by(coach_id=ids["coach_id"]).first()
-        vacancy = Vacancy.query.filter_by(lesson_instance_id=instance.id).first()
-
-        # Group 3 = the widest ("Open to all"): only the bar limits it.
-        invited = {cp.player_id for cp in _get_eligible_students_for_group(
-            vacancy, instance, ids["coach_id"], config, 3)}
-        assert strong in invited
-        assert weak not in invited
-
-
 def test_invitation_recipients_evaluate_candidates_tags_weaker_ineligible(app):
     """Reader: invitation recipients, `evaluate_candidates` (the explain path).
     PAD-481 / eligibility.rules rule 7 (one evaluator)."""
@@ -187,9 +161,10 @@ def test_single_class_open_spot_view_allows_stronger_not_weaker(app):
 
 
 @pytest.mark.criterion("CLASSES-JOIN-REQUESTS-1")
-def test_join_request_creation_admits_stronger_refuses_weaker(app):
+def test_join_request_creation_admits_stronger_and_holds_weaker_for_the_coach(app):
     """Reader: join request creation, `create_join_request_service`.
     PAD-481 / eligibility.rules rule 7 (one evaluator)."""
+    # The owner, 10 Dec 2026: "It waits for the coach, who decides; the older rule is marked replaced" (join-requests rule 1, NJ1).
     from padel_app.services.class_join_request_service import create_join_request_service
 
     ids = _seed(app, eligibility_rules=BAR)
@@ -201,10 +176,8 @@ def test_join_request_creation_admits_stronger_refuses_weaker(app):
             _player(strong), "LessonInstance", ids["instance_id"], None)
         assert created is True and row.status == "pending"
 
-        with pytest.raises(HTTPException) as e:
-            create_join_request_service(
-                _player(weak), "LessonInstance", ids["instance_id"], None)
-        assert _refusal_code(e) == "ineligible"
+        row, created = create_join_request_service(_player(weak), "LessonInstance", ids["instance_id"], None)
+        assert created is True and row.status == "pending"      # it waits for the coach, who decides
 
 
 @pytest.mark.criterion("CLASSES-JOIN-REQUESTS-11")
@@ -295,22 +268,3 @@ def test_config_save_scan_names_enrolled_weaker_not_stronger(app):
         affected = students_failing_eligibility_bar(ids["coach_id"], BAR)
         assert [a["playerId"] for a in affected] == [weak]
 
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITE-SIMULATION-10")
-def test_invite_simulation_explain_invites_stronger_flags_weaker(app):
-    """Reader: invite simulation (explain mode), `explain_player`.
-    PAD-481 / eligibility.rules rule 7 (one evaluator)."""
-    from padel_app.services.invite_simulation_service import explain_player
-
-    ids = _seed(app, eligibility_rules=BAR, max_players=1)
-    with app.app_context():
-        strong, weak = _pair(ids)
-        alice = _add_student(ids["coach_id"], "alice", ids["level_ids"]["5"], "left")
-        _enrol(alice, ids["instance_id"])
-        db.session.commit()
-        instance = _instance(ids)
-
-        assert explain_player(instance, ids["coach_id"], alice, strong)["stage"] == "invited"
-        verdict = explain_player(instance, ids["coach_id"], alice, weak)
-        assert verdict["stage"] == "eligibility"
-        assert verdict["details"]["failures"][0]["operation"] == "within_n_above_class"

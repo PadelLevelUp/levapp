@@ -52,7 +52,7 @@ def _seed_coach(app):
 ], ids=["autumn-change", "spring-change", "no-change"])
 def test_the_48h_reminder_fires_the_asked_seconds_from_now(app, client, monkeypatch, now):
     from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
 
     pin_clock(monkeypatch, now)
     coach_user_id = _seed_coach(app)

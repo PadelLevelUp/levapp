@@ -57,6 +57,12 @@ def test_on_a_request_failing_a_coach_check_waits_for_the_coach(app, client, why
             db.session.commit()
     headers, body = (OLD_CLIENT, {}) if why == "old-client-no-side-spot" else (CAPABLE, {"side": "left"})
     resp = _ask(client, ids, headers, **body)
+    if why == "old-client-no-side-spot":
+        # On the engine the old client's request is the engine's direct join, whose hard refusal is its side
+        # full (join-requests NJ1 and the new-engine table; PAD-944 finding F6): 409 side_full, nothing written.
+        assert resp.status_code == 409 and resp.get_json()["code"] == "side_full", resp.get_data(as_text=True)[:300]
+        assert _requests(app, ids) == [] and not _enrolled(app, ids)
+        return
     assert resp.status_code == 201, resp.get_data(as_text=True)[:300]
     assert _requests(app, ids)[0][0] == "pending" and not _enrolled(app, ids)
 

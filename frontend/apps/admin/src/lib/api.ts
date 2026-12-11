@@ -527,6 +527,8 @@ export interface EngineHealthEngine {
   alerts: { byReason: { reason: string; count: number }[] };
   outbox: { pending: number; stuckOver5Min: number };
   tick: { present: boolean; overdue: boolean; sessionFailures24h: number };
+  /** Rule 10 (PAD-944 review): the classes the adoption run keeps failing on, a red item when any; absent from an older API. */
+  unadopted?: { count: number; classes: Array<{ lessonInstanceId: number; coachId: number; start: string }> };
 }
 
 export interface CoachEngine {

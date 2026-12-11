@@ -28,11 +28,9 @@ def _context(app, monkeypatch):
     from padel_app import scheduler
     from padel_app.services import engine_switch
     from padel_app.utils import dates
-    from padel_app.utils.dates import utc_to_wall_naive
 
     for module in (dates, scheduler, engine_switch):
         monkeypatch.setattr(module, "utcnow_naive", lambda: NOW)
-    monkeypatch.setattr(scheduler, "club_now_naive", lambda: utc_to_wall_naive(NOW))
     with app.app_context():
         yield
 
@@ -139,12 +137,11 @@ class _Statements:
 
 
 def _passes(now):
-    """The SQL statements of the run's adoption and cutover passes at ``now``."""
-    from padel_app.services.engine_switch import adopt_due, cutover_pass
+    """The SQL statements of the run's adoption pass at ``now`` (the cutover pass left with PAD-944 wave 2b)."""
+    from padel_app.services.engine_switch import adopt_due
 
     with _Statements() as count:
         adopt_due(now=now)
-        cutover_pass(now=now)
     return count.n
 
 
@@ -152,7 +149,7 @@ def _passes(now):
 def test_the_runs_queries_do_not_grow_with_classes_or_history():
     """Two drained, switched coaches, 10 weekly classes each with 4 weeks of past occurrences; then 30
     more classes each with 30 weeks of past occurrences. At a minute where nothing becomes due, the
-    adoption and cutover passes issue the same number of statements both times."""
+    adoption pass issues the same number of statements both times."""
     from padel_app.models import EngineSession
     from padel_app.models.lesson_instances import LessonInstance
     from padel_app.services import engine_runner
@@ -214,7 +211,7 @@ def test_every_due_occurrence_is_still_materialised_at_its_run():
 def test_one_coachs_failure_in_the_adoption_pass_does_not_stop_the_run(monkeypatch, caplog):
     """Two switched coaches, each with an occurrence created after the switch and no engine row. The
     first coach's adoption pass raises outside one occurrence's adoption: the second's occurrence is
-    adopted, the cutover pass and the sessions' tick still run, and the failure is logged."""
+    adopted, the sessions' tick still runs, and the failure is logged."""
     from padel_app.models import EngineSession
     from padel_app.models.lesson_instances import LessonInstance
     from padel_app.services import engine_runner, engine_switch
@@ -234,9 +231,8 @@ def test_one_coachs_failure_in_the_adoption_pass_does_not_stop_the_run(monkeypat
         return real_future(coach_id, now, **kw)
 
     ran = []
-    real_cutover, real_tick = engine_switch.cutover_pass, engine_runner.tick_sessions
+    real_tick = engine_runner.tick_sessions
     monkeypatch.setattr(engine_switch, "_future_occurrences", failing)
-    monkeypatch.setattr(engine_switch, "cutover_pass", lambda **kw: ran.append("cutover") or real_cutover(**kw))
     monkeypatch.setattr(engine_runner, "tick_sessions", lambda *a, **kw: ran.append("tick") or real_tick(*a, **kw))
     caplog.set_level(logging.ERROR)
     engine_runner.run_tick(NOW + timedelta(minutes=1))
@@ -246,7 +242,7 @@ def test_one_coachs_failure_in_the_adoption_pass_does_not_stop_the_run(monkeypat
 
     assert engine_for(occurrence(fine)) == "new"
     assert engine_for(occurrence(broken)) == "old"
-    assert ran == ["cutover", "tick"]
+    assert ran == ["tick"]
     assert any(f"coach {broken[0]}" in r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR)
 
 
@@ -361,116 +357,6 @@ def test_a_session_with_nothing_due_reads_a_bounded_amount_whatever_the_history(
     listed_after, _, effects, large = _sessions_tick(NOW + timedelta(minutes=3))
     assert effects == [] and listed_after == listed          # the other coach's classes are on no engine row
     assert (large.n, large.loaded, large.params) == (small.n, small.loaded, small.params)
-
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-85")
-def test_the_cutover_pass_reads_the_jobs_once_and_asks_only_their_coaches(live_scheduler):
-    """Old-engine jobs still armed for one undrained coach's old occurrence: the cutover pass reads the
-    scheduler's jobs once and issues the same statements whether or not three more drained coaches,
-    with classes and history but no old job, are switched too; once that occurrence has started and the
-    coach is drained, its jobs are removed."""
-    from apscheduler.triggers.date import DateTrigger
-
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.services import engine_runner
-    from padel_app.services.engine_switch import cutover_pass
-
-    undrained = _coach(0)
-    lesson = _weekly(undrained, datetime(2026, 11, 25, 9, 0))
-    start = datetime(2026, 11, 26, 18, 0)                  # existed at the switch, never adopted: old engine
-    old = LessonInstance(lesson_id=lesson.id, start_datetime=start, end_datetime=start + timedelta(hours=1),
-                         original_lesson_occurence_date=start.date(), max_players=4, status="scheduled",
-                         level_id=lesson.default_level_id, created_at=NOW - timedelta(days=3))
-    db.session.add(old)
-    db.session.commit()
-    sched = live_scheduler._scheduler
-    for job_id in (f"reminder_{old.id}", f"invite_start_{old.id}", f"reminder_lesson_{lesson.id}_{start.date()}"):
-        sched.add_job(print, DateTrigger(run_date=start + timedelta(days=30)), id=job_id)
-    reads = []
-    real_get = sched.get_jobs
-    sched.get_jobs = lambda *a, **k: reads.append(1) or real_get(*a, **k)
-
-    def cutover(now):
-        reads.clear()
-        with _Statements() as count:
-            assert cutover_pass(now=now) == {}
-        assert len(reads) == 1
-        return count.n
-
-    alone = cutover(NOW)
-    for n in range(1, 4):
-        coach = _coach(n)
-        _classes(coach, 6, 4)
-    engine_runner.run_tick(NOW + timedelta(minutes=1))     # their due occurrences made and adopted: drained
-    assert cutover(NOW + timedelta(minutes=2)) == alone
-
-    removed = cutover_pass(now=start + timedelta(minutes=1))   # the old occurrence has started: drained
-    assert sorted(removed[undrained[0]]) == sorted(
-        [f"reminder_{old.id}", f"invite_start_{old.id}", f"reminder_lesson_{lesson.id}_{start.date()}"])
-
-
-def _old_occurrence(coach, lesson):
-    """An occurrence of ``lesson`` that existed at the switch and was never adopted (old engine), with
-    its three old-engine jobs armed. Returns (occurrence, start, job ids)."""
-    from apscheduler.triggers.date import DateTrigger
-
-    from padel_app import scheduler
-    from padel_app.models.lesson_instances import LessonInstance
-
-    start = datetime(2026, 11, 26, 18, 0)
-    old = LessonInstance(lesson_id=lesson.id, start_datetime=start, end_datetime=start + timedelta(hours=1),
-                         original_lesson_occurence_date=start.date(), max_players=4, status="scheduled",
-                         level_id=lesson.default_level_id, created_at=NOW - timedelta(days=3))
-    db.session.add(old)
-    db.session.commit()
-    ids = [f"reminder_{old.id}", f"invite_start_{old.id}", f"reminder_lesson_{lesson.id}_{start.date()}"]
-    for job_id in ids:
-        scheduler._scheduler.add_job(print, DateTrigger(run_date=start + timedelta(days=30)), id=job_id)
-    return old, start, ids
-
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-85")
-def test_a_co_coached_class_keeps_its_jobs_with_its_primary_coach(live_scheduler):
-    """A class of an undrained coach that a drained coach also coaches: the job belongs to the primary
-    coach only, so the drained co-coach's cutover removes nothing, and the primary coach's drain does."""
-    from padel_app.models.Association_CoachLesson import Association_CoachLesson
-    from padel_app.services.engine_switch import cutover_pass
-
-    primary, other = _coach(0), _coach(1)
-    lesson = _weekly(primary, datetime(2026, 11, 25, 9, 0))
-    db.session.add(Association_CoachLesson(coach_id=other[0], lesson_id=lesson.id))   # second junction row
-    db.session.commit()
-    _, start, ids = _old_occurrence(primary, lesson)
-
-    assert cutover_pass(now=NOW) == {}                       # the co-coach has no other class: drained
-    assert sorted(j.id for j in live_scheduler._scheduler.get_jobs()) == sorted(ids)
-    removed = cutover_pass(now=start + timedelta(minutes=1))
-    assert list(removed) == [primary[0]] and sorted(removed[primary[0]]) == sorted(ids)
-
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-88")
-def test_a_failure_of_the_cutover_passs_shared_reads_does_not_stop_the_run(live_scheduler, monkeypatch, caplog):
-    """Old-engine jobs armed and the owner lookup raises: the failure is logged, the session tick and the
-    outbox still run, and the database session is usable afterwards."""
-    from padel_app.models.coaches import Coach
-    from padel_app.services import engine_runner, engine_switch
-
-    coach = _coach(0)
-    _old_occurrence(coach, _weekly(coach, datetime(2026, 11, 25, 9, 0)))
-
-    def boom(keys):
-        db.session.execute(db.text("select * from no_such_table"))   # leaves the transaction failed
-
-    ran = []
-    monkeypatch.setattr(engine_switch, "_old_job_owners", boom)
-    monkeypatch.setattr(engine_runner, "tick_sessions", lambda *a, **kw: ran.append("tick") or [])
-    monkeypatch.setattr(engine_runner, "send_outbox", lambda: ran.append("outbox") or 0)
-    caplog.set_level(logging.ERROR)
-    engine_runner.run_tick(NOW + timedelta(minutes=1))
-
-    assert ran == ["tick", "outbox"]
-    assert any("shared reads failed" in r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR)
-    assert Coach.query.count() == 1                           # the session was rolled back, not left failed
 
 
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-52")

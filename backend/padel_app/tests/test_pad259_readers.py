@@ -37,7 +37,7 @@ def test_capacity_counts_presences_and_a_decline_frees_the_spot(app):
     from padel_app.models import LessonInstance
     from padel_app.services.class_join_request_service import _is_enrolled, _is_full
     from padel_app.services.lesson_service import enrol
-    from padel_app.services.notification_service import respond_to_reminder, send_class_reminders
+    from padel_app.services.notification_service import respond_to_reminder
 
     ids = _seed_coach_and_student(app)
     instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=48)
@@ -54,9 +54,11 @@ def test_capacity_counts_presences_and_a_decline_frees_the_spot(app):
         assert instance.effective_filled_spots == 2
         assert _is_full(instance) is True
         assert _is_enrolled(instance, carol) is True
+        # PAD-944 3b: on the engine
+        from padel_app.tests.seed_helpers import _on_engine
+        _on_engine(instance, ids["coach_id"])
 
         with patch(PATCHES[0]), patch(PATCHES[1]):
-            send_class_reminders(instance_id, now=datetime.utcnow())
             respond_to_reminder(instance_id, "no", carol_uid)
         instance = db.session.get(LessonInstance, instance_id)
         assert instance.effective_filled_spots == 1
@@ -64,27 +66,6 @@ def test_capacity_counts_presences_and_a_decline_frees_the_spot(app):
 
 
 # ── criterion: the vacancy fill path enrols once ──
-
-@pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-10")
-def test_the_fill_path_enrols_once_with_source_fill(app):
-    from padel_app.models import LessonInstance, NotificationEvent, Presence
-    from padel_app.services.notification_service import respond_to_notification, trigger_invitations
-    from padel_app.tests.test_pad261_one_winner import _world
-
-    coach_id, instance_id, players = _world(app)
-    with app.app_context():
-        with patch(PATCHES[0]), patch(PATCHES[1]):
-            trigger_invitations(db.session.get(LessonInstance, instance_id), coach_id)
-        event = NotificationEvent.query.filter_by(lesson_instance_id=instance_id, status="sent").first()
-        user_id = next(u for p, u in players if p == event.player_id)
-        with patch(PATCHES[0]), patch(PATCHES[1]):
-            respond_to_notification(event.id, "yes", user_id)
-            respond_to_notification(event.id, "yes", user_id)
-        rows = Presence.query.filter_by(lesson_instance_id=instance_id, player_id=event.player_id).all()
-        assert len(rows) == 1
-        assert rows[0].enrolment_source == "fill"
-        assert rows[0].confirmed is True
-        assert db.session.get(LessonInstance, instance_id).effective_filled_spots == 1
 
 
 # ── criterion: an answer from a removed player creates nothing (rule 7) ──

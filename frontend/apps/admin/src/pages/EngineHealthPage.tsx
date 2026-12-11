@@ -66,7 +66,9 @@ function EngineBlock({ engine }: { engine: EngineHealthEngine }) {
         <Stat label={t(`${k}.sessionsUpcoming`)} value={engine.sessions.upcoming} testId="admin-eh-engine-sessions-upcoming" />
         <Stat label={t(`${k}.sessions7d`)} value={engine.sessions.next7Days} testId="admin-eh-engine-sessions-7d" />
       </div>
-      <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2">
+      {/* ADMIN-PHONE-CONSOLE-1: grid-cols-1 is minmax(0, 1fr), so the tiers table scrolls in its own box on a phone
+          instead of widening the page (an implicit auto column grew to its 40 rem). */}
+      <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2" data-testid="admin-eh-engine-grid">
         <section data-testid="admin-eh-engine-open-spots">
           <h3 className="mb-2 text-xs font-medium text-muted-foreground">{t(`${k}.spots.title`)}</h3>
           <Stat label={t(`${k}.spots.uncovered`)} value={engine.openSpots.uncovered} testId="admin-eh-engine-spots-uncovered" />
@@ -141,6 +143,28 @@ function EngineBlock({ engine }: { engine: EngineHealthEngine }) {
             <Stat label={t(`${k}.tick.failures`)} value={engine.tick.sessionFailures24h} testId="admin-eh-engine-tick-failures" />
           </div>
         </section>
+        {engine.unadopted && (
+          // Rule 10 (PAD-944 review, ADMIN-ENGINE-HEALTH-41): a class with no session gets the neutral answers until adopted.
+          <section data-testid="admin-eh-engine-unadopted">
+            <h3 className="mb-2 text-xs font-medium text-muted-foreground">{t(`${k}.unadopted.title`)}</h3>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span data-testid="admin-eh-engine-unadopted-count">
+                <Badge tone={engine.unadopted.count > 0 ? "destructive" : "success"}>
+                  {engine.unadopted.count > 0 ? t(`${k}.unadopted.count`, { count: engine.unadopted.count }) : t(`${k}.unadopted.none`)}
+                </Badge>
+              </span>
+            </div>
+            {engine.unadopted.classes.length > 0 && (
+              <ul className="mt-2 space-y-1 text-sm" data-testid="admin-eh-engine-unadopted-classes">
+                {engine.unadopted.classes.map((c) => (
+                  <li key={c.lessonInstanceId} data-testid={`admin-eh-engine-unadopted-${c.lessonInstanceId}`}>
+                    <code className="text-xs">{c.lessonInstanceId}</code> · {t(`${k}.unadopted.coach`)} {c.coachId} · {c.start}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
       </div>
     </Card>
   );

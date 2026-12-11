@@ -15,12 +15,31 @@ from padel_app.tests.test_pad581_side_rebalance import _patch_io
 from padel_app.tests.test_pad808_coach_add_side import _placement
 
 
+def _class_of_ten(tag):
+    """A class of 10 with 4 left and 4 right going, not on the engine yet. PAD-944: test_pad715 (its old home)
+    went with the old engine, and so did the class's structural vacancies, which the engine never reads."""
+    from padel_app.models.notification_config import NotificationConfig
+    from padel_app.tests.test_effective_level_resolution import _create_class, _create_coach, _create_level
+    from padel_app.tests.test_pad421_balance_structural_sides import _enrol
+
+    coach = _create_coach(f"p715{tag}")
+    level = _create_level(coach, "3", display_order=1)
+    db.session.commit()
+    _, instance = _create_class(coach, f"p715{tag}", instance_level=level, max_players=10)
+    instance.notifications_enabled = True
+    for i in range(4):
+        _enrol(coach, level, instance, f"p715{tag}-l{i}", "left")
+        _enrol(coach, level, instance, f"p715{tag}-r{i}", "right")
+    db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True, engine_version="old"))
+    db.session.commit()
+    return coach, level, instance, []
+
+
 def _four_left_five_right(tag):
     """A class of 10 adopted by the new engine with 4 left and 5 right going: one open place, on the left."""
     from padel_app.services.engine_store import TableStore
     from padel_app.services.engine_switch import _adopt
     from padel_app.tests.test_pad421_balance_structural_sides import _enrol
-    from padel_app.tests.test_pad715_join_accept_closes_the_right_side import _class_of_ten
     from padel_app.utils.dates import utcnow_naive
 
     coach, level, instance, _ = _class_of_ten(tag)
@@ -82,7 +101,6 @@ def test_the_add_check_asks_the_side_and_the_chosen_side_is_firm(app, client, mo
 
 @pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-44")
 def test_no_ask_off_a_session_and_an_add_without_a_side_is_unchanged(app, client, monkeypatch, _jwt_secret):  # noqa: F811
-    from padel_app.tests.test_pad715_join_accept_closes_the_right_side import _class_of_ten
 
     _patch_io(monkeypatch)
     with app.app_context():

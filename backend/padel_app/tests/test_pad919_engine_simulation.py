@@ -48,7 +48,7 @@ def test_the_simulation_runs_the_engines_dry_run_and_writes_nothing(app):
     from padel_app.services.engine_simulation import hypothetical_snapshot
     from padel_app.services.engine_store import TableStore, settings_for
     from padel_app.services.level_ladder import get_level_ladder
-    from padel_app.services.invite_simulation_service import simulate_vacancy
+    from padel_app.services.engine_simulation import simulate as simulate_vacancy
 
     store, (a,), (reg, x, y) = _seed(app, players=3)
     coach_id = store.coach_of(a)

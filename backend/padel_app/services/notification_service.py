@@ -13,8 +13,6 @@ Handles reminders, vacancy-based invitations, waiting list, and manual notificat
   Invitation flow
   - trigger_invitations(instance, coach_id)      main trigger (called by scheduler or manually)
   - process_invitation_batches()                 recurring APScheduler job (every 2 min)
-  - respond_to_notification(...)                 player presses Yes/No on invite
-  - coach_respond_to_notification(...)           coach manually records a response
   - expire_stale_invitations()                   retire pending invites for classes that are over
 
   Manual notifications
@@ -45,7 +43,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta, timezone
 
 from padel_app.sql_db import db
-from padel_app.services.presence_response import record_response, presence_late_cancellation  # noqa: F401  (PAD-271 M5)
+from padel_app.services.presence_response import presence_late_cancellation
 from padel_app.utils.dates import CLUB_TZ, club_day_start_utc, to_utc_iso, utc_to_wall_naive, utcnow_naive, wall_to_utc_naive
 from padel_app.models import (
     Association_CoachPlayer,
@@ -61,7 +59,6 @@ from padel_app.models.notification_config import (
     DEFAULT_NOTIFICATION_GROUPS,
     DEFAULT_PRIORITY_CRITERIA,
     DEFAULT_RESTRICTIONS,
-    default_templates_for_locale,
     resolve_message_template,
 )
 from padel_app.realtime import publish
@@ -102,14 +99,14 @@ from padel_app.services.message_text import (  # noqa: F401
     template_variables,
     _weekday_pt,
 )
-from padel_app.services.system_messages import (  # noqa: F401
+from padel_app.services.system_messages import (
     _BLOCKABLE_MESSAGE_TYPES,
+    _notify_coach_of_cancellation,  # noqa: F401 - PAD-914: every system_messages name is re-exported here
     _cancellation_text,
     _cancellation_voice,
     cancellation_preview,
     collect_cancellation_recipients,
     _get_or_create_direct_conversation,
-    _notify_coach_of_cancellation,
     notify_student_added_to_class,
     notify_student_removed,
     notify_students_of_cancellation,
@@ -118,8 +115,6 @@ from padel_app.services.system_messages import (  # noqa: F401
     _user_id_for_coach,
     _user_id_for_player,
 )
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -156,10 +151,12 @@ def _forget_config(coach_id: int) -> None:
 def get_or_create_config(coach_id: int, *, on_new_engine: bool = True) -> NotificationConfig:
     """The coach's configuration, creating the row (engine off) when there is none.
 
-    A row created here starts on the new engine, switched now (notifications.config rule 18, CONFIG-83:
-    the old engine is retired), unless the coach already has an occurrence that has not started
-    (CONFIG-84): only the operator's switch adopts existing occurrences, so that coach's row is ``old``
-    until it runs. ``switch_coach`` passes ``on_new_engine=False`` for the same reason.
+    A row created here is on the new engine, switched now (notifications.config rule 18, CONFIG-83, CONFIG-84:
+    the old engine is retired, PAD-944 wave 6). A coach from before who already has classes is no exception:
+    the adoption run (``engine_switch.adopt_due``) adopts their not-started occurrences; nothing is adopted
+    here, since this runs inside read paths and other callers' units of work. ``on_new_engine=False`` writes
+    an ``old`` row for the old engine's remaining tests only; nothing in the app passes it, and the adoption
+    run switches such a row.
 
     Race-safe (B-302 follow-up; #592's Postgres lane): two callers for a coach with no row can both
     read "none" and both insert, and the second hits the unique key on `coach_id`. The insert runs in
@@ -176,13 +173,10 @@ def get_or_create_config(coach_id: int, *, on_new_engine: bool = True) -> Notifi
         return config
     from padel_app.utils import dates
 
-    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=False)
-    if on_new_engine:
-        from padel_app.services.engine_switch import _future_occurrences
-
-        now = dates.utcnow_naive()
-        if not _future_occurrences(coach_id, now):
-            config.engine_version, config.engine_switched_at = "new", now
+    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=False, engine_version="new",
+                                engine_switched_at=dates.utcnow_naive())
+    if not on_new_engine:
+        config.engine_version, config.engine_switched_at = "old", None
     _forget_config(coach_id)
     try:
         with db.session.begin_nested():
@@ -460,8 +454,6 @@ def update_config(coach_id: int, data: dict) -> NotificationConfig:
         _validate_engine_settings(data["engine"], config, groups_after or [])
         config.set_engine_settings(data["engine"])
 
-    timing_changed = False
-    invitation_start_before = config.get_invitation_start_timing()
     recorded_before = {key: copy.deepcopy(getattr(config, key)) for key in RECORDED_CONFIG_KEYS}
 
     if "autoNotifyEnabled" in data:
@@ -471,12 +463,7 @@ def update_config(coach_id: int, data: dict) -> NotificationConfig:
         if mode not in ("automatic", "semi_automatic"):
             from flask import abort
             abort(400, "invitationMode must be 'automatic' or 'semi_automatic'")
-        leaving_semi = config.get_invitation_mode() == "semi_automatic" and mode == "automatic"
         config.invitation_mode = mode
-        if leaving_semi:
-            # PAD-766 (semi-auto-approval rule 1a): the spots awaiting approval are released in
-            # the mode's own commit (config.save() below); the sweep starts them.
-            release_pending_approvals(coach_id)
     # PAD-672 (rule 3a): automatic acceptance never runs with semi-automatic approval. Turning it on
     # in that mode is refused; switching to that mode turns it off and says so.
     if "autoAcceptJoinRequests" in data:
@@ -499,10 +486,8 @@ def update_config(coach_id: int, data: dict) -> NotificationConfig:
         config.message_templates = data["messageTemplates"]
     if "reminderTiming" in data:
         config.reminder_timing = data["reminderTiming"]
-        timing_changed = True
     if "invitationStartTiming" in data:
         config.invitation_start_timing = data["invitationStartTiming"]
-        timing_changed = True
     if "invitationGroups" in data:
         unknown = unknown_invitation_group_rules(data["invitationGroups"])
         if unknown:
@@ -528,10 +513,6 @@ def update_config(coach_id: int, data: dict) -> NotificationConfig:
         config.eligibility_rules = rules
     if "openSpotsVisible" in data:
         config.open_spots_visible = bool(data["openSpotsVisible"])
-    if config.get_invitation_start_timing() != invitation_start_before:
-        # PAD-776 (invitations rule 11a): set through `invitationStartTiming` or inside
-        # `reminderTiming`; the open spots are re-timed in the timing's own commit.
-        rederive_invite_windows(coach_id, config)
     _record_config_changes(config, recorded_before, utcnow_naive())
 
     config.save()
@@ -540,25 +521,6 @@ def update_config(coach_id: int, data: dict) -> NotificationConfig:
         from padel_app.services.engine_entry import replan_coach
 
         replan_coach(coach_id)
-
-    # PAD-478 (notifications.config rule 10c): the configuration is saved whatever happens
-    # below. A reschedule that FAILS is reported, not swallowed: the jobs of classes already
-    # scheduled may still follow the previous timing until the daily pass re-derives them.
-    # (A scheduler that is simply not running — tests, the CLI — is a silent no-op inside
-    # `reschedule_all_future_jobs`, not an exception.)
-    config.reschedule_failed = False
-    if timing_changed:
-        try:
-            from padel_app import scheduler
-            scheduler.reschedule_all_future_jobs(coach_id)
-        except Exception as exc:  # noqa: BLE001 — reported to the caller and the log
-            config.reschedule_failed = True
-            db.session.rollback()
-            from flask import current_app, has_app_context
-            if has_app_context():
-                current_app.logger.error(
-                    "update_config: rescheduling the jobs of coach %s failed: %s", coach_id, exc,
-                )
 
     return config
 
@@ -576,7 +538,7 @@ def _release_pending_approval(vacancy: Vacancy, at: datetime) -> None:
     coach's current timing gives, as an automatic spot gets it on opening; a window already past
     is not stored and the spot starts on the tick."""
     from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
 
     vacancy.approval_status = "not_required"
     timing = get_or_create_config(vacancy.coach_id).get_invitation_start_timing()
@@ -585,70 +547,6 @@ def _release_pending_approval(vacancy: Vacancy, at: datetime) -> None:
     for prompt in ReplacementApprovalPrompt.query.filter_by(vacancy_id=vacancy.id, status="pending").all():
         prompt.status = "stale"
         prompt.decided_at = at
-
-
-def release_pending_approvals(coach_id: int, *, now: datetime | None = None) -> list[int]:
-    """PAD-766 (semi-auto-approval rule 1a): leaving semi-automatic releases the coach's open spots
-    still awaiting approval on classes that have not started. Each is locked in ascending id (the
-    engine's lock order starts with the vacancy, as `respond_to_approval` takes it), so an approval
-    racing the switch is decided on one side of it. Flushed, not committed: the caller's commit
-    carries the mode and the release together. Dismissed spots are left alone. Returns their ids."""
-    _now = now or utcnow_naive()
-    vacancies = (
-        Vacancy.query.join(LessonInstance, Vacancy.lesson_instance_id == LessonInstance.id)
-        .filter(Vacancy.coach_id == coach_id, Vacancy.status == "open",
-                Vacancy.approval_status == "pending",
-                LessonInstance.start_datetime > utc_to_wall_naive(_now))  # PAD-256
-        .order_by(Vacancy.id.asc())
-        .with_for_update(of=Vacancy)
-        .populate_existing()
-        .all()
-    )
-    for vacancy in vacancies:
-        _release_pending_approval(vacancy, _now)
-    db.session.flush()
-    return [v.id for v in vacancies]
-
-
-def rederive_invite_windows(coach_id: int, config: NotificationConfig, *, now: datetime | None = None) -> list[int]:
-    """PAD-776 (invitations rule 11a): a saved invitation start re-times the open spots of the
-    classes this coach is primary coach of (config rule 10a's scope) that have not started. Each
-    gets the `invite_not_before` the saved timing implies, so a later window pauses a started spot
-    (its live invitations stay) and an earlier one lets a held spot start at the next tick. A spot
-    approved "Yes, right now" (approved with no window: `respond_to_approval` writes one only for
-    "at the window") keeps bypassing it; pending and dismissed spots send nothing either way.
-    Locked in ascending id like `release_pending_approvals`; flushed, not committed: the caller's
-    commit carries the timing and the re-timing together. Returns the ids re-timed."""
-    from padel_app.scheduler import _compute_invite_start_dt
-    from padel_app.services.lesson_service import coach_instance_ids, primary_coach
-
-    _now = now or utcnow_naive()
-    instance_ids = coach_instance_ids(coach_id)
-    if not instance_ids:
-        return []
-    vacancies = (
-        Vacancy.query.join(LessonInstance, Vacancy.lesson_instance_id == LessonInstance.id)
-        .filter(Vacancy.lesson_instance_id.in_(list(instance_ids)), Vacancy.status == "open",
-                Vacancy.approval_status.notin_(("pending", "dismissed")),
-                LessonInstance.start_datetime > utc_to_wall_naive(_now))  # PAD-256
-        .order_by(Vacancy.id.asc())
-        .with_for_update(of=Vacancy)
-        .populate_existing()
-        .all()
-    )
-    timing = config.get_invitation_start_timing()
-    retimed = []
-    for vacancy in vacancies:
-        if vacancy.approval_status == "approved" and vacancy.invite_not_before is None:
-            continue
-        instance = vacancy.lesson_instance
-        primary = primary_coach(instance)
-        if primary is None or primary.id != coach_id:
-            continue
-        vacancy.invite_not_before = _compute_invite_start_dt(instance, timing)
-        retimed.append(vacancy.id)
-    db.session.flush()
-    return retimed
 
 
 # ---------------------------------------------------------------------------
@@ -1405,22 +1303,6 @@ def _compare(value, op: str, threshold) -> bool:
     return value >= threshold
 
 
-def _ladder_distance(coach_id: int, level_id_a, level_id_b) -> int | None:
-    """Steps between two levels in the coach's ladder, or ``None`` — PAD-128.
-
-    Positional, never the raw ``display_order`` values, for all the reasons in
-    ``level_ladder.py`` (PAD-70). ``None`` when either level is absent from this
-    coach's ladder, which callers must read as "does not pass a level rule"
-    (eligibility.rules rule 6).
-    """
-    ladder = get_level_ladder(coach_id)
-    index_a = ladder_index(ladder, level_id_a)
-    index_b = ladder_index(ladder, level_id_b)
-    if index_a is None or index_b is None:
-        return None
-    return abs(index_a - index_b)
-
-
 def _group_rule_failures(
     rules: list,
     cp: Association_CoachPlayer,
@@ -2139,35 +2021,6 @@ def _rank_invited(
     return sorted(coach_players, key=sort_key)
 
 
-def _get_eligible_students_for_group(
-    vacancy: Vacancy,
-    instance: LessonInstance,
-    coach_id: int,
-    config: NotificationConfig,
-    group_index: int,
-) -> list[Association_CoachPlayer]:
-    """Like get_eligible_students but uses invitation group rules instead of round criteria."""
-    return _rank_invited(
-        evaluate_candidates(vacancy, instance, coach_id, config, wave=("group", group_index)),
-        config,
-        vacancy,
-    )
-
-
-def get_eligible_students(
-    vacancy: Vacancy,
-    instance: LessonInstance,
-    coach_id: int,
-    config: NotificationConfig,
-    round_number: int,
-) -> list[Association_CoachPlayer]:
-    """The roster students eligible for wave ``round_number`` (1-based), ranked
-    by the coach's priority criteria. Since PAD-279 a round IS an invitation
-    group — the legacy ``rounds`` vocabulary is gone — so this public name and
-    ``_get_eligible_students_for_group`` are the same function."""
-    return _get_eligible_students_for_group(vacancy, instance, coach_id, config, round_number)
-
-
 def invitation_waves(config: NotificationConfig) -> list[tuple]:
     """Every wave of this coach's engine, in the order it widens:
     ``(number, "group", rules)``. One definition, used by the engine's round
@@ -2207,88 +2060,9 @@ def ordered_invite_rounds(
     return rounds
 
 
-
 # ---------------------------------------------------------------------------
 # Restriction checks
 # ---------------------------------------------------------------------------
-
-def next_ask_time(instance, player_id, *, config=None, now=None):
-    """When this student should be asked whether they are coming, or ``None``.
-
-    PAD-331. Reminder passes are a CHAIN: ``_maybe_rearm_reminder`` schedules the
-    next one only while the current pass reports ``more_due``. With the default
-    ``reminderCount`` of 1 the first pass reports ``False`` — everyone has had
-    their reminder — so the chain ends after one pass and the occurrence's job is
-    spent. Anyone who joins the class after that is never asked: a fresh add, a
-    coach re-add (PAD-318), or any other late arrival, with no cancellation
-    anywhere in the story. Removing the cap that skipped them is necessary and
-    not sufficient; something has to ASK.
-
-    ``None`` means nothing to do, for four honest reasons: the class is over or
-    cancelled, they have already answered, a reminder is still live and
-    unanswered (asking again is the noise PAD-49 and PAD-94 removed), or the
-    earliest permitted moment falls at/after the class start.
-
-    Otherwise: now, if sending is permitted now; else the next permitted instant.
-    It deliberately does NOT fall back to the occurrence's configured fire time —
-    that time is usually in the past for exactly the cases this fixes, and
-    deferring to it would reinstate the bug on the path hardest to test.
-    """
-    from padel_app.services import reminder_attempt_service as attempts
-
-    _now = now or utcnow_naive()
-    if instance is None or _instance_is_over(instance, _now):
-        return None
-
-    presence = Presence.query.filter_by(
-        lesson_instance_id=instance.id, player_id=player_id
-    ).first()
-    # PAD-546 (reminders rule 23): a coach's mark either way means nothing to ask.
-    if presence is None or presence.confirmed or presence.status is not None:
-        return None
-    if attempts.pending_attempts(instance.id, player_id):
-        return None
-    # PAD-622 (rule 23): an answer they gave stands even after a cleared mark; the pass would skip them.
-    if attempts.has_answered(instance.id, player_id):
-        return None
-
-    from padel_app.services.lesson_service import primary_coach
-
-    coach = primary_coach(instance)
-    if coach is None:
-        return None
-    # A plain read, never `get_or_create_config`: this runs inside every
-    # enrolment, which must not CREATE a coach's settings as a side effect —
-    # the PAD-330 lesson (`notify_student_added_to_class`). An unsaved row
-    # answers with the defaults the reminder pass would create and use.
-    _config = (
-        config
-        or NotificationConfig.query.filter_by(coach_id=coach.id).first()
-        or NotificationConfig(coach_id=coach.id)
-    )
-    restrictions = _config.get_restrictions()
-
-    # The ordinary reminder has not fired yet: it will ask them at the coach's
-    # configured moment, which is the whole point of configuring it. Arming here
-    # would ask a student the instant they are added — three weeks early for a
-    # class three weeks out, and exactly the noise the timing exists to avoid.
-    # This gap is only for students who join AFTER that pass has come and gone.
-    from padel_app.scheduler import _fire_time_utc
-
-    fire = _fire_time_utc(instance.start_datetime, _config.get_reminder_timing())
-    if fire is not None and fire > _now:
-        return None
-
-    when = _now
-    if not _check_restrictions(instance, coach.id, restrictions, now=when):
-        when = _next_quiet_hours_end(when, restrictions)
-        if when is None or not _check_restrictions(instance, coach.id, restrictions, now=when):
-            return None
-
-    if instance.start_datetime is not None and when >= wall_to_utc_naive(instance.start_datetime):
-        return None
-    return when
-
 
 _QUIET_BOUND = re.compile(r"^([01]\d|2[0-3]):(00|30)$")
 
@@ -2330,22 +2104,6 @@ def _in_quiet_window(local, restrictions) -> bool:
     start, end = _quiet_window(restrictions)
     m = local.hour * 60 + local.minute
     return start <= m < end if start < end else (m >= start or m < end)
-
-
-def _next_quiet_hours_end(now, restrictions=None):
-    """The next instant quiet hours allow: the window's end on the club's clock (rule 6a).
-
-    Computed on the club's clock and handed back as the UTC instant everything else compares.
-    Outside the window it is ``now``.
-    """
-    local = now.replace(tzinfo=timezone.utc).astimezone(CLUB_TZ)
-    if not _in_quiet_window(local, restrictions):
-        return now
-    _, end_min = _quiet_window(restrictions)
-    end = local.replace(hour=end_min // 60, minute=end_min % 60, second=0, microsecond=0)
-    if end <= local:
-        end = end + timedelta(days=1)
-    return end.astimezone(timezone.utc).replace(tzinfo=None)
 
 
 def _held_only_by_quiet_hours(instance, coach_id, restrictions, *, now) -> bool:
@@ -2433,9 +2191,6 @@ def _check_per_student_daily_limit(
 # ---------------------------------------------------------------------------
 
 
-
-
-
 def push_existing_invitation(event: NotificationEvent) -> bool:
     """PAD-620 (dashboard.blocks rule 7): push again the invitation message ``event`` already has —
     no new event, no new message. The same backstops as `_send_system_message` apply (PAD-107 an
@@ -2480,12 +2235,6 @@ def already_invited_players(instance_id: int, player_ids) -> list:
     ]
 
 
-
-
-
-
-
-
 def _coach_only(coach_user_id: int | None) -> list[int]:
     """Recipients for a `notify_sent` / `notification_responded` event.
 
@@ -2524,104 +2273,12 @@ def _effective_filled_spots(instance: LessonInstance) -> int:
 
 
 def _add_player_to_instance(player_id: int, instance: LessonInstance) -> None:
-    # PAD-259 (classes.instance-enrollment rule 4): the one writer. A fill is a
-    # presence row that is already answered "yes".
+    # PAD-259 (classes.instance-enrollment rule 4): the one writer. A fill is a presence row that is
+    # already answered "yes". join-requests NJ4: rules 10-12 run once the engine placed them
+    # (engine_entry.coach_added); a class with no engine session is refused before this (CONFIG-97).
     from padel_app.services.lesson_service import enrol
 
     enrol(player_id, instance, "fill", confirmed=True)
-
-    from padel_app.services.engine_switch import engine_for
-
-    if engine_for(instance) == "new":
-        return  # join-requests NJ4: rules 10-12 run once the engine placed them (engine_entry.coach_added)
-
-    # PAD-131 (classes.join-requests rule 10): first fill wins. Every fill path
-    # — invitation "yes" (a waiting-list one included), accepted request — converges
-    # here, so this is where the other pending requests learn the spot is gone.
-    from padel_app.services.class_join_request_service import (
-        move_side_requests_to_waiting_list,
-        supersede_pending_requests,
-    )
-    db.session.expire(instance, ["presences"])
-    # PAD-672 (join-requests rule 20, Q2): a request whose side just lost its last spot waits on
-    # that side's list instead; rule 11 then closes what is left once the class is full.
-    move_side_requests_to_waiting_list(instance, filled_by_player_id=player_id)
-    supersede_pending_requests(instance, filled_by_player_id=player_id)
-
-
-def _broadcast_spot_filled(
-    instance: LessonInstance,
-    confirmed_event_id: int,
-    coach_user_id: int,
-    templates: dict,
-    vacancy_id: int | None = None,
-    locale: str | None = None,
-    events: list | None = None,
-) -> None:
-    """Retire the other candidates' invitations: their bubble now reads "Vaga preenchida".
-
-    PAD-501 (notifications.message-templates rule 15): that IS the telling. No `spot_filled`
-    message is sent on top of it any more; ``templates`` and ``locale`` are kept for the callers.
-
-    PAD-317: a caller that closed the vacancy through ``_close_vacancy`` passes
-    the events that close retired as ``events``. Those rows are already
-    ``expired``, so re-querying for live ones would find none and the candidates
-    would never be told — the messaging and the retirement have to work from one
-    list. Without it this falls back to its own query, which now covers every
-    non-terminal state rather than ``sent`` alone: a ``queued`` invitation used
-    to survive here and go out afterwards, offering a seat already taken.
-    """
-    from padel_app.models import Message
-    from padel_app.serializers.message import serialize_message
-
-    if events is None:
-        query = NotificationEvent.query.filter(
-            NotificationEvent.status.in_(LIVE_INVITATION_STATES),
-            NotificationEvent.id != confirmed_event_id,
-        )
-        if vacancy_id is not None:
-            query = query.filter(NotificationEvent.vacancy_id == vacancy_id)
-        else:
-            query = query.filter(NotificationEvent.lesson_instance_id == instance.id)
-        pending_events = query.all()
-    else:
-        pending_events = [e for e in events if e.id != confirmed_event_id]
-
-    for other_event in pending_events:
-        other_player_user_id = _user_id_for_player(other_event.player_id)
-        if not other_player_user_id:
-            continue
-
-        if other_event.message_id:
-            invite_msg = Message.query.get(other_event.message_id)
-            if invite_msg and invite_msg.msg_metadata is not None:
-                invite_msg.msg_metadata = {
-                    **invite_msg.msg_metadata,
-                    "responded": True,
-                    "response": "spot_filled",
-                }
-                invite_msg.save()
-                publish(
-                    {"type": "message_edited", "payload": serialize_message(invite_msg, None)},
-                    message_recipient_ids(invite_msg),
-                )
-
-        # Already expired when the list came from _close_vacancy; still this
-        # function's job on the fallback path. Idempotent either way.
-        other_event.status = "expired"
-        other_event.retired_reason = other_event.retired_reason or "spot_filled"  # PAD-773 (rule 16)
-        other_event.save()
-        publish(
-            {
-                "type": "notification_responded",
-                "payload": {
-                    "lessonInstanceId": instance.id,
-                    "notificationEventId": other_event.id,
-                    "response": "spot_filled",
-                },
-            },
-            _coach_only(coach_user_id),
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -2670,21 +2327,6 @@ def _lock_instance(instance: LessonInstance) -> LessonInstance:
     )
     db.session.expire(locked, ["presences"])
     return locked
-
-
-def _lock_vacancy_and_instance(vacancy, instance):
-    """PAD-261: lock the vacancy, then the class, and re-read both.
-
-    Always in that order, so two deciders can never deadlock on each other.
-    """
-    if vacancy is not None:
-        vacancy = (
-            Vacancy.query.filter_by(id=vacancy.id)
-            .with_for_update()
-            .populate_existing()
-            .one()
-        )
-    return vacancy, _lock_instance(instance)
 
 
 def _open_vacancy_for(instance_id: int, player_id: int):
@@ -2956,13 +2598,6 @@ def balance_withdrawn_player_ids(instance_id: int, player_ids=None) -> set:
     return {e.player_id for e in query.all()}
 
 
-def _rebalance_and_publish(instance: LessonInstance, coach_id: int, accepter_id: int) -> None:
-    """PAD-581 (rule 2d): the accept paths' one call — re-count the other spots with this yes as going
-    and queue the withdrawn bubbles' edits for the accept's one commit. Kept apart from the fill's
-    `retired` list, whose bubbles read "spot_filled"."""
-    _publish_retired(_rebalance_after_yes(instance, coach_id, accepter_id))
-
-
 def _recount_spot(vacancy: Vacancy, instance: LessonInstance, coach_id: int, *, extra_going: str | None = None) -> list:
     """PAD-581 (rule 2d): store the re-counted side on ``vacancy``; when it flips between left and
     right, withdraw its live round-1 invitations of the side it left. Returns the withdrawn events."""
@@ -3024,13 +2659,6 @@ def vacancy_for_joiner(
         return abs(counts["left"] - counts["right"] - (v.side == "left") + (v.side == "right"))
 
     return min(open_spots, key=lambda v: (imbalance_after_closing(v), v.id))
-
-
-def rebalance_after_side_change(instance: LessonInstance, coach_id: int) -> list:
-    """PAD-551 (invitations rule 2d, its third moment): a player's side in the occurrence changed,
-    so every open spot of the class is re-counted, as at a "yes" (under rule 10's locks, before the
-    caller's one commit). Returns the invitations withdrawn for balance, for the caller to publish."""
-    return _recount_open_spots(instance, coach_id)
 
 
 def _recount_open_spots(instance: LessonInstance, coach_id: int, *, extra_going: str | None = None) -> list:
@@ -3296,7 +2924,7 @@ def _reminder_recipients(instance, config, coach_user_id, now, *, scheduled: boo
     blocked_ids = set(_blocked_by_id)
     reminder_count = config.get_reminder_count()
 
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
     first_reminder = _fire_time_utc(instance.start_datetime, config.get_reminder_timing())
     on_new_engine = None        # read only when an acceptance is on the class (the listing's query budget)
 
@@ -3717,32 +3345,6 @@ def expire_stale_invitations(*, now: datetime | None = None) -> int:
 _RESPONSE_STATE = {"yes": "confirmed", "no": "declined"}
 
 
-def _pending_reminder_message(
-    coach_user_id: int | None,
-    player_user_id: int,
-    lesson_instance_id: int,
-):
-    """The newest reminder message for this (player, instance) still awaiting an
-    answer, or ``None``.
-
-    ``None`` means there is no live question on screen: either the player never
-    got a reminder, or every reminder they got is already actioned/superseded.
-    Combined with :func:`_recorded_reminder_action` that is what distinguishes a
-    repeat tap on an already-answered reminder (PAD-94) from a fresh answer to a
-    newer reminder (PAD-49 rule 9), which must always be processed.
-    """
-    if not coach_user_id:
-        return None
-    # Rule 14 (PAD-207): reminder_attempts decides what is pending.
-    from padel_app.models import Player
-    from padel_app.services import reminder_attempt_service as attempts
-
-    player = Player.query.filter_by(user_id=player_user_id).first()
-    if player is None:
-        return None
-    return attempts.latest_pending_message(lesson_instance_id, player.id)
-
-
 def _mark_answered_message_read(message, user_id: int) -> None:
     """Answering is reading (notifications.reminders rule 13, PAD-202).
 
@@ -3767,29 +3369,6 @@ def _mark_answered_message_read(message, user_id: int) -> None:
     if participation.last_read_at is None or participation.last_read_at < stamp:
         participation.last_read_at = stamp
         participation.save()
-
-
-def _recorded_reminder_action(presence: "Presence | None") -> str | None:
-    """The reminder answer currently durably recorded on ``presence``.
-
-    Returns ``"no"``, ``"yes"`` or ``None`` (nothing recorded / the coach has
-    since overwritten the row with an attendance decision of their own, in which
-    case we deliberately do NOT claim an answer is on record).
-
-    Mirrors exactly what the two response paths write:
-    ``_free_spot_for_declining_player`` sets ``status="absent"`` +
-    ``justification="justified"``; the confirm branch sets ``confirmed`` and, since
-    PAD-313, CLEARS ``status`` / ``justification`` / ``late_cancellation`` on an
-    unvalidated row, so a yes undoes what a no wrote rather than leaving a row
-    that says both.
-    """
-    if presence is None:
-        return None
-    if presence.status == "absent" and presence.justification == "justified":
-        return "no"
-    if presence.confirmed and presence.status is None:
-        return "yes"
-    return None
 
 
 def _vacancy_has_live_invitations(vacancy: "Vacancy | None") -> bool:
@@ -3914,219 +3493,9 @@ def respond_to_reminder(
         _clear_decline_source(player.id, lesson_instance_id, answered)  # PAD-772 rule 23: the reminder's answer is never a block decline
         return answered
 
-    from padel_app.services.lesson_service import primary_coach
-
-    coach = primary_coach(instance)  # PAD-275 rule 4
-    coach_user_id = coach.user_id if coach else None
-
-    config = get_or_create_config(coach.id) if coach else None
-    locale = _resolve_locale(coach)
-    templates = (
-        config.get_message_templates(locale)
-        if config
-        else dict(default_templates_for_locale(locale))
-    )
-
-    # The newest reminder for this (player, instance) that is still awaiting an
-    # answer, if any. ``None`` means every reminder they were sent has already
-    # been actioned (or superseded) — the signal that a repeat tap is a repeat.
-    reminder_msg = _pending_reminder_message(
-        coach_user_id, acting_user_id, lesson_instance_id
-    )
-
-    # PAD-94: responding is idempotent. A student whose reminder bubble does not
-    # visibly settle taps Yes/No again — in production one student tapped "No"
-    # eight times in 62 seconds, which sent eight `reminder_declined` messages
-    # and re-drove the invitation engine eight times, spamming the same two
-    # replacement candidates. Re-submitting the answer ALREADY on record is a
-    # no-op that reports what is recorded; changing the answer still goes
-    # through, and a genuinely new reminder (PAD-49) is always answerable.
-    if reminder_msg is None and _recorded_reminder_action(presence) == action:
-        return {"action": _RESPONSE_STATE.get(action, "unknown"), "duplicate": True}
-
-    # PAD-570 (attendance.confirm rules 27-29): a "yes" is accepted only from a
-    # student who has been ASKED and is still `planned`. The answer is the same
-    # 200 contract as `spot_filled` (B-074): an old client's shared mapper writes
-    # nothing and says something went wrong; nothing is recorded here either.
-    if action == "yes":
-        refusal = _refuse_yes(presence, instance, config, now=_now)
-        if refusal is not None:
-            return {"action": refusal}
-
-    # Mark the reminder as responded — on its reminder_attempts row (rule 14),
-    # mirrored onto the message so the frontend shows the badge on reload.
-    def _record_reminder_answer():
-        if reminder_msg is None:
-            return
-        from padel_app.models import ReminderAttempt
-        from padel_app.serializers.message import serialize_message
-        from padel_app.services import reminder_attempt_service as attempts
-
-        attempt = ReminderAttempt.query.filter_by(message_id=reminder_msg.id).first()
-        if attempt is not None:
-            attempts.mark_responded(attempt, action, when=now)
-        else:
-            reminder_msg.msg_metadata = {**reminder_msg.msg_metadata, "responded": True, "response": action}
-            reminder_msg.save()
-        publish(
-            {"type": "message_edited", "payload": serialize_message(reminder_msg, None)},
-            message_recipient_ids(reminder_msg),
-        )
-
-    # PAD-684 (attendance.confirm rules 28-29): a "yes" from a row that is not_coming (their own
-    # "no", or the coach's "Não vai" mark) is "Afinal vou". The class is known not to have started
-    # here (the over-check above returned `expired`). The capacity decision is taken under the
-    # lock BEFORE anything is recorded, so a refusal leaves the reminder unanswered.
-    if action == "yes" and presence is not None and presence.status == "absent":
-        return _retake_spot(
-            instance, presence, player, coach_user_id, acting_user_id, reminder_msg,
-            record_answer=_record_reminder_answer, locale=locale, now=now, at=_now,
-        )
-
-    # B-284: these writes commit, so a return records the answer after its own commit, never
-    # inside the lock it holds.
-    _record_reminder_answer()
-
-    if action == "yes":
-        if presence:
-            # PAD-570: `_refuse_yes` above guarantees the row is `planned` here —
-            # a "yes" never undoes a "no" any more (rule 28), so there is nothing
-            # to clear. The coach's own record is never touched.
-            presence.confirmed = True
-            # status is not set to "present": only the coach marks attendance.
-            # PAD-271 M5: the answer as one field (attendance.presence rule 7).
-            record_response(presence, "confirmed", when=now)
-            from padel_app.services.presence_events import publish_presence_changed
-            publish_presence_changed(instance, presence.player_id)  # PAD-659 (event-detail rule 24)
-            presence.save()
-        if coach_user_id:
-            _send_system_message(
-                coach_user_id,
-                acting_user_id,
-                _format_template(
-                    resolve_message_template(templates, "reminder_confirmed", locale),
-                    **template_variables(player, instance, locale),
-                ),
-                class_instance_id=instance.id,
-            )
-        # Rule 13: the answer may have come from the dashboard — count it as read.
-        _mark_answered_message_read(reminder_msg, acting_user_id)
-        return {"action": "confirmed"}
-
-    elif action == "no":
-        if presence:
-            record_response(presence, "declined", when=now)  # PAD-271 M5
-        _free_spot_for_declining_player(
-            instance,
-            presence,
-            player,
-            coach,
-            coach_user_id,
-            acting_user_id,
-            config,
-            templates,
-            locale=locale,
-            now=now,
-        )
-        _mark_answered_message_read(reminder_msg, acting_user_id)
-        return {"action": "declined"}
-
-    return {"action": "unknown"}
-
-
-def _free_spot_for_declining_player(
-    instance: LessonInstance,
-    presence: "Presence | None",
-    player,
-    coach,
-    coach_user_id: int | None,
-    acting_user_id: int,
-    config,
-    templates: dict,
-    *,
-    locale: str | None = None,
-    now: datetime | None = None,
-    acknowledge: bool = True,
-) -> None:
-    """Revert a player to "not attending" and free their spot.
-
-    This is the single shared path used both when a player declines a reminder
-    (``respond_to_reminder`` with action ``no``) and when a player cancels a
-    previously-confirmed attendance (``cancel_attendance``). It reuses the exact
-    same vacancy-creation and invitation-engine logic — cancellation is NOT a
-    separate fork.
-    """
-    if presence:
-        presence.confirmed = True
-        presence.status = "absent"
-        presence.justification = "justified"
-        from padel_app.services.presence_events import publish_presence_changed
-        publish_presence_changed(instance, presence.player_id)  # PAD-659 (event-detail rule 24)
-        presence.save()
-    # PAD-772 (attendance.confirm rule 30): a decline made from an availability block sends the student
-    # no acknowledgement: they answered in the app and the app confirms it.
-    if coach_user_id and acknowledge:
-        _send_system_message(
-            coach_user_id,
-            acting_user_id,
-            _format_template(
-                resolve_message_template(templates, "reminder_declined", locale),
-                **template_variables(player, instance, locale),
-            ),
-            class_instance_id=instance.id,
-        )
-
-    # Always pre-create vacancy so the invite_start job finds it when window opens.
-    # If the invitation window is already open, trigger invitations immediately.
-    if coach and config:
-        from padel_app.scheduler import _compute_invite_start_dt
-        vacancy = _ensure_vacancy_for_player(instance, coach.id, player.id)
-        if _is_semi_auto(config):
-            # Semi-automatic: ask the coach for approval instead of sending.
-            # No invitations are sent until the coach approves the prompt.
-            if vacancy is not None and vacancy.approval_status == "pending":
-                # PAD-733 (rule 1b): the prompt's queue ranks the whole roster once per wave; it is
-                # built on the scheduler within seconds, inline only when none runs here.
-                from padel_app.scheduler import arm_approval_now
-
-                if not arm_approval_now(instance.id, coach.id, vacancy.id):
-                    from padel_app.services.replacement_approval_service import (
-                        create_approval_prompts,
-                    )
-                    create_approval_prompts(
-                        [vacancy], instance, coach.id, config, now=now
-                    )
-        else:
-            # PAD-94: if this exact spot already has invitations in flight, the
-            # engine has nothing new to do — re-driving it would just re-send
-            # them. Normal first declines create a brand-new vacancy with zero
-            # events, so this never suppresses a real fan-out.
-            if _vacancy_has_live_invitations(vacancy):
-                return
-            invite_start_dt = _compute_invite_start_dt(instance, config.get_invitation_start_timing())
-            _now = now or utcnow_naive()
-            if invite_start_dt is None or _now >= invite_start_dt:
-                # PAD-733: after this request's commit, on the scheduler (inline without one).
-                _start_or_arm_invitations(instance, coach.id)
-            elif vacancy is not None:
-                # PAD-73: the vacancy opens IMMEDIATELY, but inviting other
-                # students must still wait for the coach's configured
-                # "iniciar convites" instant — even when the decline lands days
-                # earlier than that.
-                #
-                # Skipping `trigger_invitations` above is not enough on its own:
-                # `process_invitation_batches` runs every two minutes over every
-                # open vacancy and fires a batch as soon as it sees one with
-                # `last_activity_at is None`. It only holds off for a vacancy
-                # that carries `invite_not_before`. Without stamping it here, a
-                # decline 10 days out would have the engine inviting replacements
-                # within two minutes — exactly the behaviour this ticket rules
-                # out. `invite_not_before` is the field the batch processor and
-                # `_send_invitation_batch` already honour (the semi-automatic
-                # approval path stamps it for the same reason), so this makes the
-                # timing guarantee hold on every path rather than just this one.
-                vacancy.invite_not_before = invite_start_dt
-                vacancy.save()
+    # notifications.config rule 18 (PAD-944 3b, CONFIG-99): no engine session, the finished class's answer.
+    _expire_stale_reminders(instance, acting_user_id)
+    return {"action": "expired"}
 
 
 def proactive_decline_deadline(
@@ -4154,7 +3523,7 @@ def proactive_decline_deadline(
         DEFAULT_REMINDER_TIMING,
         NotificationConfig,
     )
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
 
     _config = config
     if _config is None:
@@ -4228,6 +3597,14 @@ def student_may_confirm(
     if state != "planned":
         return False
     instance_id = getattr(instance, "id", None)
+    if new_engine is None:
+        # A row: its engine_sessions row (one get; dashboard loops pass ``new_engine`` from one batched
+        # ``engine_switch.new_engine_ids``). No row yet (a projected occurrence): its coach's switch, since a
+        # switched coach's new occurrences are adopted at creation (notifications.config rule 18, CONFIG-63).
+        new_engine = (_on_new_engine(instance) if instance_id is not None
+                      else getattr(config, "engine_version", None) == "new")
+    if instance_id is not None and not new_engine:
+        return False                       # rule 18 (PAD-944 3b, CONFIG-99): no engine session
     if presence is not None and instance_id is not None:
         from padel_app.services import reminder_attempt_service as attempts
 
@@ -4239,12 +3616,6 @@ def student_may_confirm(
             return True
     if not getattr(instance, "notifications_enabled", True):
         return False
-    if new_engine is None:
-        # A row: its engine_sessions row (one get; dashboard loops pass ``new_engine`` from one batched
-        # ``engine_switch.new_engine_ids``). No row yet (a projected occurrence): its coach's switch, since a
-        # switched coach's new occurrences are adopted at creation (notifications.config rule 18, CONFIG-63).
-        new_engine = (_on_new_engine(instance) if instance_id is not None
-                      else getattr(config, "engine_version", None) == "new")
     if new_engine:
         coach_config = config if config is not None or instance_id is None else _primary_coach_config(instance)
         # engine-store rule 21 (PAD-943): on the new engine the opener by time is rule 18's asks, so the
@@ -4273,81 +3644,23 @@ def student_come_back(
         return None
     if _instance_is_over(instance, now):
         return None
-    max_players = instance.effective_max_players
-    if max_players is None:
+    if not _on_new_engine(instance):
+        return None                        # rule 18 (PAD-944 3b, CONFIG-99): no engine session
+    if instance.effective_max_players is None:
         return "rejoin"
-    if _on_new_engine(instance):
-        # attendance.confirm rule 32: on the new engine, the tap's own predicate (engine-answers rule 16):
-        # room in the class and on a side the student plays, read as the engine reads it.
-        from padel_app.invitation_engine.answers import return_sides
-        from padel_app.services.engine_store import TableStore
+    # attendance.confirm rule 32: on the new engine, the tap's own predicate (engine-answers rule 16):
+    # room in the class and on a side the student plays, read as the engine reads it.
+    from padel_app.invitation_engine.answers import return_sides
+    from padel_app.services.engine_store import TableStore
 
-        student = str(player_id)
-        if return_sides(TableStore().return_snapshot(str(instance.id), student), student):
-            return "rejoin"
-    elif _effective_filled_spots(instance) < max_players:
+    student = str(player_id)
+    if return_sides(TableStore().return_snapshot(str(instance.id), student), student):
         return "rejoin"
     if WaitingListEntry.query.filter_by(
         lesson_instance_id=instance.id, player_id=player_id, is_active=True
     ).first() is not None:
         return "on_waiting_list"
     return "waiting_list"
-
-
-def _retake_spot(
-    instance, presence, player, coach_user_id, acting_user_id, reminder_msg,
-    *, record_answer, locale, now, at,
-) -> dict:
-    """PAD-684 ("Afinal vou", attendance.confirm rules 28-29): a not_coming student takes their
-    place back if the class still has room.
-
-    Lock order (rule 10, B-284): the student's own open vacancy (may be None, e.g. a coach's
-    mark), then the class. Capacity is re-read under that lock BEFORE anything is recorded: full
-    -> commit (releasing the lock), record nothing, ``spot_filled``. Otherwise re-seat: status,
-    justification and ``validated`` cleared, the answer recorded as a "yes", the student's own
-    vacancy closed (its live invitations expire ``spot_filled``) and its pending approval prompt
-    marked stale. From the locks to ``presence.save()`` nothing commits.
-    """
-    from padel_app.models.replacement_approval_prompt import ReplacementApprovalPrompt
-    from padel_app.services.presence_events import publish_presence_changed
-
-    own, locked = _lock_vacancy_and_instance(_open_vacancy_for(instance.id, player.id), instance)
-    db.session.refresh(presence)
-    if _instance_is_over(locked, at):
-        db.session.commit()
-        return {"action": "expired"}
-    if presence.status != "absent":
-        db.session.commit()  # a parallel tap seated them already
-        return {"action": "confirmed", "duplicate": True}
-    # Capacity is the override, else the lesson's (PAD-275) - never the copied column.
-    if (
-        locked.effective_max_players is not None
-        and _effective_filled_spots(locked) >= locked.effective_max_players
-    ):
-        db.session.commit()  # release the lock, change nothing
-        return {"action": "spot_filled"}
-
-    presence.status = None
-    presence.justification = None
-    presence.validated = False  # the coach's "Não vai" mark is cleared (rule 29)
-    presence.confirmed = True
-    presence.decline_source = None  # PAD-772 rule 23: the reason goes with the decline (best effort)
-    record_response(presence, "confirmed", when=now)
-    retired = []
-    if own is not None and own.status == "open":
-        retired = _close_vacancy(own, player.id)
-        for prompt in ReplacementApprovalPrompt.query.filter_by(
-            vacancy_id=own.id, status="pending"
-        ).all():
-            prompt.status = "stale"
-            prompt.decided_at = at
-    _publish_retired(retired)  # PAD-499: queued now, sent by the commit below
-    publish_presence_changed(instance, presence.player_id)
-    presence.save()  # commits: the lock ends here
-    record_answer()
-    _notify_coach_of_return(instance, player, acting_user_id, coach_user_id, locale=locale)
-    _mark_answered_message_read(reminder_msg, acting_user_id)
-    return {"action": "confirmed"}
 
 
 def _notify_coach_of_return(
@@ -4500,12 +3813,11 @@ def _decline_already_done(instance: LessonInstance, presence: Presence) -> bool:
     vacancy, the new engine's ``Left``) is not done and stays retryable through the ordinary path."""
     if presence.validated or presence.attendance_state != "not_coming":
         return False
-    if _on_new_engine(instance):
-        from padel_app.services.engine_store import LEFT
+    if not _on_new_engine(instance):
+        return False                       # rule 18 (PAD-944 3b): no engine session, nothing was done
+    from padel_app.services.engine_store import LEFT
 
-        return presence.left_reason in LEFT
-    return Vacancy.query.filter_by(
-        lesson_instance_id=instance.id, original_player_id=presence.player_id).first() is not None
+    return presence.left_reason in LEFT
 
 
 def cancel_attendance(
@@ -4587,99 +3899,8 @@ def cancel_attendance(
         presence.save()
         return result
 
-    from padel_app.services.lesson_service import primary_coach
-
-    coach = primary_coach(instance)  # PAD-275 rule 4
-    coach_user_id = coach.user_id if coach else None
-
-    config = get_or_create_config(coach.id) if coach else None
-    locale = _resolve_locale(coach)
-    templates = (
-        config.get_message_templates(locale)
-        if config
-        else dict(default_templates_for_locale(locale))
-    )
-
-    # PAD-73: is this a PROACTIVE decline? The window closes at the instant the
-    # attendance reminder would fire, derived from the coach's reminder timing.
-    is_proactive = proactive_decline_window_is_open(instance, config, now=_now)
-
-    # Flag late cancellations: at/after the deadline (start - cancellationDeadlineHours)
-    # but still before start. The spot is freed either way.
-    is_late = False
-    if presence is not None:
-        from padel_app.models.notification_config import (
-            DEFAULT_CANCELLATION_DEADLINE_HOURS,
-        )
-        deadline_hours = (
-            config.get_cancellation_deadline_hours()
-            if config
-            else DEFAULT_CANCELLATION_DEADLINE_HOURS
-        )
-        if instance.start_datetime is not None:
-            # PAD-256 (attendance.confirm rule 6): N real hours before the real start.
-            deadline = wall_to_utc_naive(instance.start_datetime) - timedelta(hours=deadline_hours)
-            is_late = _now >= deadline
-        # PAD-73: a proactive decline is never late. This only bites when a coach
-        # configures a first reminder that fires AFTER their own cancellation
-        # deadline (e.g. remind 12h before, deadline 24h before) — telling the
-        # coach at the earliest moment the system ever expected an answer cannot
-        # sensibly be penalised as a late cancellation.
-        if is_proactive:
-            is_late = False
-        # PAD-271 M5: stored as the answer; lateness is derived on read from
-        # responded_at against the same deadline (presence_late_cancellation).
-        record_response(presence, "proactive_decline" if is_proactive else "cancelled", when=_now)
-        presence.decline_source = source
-
-    # PAD-44: notify the COACH of the cancellation exactly once, flagging late
-    # cancellations. This is emitted HERE (not in the shared
-    # _free_spot_for_declining_player) because cancel_attendance is the only path
-    # that computes lateness — keeping a single emission point avoids duplicates and
-    # a false "late" flag on plain reminder declines.
-    if coach_user_id:
-        _notify_coach_of_cancellation(
-            coach_user_id,
-            acting_user_id,
-            instance,
-            player,
-            is_late=is_late,
-            is_proactive=is_proactive,
-            locale=locale,
-            availability_block=bool(source),
-        )
-
-    # Mark the most recent reminder message as responded ("no") so the UI reflects
-    # the cancellation on reload, mirroring respond_to_reminder.
-    if coach_user_id:
-        from padel_app.serializers.message import serialize_message
-        from padel_app.services import reminder_attempt_service as attempts
-
-        # Rule 14 (PAD-207): the latest reminder row for this player/instance.
-        attempt = attempts.latest_attempt(lesson_instance_id, player.id)
-        reminder_msg = attempts.mark_responded(attempt, "no", when=now) if attempt is not None else None
-        if reminder_msg is not None:
-            publish(
-                {"type": "message_edited", "payload": serialize_message(reminder_msg, None)},
-                message_recipient_ids(reminder_msg),
-            )
-
-    _free_spot_for_declining_player(
-        instance,
-        presence,
-        player,
-        coach,
-        coach_user_id,
-        acting_user_id,
-        config,
-        templates,
-        locale=locale,
-        now=now,
-        acknowledge=not source,
-    )
-    # PAD-73: the caller is told which kind of decline this was so the UI can
-    # confirm it accurately without re-deriving the cutoff client-side.
-    return {"action": "declined", "proactive": is_proactive}
+    # notifications.config rule 18 (PAD-944 3b, CONFIG-99): no engine session, the started class's answer.
+    abort(409, description="Class has already started; attendance can no longer be cancelled.")
 
 
 def _on_new_engine(instance: LessonInstance) -> bool:
@@ -4688,46 +3909,6 @@ def _on_new_engine(instance: LessonInstance) -> bool:
     from padel_app.services.engine_switch import engine_for
 
     return engine_for(instance) == "new"
-
-
-def _trigger_vacancy_for_player(
-    instance: LessonInstance,
-    coach_id: int,
-    player_id: int,
-) -> None:
-    """Create a vacancy for a player who declined and immediately trigger invitations."""
-    if _on_new_engine(instance):
-        return
-    # Avoid duplicate vacancies for the same departing player
-    existing = Vacancy.query.filter_by(
-        lesson_instance_id=instance.id,
-        original_player_id=player_id,
-        status="open",
-    ).first()
-    if not existing:
-        _create_vacancy_for_absent_player(instance, coach_id, player_id)
-    trigger_invitations(instance, coach_id)
-
-
-def _ensure_vacancy_for_player(
-    instance: LessonInstance,
-    coach_id: int,
-    player_id: int,
-) -> Vacancy:
-    """Create a vacancy for an absent player without triggering invitations.
-    Used when the invitation window hasn't opened yet — the invite_start scheduler
-    job will call trigger_invitations when the window opens.
-    Returns the existing or newly created vacancy, or None for a new-engine session (PAD-917)."""
-    if _on_new_engine(instance):
-        return None
-    existing = Vacancy.query.filter_by(
-        lesson_instance_id=instance.id,
-        original_player_id=player_id,
-        status="open",
-    ).first()
-    if existing:
-        return existing
-    return _create_vacancy_for_absent_player(instance, coach_id, player_id)
 
 
 # ---------------------------------------------------------------------------
@@ -5124,28 +4305,6 @@ def _send_next_on_decline(
     _send_batch_locked(vacancy, instance, config, coach_id, max_sim_override=1)
 
 
-def send_next_on_decline_for(vacancy_id: int) -> None:
-    """PAD-733: the decline's follow-up as the scheduler job runs it (``arm_next_on_decline``),
-    reading the vacancy, its class and its coach's configuration afresh."""
-    vacancy = Vacancy.query.get(vacancy_id)
-    if vacancy is None or vacancy.lesson_instance is None or _on_new_engine(vacancy.lesson_instance):
-        return                                           # rule 18 (CONFIG-81): not the old engine's
-    _send_next_on_decline(
-        vacancy, vacancy.lesson_instance, vacancy.coach_id, get_or_create_config(vacancy.coach_id)
-    )
-
-
-def _start_or_arm_invitations(instance: LessonInstance, coach_id: int) -> list:
-    """PAD-733: start a spot's invitations off the request when a scheduler runs here (the job
-    sends them within seconds, after the request's commit), or inline when none does. Returns
-    the students invited inline, an empty list when the start was armed."""
-    from padel_app.scheduler import arm_invitations_now
-
-    if arm_invitations_now(instance.id, coach_id):
-        return []
-    return trigger_invitations(instance, coach_id) or []
-
-
 # ---------------------------------------------------------------------------
 # Main invitation trigger
 # ---------------------------------------------------------------------------
@@ -5529,8 +4688,7 @@ def _close_vacancy(
     moves to that spot instead of ending (`_move_to_open_sibling`); only the rest are retired.
     ``rebalance=(coach_id, accepter_id[, accepter_side])`` is the "yes" paths' rule-2d re-count of the class's other
     spots, run here after this spot is marked filled and BEFORE the moves, so a move sees the
-    re-counted sides; its withdrawals are published here (queued for the caller's commit, as
-    `_rebalance_and_publish` does) and kept out of the returned fill retirements, whose bubbles
+    re-counted sides; its withdrawals are published here (queued for the caller's commit) and kept out of the returned fill retirements, whose bubbles
     read "spot_filled".
     """
     retired = []
@@ -5561,50 +4719,6 @@ def _close_vacancy(
         retired.append(event)
     db.session.flush()
     return retired
-
-
-def vacancies_after_class_edit(instance: LessonInstance, *, place_freed: bool,
-                               now: datetime | None = None) -> None:
-    """PAD-552 (notifications.invitations rule 13a): bring a class's vacancies in line with a
-    coach's edit at once, instead of at the next tick.
-
-    - Always: ``reconcile_vacancies`` — a capacity lowered below the open vacancies closes the surplus
-      and retires their live invitations (rule 13, in rule 10's order: it locks only the vacancy it
-      closes, skipping one an answer holds; that answer re-checks capacity under the class lock).
-    - When the edit freed a place (a higher capacity, a student taken off) and the coach's
-      invitation window is open: the missing never-filled vacancies are created
-      (``_create_structural_vacancies``, under the class lock) and ``trigger_invitations`` starts
-      them, so every gate applies — engine on, automatic invitations, semi-automatic approval,
-      restrictions and the quiet-hours hold, the start-once claim. Before the window opens nothing
-      is created here: the class's ``invite_start`` job opens the place when the window does.
-    """
-    if _on_new_engine(instance):
-        # PAD-918 (engine-planning rule 1): the edit is a run for the session; it has no vacancies.
-        if not _instance_is_over(instance, now):
-            from padel_app.services.engine_entry import replan
-
-            replan([instance.id], now)
-        return
-    reconcile_vacancies(instance)
-    if not place_freed or _instance_is_over(instance, now):
-        return
-    from padel_app.scheduler import _compute_invite_start_dt
-    from padel_app.services.lesson_service import primary_coach
-
-    coach = primary_coach(instance)
-    if coach is None:
-        return
-    config = NotificationConfig.query.filter_by(coach_id=coach.id).first()
-    if config is None or not config.auto_notify_enabled or not instance.notifications_enabled:
-        return
-    if not effective_auto_invites(instance):
-        return
-    _now = now or utcnow_naive()
-    opens_at = _compute_invite_start_dt(instance, config.get_invitation_start_timing())
-    if opens_at is None or _now < opens_at:
-        return
-    _create_structural_vacancies(instance, coach.id)
-    trigger_invitations(instance, coach.id, now=_now)
 
 
 def reconcile_vacancies(
@@ -5718,7 +4832,7 @@ def _open_never_filled_places(*, now: datetime) -> int:
     """
     from sqlalchemy import exists
 
-    from padel_app.scheduler import _compute_invite_start_dt
+    from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
     from padel_app.services.lesson_service import primary_coach
 
     wall_now = utc_to_wall_naive(now)
@@ -5882,7 +4996,7 @@ def process_invitation_batches(*, now: datetime | None = None) -> int:
             # the one the coach's current timing gives; a window already past stays unstored.
             # "Yes, right now" (approved, no window) is not touched.
             if vacancy.approval_status == "not_required" and vacancy.invite_not_before is None:
-                from padel_app.scheduler import _compute_invite_start_dt
+                from padel_app.utils.fire_time import compute_invite_start_dt as _compute_invite_start_dt
 
                 timing = get_or_create_config(vacancy.coach_id).get_invitation_start_timing()
                 opens_at = _compute_invite_start_dt(instance, timing)
@@ -5952,522 +5066,6 @@ def process_invitation_batches(*, now: datetime | None = None) -> int:
 # Respond to notification (player presses Yes / No on invite)
 # ---------------------------------------------------------------------------
 
-def _record_answer(
-    event: NotificationEvent, invite_msg, answer: str, response: str, *, by: str
-) -> None:
-    """PAD-499 (#527 review item 3) and PAD-563 (rule 9): record an answer — on the invitation and
-    on the invite bubble's state — under the lock, flushed into the commit that decides it, so a
-    failed commit leaves the bubble unanswered (the buttons back) rather than "Accepted" on a spot
-    they do not hold. ``answer`` is what the invitation stores ("yes" | "no"); ``response`` is what
-    the bubble shows ("yes", "no", or "spot_filled" when a yes was refused); ``by`` is who gave it
-    ("student" | "coach", PAD-548), kept on the bubble as ``answeredBy`` so both shells can say
-    "marcado pelo treinador". The bubble's live edit is published after that commit
-    (`messaging.sse-realtime` rule 18)."""
-    from padel_app.serializers.message import serialize_message
-    from padel_app.tools.after_commit import on_commit
-
-    event.answer = answer
-    event.answered_by = by
-    if invite_msg is not None and invite_msg.msg_metadata is not None:
-        invite_msg.msg_metadata = {
-            **invite_msg.msg_metadata, "responded": True, "response": response, "answeredBy": by,
-        }
-    db.session.flush()
-    if invite_msg is not None:
-        payload = {"type": "message_edited", "payload": serialize_message(invite_msg, None)}
-        recipients = list(message_recipient_ids(invite_msg))
-        on_commit(lambda: publish(payload, recipients))
-
-
-def _record_yes(event: NotificationEvent, invite_msg, response: str) -> None:
-    """A student's "yes" (PAD-499); see `_record_answer`."""
-    _record_answer(event, invite_msg, "yes", response, by="student")
-
-
-def _repeated_answer(event: NotificationEvent, action: str, *, by_coach: bool = False) -> dict | None:
-    """B-260 (invitations rule 17): the response for an answer already given, else None.
-
-    Locks the vacancy (if any) and re-reads the invitation — rule 10's order, vacancy first — so of
-    two identical answers racing each other the second sees the first's outcome. A "no" on an
-    invitation that is no longer live and a "yes" on one already confirmed change nothing.
-
-    ``by_coach`` (PAD-495 item 2): the coach recording an answer goes through the same guard, but
-    may still record a "yes" after the student's "no" — the coach deciding is not the engine
-    inviting (rule 18).
-    """
-    if event.vacancy_id is not None:
-        Vacancy.query.filter_by(id=event.vacancy_id).with_for_update().populate_existing().one()
-        NotificationEvent.query.filter_by(id=event.id).populate_existing().one()
-    else:
-        # A manual invitation has no vacancy to lock (#513 review F3): lock the invitation itself.
-        NotificationEvent.query.filter_by(id=event.id).with_for_update().populate_existing().one()
-    if action == "no" and event.status == "confirmed":
-        # PAD-495 item 5: the student holds the spot; say so (both clients show Accepted).
-        db.session.commit()  # release the lock; nothing was written
-        return {"action": "confirmed"}
-    if action == "no" and event.status not in LIVE_INVITATION_STATES:
-        db.session.commit()  # release the lock; nothing was written
-        return {"action": "declined"}
-    if action == "yes" and event.status == "confirmed":
-        db.session.commit()  # release the lock; nothing was written
-        return {"action": "confirmed"}
-    if by_coach:
-        return None
-    if action == "yes" and event.withdrawn_by_coach_at is not None:
-        # PAD-548 (rule 19): the coach withdrew this invitation; the student's late yes takes
-        # nothing and sends nothing — no enrolment, no waiting-list offer (the coach removed them).
-        # Both shells already show the bubble as "Vaga preenchida".
-        db.session.commit()  # release the lock; nothing was written
-        return {"action": "spot_filled"}
-    if action == "yes" and event.answer == "no":
-        # PAD-497 (rule 18): the student's "no" is final for the class; both clients already show
-        # this invitation as Declined, and "declined" keeps it so.
-        db.session.commit()  # release the lock; nothing was written
-        return {"action": "declined"}
-    if action == "yes" and event.answer == "yes" and event.status not in LIVE_INVITATION_STATES:
-        # PAD-495 item 4: this "yes" was already answered "spot filled" (and offered the waiting
-        # list). Answer the same again, and send nothing more.
-        db.session.commit()  # release the lock; nothing was written
-        return {"action": "spot_filled_waiting_list_offered"}
-    return None
-
-
-def respond_to_notification(
-    notification_event_id: int,
-    action: str,
-    acting_user_id: int,
-    *,
-    now: datetime | None = None,
-) -> dict:
-    from flask import abort
-    from padel_app.models import Coach, Message, Player
-    from padel_app.serializers.message import serialize_message
-
-    event = NotificationEvent.query.get_or_404(notification_event_id)
-
-    player = Player.query.get(event.player_id)
-    if not player or player.user_id != acting_user_id:
-        abort(403, "Not authorized to respond to this notification")
-
-    # PAD-68: a late response to an invitation for a class that already happened
-    # must not enrol anyone, free anyone, or trigger the next invitation round.
-    # Every pending invite for the class is retired here, not just this one — the
-    # class is over for everyone who was offered the spot.
-    if _instance_is_over(event.lesson_instance, now):
-        _expire_stale_invitations(event.lesson_instance)
-        # The event may already have been out of sent/queued (so the sweep above
-        # skipped it) while its message was still showing live buttons.
-        _retire_invite_message(event)
-        return {"action": "expired"}
-
-    # B-260 (invitations rule 17): an answer is taken once. A second "no" re-ran the decline
-    # (another student invited, a second decline message); a second "yes" told the winner the spot
-    # was filled and expired their confirmed invitation.
-    repeat = _repeated_answer(event, action)
-    if repeat is not None:
-        return repeat
-    if action == "no":
-        # PAD-497 (rule 18): the answer itself, not only the status. Claimed while the vacancy lock
-        # is still held: the invite message's save below commits and releases it, and a second
-        # "no" waiting on that lock must already see this one. A "yes" records its answer under
-        # rule 10's lock instead, inside the single commit (PAD-499, #527 review item 3).
-        event.answer = "no"
-        event.answered_by = "student"  # PAD-548 (rule 9)
-        event.status = "expired"
-        _settle_waiting_list_entry(event, "no")  # PAD-446 (waiting-list rule 15): flushes
-        # classes.join-requests rule 23 (PAD-937): the student's No withdraws their own pending request.
-        from padel_app.services.class_join_request_service import settle_pending_request
-
-        settle_pending_request(event.lesson_instance_id, event.player_id, "withdrawn", now=now)
-        db.session.flush()
-
-    config = get_or_create_config(event.coach_id)
-
-    coach = Coach.query.get(event.coach_id)
-    locale = _resolve_locale(coach)
-    templates = config.get_message_templates(locale)
-    coach_user_id = coach.user_id if coach else None
-    player_user_id = acting_user_id
-
-    invite_msg = Message.query.get(event.message_id) if event.message_id else None
-    if action == "no" and invite_msg is not None and invite_msg.msg_metadata is not None:
-        # Mark the invite message as answered (a "yes" does this under the lock, below).
-        invite_msg.msg_metadata = {
-            **invite_msg.msg_metadata, "responded": True, "response": "no", "answeredBy": "student",
-        }
-        invite_msg.save()
-        publish(
-            {"type": "message_edited", "payload": serialize_message(invite_msg, None)},
-            message_recipient_ids(invite_msg),
-        )
-
-    instance = event.lesson_instance
-    vacancy = event.vacancy
-
-    if action == "no":
-        event.status = "expired"
-        event.save()
-
-        if vacancy:
-            vacancy.last_activity_at = utcnow_naive()
-            vacancy.save()
-            # Invite the next player without waiting for the inactivity timer: from the scheduler,
-            # after this answer's commit (PAD-733), or inline when no scheduler runs here.
-            from padel_app.scheduler import arm_next_on_decline
-            if not arm_next_on_decline(vacancy.id, event.id):
-                _send_next_on_decline(vacancy, instance, event.coach_id, config)
-
-        if coach_user_id:
-            _send_system_message(
-                coach_user_id,
-                player_user_id,
-                _format_template(
-                    resolve_message_template(templates, "decline", locale),
-                    **template_variables(player, instance, locale),
-                ),
-                class_instance_id=instance.id,
-            )
-
-        publish(
-            {
-                "type": "notification_responded",
-                "payload": {
-                    "lessonInstanceId": instance.id,
-                    "notificationEventId": event.id,
-                    "response": "no",
-                },
-            },
-            _coach_only(coach_user_id),
-        )
-        _mark_answered_message_read(invite_msg, acting_user_id)
-        return {"action": "declined"}
-
-    elif action == "yes":
-        # PAD-261 (invitations rule 10): one winner per vacancy. Lock the
-        # vacancy, then the class, and decide on what is committed now; a second
-        # "yes" for the same last spot waits here, then gets the spot-filled answer.
-        vacancy, instance = _lock_vacancy_and_instance(vacancy, instance)
-
-        # PAD-68 under the lock: the class may have reached its start while this
-        # answer waited. Decide on the re-read row and expire exactly as the
-        # early check above does.
-        if _instance_is_over(instance, now):
-            _expire_stale_invitations(instance)
-            _retire_invite_message(event)
-            db.session.commit()  # release the lock
-            return {"action": "expired"}
-
-        # B-260 (rule 17) under the lock: this same answer may have won the spot while this one
-        # waited. The winner keeps it; they are not told it was filled.
-        NotificationEvent.query.filter_by(id=event.id).populate_existing().one()
-        if event.status == "confirmed":
-            db.session.commit()  # release the lock; nothing was written
-            return {"action": "confirmed"}
-        if event.answer == "no":
-            # PAD-497 (#513 review F3): a "no" on this invitation landed between this answer's
-            # first commit and the lock; it is final (rule 18).
-            db.session.commit()  # release the lock; nothing was written
-            return {"action": "declined"}
-
-        # Check vacancy status first
-        if vacancy and vacancy.status != "open":
-            _record_yes(event, invite_msg, "spot_filled")
-            event.status = "expired"
-            event.save()
-            # PAD-501: no `spot_filled` message; PAD-621: no offer message — the bubble offers the list.
-            publish(
-                {
-                    "type": "notification_responded",
-                    "payload": {
-                        "lessonInstanceId": instance.id,
-                        "notificationEventId": event.id,
-                        "response": "spot_filled",
-                    },
-                },
-                _coach_only(coach_user_id),
-            )
-            return {"action": "spot_filled_waiting_list_offered"}
-
-        # Re-check capacity
-        if _effective_filled_spots(instance) >= instance.effective_max_players:
-            _record_yes(event, invite_msg, "spot_filled")
-            event.status = "expired"
-            # PAD-552 (rule 13a): the class is full but this spot is still open — a capacity drop
-            # whose reconcile passed over it because this answer held its lock. Close it now, under
-            # this answer's own locks (SKIP LOCKED never skips a row this transaction holds), so
-            # the other offers for the missing seat are retired at once, not at the next tick.
-            reconcile_vacancies(instance)
-            event.save()
-            # PAD-501: no `spot_filled` message; PAD-621: no offer message — the bubble offers the list.
-            publish(
-                {
-                    "type": "notification_responded",
-                    "payload": {
-                        "lessonInstanceId": instance.id,
-                        "notificationEventId": event.id,
-                        "response": "spot_filled",
-                    },
-                },
-                _coach_only(coach_user_id),
-            )
-            return {"action": "spot_filled_waiting_list_offered"}
-
-        # Fill the spot. The vacancy is marked before the enrolment so both land
-        # in the enrolment's commit, which is also where the lock ends (PAD-261).
-        # PAD-317: through the one routine, which also retires the invitations
-        # still offering this seat — this path expired only `sent` ones, so a
-        # `queued` invitation survived the close and was sent afterwards.
-        # B-260: the answer is confirmed before anything here commits (retiring the other
-        # invitations saves their messages, which commits and ends the lock), so a second "yes"
-        # waiting on the lock finds it confirmed rather than a filled vacancy and a `sent` invitation.
-        _record_yes(event, invite_msg, "yes")
-        event.status = "confirmed"
-        db.session.flush()
-        retired = []
-        if vacancy:
-            # PAD-581 (rule 2d) re-count, then PAD-679's moves, inside the close (rule 18a).
-            retired = _close_vacancy(vacancy, event.player_id, except_event_id=event.id,
-                                     rebalance=(event.coach_id, event.player_id))
-        else:
-            _rebalance_and_publish(instance, event.coach_id, event.player_id)  # PAD-581 (rule 2d)
-        _publish_retired(retired)  # PAD-499: queued now, sent by the commit below
-        _publish_retired(_withdraw_same_day_offers(event.player_id, instance))  # PAD-775 (rule 18c)
-        _settle_waiting_list_entry(event, "yes")  # PAD-446 (waiting-list rule 15): in the ONE commit
-        _add_player_to_instance(event.player_id, instance)  # the ONE commit (PAD-499)
-        # PAD-596: no `save()` after it — `enrol()` committed the answer with the enrolment.
-
-        if coach_user_id:
-            _send_system_message(
-                coach_user_id,
-                player_user_id,
-                _format_template(
-                    resolve_message_template(templates, "confirm", locale),
-                    **template_variables(player, instance, locale),
-                ),
-                class_instance_id=instance.id,
-            )
-            _broadcast_spot_filled(
-                instance,
-                event.id,
-                coach_user_id,
-                templates,
-                vacancy_id=vacancy.id if vacancy else None,
-                locale=locale,
-                events=retired,
-            )
-
-        publish(
-            {
-                "type": "notification_responded",
-                "payload": {
-                    "lessonInstanceId": instance.id,
-                    "notificationEventId": event.id,
-                    "response": "yes",
-                },
-            },
-            _coach_only(coach_user_id),
-        )
-        _mark_answered_message_read(invite_msg, acting_user_id)
-        _tell_new_engine_placed(instance, event.player_id, vacancy.side if vacancy else None)  # PAD-932 (NM3)
-        return {"action": "confirmed"}
-
-    return {"action": "unknown"}
-
-
-def _tell_new_engine_placed(instance, player_id: int, side: str | None = None) -> None:
-    """PAD-932 (notifications.manual NM3): an old invitation's Yes placed the student in a session now on
-    the new engine; the engine is told (``CoachAdded``), so their open invitations at that hour close and
-    the session replans. After the enrolment's commit; nothing for an old-engine session."""
-    from flask import current_app
-
-    from padel_app.services.engine_entry import coach_added
-
-    try:
-        # join-requests NJ4: rules 10-12 after the placement; engine-store rule 9: the vacancy's side.
-        coach_added(instance, [player_id], fill=True, offered_side=side)
-    except Exception:  # noqa: BLE001 — the placement stands; the next tick replans the session
-        db.session.rollback()
-        current_app.logger.exception("PAD-932: telling the engine about lesson_instance %s failed", instance.id)
-
-
-def coach_respond_to_notification(
-    notification_event_id: int,
-    action: str,
-    coach_id: int,
-    *,
-    now: datetime | None = None,
-) -> dict:
-    from flask import abort
-    from padel_app.models import Message
-
-    event = NotificationEvent.query.get_or_404(notification_event_id)
-    if event.coach_id != coach_id:
-        abort(403, "Not authorized")
-
-    # PAD-68: the coach recording a late answer must not enrol anyone into a
-    # class that already happened either — same staleness rule as the player path.
-    if _instance_is_over(event.lesson_instance, now):
-        _expire_stale_invitations(event.lesson_instance)
-        _retire_invite_message(event)
-        return {"action": "expired"}
-
-    # PAD-495 item 2 (rule 17): the coach recording the same answer twice changes nothing.
-    repeat = _repeated_answer(event, action, by_coach=True)
-    if repeat is not None:
-        return repeat
-
-    instance = event.lesson_instance
-    vacancy = event.vacancy
-    invite_msg = Message.query.get(event.message_id) if event.message_id else None
-
-    if action == "no":
-        # PAD-497 (rule 18): the coach records the student's answer; PAD-548 (rule 9): stamped
-        # "coach"; PAD-563: the bubble's state goes into the same commit, its edit out after it.
-        _record_answer(event, invite_msg, "no", "no", by="coach")
-        event.status = "expired"
-        _settle_waiting_list_entry(event, "no")  # PAD-446 (waiting-list rule 15)
-        if vacancy:
-            vacancy.last_activity_at = utcnow_naive()
-        db.session.flush()
-        event.save()  # the ONE commit; it ends the lock and sends the bubble edit
-        return {"action": "declined"}
-
-    elif action == "yes":
-        # PAD-499 (#527 review item 2): rule 10's lock, vacancy then class, as the student accept —
-        # decided on re-read rows, so a student's yes on another spot of the class cannot slip in
-        # between this check and the enrolment and overfill it.
-        vacancy, instance = _lock_vacancy_and_instance(vacancy, instance)
-        NotificationEvent.query.filter_by(id=event.id).populate_existing().one()
-        if event.status == "confirmed":
-            db.session.commit()  # release the lock; nothing was written (#526 review item 5)
-            return {"action": "confirmed"}
-        # A refused yes writes no answer (#526 review item 4): the student's own "no", if any,
-        # stands (rule 18).
-        if vacancy and vacancy.status != "open":
-            event.status = "expired"
-            event.save()
-            return {"action": "spot_filled"}
-
-        if _effective_filled_spots(instance) >= instance.effective_max_players:
-            event.status = "expired"
-            event.save()
-            return {"action": "spot_filled"}
-
-        # PAD-271: the vacancy is marked BEFORE the enrolment so enrol()'s
-        # reconciliation finds it already closed and closes nothing else.
-        # PAD-317: through the one routine, which also retires the invite messages.
-        # PAD-499: the answer and the confirmation are flushed first and land with the close and
-        # the enrolment in ONE commit; a second coach yes waiting on the lock then finds it
-        # confirmed.
-        # PAD-548 (rule 9): stamped "coach"; PAD-563: the winner's own bubble is marked in the
-        # same commit and its edit published after it, as the student's yes does.
-        _record_answer(event, invite_msg, "yes", "yes", by="coach")
-        event.status = "confirmed"
-        db.session.flush()
-        retired = []
-        if vacancy:
-            # PAD-581 (rule 2d) re-count, then PAD-679's moves, inside the close (rule 18a).
-            retired = _close_vacancy(vacancy, event.player_id, except_event_id=event.id,
-                                     rebalance=(event.coach_id, event.player_id))
-        else:
-            _rebalance_and_publish(instance, event.coach_id, event.player_id)  # PAD-581 (rule 2d)
-        _publish_retired(retired)  # PAD-499: queued now, sent by the commit below
-        _publish_retired(_withdraw_same_day_offers(event.player_id, instance))  # PAD-775 (rule 18c)
-        _settle_waiting_list_entry(event, "yes")  # PAD-446 (waiting-list rule 15): in the ONE commit
-        _add_player_to_instance(event.player_id, instance)  # the ONE commit (PAD-499)
-        # PAD-596: nothing is saved after it. `enrol()` commits the answer, the close, the
-        # settlement and the enrolment together and releases the lock; the two `save()` calls
-        # that followed committed nothing and cost two round-trips.
-        _tell_new_engine_placed(instance, event.player_id, vacancy.side if vacancy else None)  # PAD-932 (NM3)
-
-        return {"action": "confirmed"}
-
-    return {"action": "unknown"}
-
-
-def withdraw_invitation(notification_event_id: int, coach_id: int, *, now: datetime | None = None) -> dict:
-    """PAD-548 (notifications.invitations rule 19): the coach withdraws a live invitation.
-
-    A third terminal outcome beside the student's "no" and the retire-by-fill: the row is retired
-    exactly as `_close_vacancy` retires one (``expired``, the bubble "Vaga preenchida", the buttons
-    gone), ``answer`` stays NULL and ``withdrawn_by_coach_at`` says why — which every automatic
-    path reads as a "no" for this occurrence (rule 18). The vacancy stays open and the decline
-    follow-up asks the next candidate at once, after the one commit.
-
-    Rule 10's order — the vacancy, then its class (a manual invitation locks its own row, as
-    rule 17's guard does) — and ONE commit: retire, settle and stamp are flushed; the bubble
-    edit is queued with ``on_commit`` before the commit; the follow-up runs after it.
-    """
-    from flask import abort
-
-    from padel_app.models import Coach
-    from padel_app.serializers.lesson import invitation_outcome
-
-    event = NotificationEvent.query.get_or_404(notification_event_id)
-    if event.coach_id != coach_id:
-        abort(403, "Not authorized")
-
-    # PAD-68: a class that already happened is swept, as the coach's recorded answer does.
-    if _instance_is_over(event.lesson_instance, now):
-        _expire_stale_invitations(event.lesson_instance)
-        _retire_invite_message(event)
-        return {"action": "expired"}
-
-    if event.status == "confirmed":
-        # The student holds the spot; leaving a class is the attendance cancel, not this. One
-        # answer whether the yes landed before this read or under the lock below.
-        return {"action": "confirmed"}
-    if event.status not in LIVE_INVITATION_STATES:
-        return {"action": invitation_outcome(event)}  # already ended; a repeated delete is a no-op
-
-    instance = event.lesson_instance
-    vacancy = event.vacancy
-    if vacancy is not None:
-        vacancy, instance = _lock_vacancy_and_instance(vacancy, instance)
-        NotificationEvent.query.filter_by(id=event.id).populate_existing().one()
-    else:
-        NotificationEvent.query.filter_by(id=event.id).with_for_update().populate_existing().one()
-    if event.status == "confirmed":
-        # The student's yes won the lock: they are enrolled, and the withdrawal changes nothing.
-        db.session.commit()  # release the lock; nothing was written
-        return {"action": "confirmed"}
-    if event.status not in LIVE_INVITATION_STATES:
-        db.session.commit()  # release the lock; nothing was written
-        return {"action": invitation_outcome(event)}
-
-    event.status = "expired"
-    event.withdrawn_by_coach_at = now or utcnow_naive()
-    _retire_invite_message(event, defer=True)  # flushes only; the bubble reads "Vaga preenchida"
-    _publish_retired([event])  # queued now, sent by the commit below
-    _settle_waiting_list_entry(event, "no")  # waiting-list rule 15: the entry closes, no credit spent
-    if vacancy is not None:
-        vacancy.last_activity_at = utcnow_naive()
-    db.session.flush()
-    event.save()  # the ONE commit; it ends the lock
-
-    coach = Coach.query.get(coach_id)
-    coach_user_id = coach.user_id if coach else None
-    publish(
-        {
-            "type": "notification_responded",
-            "payload": {
-                "lessonInstanceId": instance.id,
-                "notificationEventId": event.id,
-                "response": "withdrawn",
-            },
-        },
-        _coach_only(coach_user_id),
-    )
-    if vacancy is not None:
-        # The spot is still open: ask the next candidate at once, as a student's decline does.
-        _send_next_on_decline(vacancy, instance, coach_id, get_or_create_config(coach_id))
-    return {"action": "withdrawn"}
-
-
-# ---------------------------------------------------------------------------
-# Manual notifications
-# ---------------------------------------------------------------------------
-
 def players_with_live_invitation(instance_id: int, player_ids) -> set:
     """PAD-620 (invitations rule 18): the players who already hold a live invitation (``sent`` or
     ``queued``) for this occurrence, automatic or manual."""
@@ -6499,130 +5097,9 @@ def players_with_live_invitation(instance_id: int, player_ids) -> set:
     return old | new
 
 
-class ClassStartedError(Exception):
-    """PAD-798 (notifications.manual rule 10): a class that has started takes no invitation."""
-
-
 def class_has_started(instance: LessonInstance, now: datetime | None = None) -> bool:
     """PAD-798: the class's start has come, on the club's clock (R-023)."""
     return instance.start_datetime <= utc_to_wall_naive(now or utcnow_naive())
-
-
-def send_manual_notifications(
-    instance_id: int, player_ids: list[int], coach_id: int, *, now: datetime | None = None
-) -> list[NotificationEvent]:
-    from padel_app.models import Coach, Player
-
-    instance = LessonInstance.query.get_or_404(instance_id)
-    # PAD-798 (rule 10, owner 2026-10-30): once the class has started (club clock, R-023) nobody is
-    # invited, whoever sends. The engine stops at the same moment (PAD-68, invitations rule 20).
-    if class_has_started(instance, now):
-        raise ClassStartedError(instance_id)
-    # PAD-732 (toggle-class rule 3b, owner 2026-10-22): no `notifications_enabled` check here. That
-    # switch governs the engine's automatic sends; a coach's manual invitation always goes out.
-    config = get_or_create_config(coach_id)
-
-    coach = Coach.query.get(coach_id)
-    coach_user_id = coach.user_id if coach else None
-    locale = _resolve_locale(coach)
-    templates = config.get_message_templates(locale)
-
-    # PAD-107 + PAD-112: a manually picked student is skipped when they marked
-    # themselves unavailable for this class slot (PAD-107) or switched off
-    # MANUAL invitations / blocked everything (PAD-112) — no NotificationEvent,
-    # no message, no push.
-    #
-    # Both are applied BEFORE `event.create()` below, not at delivery. Creating
-    # the NotificationEvent first and then failing to send would leave an orphan
-    # row marked "sent" with no message behind it: the coach's UI would show a
-    # pending invite that never existed.
-    #
-    # The rest of the coach's selection is still notified; the caller surfaces
-    # who was skipped.
-    from padel_app.services.student_availability_service import (
-        blocked_player_ids_for_window,
-    )
-    from padel_app.services.student_notification_preferences import (
-        player_blocks_manual_invitations,
-    )
-    blocked_ids = blocked_player_ids_for_window(
-        player_ids, instance.start_datetime, instance.end_datetime
-    )
-    # PAD-620 (invitations rule 18, PAD-612 R1): a student who already holds a live invitation for
-    # this occurrence gets no second one — no second event, message or push. The route names them.
-    already_invited = players_with_live_invitation(instance_id, player_ids)
-
-    events = []
-    for player_id in player_ids:
-        if int(player_id) in blocked_ids:
-            continue
-        if int(player_id) in already_invited:
-            continue
-        if player_blocks_manual_invitations(player_id):
-            continue
-
-        player_user_id = _user_id_for_player(player_id)
-        if not coach_user_id or not player_user_id:
-            continue  # nobody to message: no invitation either (rule 18: none without its message)
-
-        conversation = _get_or_create_direct_conversation(coach_user_id, player_user_id)
-        event = NotificationEvent(
-            coach_id=coach_id,
-            lesson_instance_id=instance_id,
-            player_id=player_id,
-            type="manual",
-            round_number=1,
-            status="sent",
-        )
-        # As in _send_invitation_batch (#526 review item 1): the conversation first, then the
-        # invitation flushed; it commits with its message and message_id, or not at all.
-        db.session.add(event)
-        db.session.flush()
-
-        player = Player.query.get(player_id)
-
-        text = _format_template(
-            resolve_message_template(templates, "invite", locale),
-            **template_variables(player, instance, locale),
-        )
-
-        msg = _send_system_message(
-            coach_user_id=coach_user_id,
-            player_user_id=player_user_id,
-            text=text,
-            message_type="notification_invite",
-            msg_metadata={
-                "notificationEventId": event.id,
-                "lessonInstanceId": instance_id,
-                "responded": False,
-                # PAD-577 (rule 15a): the start on the club clock, as the automatic invitation
-                # carries it — a manual invitation answered after the class filled offers the
-                # waiting list too, and only while the class is ahead.
-                "startsAt": instance.start_datetime.isoformat() if instance.start_datetime else None,
-            },
-            conversation=conversation,
-            before_commit=lambda m, event=event: setattr(event, "message_id", m.id),
-        )
-        if msg is None:
-            db.session.delete(event)
-            db.session.flush()
-            continue
-
-        events.append(event)
-
-    publish(
-        {
-            "type": "notify_sent",
-            "payload": {
-                "lessonInstanceId": instance_id,
-                "count": len(events),
-                "type": "manual",
-            },
-        },
-        _coach_only(coach_user_id),
-    )
-
-    return events
 
 
 # ---------------------------------------------------------------------------
@@ -6798,7 +5275,12 @@ def respond_to_waiting_list(
     if action not in ("yes", "no"):
         return {"action": "unknown"}
 
-    if action == "yes" and _on_new_engine(instance):
+    if not _on_new_engine(instance):
+        # notifications.config rule 18 (PAD-944 3b, CONFIG-99): no engine session, the finished class's answer.
+        _mark_waiting_list_offer_responded(coach.user_id, acting_user_id, lesson_instance_id, "expired")
+        return {"action": "expired"}
+
+    if action == "yes":
         # PAD-918 (invitations NB2, INVITATIONS-121): the sorry's yes joins the session's students' list.
         from padel_app.services.engine_entry import sorry_joins_waiting_list
 
@@ -6819,54 +5301,9 @@ def respond_to_waiting_list(
             )
         return result
 
-    # PAD-124: mark the offer message answered so the bubble renders its settled
-    # state on reload, exactly as the reminder bubble does. Done for both answers
-    # — "no" also closes the question.
-    _mark_waiting_list_offer_responded(
-        coach.user_id, acting_user_id, lesson_instance_id, action
-    )
-
-    if action == "yes":
-        # Upsert waiting list entry
-        existing = WaitingListEntry.query.filter_by(
-            lesson_instance_id=lesson_instance_id,
-            player_id=player.id,
-        ).first()
-        # PAD-621 (PAD-612 R3): the confirmation is for the place, not for the tap. A "yes" that finds
-        # the student already on the list (a double tap, or they joined from the bubble) confirms nothing
-        # new and sends nothing; the upsert below stays idempotent (waiting-list rule 12).
-        already_on_list = existing is not None and existing.is_active
-        if existing:
-            if not existing.is_active:
-                # PAD-547 (rule 20): reactivated by the student's own yes, the row is theirs now.
-                existing.standing_entry_id = None
-                existing.added_by = "student"
-            existing.is_active = True
-            existing.save()
-        else:
-            WaitingListEntry(
-                lesson_instance_id=lesson_instance_id,
-                player_id=player.id,
-                coach_id=coach.id,
-                added_by="student",  # PAD-547 (rule 20)
-            ).create()
-
-        if coach.user_id and not already_on_list:
-            _send_system_message(
-                coach_user_id=coach.user_id,
-                player_user_id=acting_user_id,
-                text=_format_template(
-                    resolve_message_template(templates, "waiting_list_confirm", locale),
-                    **template_variables(player, instance, locale),
-                ),
-                class_instance_id=instance.id,
-            )
-        return {"action": "added_to_waiting_list"}
-
-    elif action == "no":
-        return {"action": "declined"}
-
-    return {"action": "unknown"}
+    # PAD-124: "no" closes the question; the offer settles so the bubble renders it on reload.
+    _mark_waiting_list_offer_responded(coach.user_id, acting_user_id, lesson_instance_id, action)
+    return {"action": "declined"}
 
 
 def get_waiting_list(instance_id: int, coach_id: int | None = None) -> list[dict]:
@@ -7029,7 +5466,6 @@ def add_to_class_waiting_list(
     ``waiting_list_changed``. ``credits`` is accepted and ignored (old builds sent it)."""
     from flask import abort, jsonify, make_response
 
-    from sqlalchemy.exc import IntegrityError
 
     from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
     from padel_app.services.academy_class_service import _publish_waiting_list_changed
@@ -7057,39 +5493,19 @@ def add_to_class_waiting_list(
         return {"action": "added", "standingEntryId": entry.id, "entryId": row.id if row else None}
     if scope != "occurrence":
         abort(400, "scope must be occurrence, series or period")
-    if _on_new_engine(instance):
-        # PAD-918: the coach's list of a new-engine session is the engine's (waiting-list rule 18).
-        from padel_app.services.engine_entry import coach_adds_to_waiting_list
+    from padel_app.services.engine_entry import coach_adds_to_waiting_list, refuse
 
-        result = coach_adds_to_waiting_list(instance, player_id, side)
-        if result["action"] == "added":
-            # Rule 18 (WAITING-LIST-48): the coach's class views get waiting_list_changed, as on the old path.
-            row = db.session.get(WaitingListEntry, result["entryId"]) if result.get("entryId") else None
-            if row is not None:
-                _publish_waiting_list_changed(row)
-        return result
-
-    row = WaitingListEntry.query.filter_by(lesson_instance_id=instance.id, player_id=player_id).first()
-    if row is not None and row.is_active:
-        return {"action": "already_on_list", "entryId": row.id}
-    if row is None:
-        row = WaitingListEntry(lesson_instance_id=instance.id, player_id=player_id, coach_id=coach_id)
-        db.session.add(row)
-    row.is_active = True
-    row.coach_id = coach_id
-    row.standing_entry_id = None
-    row.added_by = "coach"
-    row.joined_at = utcnow_naive()
-    row.side = side
-    try:
-        db.session.commit()
-    except IntegrityError:
-        # Two adds at once: the other committed the unique (instance, player) row first.
-        db.session.rollback()
-        row = WaitingListEntry.query.filter_by(lesson_instance_id=instance.id, player_id=player_id).first()
-        return {"action": "already_on_list", "entryId": row.id if row else None}
-    _publish_waiting_list_changed(row)
-    return {"action": "added", "entryId": row.id}
+    if not _on_new_engine(instance):
+        # notifications.config rule 18 (PAD-944 3b, CONFIG-99): the engine's own answer for a started session.
+        refuse("class_closed")
+    # PAD-918: the coach's list of a new-engine session is the engine's (waiting-list rule 18).
+    result = coach_adds_to_waiting_list(instance, player_id, side)
+    if result["action"] == "added":
+        # Rule 18 (WAITING-LIST-48): the coach's class views get waiting_list_changed, as on the old path.
+        row = db.session.get(WaitingListEntry, result["entryId"]) if result.get("entryId") else None
+        if row is not None:
+            _publish_waiting_list_changed(row)
+    return result
 
 
 def change_class_waiting_list_scope(
@@ -7305,93 +5721,12 @@ def _waiting_list_candidates(
     return [(entry_of[cp.player_id], cp) for cp in _rank_invited(survivors, config, vacancy)]
 
 
-def _settle_waiting_list_entry(event: NotificationEvent, answer: str) -> None:
-    """PAD-446 (waiting-list rule 15): what an answer does to the student's waiting-list entry for
-    the class. Flushed, never committed — the caller's commit (the accept's single commit, the
-    decline's commit) carries it, so a failed answer changes nothing here either.
-
-    - ``yes`` on a group-0 invitation that took the spot: the entry closes and, when a standing
-      entry fanned it out, that entry spends one credit (and closes at its cap).
-    - ``no`` to any invitation for the class: the "no" is final for the class (rule 18), so the
-      student's entries for it close. No credit is spent; a standing entry stays for its other
-      classes.
-    """
-    rows = WaitingListEntry.query.filter_by(
-        lesson_instance_id=event.lesson_instance_id,
-        player_id=event.player_id,
-        is_active=True,
-    ).all()
-    if answer == "yes" and event.round_number != 0:
-        return
-    for row in rows:
-        row.is_active = False
-        if answer == "yes" and row.standing_entry_id:
-            standing = StandingWaitingListEntry.query.get(row.standing_entry_id)
-            if standing is not None and standing.is_active:
-                standing.credits_used += 1
-                # PAD-560 (rules 19, 19a): no credit limit (NULL) never closes the entry.
-                if standing.credits_total is not None and standing.credits_used >= standing.credits_total:
-                    standing.is_active = False
-                    closed_classes = []
-                    for other in WaitingListEntry.query.filter_by(
-                        standing_entry_id=standing.id, is_active=True
-                    ).all():
-                        other.is_active = False
-                        closed_classes.append(other.lesson_instance_id)
-                    # PAD-725 (rule 15b): the last credit is spent, so the student's other live
-                    # group-0 offers from this entry go too — else they could take a second class
-                    # with nothing left. Not a "no"; the bubble says why; published after the commit.
-                    _publish_retired(_withdraw_spent_offers(event.player_id, closed_classes))
-    db.session.flush()
-
-
 BOOKED_SAME_DAY = "booked_same_day"  # fits notification_events.retired_reason (String(16))
-
-
-def _withdraw_same_day_offers(player_id: int, instance: LessonInstance) -> list:
-    """PAD-775 (invitations rule 18c): a student who said yes to ``instance`` loses their other live
-    invitations for classes that same club day ("Já inscrito noutra aula"). Not a "no": rule 18
-    reads `answer`, which stays NULL. Only where the other class's coach keeps rule 6e on, as that
-    is the switch that would leave the student out of it now. Flushed only; the caller's commit
-    carries it, as `_withdraw_spent_offers` does."""
-    events = _same_day_live_offers([player_id], instance).all()
-    same_day_on: dict[int, bool] = {}
-    withdrawn = []
-    for event in events:
-        if event.coach_id not in same_day_on:
-            config = NotificationConfig.query.filter_by(coach_id=event.coach_id).first()
-            restrictions = config.get_restrictions() if config is not None else DEFAULT_RESTRICTIONS
-            same_day_on[event.coach_id] = bool(restrictions.get("noSameDayClass", {}).get("enabled"))
-        if not same_day_on[event.coach_id]:
-            continue
-        event.status = "expired"
-        event.retired_reason = BOOKED_SAME_DAY
-        _retire_invite_message(event, defer=True, response=BOOKED_SAME_DAY)
-        withdrawn.append(event)
-    db.session.flush()
-    return withdrawn
 
 
 CREDITS_SPENT = "credits_spent"
 
 
-def _withdraw_spent_offers(player_id: int, instance_ids: list) -> list:
-    """PAD-725: retire the student's live group-0 invitations for ``instance_ids`` (the classes the
-    exhausted standing entry had reached). Flushed only; the caller's commit carries it."""
-    if not instance_ids:
-        return []
-    events = NotificationEvent.query.filter(
-        NotificationEvent.player_id == player_id,
-        NotificationEvent.lesson_instance_id.in_(instance_ids),
-        NotificationEvent.round_number == 0,
-        NotificationEvent.status.in_(LIVE_INVITATION_STATES),
-    ).all()
-    for event in events:
-        event.status = "expired"
-        event.retired_reason = CREDITS_SPENT
-        _retire_invite_message(event, defer=True, response=CREDITS_SPENT)
-    db.session.flush()
-    return events
 # ---------------------------------------------------------------------------
 # Notification groups (manual notify modal)
 # ---------------------------------------------------------------------------

@@ -19,7 +19,7 @@ Edit a class or a specific instance. Supports editing single occurrences or all 
    went with PAD-92.)
 3. Scope parameter: `single` (just this occurrence) or `future` (this and all future)
 4. **Instance overrides are nullable columns; NULL inherits (PAD-275, audit M1b).** A materialised occurrence stores only what differs from its lesson: `overwrite_title` is written only when the value differs from `lesson.title` (materialisation leaves it NULL, so a series rename reaches every occurrence that was not renamed on its own); `level_id` NULL inherits `default_level_id` (as today); `max_players_override` NULL inherits `lesson.max_players` through `LessonInstance.effective_max_players` (HELD: the column and its migration wait for the owner's decisions 9–11 of the 2026-09-11 list — until then `max_players` stays the copied column); start and end times stay copied, because an occurrence's time is its own fact once a single edit moves it. `overriddenFields` in the class-instance payload is **derived** from the non-NULL overrides; the `overridden_fields` text column is never written and is dropped with the migration
-5. Changing lesson time reschedules all future reminder/invitation jobs
+5. *(Retired by PAD-944 wave 2b, `notifications.config` rule 18: no old-engine job is armed, moved or cancelled any more.)* Changing lesson time reschedules all future reminder/invitation jobs
 6. **Court (PAD-194).** `updates.courtId` sets the class's court (null clears it; omitted leaves it);
    it must belong to the class's club (`clubs.courts` rule 6). A "this and future" split copies the court.
    One occurrence of a series may have a court of its own (`clubs.courts` rule 9, PAD-513).

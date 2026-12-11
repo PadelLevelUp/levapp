@@ -6,7 +6,7 @@ import {
   isRuleBlank,
   lightTheme,
   ruleForAttribute,
-  tierAttributesFor,
+  TIER_ATTRIBUTES,
   type TierAttribute,
 } from "@levelup/config";
 import type { EngineConfig, EngineTimingPair, GroupRule, InvitationGroup } from "@levelup/types";
@@ -225,8 +225,8 @@ function TierPair({
 
 export function TiersEditor({ groups, engine, pair, onChange, disabled }: TiersEditorProps) {
   const { t } = useTranslation();
-  // CONFIG-72: this editor shows only to a coach on `new`, so "Lado contrário" is always offered here.
-  const attributes = tierAttributesFor("new");
+  // CONFIG-72: "Lado contrário" is always offered here.
+  const attributes = TIER_ATTRIBUTES;
   const perTierMethod = engine.timing.method === "per_tier";
   const perTier = perTierFor(engine, groups.length);
   const setPair = (tierIndex: number, p: EngineTimingPair) =>
