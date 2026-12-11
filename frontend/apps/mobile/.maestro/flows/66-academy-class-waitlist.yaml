@@ -14,6 +14,10 @@
 # The row is found by the class title (fixture data, not app copy); state is read
 # from the id (academy-class-row-full, academy-class-status-waitlist).
 # Flow number 66 is from Session C's range for PAD-358.
+# Since #1177 the seed coach is on the new engine with restrictions.noSameDayClass on, and e2e-student has the
+# seeded Monday academy class: on a Friday (today + 3) the class below falls on that Monday and the student's waiting-list
+# join is refused (same_day_class). The flow pins the restriction off and puts the saved restrictions back
+# on completion, as the web twin (#1192). A top-level noSameDayClass key does nothing.
 appId: com.padellevelup.app
 onFlowComplete:
   - evalScript: "${output.coachId = output.coachId || String(json(http.get(output.api + '/api/app/class-requests/coaches', { headers: { 'Authorization': 'Bearer ' + output.student } }).body)[0].id)}"
@@ -24,6 +28,7 @@ onFlowComplete:
   - evalScript: "${output.events2 = json(http.get(output.api + '/api/app/calendar?from=' + output.day + 'T00:00:00&to=' + output.day + 'T23:59:59', { headers: { 'Authorization': 'Bearer ' + output.coachTok } }).body)}"
   - evalScript: "${output.removed2 = (function (evs) { var n = 0; for (var i = 0; i < evs.length; i++) { var e = evs[i]; if (e.type === 'class' && e.title === output.title) { http.post(output.api + '/api/app/remove_class', { headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + output.coachTok }, body: JSON.stringify({ event: e, scope: 'single' }) }); n++; } } return n; })(output.events2)}"
   - evalScript: "${output.restored = http.post(output.api + '/api/app/notify/config', { headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + output.coachTok }, body: JSON.stringify({ openSpotsVisible: output.wasVisible }) }).ok}"
+  - evalScript: "${output.restrictionsBack = output.savedRestrictions ? http.post(output.api + '/api/app/notify/config', { headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + output.coachTok }, body: JSON.stringify({ restrictions: output.savedRestrictions }) }).ok : true}"
 ---
 - evalScript: "${output.api = (typeof API_BASE === 'undefined' ? 'http://localhost:5001' : API_BASE)}"
 - evalScript: "${output.fmt = function (d) { var m = d.getMonth() + 1, day = d.getDate(); return d.getFullYear() + '-' + (m < 10 ? '0' + m : '' + m) + '-' + (day < 10 ? '0' + day : '' + day); }}"
@@ -32,6 +37,9 @@ onFlowComplete:
 - evalScript: "${output.wasVisible = json(http.get(output.api + '/api/app/notify/config', { headers: { 'Authorization': 'Bearer ' + output.coachTok } }).body).openSpotsVisible === true}"
 - evalScript: "${output.toggled = http.post(output.api + '/api/app/notify/config', { headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + output.coachTok }, body: JSON.stringify({ openSpotsVisible: true }) }).ok}"
 - assertTrue: "${output.toggled == true}"
+- evalScript: "${output.savedRestrictions = json(http.get(output.api + '/api/app/notify/config', { headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + output.coachTok } }).body).restrictions}"
+- evalScript: "${output.sameDayOff = (function () { var r = JSON.parse(JSON.stringify(output.savedRestrictions || {})); r.noSameDayClass = { enabled: false }; var c = json(http.post(output.api + '/api/app/notify/config', { headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + output.coachTok }, body: JSON.stringify({ restrictions: r }) }).body); return !!(c.restrictions && c.restrictions.noSameDayClass && c.restrictions.noSameDayClass.enabled === false); })()}"
+- assertTrue: "${output.sameDayOff === true}"
 - evalScript: "${output.day = output.fmt(new Date(Date.now() + 3 * 86400000))}"
 - evalScript: "${output.title = 'E2E Wizard Full Class'}"
 - evalScript: "${output.filler = json(http.get(output.api + '/api/app/coach_players', { headers: { 'Authorization': 'Bearer ' + output.coachTok } }).body).filter(function (p) { return String(p.name).indexOf('Filler Player') === 0; })[0].playerId}"
