@@ -42,11 +42,14 @@ appId: com.padellevelup.app
 # ── The coach accepts from the bubble; the side-only confirmation asks first ──
 - runFlow: ../subflows/login-coach.yaml
 - openLink: "levelup://conversation/${output.convId}"
+# Centred: on iOS the actions were "found" at y 820-848 under the composer (11 Dec 2026), where Accept is not
+# reachable.
 - scrollUntilVisible:
     element:
       id: "join-request-bubble-actions-${output.req.id}"
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - tapOn:
     id: "join-request-bubble-accept"
 - extendedWaitUntil:
@@ -62,6 +65,10 @@ appId: com.padellevelup.app
 - assertNotVisible:
     id: "eligibility-confirm-side"
 - takeScreenshot: pad808-side-gone-confirm
+# SDK 58 (11 Dec 2026): a tap ~1.6 s after the dialog appeared was dropped (no second accept reached the server);
+# waiting for the opening animation, the same tap sent it (409, then 200).
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: "eligibility-confirm-proceed"
 - extendedWaitUntil:
