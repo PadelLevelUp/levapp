@@ -63,6 +63,20 @@ onFlowComplete:
       id: "class-end-count-last"
     timeout: 5000
 
+# mobile.android-runtime rule 12 (PAD-730), criterion 23: the picture of the form at the end of its scroll, where
+# Create must end clear of the system navigation bar. Android only; the lane's artefact keeps it.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - scroll
+      - scroll
+      - scroll
+      - scroll
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - takeScreenshot: pad730-new-class-scroll-end
+
 # Centred: on the SDK 58 Android app the scroll stopped as soon as the button's frame was on screen, with its
 # lower half under the system navigation bar (run 48740311209, 11 Dec 2026: button from y 2228, bar from
 # y 2275 on a 2400 px screen), so the tap at its centre landed on the bar and the form stayed. The form
