@@ -184,9 +184,10 @@ def _message(row) -> None:
     ctx = _Ctx(row)
     student = ctx.payload.get("student")
     if kind == "sorry":
+        # messaging.whatsapp-handoff HANDOFF-18: the start (UTC, as the invitation's) says whether it is answerable.
         ctx.to_student(int(student), "waiting_list_offer", "waiting_list_offer", {
             "engine": "new", "invitationId": TableStore.invitation_id(ctx.session, student),
-            "lessonInstanceId": int(ctx.session)})
+            "lessonInstanceId": int(ctx.session), "startsAt": ctx.starts_at()})
         return
     presence = Presence.query.filter_by(lesson_instance_id=int(ctx.session), player_id=int(student)).first()
     side = SIDE_FROM_APP.get(getattr(presence, "assigned_side", None))

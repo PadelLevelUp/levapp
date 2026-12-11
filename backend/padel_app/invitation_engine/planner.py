@@ -291,9 +291,9 @@ def passes(tier: Tier, student: Student, spot_type: SpotType, counts: SpotCounts
             or sid in snapshot.blocked):          # the student's own blocks hold on every tier (rule 4)
         return False
     values = type_sides(spot_type, counts)
-    if tier.source == "coach_list":                # busy at that time holds here too (rule 4)
+    if tier.source == "coach_list":                # busy at that time and the daily cap hold here too (rule 4)
         entry = _entry(snapshot, sid, "coach")
-        return (entry is not None and sid not in snapshot.busy_same_time
+        return (entry is not None and sid not in snapshot.busy_same_time and sid not in snapshot.capped
                 and _entry_admits(entry, student, values, settings))
     in_pool = sid in snapshot.pool_ids
     if (not in_pool or sid in snapshot.busy_same_time or sid in snapshot.postponed
@@ -938,6 +938,8 @@ def _out_stage(student: Student, spot_type: SpotType, counts: SpotCounts, snapsh
     on_coach_list = _entry(snapshot, sid, "coach") is not None and any(t.source == "coach_list" for t in settings.tiers)
     if on_coach_list and sid in snapshot.busy_same_time:   # the coach's list keeps this gate (rule 4)
         return "busy_same_time"
+    if on_coach_list and sid in snapshot.capped:     # and the daily cap (waiting-list-owner-rules rule 1)
+        return "postponed"
     if not on_coach_list:                            # the coach's list bypasses the pool's gates (rule 3)
         if sid not in snapshot.pool_ids:
             return "not_in_pool"

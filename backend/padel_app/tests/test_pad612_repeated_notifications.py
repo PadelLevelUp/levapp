@@ -33,8 +33,9 @@ def test_a_second_manual_notify_does_not_stack_a_second_live_invitation(app, mon
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: None)
         instance_id, coach_id, _, (a,) = _seed(enrolled=0, candidates=1, max_players=2)
         ns.send_manual_notifications(instance_id, [a], coach_id)
         ns.send_manual_notifications(instance_id, [a], coach_id)
@@ -48,8 +49,9 @@ def test_the_notify_pending_nudge_twice_leaves_one_live_invitation(app, monkeypa
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: None)
         instance_id, coach_id, _, (a,) = _seed(enrolled=0, candidates=1, max_players=2)
         ns.send_manual_notifications(instance_id, [a], coach_id)
         day_before = START - timedelta(days=1)  # the class is "tomorrow"
@@ -87,8 +89,9 @@ def test_the_manual_notify_route_names_a_student_who_already_holds_an_invitation
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: None)
         instance_id, coach_id, _, (a, b) = _seed(enrolled=0, candidates=2, max_players=3)
         ns.send_manual_notifications(instance_id, [a], coach_id)
         coach_user_id = db.session.get(Coach, coach_id).user_id
@@ -117,8 +120,9 @@ def test_a_queued_invitation_counts_as_live_for_the_manual_skip(app, monkeypatch
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: None)
         instance_id, coach_id, _, (a,) = _seed(enrolled=0, candidates=1, max_players=2)
         db.session.add(NotificationEvent(coach_id=coach_id, lesson_instance_id=instance_id, player_id=a,
                                          type="auto", round_number=1, status="queued"))
@@ -139,10 +143,11 @@ def test_a_late_yes_on_a_filled_spot_sends_no_offer_message_and_no_push(app, mon
 
     pin_clock(monkeypatch, NOW)
     pushes = []
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: pushes.append(kw))
-        monkeypatch.setattr(system_messages, "send_push_notification", lambda **kw: pushes.append(kw))
-        monkeypatch.setattr("padel_app.utils.expo_push.send_expo_push_to_user", lambda *a, **kw: pushes.append(kw))
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: pushes.append(kw))
+        mp.setattr(system_messages, "send_push_notification", lambda **kw: pushes.append(kw))
+        mp.setattr("padel_app.utils.expo_push.send_expo_push_to_user", lambda *a, **kw: pushes.append(kw))
         instance_id, coach_id, _, (a, b) = _seed(enrolled=0, candidates=2, max_players=1)
         ns.send_manual_notifications(instance_id, [a, b], coach_id)
         ev_a = [e for e in ns.NotificationEvent.query.filter_by(lesson_instance_id=instance_id, player_id=a)][0]
@@ -171,17 +176,18 @@ def test_the_fill_retires_the_losers_bubble_live_without_a_push_or_a_message(app
 
     pin_clock(monkeypatch, NOW)
     pushes, edited = [], []
-    with app.app_context(), _io():
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
         instance_id, coach_id, _, (a, b) = _seed(enrolled=0, candidates=2, max_players=1)
         ns.trigger_invitations(ns.LessonInstance.query.get(instance_id), coach_id, now=NOW)
         ev_a = ns.NotificationEvent.query.filter_by(lesson_instance_id=instance_id, player_id=a).one()
         ev_b = ns.NotificationEvent.query.filter_by(lesson_instance_id=instance_id, player_id=b).one()
         loser_user = Player.query.get(b).user_id
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: pushes.append(kw["user_id"]))
-        monkeypatch.setattr(system_messages, "send_push_notification", lambda **kw: pushes.append(kw["user_id"]))
-        monkeypatch.setattr("padel_app.utils.expo_push.send_expo_push_to_user", lambda user_id, **kw: pushes.append(user_id))
-        monkeypatch.setattr(ns, "publish", lambda event, users: edited.append((event.get("type"), (event.get("payload") or {}).get("id"))))
-        monkeypatch.setattr(system_messages, "publish", lambda event, users: edited.append((event.get("type"), (event.get("payload") or {}).get("id"))))
+        mp.setattr(ns, "send_push_notification", lambda **kw: pushes.append(kw["user_id"]))
+        mp.setattr(system_messages, "send_push_notification", lambda **kw: pushes.append(kw["user_id"]))
+        mp.setattr("padel_app.utils.expo_push.send_expo_push_to_user", lambda user_id, **kw: pushes.append(user_id))
+        mp.setattr(ns, "publish", lambda event, users: edited.append((event.get("type"), (event.get("payload") or {}).get("id"))))
+        mp.setattr(system_messages, "publish", lambda event, users: edited.append((event.get("type"), (event.get("payload") or {}).get("id"))))
         winner_user = Player.query.get(a).user_id
         loser_messages = Message.query.filter(Message.conversation_id == Message.query.get(ev_b.message_id).conversation_id).count()
         assert ns.respond_to_notification(ev_a.id, "yes", Player.query.get(a).user_id, now=NOW + timedelta(minutes=1)) == {"action": "confirmed"}

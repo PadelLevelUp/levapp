@@ -51,8 +51,9 @@ def test_a_coach_recorded_yes_retires_the_others_as_spot_filled(app, monkeypatch
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: None)
         instance_id, coach_id, a, b = _auto_two()
         winner, other = _event_of(instance_id, a), _event_of(instance_id, b)
         assert ns.coach_respond_to_notification(winner.id, "yes", coach_id, now=NOW + timedelta(minutes=1)) == {"action": "confirmed"}
@@ -69,8 +70,9 @@ def test_a_students_yes_retires_the_others_as_spot_filled(app, monkeypatch):
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: None)
         instance_id, coach_id, a, b = _auto_two()
         winner = _event_of(instance_id, a)
         assert ns.respond_to_notification(winner.id, "yes", Player.query.get(a).user_id, now=NOW + timedelta(minutes=1)) == {"action": "confirmed"}
@@ -88,8 +90,9 @@ def test_a_fill_retires_the_classs_live_manual_invitations(app, monkeypatch, by)
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: None)
         instance_id, coach_id, a, b = _manual_two()
         winner = _event_of(instance_id, a)
         if by == "coach":
@@ -112,8 +115,9 @@ def test_a_manual_invitation_stays_live_while_the_class_has_room(app, monkeypatc
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: None)
         instance_id, coach_id, _, (a, b) = _seed(enrolled=0, candidates=2, max_players=2)
         send_manual_notifications(instance_id, [a, b], coach_id)
         ns.coach_respond_to_notification(_event_of(instance_id, a).id, "yes", coach_id, now=NOW + timedelta(minutes=1))
@@ -129,8 +133,9 @@ def test_a_withdrawal_and_a_started_class_still_read_expired(app, monkeypatch):
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: None)
         instance_id, coach_id, a, b = _auto_two(max_players=2)
         ns.withdraw_invitation(_event_of(instance_id, a).id, coach_id, now=NOW + timedelta(minutes=1))
         db.session.expire_all()
@@ -157,8 +162,9 @@ def test_an_invited_student_joins_the_waiting_list_with_open_spots_hidden(app, m
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: None)
         instance_id, coach_id, a, b = _auto_two()
         assert not ns.effective_open_spots_visible(_instance(instance_id), coach_id, NotificationConfig.query.filter_by(coach_id=coach_id).first())
         ns.coach_respond_to_notification(_event_of(instance_id, a).id, "yes", coach_id, now=NOW + timedelta(minutes=1))
@@ -175,8 +181,9 @@ def test_visibility_still_hides_the_list_from_a_student_never_invited_said_no_or
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: None)
         instance_id, coach_id, _, (a, b, c, d) = _seed(enrolled=0, candidates=4, max_players=1)
         ns.send_manual_notifications(instance_id, [a, b, d], coach_id)
         ns.respond_to_notification(_event_of(instance_id, b).id, "no", Player.query.get(b).user_id, now=NOW + timedelta(minutes=1))
@@ -198,8 +205,9 @@ def test_an_unanswered_invitation_outlives_max_inactive_time_and_the_next_round(
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: None)
         instance_id, coach_id, _, cands = _seed(enrolled=0, candidates=4, max_players=1, groups=2, max_sim=1)
         ns.trigger_invitations(_instance(instance_id), coach_id, now=NOW)
         first = NotificationEvent.query.filter_by(lesson_instance_id=instance_id).one()
@@ -227,8 +235,9 @@ def test_a_manual_invitation_to_a_class_already_full_survives_the_tick(app, monk
     from padel_app.tests.helpers import pin_clock
 
     pin_clock(monkeypatch, NOW)
-    with app.app_context(), _io():
-        monkeypatch.setattr(ns, "send_push_notification", lambda **kw: None)
+    with app.app_context(), _io(), monkeypatch.context() as mp:
+        # monkeypatch.context(): undone before _io() exits, so _io's mocks are not put back after it.
+        mp.setattr(ns, "send_push_notification", lambda **kw: None)
         instance_id, coach_id, _, (a,) = _seed(enrolled=1, candidates=1, max_players=1)
         events = ns.send_manual_notifications(instance_id, [a], coach_id)
         assert len(events) == 1

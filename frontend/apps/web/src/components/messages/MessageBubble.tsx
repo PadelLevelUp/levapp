@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { motion, useMotionValue, useTransform, PanInfo } from 'framer-motion';
-import { Check, CheckCheck, ChevronRight, Clock, AlertCircle, Reply, X, AlertTriangle, MinusCircle } from 'lucide-react';
+import { Check, CheckCheck, ChevronRight, Clock, AlertCircle, Reply, X, AlertTriangle, MinusCircle, MessageCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ApprovalBundle, EligibilityCheckEntry, Message, MessageStatus } from '@/types';
 import type { EngineApprovalMeta } from '@levelup/types';
@@ -16,6 +16,7 @@ import { queryKeys, refreshAfterRequestChange, useInviteWaitingList } from '@lev
 import { farCancel, classRequestRefusalLines, comeBackFromAnswer, lisbonNowMs, reminderBubbleComeBack, resolveText, retiredInviteLabelKey, wallClockISOMs } from "@levelup/config";
 import { classRequestBubbleState, isEngineApproval, isEngineInvite, joinRefusalKey, joinRequestBubbleState } from '@levelup/config';
 import { EngineInviteResponse } from './EngineInviteResponse';
+import { useWhatsappHandoff } from './WhatsappHandoff';
 import { busySameHourDescription } from '@/components/calendar/busySameHourDescription';
 import { acceptClassRequest, answerClassRequestProposal, classRequestRefusal, declineClassRequest, listClassRequests } from '@/api/classRequests';
 import { acceptClassJoinRequest, joinRequestRefusal, listClassJoinRequests, rejectClassJoinRequest, sideGoneOf } from '@/api/classJoinRequests';
@@ -32,6 +33,13 @@ function engineAlertHref(meta: Message["metadata"]): string | null {
 
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+/** messaging.whatsapp-handoff rule 9: the opening's time; on another local day than today, its short date too. */
+export function formatOpenedAt(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (at.toDateString() === now.toDateString()) return formatTime(iso);
+  return `${at.toLocaleDateString([], { day: '2-digit', month: '2-digit' })} ${formatTime(iso)}`;
 }
 
 interface Props {
@@ -60,6 +68,21 @@ function StatusIcon({ status }: { status: MessageStatus }) {
   }
 }
 
+function WhatsAppHoverButton({ label, id, onPress }: { label: string; id: string; onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      data-testid={`message-whatsapp-${id}`}
+      onClick={onPress}
+      className="pointer-events-none flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+    >
+      <MessageCircle className="h-4 w-4" />
+    </button>
+  );
+}
+
 export function MessageBubble({
   message, isMine, userId, participantName, isHighlighted, showTail, replyToMessage,
   onReply, onEdit, onDelete, onReaction, onScrollToMessage,
@@ -68,6 +91,9 @@ export function MessageBubble({
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [reportOpen, setReportOpen] = useState(false);
+  // messaging.whatsapp-handoff rules 1-5 and 8 (PAD-972): the action, on the messages that carry it.
+  const handoff = useWhatsappHandoff();
+  const sendByWhatsApp = handoff && !message.isDeleted && handoff.offered(message) ? () => handoff.send(message) : null;
   const [responding, setResponding] = useState(false);
   // PAD-124: 'expired' is set only by the waiting-list offer, whose backend can
   // reject a late answer (PAD-68) — the invite and reminder branches never see it.
@@ -391,8 +417,13 @@ export function MessageBubble({
   return (
     <div
       data-testid={`message-item-${message.id}`}
-      className={`flex ${isMine ? 'justify-end' : 'justify-start'} px-3 ${showTail ? 'mt-2.5' : 'mt-1.5'}`}
+      className={`group flex items-center gap-1.5 ${isMine ? 'justify-end' : 'justify-start'} px-3 ${showTail ? 'mt-2.5' : 'mt-1.5'}`}
     >
+      {/* messaging.whatsapp-handoff rule 8: beside the message while the pointer is over it (or focus is in it);
+          a touch screen has no hover and uses the menu's item. */}
+      {sendByWhatsApp && (
+        <WhatsAppHoverButton label={t('messages.whatsapp.action')} id={String(message.id)} onPress={sendByWhatsApp} />
+      )}
       <motion.div
         className={`relative max-w-[80%] md:max-w-[65%] ${message.reactions?.length ? 'pb-4' : ''}`}
         drag="x"
@@ -479,6 +510,15 @@ export function MessageBubble({
             </span>
             {isMine && message.status && <StatusIcon status={message.status} />}
           </div>
+          {/* messaging.whatsapp-handoff rule 9 (PAD-972): served only to a coach of the student. */}
+          {message.whatsappOpenedAt && (
+            <p
+              data-testid={`message-whatsapp-opened-${message.id}`}
+              className={`text-[10px] mt-0.5 ${isMine ? 'text-right text-primary-foreground/80' : 'text-muted-foreground'}`}
+            >
+              {t('messages.whatsapp.opened', { time: formatOpenedAt(message.whatsappOpenedAt) })}
+            </p>
+          )}
         </div>
 
         {/* PAD-920: a new-engine invitation reads its state from the metadata (NB1–NB4). */}
@@ -972,6 +1012,7 @@ export function MessageBubble({
             onCopy={() => { navigator.clipboard.writeText(message.content ?? ''); setMenuOpen(false); }}
             onReport={() => { setMenuOpen(false); setReportOpen(true); }}
             onReaction={(emoji) => { onReaction(String(message.id), emoji); setMenuOpen(false); }}
+            onWhatsApp={sendByWhatsApp ? () => { setMenuOpen(false); sendByWhatsApp(); } : undefined}
           />
         )}
 

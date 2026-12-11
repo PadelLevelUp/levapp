@@ -106,4 +106,15 @@ describe("the old builds' keys on a new-engine bubble (notifications.invitations
       expect(engineInviteState(shimmed, "student", now)).toEqual(engineInviteState(plain, "student", now));
     }
   });
+
+  it("[NOTIFICATIONS-WAITING-LIST-OWNER-RULES-3] a credits-spent bubble reads the credits line", () => {
+    // PAD-669 (waiting-list-owner-rules rule 2): the standing list's last credit closed this offer.
+    for (const viewer of ["student", "coach"] as const) {
+      expect(
+        engineInviteState(meta({ state: "credits_spent", countsUntil: AFTER }), viewer, NOW),
+      ).toMatchObject({ state: "credits_spent", buttons: false, labelKey: "messages.waitingListCreditsSpent" });
+    }
+    expect(localeT("pt")("messages.waitingListCreditsSpent")).toBe("Já usaste os créditos da lista de espera");
+    expect(localeT("en")("messages.waitingListCreditsSpent")).toBe("Your waiting-list credits are used up");
+  });
 });

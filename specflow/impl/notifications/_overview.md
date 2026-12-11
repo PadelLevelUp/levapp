@@ -12,6 +12,7 @@ The notifications domain.
 - `notifications.semi-auto-approval` — draft
 - `notifications.manual` — implemented
 - `notifications.waiting-list` — implemented
+- `notifications.waiting-list-owner-rules` — draft (PAD-669: the owner's five waiting-list rules against the new engine; stops for review)
 - `notifications.activity` — implemented
 - `notifications.toggle-class` — implemented
 - `notifications.class-reminders-manual` — implemented

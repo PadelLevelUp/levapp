@@ -57,4 +57,19 @@ describe("createApiClient capabilities (PAD-352)", () => {
     await client.get("/app/calendar");
     expect(seen[0].headers["X-LevApp-Capabilities"]).toBeUndefined();
   });
+
+  it("[NOTIFICATIONS-PUSH-ACTIONS-9] adds the runtime capabilities read on each request (PAD-936)", async () => {
+    let ready = false;
+    const client = createApiClient({
+      baseURL: "http://api.test",
+      storage: noToken,
+      capabilities: ["open-spots"],
+      extraCapabilities: () => (ready ? ["push-actions"] : []),
+    });
+    const seen = capture(client);
+    await client.post("/notifications/device", {});
+    ready = true;
+    await client.post("/notifications/device", {});
+    expect(seen.map((c) => c.headers["X-LevApp-Capabilities"])).toEqual(["open-spots", "open-spots, push-actions"]);
+  });
 });
