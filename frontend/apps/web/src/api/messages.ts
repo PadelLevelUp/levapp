@@ -164,3 +164,13 @@ export async function reportMessage(
 
   await messagesApi.reportMessage(messageId, reason);
 }
+
+/** messaging.whatsapp-handoff rule 9 (PAD-972): the coach opened WhatsApp from this message. */
+export async function recordWhatsappOpened(
+  messageId: string | number
+): Promise<{ messageId: number; whatsappOpenedAt: string }> {
+  if (USE_MOCK_DATA) {
+    return { messageId: Number(messageId), whatsappOpenedAt: new Date().toISOString() };
+  }
+  return messagesApi.recordWhatsappOpened(messageId);
+}

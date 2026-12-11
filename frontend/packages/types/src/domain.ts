@@ -980,6 +980,12 @@ export interface Message {
    * invitation, a notice), not a person. Absent from older servers, so treat as false.
    */
   isAutomatic?: boolean;
+  /**
+   * messaging.whatsapp-handoff rule 9 (PAD-972): when the coach last opened WhatsApp from this message
+   * (UTC ISO), `null` when never. Served only to a coach of the conversation's student; the student and
+   * every live event get no key, so keep the value last read.
+   */
+  whatsappOpenedAt?: string | null;
   reactions?: { emoji: string; userId: string | number }[];
   actions?: MessageAction[];
   messageType?: string;
@@ -1039,6 +1045,11 @@ export interface Message {
 
 export interface Conversation {
   id: string;
+  /**
+   * messaging.whatsapp-handoff criterion 20 (PAD-972): more than two participants. `participantId` is only the
+   * first other participant, so a group is known by this flag. Absent from older servers: treat as false.
+   */
+  isGroup?: boolean;
   /**
    * Null when the other participant is gone (PAD-203 / messaging.conversations
    * rule 10) — a hard-deleted user, or a conversation whose participant row was

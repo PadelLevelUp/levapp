@@ -179,6 +179,9 @@ class SessionSnapshot:
     busy_same_time: frozenset[str] = frozenset()      # going to another session at the same time (a gate)
     blocked: frozenset[str] = frozenset()             # their own settings refuse automatic invitations here (a gate, every tier)
     postponed: frozenset[str] = frozenset()           # holding a counting offer elsewhere that day (D15): set per run
+    # At the coach's daily invitation cap (notifications.config rule 6b): a gate on every automatic tier, the
+    # coach's list included; never on the coach's hand (notifications.waiting-list-owner-rules rule 1, PAD-669).
+    capped: frozenset[str] = frozenset()
     elsewhere: tuple[Elsewhere, ...] = ()             # open invitations for other sessions the same club day
     confirmed: frozenset[str] = frozenset()           # answered Yes to an attendance request
     alerted: dict[SpotType, int] = field(default_factory=dict)  # coach alerts raised: type -> its spots then

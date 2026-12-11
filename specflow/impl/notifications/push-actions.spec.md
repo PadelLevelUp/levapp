@@ -101,6 +101,32 @@ kinds (rule 13), on iPhone, Android and the web (open question 6, answered 19:15
     pending action once it has loaded. The page then answers as in rule 11, through the same client call,
     with its own session. The answer is never put in the window's address (rule 6), and the worker posts
     nothing itself (it has no session, Today). A click on the body is unchanged (rule 5).
+    On the web the bubble's own result and error are what the bubble shows after its own button: its badge
+    and its toasts (`MessageBubble.tsx`); there is no inline result line. So a stale reply shows the message
+    as it stands with no error toast, and a failed post shows the bubble's error toast, leaves its buttons
+    live and is not retried.
+    The web details:
+    - **The payload.** The server adds `messageId`, `conversationId` and `actions` only to a push of rule
+      13's kinds whose message is still unanswered (`push_category`, #1135), and none while the
+      `push-actions` capability is switched off (rule 4's switch). Every other web payload, and every
+      payload while the switch is off, stays byte for byte today's, sent inline or through the push outbox.
+      The action titles are the bubble's Yes and No in the person's language (`users.language`, as the
+      push's title already is).
+    - **The browsers.** Chrome, Edge and Firefox 152+ show the buttons; the worker does not read the user
+      agent.
+    - **An open window** gets `{messageId, conversationId, action}` by `postMessage` and is focused; the
+      worker does not navigate it (a navigation reloads the page and would lose the message). The page
+      routes to the conversation itself.
+    - **A window the worker opens** asks for the pending action once it has loaded. The worker keeps it in
+      memory only, hands it out once and forgets it after 60 seconds. A worker stopped in the meantime
+      loses it: the page opens on the message and nothing is posted.
+    - **The page's own hold expires too.** Once handed over, the answer waits in the page for its bubble
+      for 60 seconds at most: a bubble that mounts later (the messages failed to load, the message is off
+      the loaded page) posts nothing. A sign-out clears it.
+    - **At most once.** One click is posted at most once: a reload, a second tab or a second ask posts
+      nothing.
+    - **Signed out.** A page that is signed out drops the action: nothing is posted, then or after a later
+      sign-in.
 13. **First version: the four student kinds** (open question 2's recommended option (a), in the
     orchestrator's words relaying the owner's approval on 10 Dec 2026 at 19:05 UTC, "students' four kinds
     first"; not the owner's own words, so question 2 stays open for the coach kinds): the attendance
@@ -314,6 +340,47 @@ test: `backend/padel_app/tests/test_pad936_push_actions.py` › `test_only_the_f
 - **Then** they are placed, the earlier bubbles keep "reopened" with no buttons, and no answer, offer or credit differs from the same flow without a replace key
 test: `backend/padel_app/tests/test_pad936_push_actions.py` › `test_the_newer_invitation_still_fills_the_place`
 
+#### NOTIFICATIONS-PUSH-ACTIONS-15: Only an unanswered message of the first kinds gets web buttons, and every other web payload is today's (rule 12)
+- **Given** a web subscription, one unanswered message of each of rule 13's kinds, the same kinds answered, and a coach's kind
+- **When** their web pushes are built, sent inline and through the push outbox, with the `push-actions` capability on and then switched off
+- **Then** only the unanswered first-kind messages carry `messageId`, `conversationId` and `actions` `yes`/`no`, and only while the switch is on
+- **And** every other payload is byte for byte today's `{title, body, url}`
+test: `backend/padel_app/tests/test_pad936_web_push_actions.py` › `test_only_unanswered_first_kinds_get_web_buttons`
+
+#### NOTIFICATIONS-PUSH-ACTIONS-16: The web buttons are titled in the person's language (rule 12)
+- **Given** an unanswered first-kind message to a student whose language is Portuguese, and one to a student whose language is English
+- **When** their web pushes are built
+- **Then** the actions are titled with the bubble's Yes and No in that language
+test: `backend/padel_app/tests/test_pad936_web_push_actions.py` › `test_web_buttons_in_the_persons_language`
+
+#### NOTIFICATIONS-PUSH-ACTIONS-17: A web button is posted at most once (rule 12)
+- **Given** a click on a web push's Yes handed to a page
+- **When** the page reloads, a second tab asks for the pending action, or the same action is handed over again
+- **Then** the answer is posted once
+test: `frontend/apps/web/src/test/push-actions-page.test.tsx` › `[NOTIFICATIONS-PUSH-ACTIONS-17] a web button is posted at most once`
+
+#### NOTIFICATIONS-PUSH-ACTIONS-18: A stale, failed or signed-out web answer changes nothing by itself (rule 12)
+- **Given** a web push's Yes for a message already answered; then one whose post fails; then one handed to a signed-out page
+- **When** each is handled
+- **Then** the stale one shows the message as it stands with no error toast
+- **And** the failed one shows the bubble's error toast, keeps its buttons live and is not retried
+- **And** the signed-out one posts nothing, then or after a later sign-in
+test: `frontend/apps/web/src/test/push-actions-page.test.tsx` › `[NOTIFICATIONS-PUSH-ACTIONS-18] a stale, failed or signed-out web answer changes nothing by itself`
+
+#### NOTIFICATIONS-PUSH-ACTIONS-19: A pending action is handed out once and expires, in the worker and in the page (rule 12)
+- **Given** a click on Yes with no window open, so the worker opens one and keeps the pending action
+- **When** the page asks for it, asks again, and another page asks 60 seconds after the click
+- **Then** the first ask gets `{messageId, conversationId, action}`, and the second ask and the late one get nothing
+- **And** in the page, an answer handed over whose bubble mounts 60 seconds later or more posts nothing, and an answer handed over before a sign-out posts nothing after the next sign-in
+test: `frontend/apps/web/src/test/service-worker-push-actions.test.ts` › `[NOTIFICATIONS-PUSH-ACTIONS-19] the pending action is handed out once and expires`
+
+#### NOTIFICATIONS-PUSH-ACTIONS-20: The app's pending answer is used once, expires and is forgotten at sign-out (rule 11)
+- **Given** a Yes or No tapped on a phone notification, held by the app until the conversation shows that message
+- **When** the message's bubble takes it, takes it again, or takes it 60 seconds after the tap or later
+- **Then** the first take within 60 seconds gets the answer and posts it once; a second take and a late one get nothing and post nothing
+- **And** an answer held when the person signs out is forgotten: nothing is posted after the next sign-in, whoever signs in
+test: `frontend/apps/mobile/src/lib/push/push-actions.test.ts` › `[NOTIFICATIONS-PUSH-ACTIONS-20] the pending answer is used once, expires and is forgotten at sign-out`
+
 ### Waves
 Written after review; the proposed tickets are below.
 
@@ -334,7 +401,7 @@ Not filed: nothing is posted to Linear by a session. In order; each is buildable
    declare `push-actions`. JavaScript only, so it can reach installed apps of the same version by an
    update. Built after the expo-58 store build merges, on the orchestrator's word (Android's lost-buttons
    fix is in SDK 58).
-4. **Web push (rules 4, 12; criteria 5, 12).** `actions` (titled by the server) and the message id in the
+4. **Web push (rules 4, 12; criteria 5, 12, 15-19).** `actions` (titled by the server) and the message id in the
    web payload; the service worker's `notificationclick` handing `event.action` to the page it focuses or
    opens; the page answering. Chrome, Edge and Firefox 152+; Safari keeps today's notification. The page and
    the worker ship in one deploy. In the first version, in the same wave after ticket 3 (open question 6).
@@ -391,6 +458,10 @@ Each with the recommended answer; the owner decides.
    buttons show on Chrome and Edge only". So ticket 4 is built in the same wave, after the phone part
    (ticket 3). The card's browser list predates the Firefox read in Today (Firefox 152+ shows buttons
    too); rule 12 shows them wherever the browser can, which the card's "only" does not forbid.
+   **Confirmed (10 Dec 2026, 21:53 UTC, the orchestrator through the lead): "Chrome and Edge only" was not
+   literal.** Any browser that supports notification actions shows the buttons; the worker does not read the
+   user agent. Owed before this is called done: a hand check on staging of a real notification button on
+   Chrome, Edge and Firefox.
    The question as it was put: Chrome, Edge and Firefox (152+) show buttons, two at most in Chrome and
    Edge; Safari (Mac and iPhone) does not. Recommended: in, as ticket 4, after the phones.
 7. **Another stream (ios-build-40) lists PAD-936 in its lane.** Recommended: this spec is the reference;

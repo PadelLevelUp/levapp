@@ -1019,6 +1019,16 @@ def report_message(message_id):
     return jsonify({"ok": True}), 201
 
 
+@bp.post("/messages/<int:message_id>/whatsapp-opened")
+@jwt_required()
+def whatsapp_opened(message_id):
+    """messaging.whatsapp-handoff rule 9 (PAD-972): the coach opened WhatsApp from this message. One record per
+    message, the latest opening (criterion 19); only a coach of the conversation's student may record it."""
+    from padel_app.services.whatsapp_handoff import record_whatsapp_opened, serialize_opening
+
+    return jsonify(serialize_opening(record_whatsapp_opened(current_user(), message_id)))
+
+
 @bp.get("/public-web-origin")
 def public_web_origin_route():
     """PAD-595 (players.join-token rule 3, players.invite-completion, clubs.coach-invitation,

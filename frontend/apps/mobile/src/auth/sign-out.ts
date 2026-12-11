@@ -12,6 +12,7 @@
  * the same authenticated request (auth.logout rule 4) — the unregister above is
  * then only the fallback. Every step is best-effort: logout always completes.
  */
+import { forgetPushAnswers } from "@/lib/push/push-answer-hold";
 import { emailPromptSession } from "@levelup/config";
 
 import { clearSessionCache } from "./session-cache";
@@ -39,6 +40,8 @@ function bounded(work: Promise<void>, ms: number): Promise<void> {
  */
 export function endSessionState(): void {
   emailPromptSession.reset();
+  // notifications.push-actions criterion 20 (PAD-936): an answer held from a notification is forgotten.
+  forgetPushAnswers();
   // auth.logout rule 6 (PAD-716): a session lost to a 401 takes its cached answers with it.
   clearSessionCache();
 }

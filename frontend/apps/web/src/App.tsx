@@ -51,6 +51,7 @@ import { RouteErrorBoundary } from "@/routes/RouteErrorBoundary";
 import { ViewAsBanner } from "@/components/view-as/ViewAsBanner";
 
 import { AuthProvider } from "@/auth/AuthContext";
+import { PushActionBridge } from "@/components/messages/PushActionBridge";
 import { ProtectedRoute } from "@/auth/ProtectedRoute";
 import { RoleRoute } from "@/auth/RoleRoute";
 import { LayoutProvider } from "@/components/layout/LayoutContext";
@@ -85,6 +86,8 @@ const App = () => (
           <BrowserRouter>
             <LaunchOverlayProvider>
             <ViewAsBanner />
+            {/* notifications.push-actions rule 12 (PAD-936): a web push's Yes/No reaches its bubble. */}
+            <PushActionBridge />
             {/* client.route-loading rule 2 (PAD-585): every page is a lazy chunk; rule 9 (PAD-866): a chunk
                 that fails twice shows an error screen, not a blank page. */}
             <RouteErrorBoundary>
