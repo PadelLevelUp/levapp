@@ -109,14 +109,12 @@ onFlowComplete:
     commands:
       - tapOn:
           id: "calendar-view-day"
-      - scrollUntilVisible:
-          element:
+      - extendedWaitUntil:
+          visible:
             text: ".*Maestro Test Event.*"
             childOf:
               id: "calendar-day-list"
-          direction: DOWN
-          timeout: 20000
-          centerElement: true
+          timeout: 10000
       - tapOn:
           text: ".*Maestro Test Event.*"
           childOf:
