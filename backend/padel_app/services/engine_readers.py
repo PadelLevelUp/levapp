@@ -22,7 +22,7 @@ def invitee_outcome(row, presence, started: bool, now: datetime) -> str:
         return "accepted"
     if row.answer == "no":
         return "declined"
-    if row.closed_reason == "withdrawn":
+    if row.closed_reason in ("withdrawn", "credits_spent"):   # PAD-669: the last credit closed it
         return "withdrawn"
     if row.closed_reason == "same_hour" or (row.closed_at is not None and row.closed_reason is None):
         return "closed_same_hour"

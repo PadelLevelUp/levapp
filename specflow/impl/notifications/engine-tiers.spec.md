@@ -56,7 +56,10 @@ the coach's list).
    block on automatic invitations or on all notifications (`notifications.student-block-preferences`
    rule 5) and an availability blocker over the class (`calendar.student-blockers` rule 5) keep them out
    of `pool` on the coach's list too. The coach decides who is asked, never over the student's own
-   "do not ask me". Students still see only the
+   "do not ask me". **The daily invitation cap holds an automatic invitation from the coach's list too**
+   (the owner, 10 Dec 2026, PAD-669: "Yes: cap the automatic ones, never the coach's invitations by
+   hand"; `notifications.waiting-list-owner-rules` rule 1): a coach's-list member at the cap is postponed
+   (rule 10); a coach's invitation by hand never is. Students still see only the
    classes they are eligible for.
    **A coach's invitation by hand is the coach's list too** (the owner's decision 17, PAD-932;
    `notifications.engine-answers` rule 15): an invitation of this tier (or of none, when the coach's

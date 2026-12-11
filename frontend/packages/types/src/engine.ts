@@ -22,7 +22,9 @@ export type EngineInviteStateName =
   | "reopened"
   | "withdrawn"
   | "closed_same_hour"
-  | "class_cancelled";
+  | "class_cancelled"
+  // PAD-669 (notifications.waiting-list-owner-rules rule 2): the standing list's last credit closed it.
+  | "credits_spent";
 
 /** `msg_metadata` of a new-engine `notification_invite` message. */
 export interface EngineInviteMeta {
