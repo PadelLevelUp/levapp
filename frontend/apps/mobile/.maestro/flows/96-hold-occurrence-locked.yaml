@@ -71,8 +71,10 @@ onFlowComplete:
     id: "class-scope-single"
 - assertNotVisible:
     id: "class-scope-future"
-- tapOn:
-    id: "event-delete-cancel"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "event-delete-cancel"
 - extendedWaitUntil:
     notVisible:
       id: "event-delete-confirm"

@@ -127,8 +127,10 @@ onFlowComplete:
       visible:
         id: "settings-unsaved-discard"
     commands:
-      - tapOn:
-          id: "settings-unsaved-discard"
+      - runFlow:
+          file: ../subflows/press-dialog-action.yaml
+          env:
+            ACTION_ID: "settings-unsaved-discard"
 - extendedWaitUntil:
     visible:
       id: "screen-players"

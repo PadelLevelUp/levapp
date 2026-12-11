@@ -169,6 +169,16 @@ order-dependent. `config.yaml`'s `executionOrder.flowsOrder` pins the order.
 
 ## Known limitations & gotchas
 
+- **Dialog presses go through `subflows/press-dialog-action.yaml` (11 Dec 2026).** Twice on the SDK 58
+  app a tap on an AlertDialog button was COMPLETED but the dialog stayed and nothing was sent (flow 11's
+  `group-delete-confirm`; flow 316's `eligibility-confirm-proceed`, ~1.6 s after the dialog appeared). It was
+  not reproduced in 48 timed presses on two dialogs (0, 0.5 and 2 s after visible; the iOS fade-in is 150 ms),
+  so the app is unchanged. Flows press a dialog's Action or Cancel through the subflow (env `ACTION_ID`,
+  optional `GONE_ID`): it checks the dialog went within 3 s; if not, it logs `DIALOG-PRESS-LOST <id> <ms>`,
+  takes a screenshot `dialog-press-lost-<id>` and taps once more, and fails if the second tap does not take.
+  **A `DIALOG-PRESS-LOST` line is a finding: report it with its screenshot, do not ignore it.** Not used where
+  a flow tests the dialog layer itself: 49 and 52 (B-089 regression and rate) and 34's Cancel (PAD-323 fallback).
+
 - **iOS "Use Strong Password?" sheet (flows 44, 51, 28; 10 Dec 2026).** A field marked as a new
   password (`autoComplete="new-password"`: sign-up's two password fields, recovery's new password)
   makes iOS show its AutoFill sheet (Fill Strong Password / X) in place of the keyboard. Maestro

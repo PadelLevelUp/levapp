@@ -61,8 +61,10 @@ onFlowComplete:
       visible:
         id: "overlap-confirm"
     commands:
-      - tapOn:
-          id: "overlap-confirm"
+      - runFlow:
+          file: ../subflows/press-dialog-action.yaml
+          env:
+            ACTION_ID: "overlap-confirm"
 - extendedWaitUntil:
     notVisible:
       id: "class-new"

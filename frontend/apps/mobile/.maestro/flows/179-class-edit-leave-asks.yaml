@@ -39,8 +39,10 @@ appId: com.padellevelup.app
     visible:
       id: "class-unsaved-dialog"
     timeout: 10000
-- tapOn:
-    id: "class-unsaved-keep"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "class-unsaved-keep"
 - extendedWaitUntil:
     notVisible:
       id: "class-unsaved-dialog"
@@ -56,8 +58,10 @@ appId: com.padellevelup.app
     visible:
       id: "class-unsaved-dialog"
     timeout: 10000
-- tapOn:
-    id: "class-unsaved-discard"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "class-unsaved-discard"
 - extendedWaitUntil:
     visible:
       id: "screen-calendar"

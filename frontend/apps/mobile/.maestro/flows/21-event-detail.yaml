@@ -166,8 +166,10 @@ onFlowComplete:
 - assertNotVisible: "calendar.scope.delete"
 - assertNotVisible: "calendar.eventDetail.delete"
 - assertNotVisible: "calendar.eventDetail.deleteTitle"
-- tapOn:
-    id: "event-delete-confirm"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "event-delete-confirm"
 
 # ── Back on the calendar: the event is gone, the seeded class remains ──
 - extendedWaitUntil:

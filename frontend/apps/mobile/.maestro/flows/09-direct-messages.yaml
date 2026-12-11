@@ -111,8 +111,10 @@ onFlowComplete:
     visible:
       id: "message-delete-confirm"
     timeout: 10000
-- tapOn:
-    id: "message-delete-confirm"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "message-delete-confirm"
 - extendedWaitUntil:
     visible:
       text: "Message deleted|Deleted message"
