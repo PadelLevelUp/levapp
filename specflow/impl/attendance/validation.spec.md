@@ -400,6 +400,12 @@ No new entities. Reads and writes `Presence` (`attendance.presence`) only.
     disappears the moment a mark is set. The alert styling never paints the state buttons, and its
     hue is distinct from the selected "Justificada" (PAD-441), so "needs a decision" and "justified"
     never read alike.
+24a. **The "all answered" banner is for a class not validated yet** (the orchestrator's word of 11 Dec 2026,
+    M-19285; case of 4 Dec, class 780). With no player undecided, the validate view's banner "Todos
+    responderam — pronta a confirmar." / "Everyone answered — ready to confirm." (words unchanged) shows only while the class is not
+    validated. In an already-validated class's edit view it is not shown; rule 24's "N jogadores por
+    decidir" still shows there when a mark is cleared. One shared function in `@levelup/config`
+    (`validateBanner`) decides it for both shells.
 25. **(PAD-442) A class stays where the coach found it until the page is reloaded.** Which group a
     class sits in ("needs your input" or "ready to confirm") comes from the server's state only
     (`validationGroup(players)` in `@levelup/config`, i.e. `undecidedCount` with no local marks),
@@ -1103,6 +1109,13 @@ test: `frontend/apps/web/src/components/presences/PresenceCharts.test.tsx` › `
 - **Then** each row's state word is the shared `attendanceStateLabelKey(attendanceStateOf(row), "coach")`: "Vai" and "Presente", with " · convidado" after it for a guest, and neither row reads "Sem resposta"
 - **And** before PAD-962 iOS rendered `presences.response.<response>`, so every row of a validated class read "Sem resposta" (case of 4 Dec 2026, class 780: a student placed by an accepted invitation read "Sem resposta · convidado")
 test: `frontend/apps/mobile/src/features/presences/validate-row-state-word.test.tsx` › `[ATTENDANCE-VALIDATION-80] iOS rows show the shared state word, never the raw response`
+
+
+#### ATTENDANCE-VALIDATION-81: The "all answered" banner shows only before validation (rule 24a)
+- **Given** a class's validate view with no player undecided, once for a class not validated yet and once for an already-validated class's edit view; and the validated class with one mark cleared
+- **When** the shared `validateBanner` decides the banner and the iOS sheet and the web dialog render it
+- **Then** the class not validated shows "Todos responderam — pronta a confirmar."; the validated class shows no banner; the validated class with a cleared mark shows "1 jogador por decidir" (rule 24)
+test: `frontend/packages/config/src/presence-status.test.ts` › `[ATTENDANCE-VALIDATION-81] the ready banner is for a class not validated yet`
 
 ### Open questions
 PAD-837. Q1 to Q5 are decided (owner, 2026-11-15); the rest are open. Each open line gives the lead's
