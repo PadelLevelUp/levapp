@@ -92,6 +92,31 @@ def test_a_coach_invitation_refuses_with_a_reason_or_reopens():
         assert snap.invitation(sid).manual and timeline.counting(snap.invitation(sid), now)
 
 
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-ANSWERS-37")
+def test_a_coach_invitation_across_sides_names_the_open_side():
+    """The owner, 10 Dec 2026: "never refuse a manual invitation for side when any place is open", once the
+    coach confirmed (``across_sides``). A student it does not name keeps today's refusal."""
+    settings = EngineSettings(quiet_hours=None)
+    right = frozenset({SpotType("R", 3)})
+    store = _store(4, 3, pool=[_student("ASKED", "L"), _student("NOT", "L")])     # one open right spot
+    engine = Engine(store, settings)
+    now = T0 + timedelta(hours=1)
+    out = engine.handle("A", CoachInvites(("ASKED", "NOT"), across_sides=frozenset({"ASKED"})), now)
+    invited = _by_type(out, fx.Invited)
+    assert list(invited) == ["ASKED"]
+    assert (invited["ASKED"].tier, invited["ASKED"].manual, invited["ASKED"].offer,
+            invited["ASKED"].side_named) == (0, True, right, "R")
+    assert {e.student: e.reason for e in out if isinstance(e, fx.Refused)} == {"NOT": "no_open_spot"}
+    yes = engine.handle("A", Answer("ASKED", True), now + timedelta(minutes=5))
+    assert [(e.student, e.side) for e in yes if isinstance(e, fx.Placed)] == [("ASKED", "R")]
+
+    # A session with no open spot refuses whatever across_sides names.
+    full = _store(4, 4, pool=[_student("ASKED", "L")])
+    out = Engine(full, settings).handle("A", CoachInvites(("ASKED",), across_sides=frozenset({"ASKED"})), now)
+    assert {e.student: e.reason for e in out if isinstance(e, fx.Refused)} == {"ASKED": "no_open_spot"}
+    assert not _by_type(out, fx.Invited)
+
+
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-TIERS-23")
 def test_a_coach_invitation_skips_the_bar_and_offers_what_the_sides_fit():
     settings = EngineSettings(quiet_hours=None, eligibility=Eligibility(levels_above=1))

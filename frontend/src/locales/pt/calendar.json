@@ -416,6 +416,15 @@
       "classStarted": "Esta aula já começou; já não é possível convidar.",
       "noOpenSpot": "Esta aula não tem vagas abertas.",
       "alreadyInvited": "Já têm um convite em aberto para esta aula: {{names}}",
+      "acrossSides": {
+        "title": "Convidar para o outro lado?",
+        "body": "Estes alunos não jogam no lado da vaga aberta. Se aceitarem, ficam nesse lado só nesta aula.",
+        "line": "{{name}} joga à {{side}}; a vaga aberta é à {{open}}.",
+        "left": "esquerda",
+        "right": "direita",
+        "confirm": "Convidar na mesma",
+        "cancel": "Cancelar"
+      },
       "refusedNoOpenSpot": "Sem vaga aberta num lado em que joga: {{names}}",
       "refusedAlreadyInClass": "Já estão na aula: {{names}}",
       "refusedSameHour": "Já estão noutra aula a essa hora: {{names}}",
@@ -509,7 +518,14 @@
       "sideTitle": "Aceitar numa vaga do outro lado?",
       "sideGoneLeft": "Já não há vaga do lado esquerdo nesta aula. Se aceitares, {{name}} entra numa vaga de direita e joga à esquerda. Confirmas?",
       "sideGoneRight": "Já não há vaga do lado direito nesta aula. Se aceitares, {{name}} entra numa vaga de esquerda e joga à direita. Confirmas?",
-      "sideConfirm": "Aceitar mesmo assim"
+      "sideConfirm": "Aceitar mesmo assim",
+      "sideAskTitle": "Escolher o lado",
+      "sideAskBody": "Sem lugar livre do lado deste aluno. Em que lado o adicionas?",
+      "sideAskOver": "Sem lugar livre do lado {{side}}: adicioná-lo aí deixa a aula com mais jogadores desse lado.",
+      "sideAskLeft": "Esquerda",
+      "sideAskRight": "Direita",
+      "sideAskSideLeft": "esquerdo",
+      "sideAskSideRight": "direito"
     },
     "eligibility": {
       "title": "Elegibilidade",

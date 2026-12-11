@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import {
   blockedNames,
+  acrossSidesLine,
   blockedReasons,
   coachDisplayName,
   lightTheme,
@@ -13,7 +14,7 @@ import {
   splitBlockedByCause,
 } from "@levelup/config";
 import { notificationEngineApi, playersApi } from "@levelup/api";
-import type { EligibilityCheckEntry } from "@levelup/types";
+import type { EligibilityCheckEntry, SideAskEntry } from "@levelup/types";
 import { PortalHost } from "@rn-primitives/portal";
 import { EligibilityConfirmDialog } from "./eligibility-confirm-dialog";
 import type { CalendarEvent, CoachPlayer, StudentGroup } from "@levelup/types";
@@ -21,6 +22,16 @@ import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, Pressable, ScrollView, View } from "react-native";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -100,6 +111,13 @@ export function NotifyModal({
     proceed: () => Promise<void>;
   } | null>(null);
 
+  // notifications.manual NM5 (the owner, 10 Dec 2026): a student whose side has no open place is invited
+  // for the open side only once the coach says yes here; no sends nothing and keeps the choice.
+  const [pendingAcross, setPendingAcross] = React.useState<{
+    asked: SideAskEntry[];
+    proceed: () => Promise<void>;
+  } | null>(null);
+
   const existingSet = React.useMemo(
     () => new Set(existingPlayerIds),
     [existingPlayerIds]
@@ -176,22 +194,26 @@ export function NotifyModal({
       await runManualInviteFlow<EligibilityCheckEntry>({
         playerIds: [...selected],
         check: async (ids) =>
-          (await notificationEngineApi.checkEligibility(event.model, String(event.originalId), event.date, ids)).ineligible,
-        send: (ids) => sendTo(ids),
-        ui: { askEligibility: (failing, proceed) => setPendingInvite({ failing, proceed }) },
+          notificationEngineApi.checkEligibility(event.model, String(event.originalId), event.date, ids),
+        send: (ids, acrossSides) => sendTo(ids, acrossSides),
+        ui: {
+          askEligibility: (failing, proceed) => setPendingInvite({ failing, proceed }),
+          askAcrossSides: (asked, proceed) => setPendingAcross({ asked, proceed }),
+        },
       });
     } finally {
       setChecking(false);
     }
   };
 
-  const sendTo = async (ids: string[]) => {
+  const sendTo = async (ids: string[], acrossSides?: string[]) => {
     try {
       const { sent, blocked } = await sendNotifications.mutateAsync({
         model: event.model,
         originalId,
         date: event.date,
         playerIds: ids,
+        ...(acrossSides && acrossSides.length > 0 ? { acrossSides } : {}),
       });
       resetAndClose();
       onSent?.();
@@ -460,6 +482,39 @@ export function NotifyModal({
             if (proceed) void proceed();
           }}
         />
+        <AlertDialog open={pendingAcross !== null} onOpenChange={(next) => (!next ? setPendingAcross(null) : null)}>
+          <AlertDialogContent testID="notify-across-sides-dialog" portalHost={NOTIFY_PORTAL_HOST}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("calendar.notify.acrossSides.title")}</AlertDialogTitle>
+              <AlertDialogDescription>{t("calendar.notify.acrossSides.body")}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <View className="gap-1">
+              {(pendingAcross?.asked ?? []).map((entry) => {
+                const line = acrossSidesLine(entry, displayName(entry.playerId, null));
+                return (
+                  <Text key={entry.playerId} testID={`notify-across-sides-${entry.playerId}`} className="text-sm">
+                    {t(line.key, { name: line.name, side: t(line.sideKey), open: t(line.openSideKey) })}
+                  </Text>
+                );
+              })}
+            </View>
+            <AlertDialogFooter>
+              <AlertDialogCancel testID="notify-across-sides-cancel" onPress={() => setPendingAcross(null)}>
+                <Text>{t("calendar.notify.acrossSides.cancel")}</Text>
+              </AlertDialogCancel>
+              <AlertDialogAction
+                testID="notify-across-sides-confirm"
+                onPress={() => {
+                  const proceed = pendingAcross?.proceed;
+                  setPendingAcross(null);
+                  if (proceed) void proceed();
+                }}
+              >
+                <Text>{t("calendar.notify.acrossSides.confirm")}</Text>
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
         <PortalHost name={NOTIFY_PORTAL_HOST} />
       </DialogContent>
     </Dialog>

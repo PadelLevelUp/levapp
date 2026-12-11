@@ -122,7 +122,7 @@ export async function checkEligibility(
     date: date ?? null,
     playerIds,
   });
-  return { ineligible: res.data?.ineligible ?? [] };
+  return { ineligible: res.data?.ineligible ?? [], sideAsk: res.data?.sideAsk ?? [] };
 }
 
 export async function toggleLessonNotifications(
@@ -185,9 +185,14 @@ export async function sendManualNotifications(
   model: string,
   originalId: string,
   date: string,
-  playerIds: string[]
+  playerIds: string[],
+  /** notifications.manual NM5: the students the coach confirmed across sides; omitted when none. */
+  acrossSides?: string[]
 ): Promise<{ sent: number; blocked: BlockedStudent[] }> {
-  const res = await getApi().post("/app/notify/manual", { model, originalId, date, playerIds });
+  const body = acrossSides && acrossSides.length > 0
+    ? { model, originalId, date, playerIds, acrossSides }
+    : { model, originalId, date, playerIds };
+  const res = await getApi().post("/app/notify/manual", body);
   return { blocked: [], ...res.data };
 }
 

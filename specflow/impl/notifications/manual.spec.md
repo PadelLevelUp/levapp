@@ -1,6 +1,6 @@
 ---
 id: notifications.manual
-status: implemented
+status: implementing
 depends_on: [notifications.config, classes.instances]
 serves: [P-NOTIFICATIONS-2]
 governed_by: []
@@ -29,7 +29,8 @@ class; with NM1 they are back (NM2).
   - **A class with no open spot (a).** When the session has no open spot type, the route answers **409**
     `{"error": "NO_OPEN_SPOT", "code": "NO_OPEN_SPOT"}` and sends nothing, after rule 7's and rule 10's
     checks. A student whose playable sides
-    fit no open spot type is in `blocked` with `cause: "no_open_spot"`.
+    fit no open spot type is in `blocked` with `cause: "no_open_spot"`, unless the send names them in
+    `acrossSides` (NM5).
   - **Already there.** A student already in the session is in `blocked` with `cause: "already_in_class"`.
     A student placed in another session at the same hour (`notifications.engine-tiers` rule 3) is in
     `blocked` with `cause: "same_hour"`.
@@ -37,7 +38,8 @@ class; with NM1 they are back (NM2).
     manual. It skips the eligibility bar and the coach's own gates, as the coach's list does (b;
     `notifications.engine-tiers` rule 4). Its offer is every open spot type the student's playable sides
     allow (b). It is sent at once, whatever the quiet hours, the invitation window or the class's
-    automatic toggle (d; today's rule 3b, PAD-732). It counts (`notifications.engine-planning` rule 3)
+    automatic toggle (d; today's rule 3b, PAD-732). For a student in `acrossSides` (NM5) whose sides fit
+    no open spot type, the offer is every open spot type and the message names the open side. It counts (`notifications.engine-planning` rule 3)
     and counts toward M, and it may take the session above M (e). Its counting-until instant is the T
     that `notifications.engine-timeline` rule 4 fixes for an invitation of the coach's-list tier (f). The
     student gets the engine's invitation message, which names a side only per
@@ -50,6 +52,31 @@ class; with NM1 they are back (NM2).
     the ordinary invitation message (`notifications.engine-answers` rule 15). Nothing is ever a second row.
   - **The class detail** lists it with `tierSource` null ("convite manual", `calendar.event-detail` ND1),
     because the row is `manual`, whatever its tier.
+- **NM5. A manual invitation across sides, once the coach confirms** (the owner, 10 Dec 2026: "Yes: never refuse a manual invitation for side when any place is open", and "But we should ask if the coach is sure." It amends
+  decision 17 and NM1 for this case; PAD-965.) When the session has an open place, a student whose sides
+  (their side with this coach; `both` is both) fit no open spot type is not refused for side if the coach
+  confirms them.
+  - **The send.** `POST /api/app/notify/manual` takes an optional `acrossSides: [playerId]`, the students the
+    coach confirmed across sides; the route passes them to the engine (`CoachInvites.across_sides`,
+    `notifications.engine-answers` rule 15). Such a student gets the invitation of NM1 with the open spot
+    type as offer; the message names the open side (`notifications.engine-planning` rule 9) and a Yes
+    places them on it for this session only. **Their side with this coach does not change.** A student
+    across sides whom the send does not name is refused `no_open_spot` as today; an id in `acrossSides`
+    for a student whose sides fit an open spot is an ordinary invitation. A full class is NM1's 409
+    `NO_OPEN_SPOT`, whatever `acrossSides` says.
+  - **The confirmation, in the Notificar picker** (web `ManualNotificationModal`, iOS `notify-modal`). Before
+    the send, the picker's eligibility check (`POST /api/app/notify/eligibility_check`) answers `sideAsk`
+    (`classes.instance-enrollment` rule 16): the students whose sides miss every open side, with the open
+    sides. When it names any of the chosen students, one confirmation names each of them, their side and
+    the open side ("plays left; the open place is on the right"), in pt and en. Its yes sends with those
+    students in `acrossSides`; its no sends nothing and leaves the picker open with the choice as it was.
+    The confirmation comes after the eligibility confirmation when both apply.
+  - **The dashboard alert's "convidar na mesma"** (`dashboard.blocks`, agent 1's #1130): the alert's text
+    names the student and the side, and that ONE tap is the confirmation (the owner's words: one tap). It
+    sends `acrossSides` naming that student directly, through the same API function, with no second
+    dialog. Its criterion lives in `dashboard.blocks`.
+  - **Old App Store builds** send no `acrossSides`, so they keep today's refusal and its NM4 line; no
+    build ever invites across sides without the coach's yes.
 - **NM3. An old invitation's Yes on a new-engine class tells the engine.** A Yes on an old-engine
   invitation (a `NotificationEvent`, manual or automatic, sent before the class moved to the new engine)
   that places the student in a new-engine session calls `coach_added` (`services/engine_entry.py`;
@@ -289,6 +316,31 @@ test: `frontend/apps/mobile/src/features/calendar/notify-modal.refusals.test.tsx
 - **And** before, each cause was its own sonner toast, and only the front one could be read: sonner's stack hides the rest, hides any past three, and times them all out together (real browser, 10 Dec). iOS shows each cause as its own toast through its queueing host (`client.pull-to-refresh` rule 7)
 test: `frontend/apps/web/src/components/calendar/ManualNotificationModal.oneReport.test.tsx` › `[NOTIFICATIONS-MANUAL-22] web shows every line of a four-cause send and the sent count in one toast`
 
+#### NOTIFICATIONS-MANUAL-23: A manual send invites across sides only the students it names in acrossSides (NM5)
+- **Given** a new-engine class whose only open place is on the right, and two left-only students on the coach's roster
+- **When** the coach sends a manual invitation for both with `acrossSides` naming the first
+- **Then** the answer is `sent: 1` and `blocked` holds the second with `cause: "no_open_spot"`; the first holds one manual engine invitation whose offer is the right spot type and whose side named is right, and their side with this coach is still left
+- **And** the same send on a class with no open place answers 409 `NO_OPEN_SPOT` and creates nothing
+test: `backend/padel_app/tests/test_manual_invite_across_sides.py` › `test_a_manual_send_invites_across_sides_only_whom_it_names`
+
+#### NOTIFICATIONS-MANUAL-24: Web: the Notificar picker asks before inviting across sides, and only a yes sends them (NM5)
+- **Given** the web Notificar picker on a class whose check answers `sideAsk` for one chosen student (plays left, open right)
+- **When** the coach sends
+- **Then** a confirmation names the student, their side and the open side; its yes sends with that student in `acrossSides`; its no sends nothing and the picker stays open with the same choice
+test: `frontend/apps/web/src/components/calendar/ManualNotificationModal.acrossSides.test.tsx` › `[NOTIFICATIONS-MANUAL-24] web asks before inviting across sides and sends only on yes`
+
+#### NOTIFICATIONS-MANUAL-25: iOS: the Notificar picker asks before inviting across sides, and only a yes sends them (NM5)
+- **Given** the iOS notify modal on a class whose check answers `sideAsk` for one chosen student (plays left, open right)
+- **When** the coach sends
+- **Then** a confirmation names the student, their side and the open side; its yes sends with that student in `acrossSides`; its no sends nothing and the modal stays open with the same choice
+test: `frontend/apps/mobile/src/features/calendar/notify-modal-across-sides.test.tsx` › `[NOTIFICATIONS-MANUAL-25] iOS asks before inviting across sides and sends only on yes`
+
+#### NOTIFICATIONS-MANUAL-26: The confirmation's lines come from one shared function, in pt and en (NM5)
+- **Given** a `sideAsk` entry and the student's name
+- **When** either client builds the confirmation
+- **Then** one `packages/config` function gives the line's key and values (the student, their side, the open side), and both locale files hold the key
+test: `frontend/packages/config/src/manual-across-sides.test.ts` › `[NOTIFICATIONS-MANUAL-26] the across-sides line names the student, their side and the open side`
+
 ### Not this spec
 - Web's picker order (PAD-838, lead's decision 2026-11-13). `ManualNotificationModal.tsx` keeps the search after the
   groups: on a desktop browser no keyboard covers the list, and mobile Safari is unverified. Whether web takes iOS's order
@@ -299,6 +351,7 @@ test: `frontend/apps/web/src/components/calendar/ManualNotificationModal.oneRepo
 2. (PAD-932) NM1, NM2 as amended, NM3: rule 9 on both engines, MANUAL-9 to 15, with `notifications.engine-answers` ANSWERS-30, 31, `notifications.engine-tiers` TIERS-23 and `dashboard.blocks` DASHBOARD-BLOCKS-59 to 61 — `services/engine_entry.py` (`coach_invites`), `invitation_engine/`, `services/engine_store.py`, the route, web `ClassDetailSheet` and the dashboard, iOS class screen and dashboard.
 3. (PAD-966) NM4, MANUAL-17 to 19 — `packages/config` `notify-blocked.ts`, pt and en `calendar.json`, web `ManualNotificationModal` and `ClassDetailSheet`, iOS `notify-modal` and `send-reminders-report`; the backend coverage test.
 4. (build-41 simulator pass, 10 Dec) MANUAL-20, 21 — pt and en `calendar.json`, web `ManualNotificationModal`, iOS `notify-modal`: before, both said only the generic failure on a full new-engine class, and on iOS every answer's toast sat under the keyboard.
+5. (PAD-965, the owner 10 Dec) NM5, MANUAL-23 to 26, with `notifications.engine-answers` ANSWERS-37 — `invitation_engine/` (`CoachInvites.across_sides`, `planner.coach_invites`), `services/engine_entry.py` (`coach_invites`), the route; `packages/config` and `packages/api`, pt and en `calendar.json`, web `ManualNotificationModal`, iOS `notify-modal`.
 
 ### Open questions
 - **(PAD-966) "Invite anyway" over a real block?** The ticket asks the coach to be able to invite a student
