@@ -1646,6 +1646,15 @@ export interface EligibilityCheckEntry {
 export interface EligibilityCheckResult {
   /** Only the students who FAIL — empty means no confirmation is needed. */
   ineligible: EligibilityCheckEntry[];
+  /** classes.instance-enrollment rule 16 (PAD-965): students whose side has no open place. */
+  sideAsk: SideAskEntry[];
+}
+
+/** One student whose side has no open place in a session (rule 16). */
+export interface SideAskEntry {
+  playerId: number;
+  playerSides: Array<"left" | "right">;
+  openSides: Array<"left" | "right">;
 }
 
 /**

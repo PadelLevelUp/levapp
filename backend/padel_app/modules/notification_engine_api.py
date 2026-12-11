@@ -184,10 +184,14 @@ def eligibility_check():
     player_ids = data.get("playerIds") or []
     if not isinstance(player_ids, list):
         abort(400, "playerIds must be a list")
+    from padel_app.services.engine_entry import side_ask
+
     return jsonify({
         "ineligible": eligibility_failures_for_players(
             instance, coach.id, player_ids
-        )
+        ),
+        # classes.instance-enrollment rule 16 (PAD-965): the students whose side has no open place.
+        "sideAsk": side_ask(instance, coach.id, player_ids),
     })
 
 

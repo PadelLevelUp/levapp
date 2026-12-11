@@ -120,7 +120,7 @@ import * as notificationEngineApi from "@levelup/api/src/resources/notificationE
 import { messagesApi, presencesApi } from "@levelup/api";
 import type { CancelReason } from "@levelup/api/src/resources/classes";
 import * as classJoinRequestsApi from "@levelup/api/src/resources/classJoinRequests";
-import type { ClassJoinRequest, EligibilityCheckEntry, PlayerSide } from "@levelup/types";
+import type { ClassJoinRequest, EligibilityCheckEntry, PlayerSide, SideAskEntry } from "@levelup/types";
 import { ClassCancellationsSection } from "@/features/calendar/class-cancellations-section";
 import { ClassDeleteDialog } from "@/features/calendar/class-delete-dialog";
 import { ClassEligibilityBlock } from "@/features/calendar/class-eligibility-block";
@@ -510,6 +510,8 @@ export default function ClassDetailScreen() {
   // PAD-150 (eligibility.enforcement rules 6, 7, 7d): a manual add that fails
   // the bar asks first, naming why. The edit is parked until answered.
   const [ineligible, setIneligible] = React.useState<EligibilityCheckEntry[]>([]);
+  // PAD-965 (classes.instance-enrollment rule 16): students whose side has no open place.
+  const [sideAsk, setSideAsk] = React.useState<Array<SideAskEntry & { name: string }>>([]);
   // PAD-131 (classes.join-requests): a student's ask / the coach's decision.
   const [joinBusy, setJoinBusy] = React.useState(false);
   // PAD-664: the student joined this full class's waiting list from this screen.
@@ -862,15 +864,22 @@ export default function ClassDetailScreen() {
       eligibility: (added) =>
         notificationEngineApi.checkEligibility(event.model, String(event.originalId), event.date, added),
       finalize: (changes) => finalizeEdit(changes, scope),
+      scope,
       ui: {
         nothingToSave: () => {
           setEditScopeOpen(false);
           setIsEditing(false);
           setDraft(null);
         },
-        askEligibility: (failing, changes) => {
+        askEligibility: (failing, changes, asked) => {
           setEditScopeOpen(false);
           setIneligible(failing);
+          setSideAsk(
+            (asked as SideAskEntry[]).map((a) => ({
+              ...a,
+              name: displayName(String(a.playerId), (coachPlayers ?? []).find((p) => String(p.playerId) === String(a.playerId))?.name ?? ""),
+            }))
+          );
           setPendingEdit({ changes, scope });
         },
       },
@@ -2485,15 +2494,23 @@ export default function ClassDetailScreen() {
       <EligibilityConfirmDialog
         open={pendingEdit !== null}
         ineligible={ineligible}
+        sideAsk={sideAsk}
         onCancel={() => {
           setPendingEdit(null);
           setIneligible([]);
+          setSideAsk([]);
         }}
-        onConfirm={() => {
+        onConfirm={(addPlayerSides) => {
           const parked = pendingEdit;
           setPendingEdit(null);
           setIneligible([]);
-          if (parked) void finalizeEdit(parked.changes, parked.scope);
+          setSideAsk([]);
+          if (parked) {
+            void finalizeEdit(
+              Object.keys(addPlayerSides).length > 0 ? { ...parked.changes, addPlayerSides } : parked.changes,
+              parked.scope
+            );
+          }
         }}
       />
       {/* PAD-131 rule 7: accepting a request is a manual add — same warning. */}

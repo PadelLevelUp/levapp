@@ -469,12 +469,21 @@ test.describe("PAD-236: chat-born asks reach the student's queue", () => {
         await expect(strip, `${width}px: the card has an answer strip`).toBeVisible({ timeout: 10_000 });
         const yes = strip.getByTestId("dashboard-confirm-yes");
         const no = strip.getByTestId("dashboard-confirm-no");
-        const [cardBox, stripBox, yesBox, noBox] = await Promise.all([
-          card.boundingBox(),
-          strip.boundingBox(),
-          yes.boundingBox(),
-          no.boundingBox(),
-        ]);
+        // The dashboard re-renders after a width change and the card can remount, so a box read at once
+        // may be null (2 red of 5 runs). Measure only once all four boxes exist and two reads agree.
+        const measure = () => Promise.all([card, strip, yes, no].map((l) => l.boundingBox()));
+        let boxes: Awaited<ReturnType<typeof measure>> = [null, null, null, null];
+        await expect
+          .poll(
+            async () => {
+              const first = await measure();
+              boxes = await measure();
+              return first.every(Boolean) && JSON.stringify(first) === JSON.stringify(boxes);
+            },
+            { message: `${width}px: the card's layout settles`, timeout: 10_000 },
+          )
+          .toBe(true);
+        const [cardBox, stripBox, yesBox, noBox] = boxes;
         expect(yesBox!.height, `${width}px: Yes is at least 44px high`).toBeGreaterThanOrEqual(44);
         expect(noBox!.height, `${width}px: No is at least 44px high`).toBeGreaterThanOrEqual(44);
         expect(Math.abs(yesBox!.width - noBox!.width), `${width}px: equal share`).toBeLessThanOrEqual(1);

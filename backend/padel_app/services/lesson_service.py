@@ -784,6 +784,12 @@ def edit_lesson_instance_helper(data, lesson_instance=None, *, series=False):
     # removal also retires the player's pending reminder bubble.
     for player_id in data.get("add_player_ids", []):
         enrol(player_id, lesson_instance, "roster" if series else "coach")
+    # Rule 16 (PAD-965): the coach's side from the add dialog is the student's side for this session
+    # (rule 13, PAD-551), written before the engine hears the add, so it reaches it firm (engine-store rule 9).
+    for player_id, side in ({} if series else data.get("add_player_sides") or {}).items():
+        added = Presence.query.filter_by(lesson_instance_id=lesson_instance.id, player_id=int(player_id)).first()
+        if added is not None:
+            added.side = side
     if data.get("add_player_ids"):
         from padel_app.services.engine_entry import coach_added
 
@@ -1906,6 +1912,16 @@ def _edit_class_service(data):
     both = set(added) & set(removed)
     payload["add_player_ids"] = [pid for pid in added if pid not in both]
     payload["remove_player_ids"] = [pid for pid in removed if pid not in both]
+    # classes.instance-enrollment rule 16 (PAD-965): the side the coach chose in the add dialog, per added
+    # student; only `left`/`right`, only for a student this edit adds. Used by a single-occurrence add.
+    payload["add_player_sides"] = {}
+    for key, side in (updates.get("addPlayerSides") or {}).items():
+        try:
+            pid = int(key)
+        except (TypeError, ValueError):
+            continue
+        if side in ("left", "right") and pid in payload["add_player_ids"]:
+            payload["add_player_sides"][pid] = side
     model = event.get("model")
     original_id = event.get("originalId")
 

@@ -71,7 +71,7 @@ export async function checkEligibility(
     date: date ?? null,
     playerIds,
   });
-  return { ineligible: res.data?.ineligible ?? [] };
+  return { ineligible: res.data?.ineligible ?? [], sideAsk: res.data?.sideAsk ?? [] };
 }
 
 /**

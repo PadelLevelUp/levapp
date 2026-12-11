@@ -243,6 +243,25 @@ three separate fields on it. Decision record:
     On the later, not yet materialised dates: "Yes, as today". A validated presence the series pass keeps
     (PAD-515) is untouched. (From 9 to 10 Dec 2026 staging sent `CoachExcludes` here, PR #1126, after the
     invitations of 4 and 6 Dec were read as a defect; the owner's answer reverses it.)
+16. **A coach's add asks the side when the student's side has no open place (PAD-965, the 8 Dec class
+    781 case: a right-side student added to a class whose only open place was on the left ended it 9 left,
+    7 right).** Before a coach's add to one occurrence that is a new-engine session (an `engine_sessions`
+    row; the class edit with scope `single`, or the player's "add to classes"), the client's
+    `POST /api/app/notify/eligibility_check` (`eligibility.enforcement` rules 6, 7) also answers `sideAsk`:
+    one entry `{playerId, playerSides, openSides}` per asked student whose sides (their side with this
+    coach: `left`, `right`, or both for `both`) contain no side of the session's open sides
+    (`engine_entry.open_sides`: `notifications.engine-spots` rules 6, 7) while `openSides` is not empty.
+    `sideAsk` is `[]` for any other occurrence (not yet a session, old engine, no open place at all), and
+    for a student who plays an open side. The confirm dialog (the eligibility one, on web and iOS) then
+    opens even when nobody fails the bar: per asked student, a choice of left or right, preselected on the
+    open side (the first, left before right, when both are), with the line "Sem lugar livre do lado
+    {side}: adicioná-lo aí deixa a aula com mais jogadores desse lado." / "No open place on the {side}:
+    adding them there puts the class over on that side." under any choice outside `openSides`. Confirm
+    saves with `updates.addPlayerSides: {playerId: side}` for the asked students; the save writes that
+    side as the presence's side for the session (rule 13, PAD-551) before the engine hears the add, so the
+    add reaches the engine with it, firm (`notifications.engine-store` rule 9). A series add, an old-engine
+    class and a client that sends no `addPlayerSides` behave as before (the warning never blocks: rule 6's
+    "warns, never blocks"); a side other than `left` or `right` is ignored.
 
 ### Acceptance Criteria
 
@@ -524,6 +543,29 @@ test: `frontend/packages/config/src/participant-groups.test.ts` › `[CLASSES-IN
 - **And** a one-date removal (`scope: "single"`) of the same regular still excludes them from that date (rule 15, CLASSES-INSTANCE-ENROLLMENT-35)
 test: `backend/padel_app/tests/test_class_edit_series_removal_excludes.py` › `test_a_series_removal_leaves_the_student_invitable_as_a_fill`
 test: `backend/padel_app/tests/test_class_edit_series_removal_excludes.py` › `test_a_one_date_removal_still_excludes_the_student`
+
+#### CLASSES-INSTANCE-ENROLLMENT-44: The add check names the students whose side is full, and the chosen side reaches the engine firm (rule 16)
+- **Given** a new-engine session of 10 with 4 left and 5 right going (one open place, on the left), a right-side student R, a left-side student L and a student B who plays both sides
+- **When** the coach's client asks `eligibility_check` for R, L and B
+- **Then** `sideAsk` is exactly `[{playerId: R, playerSides: ["right"], openSides: ["left"]}]`
+- **When** the coach adds R with `addPlayerSides: {R: "left"}`
+- **Then** R's presence has `side` left, the engine places R left, firm, and the session has no open place
+- **And** for an occurrence that is not yet a session, or an old-engine class, `sideAsk` is `[]`; an add with no `addPlayerSides` places R as before
+test: `backend/padel_app/tests/test_direct_add_asks_side.py` › `test_the_add_check_asks_the_side_and_the_chosen_side_is_firm` (+1 more)
+
+#### CLASSES-INSTANCE-ENROLLMENT-45: Web: the add dialog asks the side, preselected on the open one (rule 16)
+- **Given** an add whose check answers `sideAsk` for one student and no ineligible student
+- **When** the coach saves the class edit, or "add to classes" from the player's profile
+- **Then** the confirm dialog opens with that student's side choice preselected on the open side, and Confirm sends `addPlayerSides` with it
+- **And** choosing the other side shows the "over on that side" line, and Confirm sends that side
+test: `frontend/apps/web/src/components/calendar/EligibilityConfirmDialog.test.tsx` › `[CLASSES-INSTANCE-ENROLLMENT-45] asks the side, preselected on the open one`
+
+#### CLASSES-INSTANCE-ENROLLMENT-46: iOS: the add dialog asks the side, preselected on the open one (rule 16)
+- **Given** an add whose check answers `sideAsk` for one student and no ineligible student
+- **When** the coach saves the class edit, or "add to classes" from the player's profile
+- **Then** the confirm sheet opens with that student's side choice preselected on the open side, and Confirm sends `addPlayerSides` with it
+- **And** choosing the other side shows the "over on that side" line
+test: `frontend/apps/mobile/src/features/calendar/eligibility-confirm-dialog.test.tsx` › `[CLASSES-INSTANCE-ENROLLMENT-46] asks the side, preselected on the open one`
 
 ### Today (rule 15a)
 - `edit_lesson_instance_helper(..., series=True)` (`backend/padel_app/services/lesson_service.py`, the

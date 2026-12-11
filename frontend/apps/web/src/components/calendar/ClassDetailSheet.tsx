@@ -142,7 +142,7 @@ import { LevelLabel } from "@/components/LevelLabel";
 import { OverlapConfirmDialog } from "./OverlapConfirmDialog";
 import { EligibilityConfirmDialog } from "./EligibilityConfirmDialog";
 import { checkEligibility } from "@/api/notificationEngine";
-import type { ClassJoinRequest, EligibilityCheckEntry, PlayerSide } from "@levelup/types";
+import type { ClassJoinRequest, EligibilityCheckEntry, PlayerSide, SideAskEntry } from "@levelup/types";
 import { ClassEligibilityBlock } from "./ClassEligibilityBlock";
 
 // PAD-246: one shared palette for every picker — calendar.mobile-views rule 6.
@@ -242,6 +242,8 @@ export function ClassDetailSheet({
   // PAD-150: a manual add that fails the bar asks first (rule 7d). The pending
   // edit is parked here until the coach confirms or cancels.
   const [ineligible, setIneligible] = useState<EligibilityCheckEntry[]>([]);
+  // PAD-965 (classes.instance-enrollment rule 16): students whose side has no open place.
+  const [sideAsk, setSideAsk] = useState<Array<SideAskEntry & { name: string }>>([]);
   // PAD-131 (classes.join-requests): a student's ask / the coach's decision.
   const [joinBusy, setJoinBusy] = useState(false);
   // PAD-664: the class (by event id) whose waiting list the student just joined.
@@ -996,15 +998,23 @@ export function ClassDetailSheet({
     // coach's.
     if (addPlayers.length > 0) {
       try {
-        const { ineligible: failing } = await checkEligibility(
+        const { ineligible: failing, sideAsk: asked } = await checkEligibility(
           event.model,
           String(event.originalId),
           event.date,
           addPlayers
         );
-        if (failing.length > 0) {
+        // Rule 16: the side is asked for one occurrence only; a series add ignores it.
+        const asks = scope === "single"
+          ? (asked ?? []).map((a) => {
+              const cp = players.find((p) => String(p.playerId) === String(a.playerId));
+              return { ...a, name: displayName(String(a.playerId), cp?.name ?? "") };
+            })
+          : [];
+        if (failing.length > 0 || asks.length > 0) {
           setEditScopeDialogOpen(false);
           setIneligible(failing);
+          setSideAsk(asks);
           setPendingEdit({ changes: changes as Record<string, unknown>, scope });
           return;
         }
@@ -2625,16 +2635,24 @@ export function ClassDetailSheet({
       <EligibilityConfirmDialog
         open={pendingEdit !== null}
         ineligible={ineligible}
+        sideAsk={sideAsk}
         onCancel={() => {
           // Back to the edit, draft intact — nothing was saved.
           setPendingEdit(null);
           setIneligible([]);
+          setSideAsk([]);
         }}
-        onConfirm={() => {
+        onConfirm={(addPlayerSides) => {
           const parked = pendingEdit;
           setPendingEdit(null);
           setIneligible([]);
-          if (parked) finalizeEdit(parked.changes, parked.scope);
+          setSideAsk([]);
+          if (parked) {
+            finalizeEdit(
+              Object.keys(addPlayerSides).length > 0 ? { ...parked.changes, addPlayerSides } : parked.changes,
+              parked.scope
+            );
+          }
         }}
       />
 
