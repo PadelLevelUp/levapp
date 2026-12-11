@@ -69,8 +69,10 @@ appId: com.padellevelup.app
 # waiting for the opening animation, the same tap sent it (409, then 200).
 - waitForAnimationToEnd:
     timeout: 5000
-- tapOn:
-    id: "eligibility-confirm-proceed"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "eligibility-confirm-proceed"
 - extendedWaitUntil:
     notVisible:
       id: "eligibility-confirm"

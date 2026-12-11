@@ -1,0 +1,40 @@
+# Press one button of an AlertDialog (`AlertDialogAction` / `AlertDialogCancel`) and check the press took.
+#
+# Env:
+#   ACTION_ID  (required) the button's testID.
+#   GONE_ID    (optional) the id whose disappearance proves the press; default ACTION_ID (every
+#              @rn-primitives Action and Cancel closes its dialog before it runs the handler).
+#
+# Why: twice on the SDK 58 app (11 Dec 2026) a dialog's confirm was tapped, Maestro said COMPLETED, and the dialog
+# stayed with no request sent (flow 11's group-delete-confirm; flow 316's eligibility-confirm-proceed ~1.6 s after
+# the dialog appeared). It was NOT reproduced in 48 timed presses at 0, 0.5 and 2 s on two dialogs (the iOS fade-in
+# is 150 ms), so there is no app change and no blind wait. Instead every press is checked:
+#   - wait up to 3 s for the dialog to go;
+#   - still up: a log line `DIALOG-PRESS-LOST <id> <ms since the tap>` (Maestro's log; with --debug-output, in
+#     <dir>/.maestro/tests/<run>/maestro.log), a screenshot `dialog-press-lost-<id>`, then ONE more tap;
+#   - still up after the second tap: the flow fails here, naming the id.
+# A DIALOG-PRESS-LOST line is a finding to report (README, Known limitations), not noise to ignore.
+# Maestro has no command that dumps the view hierarchy from inside a flow; the screenshot stands in for it (a
+# failing step's --debug-output carries the hierarchy).
+# Shape: a `retry` with a JS flag, not `runFlow when: visible` (that check waits out Maestro's lookup timeout,
+# ~6.5 s per press on Android, when the dialog is already gone: #1204's first run).
+appId: com.padellevelup.app
+---
+- evalScript: "${output.dpGone = (typeof GONE_ID === 'undefined' || !GONE_ID) ? ACTION_ID : GONE_ID; output.dpT0 = Date.now(); output.dpTry = 0}"
+- retry:
+    maxRetries: 1
+    commands:
+      - runFlow:
+          when:
+            true: "${output.dpTry > 0}"
+          commands:
+            - evalScript: "${console.log('DIALOG-PRESS-LOST ' + ACTION_ID + ' ' + (Date.now() - output.dpT0))}"
+            - takeScreenshot: "dialog-press-lost-${ACTION_ID}"
+      - evalScript: "${output.dpTry = output.dpTry + 1}"
+      - tapOn:
+          id: "${ACTION_ID}"
+      - extendedWaitUntil:
+          notVisible:
+            id: "${output.dpGone}"
+          timeout: 3000
+          label: "DIALOG-PRESS-LOST check: ${ACTION_ID} gone within 3 s of the tap (a second failure fails the flow)"

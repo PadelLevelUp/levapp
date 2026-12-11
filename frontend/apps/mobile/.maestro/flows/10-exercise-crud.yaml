@@ -69,8 +69,10 @@ appId: com.padellevelup.app
     visible:
       id: "exercise-delete-confirm"
     timeout: 10000
-- tapOn:
-    id: "exercise-delete-confirm"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "exercise-delete-confirm"
 - extendedWaitUntil:
     visible:
       id: "exercise-add"

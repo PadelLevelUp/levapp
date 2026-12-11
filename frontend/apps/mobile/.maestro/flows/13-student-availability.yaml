@@ -177,8 +177,10 @@ appId: com.padellevelup.app
     visible:
       id: "blocker-delete-confirm"
     timeout: 10000
-- tapOn:
-    id: "blocker-delete-confirm"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "blocker-delete-confirm"
 - extendedWaitUntil:
     visible:
       id: "availability-blockers-empty"

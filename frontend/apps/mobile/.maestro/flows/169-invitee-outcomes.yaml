@@ -51,8 +51,10 @@ onFlowComplete:
     direction: DOWN
 - tapOn:
     id: "invitee-delete-${output.pid}"
-- tapOn:
-    id: "invitee-delete-cancel"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "invitee-delete-cancel"
 - assertVisible:
     id: "invitee-outcome-${output.pid}-pending"
 - tapOn:
