@@ -148,6 +148,7 @@
       "markUnjustified": "Mark {{name}}'s absence unjustified"
     },
     "detail": {
+      "loadFailed": "Could not load this class.",
       "typePrivate": "Private",
       "typeAcademy": "Academy",
       "date": "Date",

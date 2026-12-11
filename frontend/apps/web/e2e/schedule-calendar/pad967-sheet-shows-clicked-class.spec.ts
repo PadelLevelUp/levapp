@@ -19,6 +19,8 @@ import { openCalendar } from "../helpers/navigation";
 
 const NAME_A = "PAD-967 class A";
 const NAME_B = "PAD-967 class B";
+/** The sheet's detail read (POST /api/app/class_instance?model=…&id=…&date=…), not its sub-paths. */
+const DETAIL = /\/api\/app\/class_instance\?/;
 
 async function coachAuth(request: APIRequestContext) {
   const res = await request.post(`${API_ROOT}/auth/login`, { data: { username: COACH_USERNAME, password: COACH_PASSWORD } });
@@ -44,8 +46,10 @@ async function closeSheet(page: Page, how: Close) {
   else if (how === "escape") await page.keyboard.press("Escape");
   else {
     // The sheet adds no history entry: back leaves the calendar. The coach comes back to it.
-    await page.goBack();
-    await openCalendar(page);
+    // WebKit never fires "load" for a same-document history step, so wait only for the commit.
+    await page.goBack({ waitUntil: "commit" });
+    await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+    await page.waitForURL("**/calendar", { waitUntil: "commit" });
   }
   await expect(sheet).toHaveCount(0);
 }
@@ -58,6 +62,10 @@ async function openClass(page: Page, name: string) {
 }
 
 test.describe("PAD-967: the detail sheet shows the class that was clicked", () => {
+  // WebKit sends the app's requests through its service worker (web push), where page.route never sees
+  // them; blocked here so the slowed and failed loads reach the sheet on both engines.
+  test.use({ serviceWorkers: "block" });
+
   // 10 days out: clear of today's week and of the seeded Monday's (PAD-525 uses 9).
   const day = new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString().slice(0, 10);
   const dayOfMonth = String(Number(day.slice(8, 10)));
@@ -107,7 +115,7 @@ test.describe("PAD-967: the detail sheet shows the class that was clicked", () =
     await closeSheet(page, "x");
 
     // B's detail answers slowly, as on a slow connection.
-    await page.route("**/api/app/class_instance?**", async (route) => {
+    await page.route(DETAIL, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 2_000));
       await route.continue();
     });
@@ -121,5 +129,33 @@ test.describe("PAD-967: the detail sheet shows the class that was clicked", () =
     }
     expect([...seen], "titles shown while B loads").not.toContain(NAME_A);
     await expect(page.getByTestId("class-detail-title")).toHaveText(NAME_B, { timeout: 10_000 });
+  });
+
+  test("[CALENDAR-EVENT-DETAIL-57] a failed load shows the failure with retry, never the previous class", async ({ page }) => {
+    test.setTimeout(120_000);
+    await loginAsCoach(page);
+    await openCalendar(page);
+    expect(await findClassOnCalendar(page, NAME_A)).toBe(true);
+
+    const a = await openClass(page, NAME_A);
+    await expect(a.getByTestId("class-detail-title")).toHaveText(NAME_A);
+    await closeSheet(page, "outside");
+
+    let failed = 0;
+    await page.route(DETAIL, (route) => {
+      failed += 1;
+      return route.fulfill({ status: 500, contentType: "application/json", body: "{}" });
+    });
+    await page.getByText(NAME_B, { exact: true }).first().click();
+    const sheet = page.getByRole("dialog");
+    await expect.poll(() => failed, { message: "B's detail request was answered 500" }).toBeGreaterThan(0);
+    await expect(sheet.getByTestId("class-detail-load-failed")).toBeVisible();
+    await expect(sheet.getByTestId("class-detail-title")).toHaveCount(0);
+    await expect(sheet.getByTestId("class-edit")).toHaveCount(0);
+
+    await page.unroute(DETAIL);
+    await sheet.getByTestId("class-detail-load-retry").click();
+    await expect(sheet.getByTestId("class-detail-title")).toHaveText(NAME_B);
+    await expect(sheet.getByTestId("class-detail-time")).toContainText("11:00");
   });
 });
