@@ -30,6 +30,8 @@ vi.mock("expo-notifications", () => ({
 
 import {
   ANSWER_YES_NO,
+  CATEGORY_TIMEOUT_MS,
+  answerCategoryAttempted,
   pushActionsCapabilities,
   registerAnswerCategory,
   resetPushCategoriesForTest,
@@ -119,5 +121,47 @@ describe("the answer category", () => {
     await flush();
     expect(lastResponse).not.toHaveBeenCalled();
     expect(addListener).not.toHaveBeenCalled();
+  });
+
+  it("[NOTIFICATIONS-PUSH-ACTIONS-9] a registration that never settles does not hold back taps or the token", async () => {
+    vi.useFakeTimers();
+    try {
+      setCategory.mockImplementationOnce(() => new Promise(() => {}));
+      const launching = { actionIdentifier: "expo.modules.notifications.actions.DEFAULT" };
+      lastResponse.mockImplementationOnce(() => {
+        calls.push("getLastNotificationResponse");
+        return launching;
+      });
+      const handle = vi.fn();
+      startPushResponses(handle, tFor("pt"));
+      const attempted = vi.fn();
+      void answerCategoryAttempted().then(attempted);
+      await vi.advanceTimersByTimeAsync(CATEGORY_TIMEOUT_MS - 1);
+      expect(handle).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(handle).toHaveBeenCalledWith(launching);
+      expect(addListener).toHaveBeenCalledTimes(1);
+      expect(attempted).toHaveBeenCalledWith(false);
+      expect(pushActionsCapabilities()).toEqual([]);
+      expect(CATEGORY_TIMEOUT_MS).toBeLessThanOrEqual(3_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a registration that succeeds after the timeout declares push-actions for a later registration", async () => {
+    vi.useFakeTimers();
+    try {
+      let settle: (v: null) => void = () => {};
+      setCategory.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+      startPushResponses(vi.fn(), tFor("pt"));
+      await vi.advanceTimersByTimeAsync(CATEGORY_TIMEOUT_MS);
+      expect(pushActionsCapabilities()).toEqual([]);
+      settle(null);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(pushActionsCapabilities()).toEqual(["push-actions"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
