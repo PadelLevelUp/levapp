@@ -5,7 +5,8 @@ import { useAndroidBack } from "@/lib/android-back";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Dimensions, Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
+import { dialogEntering, dialogExiting } from "@/lib/dialog-motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
@@ -70,8 +71,8 @@ export function ChatMoreOptionsMenu({
         className="z-50 bg-black/10"
       />
       <Animated.View
-        entering={FadeIn.duration(120)}
-        exiting={FadeOut.duration(120)}
+        entering={dialogEntering()}
+        exiting={dialogExiting()}
         style={{ position: "absolute", top, left, width: MENU_WIDTH, zIndex: 51 }}
       >
         <View
