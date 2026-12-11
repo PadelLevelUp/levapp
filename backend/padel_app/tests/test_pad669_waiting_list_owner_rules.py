@@ -140,8 +140,12 @@ def test_the_last_credit_closes_the_other_offers_from_that_entry(app, monkeypatc
 
     _, (here, other, third, fourth), student, entry_id, at = _owner_rules_2_world(app, monkeypatch, 1)
     bubble = _bubble(other, student)
+    before = TableStore(clock=lambda: at).kept([str(other)])[str(other)]
 
     effects = _answer(here, student, True, at + timedelta(minutes=10), monkeypatch)
+    # Engine-store rule 26 (skip-quiet): the close is a write to `other`'s own invitation and waiting-list
+    # rows, so its kept value changes and the next per-minute run plans it in full (never skipped as quiet).
+    assert TableStore(clock=lambda: at).kept([str(other)])[str(other)] != before
     assert any(isinstance(e, fx.Placed) and e.student == str(student) for e in effects)
     entry = db.session.get(StandingWaitingListEntry, entry_id)
     assert (entry.credits_used, entry.is_active) == (1, False)
