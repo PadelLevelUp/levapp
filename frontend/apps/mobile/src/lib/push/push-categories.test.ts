@@ -9,9 +9,12 @@ const setCategory = vi.fn(async (..._args: unknown[]) => {
   calls.push("setNotificationCategoryAsync");
   return null;
 });
-const lastResponse = vi.fn(async () => {
-  calls.push("getLastNotificationResponseAsync");
+const lastResponse = vi.fn((): unknown => {
+  calls.push("getLastNotificationResponse");
   return null;
+});
+const clearLast = vi.fn(() => {
+  calls.push("clearLastNotificationResponse");
 });
 const addListener = vi.fn((..._args: unknown[]) => {
   calls.push("addNotificationResponseReceivedListener");
@@ -20,7 +23,8 @@ const addListener = vi.fn((..._args: unknown[]) => {
 
 vi.mock("expo-notifications", () => ({
   setNotificationCategoryAsync: (...args: unknown[]) => setCategory(...args),
-  getLastNotificationResponseAsync: () => lastResponse(),
+  getLastNotificationResponse: () => lastResponse(),
+  clearLastNotificationResponse: () => clearLast(),
   addNotificationResponseReceivedListener: (...args: unknown[]) => addListener(...args),
 }));
 
@@ -48,7 +52,7 @@ describe("the answer category", () => {
     await flush();
     expect(calls).toEqual([
       "setNotificationCategoryAsync",
-      "getLastNotificationResponseAsync",
+      "getLastNotificationResponse",
       "addNotificationResponseReceivedListener",
     ]);
     expect(ANSWER_YES_NO).toBe("answer_yes_no");
@@ -63,7 +67,7 @@ describe("the answer category", () => {
     setCategory.mockRejectedValueOnce(new Error("no"));
     startPushResponses(vi.fn(), tFor("pt"));
     await flush();
-    expect(calls.slice(1)).toEqual(["getLastNotificationResponseAsync", "addNotificationResponseReceivedListener"]);
+    expect(calls).toEqual(["getLastNotificationResponse", "addNotificationResponseReceivedListener"]);
     expect(pushActionsCapabilities()).toEqual([]);
   });
 
@@ -91,12 +95,29 @@ describe("the answer category", () => {
     ]);
   });
 
-  it("a listener added after unmount is removed at once", async () => {
-    const remove = vi.fn();
-    addListener.mockReturnValueOnce({ remove });
+  it("the launching response is handled once and cleared, so a remount does not replay it", async () => {
+    const launching = { actionIdentifier: "yes" };
+    lastResponse.mockImplementationOnce(() => {
+      calls.push("getLastNotificationResponse");
+      return launching;
+    });
+    const handle = vi.fn();
+    startPushResponses(handle, tFor("pt"));
+    await flush();
+    expect(handle).toHaveBeenCalledWith(launching);
+    expect(calls).toEqual([
+      "setNotificationCategoryAsync",
+      "getLastNotificationResponse",
+      "clearLastNotificationResponse",
+      "addNotificationResponseReceivedListener",
+    ]);
+  });
+
+  it("an unmount before the category settles reads nothing and adds no listener", async () => {
     const stop = startPushResponses(vi.fn(), tFor("pt"));
     stop();
     await flush();
-    expect(remove).toHaveBeenCalled();
+    expect(lastResponse).not.toHaveBeenCalled();
+    expect(addListener).not.toHaveBeenCalled();
   });
 });
