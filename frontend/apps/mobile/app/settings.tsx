@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { authApi } from "@levelup/api";
 import { lightTheme } from "@levelup/config";
 import { useQuery } from "@tanstack/react-query";
-import { CommonActions, usePreventRemove } from "@react-navigation/native";
+import { CommonActions, usePreventRemove } from "expo-router/react-navigation";
 import { Stack, router, useFocusEffect, useLocalSearchParams, useNavigation } from "expo-router";
 import * as React from "react";
 import { StatusBar } from "expo-status-bar";
