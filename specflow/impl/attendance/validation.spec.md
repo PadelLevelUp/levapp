@@ -1096,6 +1096,14 @@ test: `backend/padel_app/tests/test_pad961_trend_class_days.py` › `test_month_
 test: `frontend/apps/web/src/components/presences/PresenceCharts.test.tsx` › `[ATTENDANCE-VALIDATION-79] draws only the buckets it is given, labelled by date` (+ `frontend/apps/mobile/src/features/attendance/attendance-series.test.ts` › `[ATTENDANCE-VALIDATION-79] labels a sparse daily series by date and a single week by weekday`)
 
 
+
+#### ATTENDANCE-VALIDATION-80: Each validation row shows rule 20's one state word on iOS as on web, so a validated row never reads "Sem resposta" (rule 20, PAD-962)
+- **Given** a class's validation rows: one not yet validated whose student answered Yes (`attendanceState` `coming`), and one already validated present (`attended`), which the server's `response` reports as `none` (B-073)
+- **When** the iOS validate sheet and the web validate dialog render them, in pt
+- **Then** each row's state word is the shared `attendanceStateLabelKey(attendanceStateOf(row), "coach")`: "Vai" and "Presente", with " · convidado" after it for a guest, and neither row reads "Sem resposta"
+- **And** before PAD-962 iOS rendered `presences.response.<response>`, so every row of a validated class read "Sem resposta" (case of 4 Dec 2026, class 780: a student placed by an accepted invitation read "Sem resposta · convidado")
+test: `frontend/apps/mobile/src/features/presences/validate-row-state-word.test.tsx` › `[ATTENDANCE-VALIDATION-80] iOS rows show the shared state word, never the raw response`
+
 ### Open questions
 PAD-837. Q1 to Q5 are decided (owner, 2026-11-15); the rest are open. Each open line gives the lead's
 provisional reading (or, where marked, the spec writer's) as a **proposal, not a decision**. The
