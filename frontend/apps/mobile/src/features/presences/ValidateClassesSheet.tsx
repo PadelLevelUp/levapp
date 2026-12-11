@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { lightTheme } from "@levelup/config";
-import { attendanceStateLabelKey, attendanceStateOf, classWhenLabel, effectiveMark, presentCount, sortClassesByStart, validationGroup, walkInEmptyReason, type PresenceMark } from "@levelup/config";
+import { attendanceStateLabelKey, attendanceStateOf, classWhenLabel, effectiveMark, presentCount, sortClassesByStart, validateBanner, validationGroup, walkInEmptyReason, type PresenceMark } from "@levelup/config";
 import { useCoachDisplayName } from "@levelup/hooks";
 import type { PendingValidationClass } from "@levelup/types";
 
@@ -1007,6 +1007,7 @@ function ClassDetail({
   onUnvalidate: () => void;
 }) {
   const { t } = useTranslation();
+  const banner = validateBanner(remaining, isValidated);
   // PAD-660: the marking rows name students as the coach does (nickname); coach-only sheet.
   const displayName = useCoachDisplayName();
   const detailScroll = React.useRef<ScrollViewInstance | null>(null);
@@ -1046,25 +1047,27 @@ function ClassDetail({
         </View>
       </DialogHeader>
 
-      <View
-        testID="presences-detail-banner"
-        className={cn(
-          "mb-3 flex-row items-center gap-2 rounded-lg px-3 py-2",
-          remaining > 0 ? "bg-yellow-50" : "bg-success/10"
-        )}
-      >
-        {/* PAD-443 (rule 24): "N jogadores por decidir", with the alert icon, in the yellow
-            "needs a decision" hue — never the warning amber "Justificada" uses (PAD-441). */}
-        {remaining > 0 && <Ionicons name="warning" size={16} color="#854D0E" accessibilityElementsHidden />}
-        <Text
-          testID={remaining > 0 ? "validate-undecided-summary" : undefined}
-          className={cn("flex-1 text-sm", remaining > 0 ? "text-yellow-900" : "text-success-strong")}
+      {/* Rule 24a (the orchestrator's word, 11 Dec 2026): the "all answered" banner only before validation;
+          the shared validateBanner decides it, as on web. */}
+      {banner && (
+        <View
+          testID="presences-detail-banner"
+          className={cn(
+            "mb-3 flex-row items-center gap-2 rounded-lg px-3 py-2",
+            banner.tone === "undecided" ? "bg-yellow-50" : "bg-success/10"
+          )}
         >
-          {remaining > 0
-            ? t("presences.validate.awaiting", { count: remaining })
-            : t("presences.validate.readyBanner")}
-        </Text>
-      </View>
+          {/* PAD-443 (rule 24): "N jogadores por decidir", with the alert icon, in the yellow
+              "needs a decision" hue — never the warning amber "Justificada" uses (PAD-441). */}
+          {banner.tone === "undecided" && <Ionicons name="warning" size={16} color="#854D0E" accessibilityElementsHidden />}
+          <Text
+            testID={banner.tone === "undecided" ? "validate-undecided-summary" : undefined}
+            className={cn("flex-1 text-sm", banner.tone === "undecided" ? "text-yellow-900" : "text-success-strong")}
+          >
+            {t(banner.key, banner.params)}
+          </Text>
+        </View>
+      )}
 
       <RowFocusContext.Provider value={focus}>
       <ScrollView

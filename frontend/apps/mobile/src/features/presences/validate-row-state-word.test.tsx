@@ -116,3 +116,23 @@ describe("PAD-962: the validation rows' state word on iOS (attendance.validation
     expect(pendingShown.some((s) => s.includes("presences.response."))).toBe(false);
   });
 });
+
+describe("attendance.validation rule 24a on iOS", () => {
+  it("[ATTENDANCE-VALIDATION-81] iOS shows the ready banner only for a class not validated yet", async () => {
+    const done = klass(790, [row({ presenceId: 31, playerId: 31, name: "Came", status: "present", validated: true,
+                                    attendanceState: "attended" })]);
+    const v = await sheet([], [done]);
+    await v.press("presences-edit-790");
+    expect(v.queryByTestId("presences-detail-banner")).toBeNull();
+    expect(texts(v.root.root)).not.toContain("presences.validate.readyBanner");
+
+    const open = klass(791, [row({ presenceId: 41, playerId: 41, name: "Came", response: "confirmed",
+                                    confirmed: true, attendanceState: "coming" })]);
+    const p = await sheet([open], []);
+    const header = p.root.root.findAll((n) => typeof n.type !== "string" && n.props.accessibilityState?.expanded === false)[0];
+    await act(async () => { header.props.onPress(); });
+    await p.press("presences-open-class");
+    expect(p.queryByTestId("presences-detail-banner")).not.toBeNull();
+    expect(texts(p.root.root)).toContain("presences.validate.readyBanner");
+  });
+});

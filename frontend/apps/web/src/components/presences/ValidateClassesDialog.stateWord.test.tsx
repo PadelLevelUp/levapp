@@ -46,3 +46,26 @@ describe("PAD-962: the validation rows' state word on web", () => {
     expect(text).not.toContain("presences.response.");
   });
 });
+
+/** Rule 24a (the orchestrator's word, 11 Dec 2026): the "all answered" banner only before validation. */
+describe("attendance.validation rule 24a on web", () => {
+  it("[ATTENDANCE-VALIDATION-81] web shows the ready banner only for a class not validated yet", () => {
+    const decided = row({ presenceId: 31, playerId: 31, name: "Came", response: "confirmed", confirmed: true,
+                          attendanceState: "coming" });
+    const { unmount } = render(<Dialog pending={[klass(790, [decided])]} validated={[]} pendingCount={1} weekOffset={0}
+      onWeekChange={() => {}} roster={[]} onValidate={async () => {}} onUnvalidate={async () => {}} busyClassIds={[]} />);
+    fireEvent.click(screen.getByTestId("presences-validate-trigger"));
+    fireEvent.click(screen.getByTestId("presences-open-class"));
+    expect(screen.getByTestId("validate-ready-banner").textContent).toBe("presences.validate.readyBanner");
+    unmount();
+
+    const done = row({ presenceId: 32, playerId: 32, name: "Came", status: "present", validated: true,
+                       attendanceState: "attended" });
+    render(<Dialog pending={[]} validated={[klass(791, [done])]} pendingCount={0} weekOffset={-1} onWeekChange={() => {}}
+      roster={[]} onValidate={async () => {}} onUnvalidate={async () => {}} busyClassIds={[]} />);
+    fireEvent.click(screen.getByTestId("presences-validate-trigger"));
+    fireEvent.click(screen.getByRole("button", { name: "presences.validate.edit" }));
+    expect(screen.queryByTestId("validate-ready-banner")).toBeNull();
+    expect(document.body.textContent).not.toContain("presences.validate.readyBanner");
+  });
+});

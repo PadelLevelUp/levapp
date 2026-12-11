@@ -11,7 +11,9 @@ import {
   undecidedCount,
   presenceMarkTone,
   validationGroup,
+  validateBanner,
 } from "./presence-status";
+import { localeT } from "./testkit/locale-t";
 
 function player(
   overrides: Partial<PendingValidationPlayer> = {}
@@ -186,3 +188,18 @@ describe("presentCount (PAD-538, attendance.validation rule 27)", () => {
   });
 });
 
+
+describe("attendance.validation rule 24a: the ready banner is for a class not validated yet", () => {
+  it("[ATTENDANCE-VALIDATION-81] the ready banner is for a class not validated yet", () => {
+    const pt = localeT("pt");
+    const ready = validateBanner(0, false);
+    expect(ready && pt(ready.key, ready.params)).toBe("Todos responderam — pronta a confirmar.");
+    expect(ready?.tone).toBe("ready");
+    expect(validateBanner(0, true)).toBeNull();                           // a validated class's edit view
+    const cleared = validateBanner(1, true);                               // rule 24 still shows there
+    expect(cleared && pt(cleared.key, cleared.params)).toBe("1 jogador por decidir");
+    expect(cleared?.tone).toBe("undecided");
+    expect(validateBanner(2, false)?.params).toEqual({ count: 2 });
+    expect(localeT("en")(ready!.key)).toBe("Everyone answered — ready to confirm.");
+  });
+});
