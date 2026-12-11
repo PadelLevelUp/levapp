@@ -175,8 +175,8 @@ export function GroupsTab() {
       ) : (
         <View className="flex-1">
           <View className="flex-row items-center justify-between py-3">
-            <Text className="text-base font-semibold text-muted-foreground">
-              {groups?.length ?? 0} groups
+            <Text className="text-base font-semibold text-muted-foreground" testID="groups-count">
+              {t("training.groups.count", { count: groups?.length ?? 0 })}
             </Text>
             <Button
               size="sm"

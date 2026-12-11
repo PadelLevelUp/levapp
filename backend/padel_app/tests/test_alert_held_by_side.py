@@ -53,7 +53,7 @@ def _alert_item(coach):
     return next(i for i in _needs_you(coach.id, coach.user_id) if i["kind"] == "engine_alert")
 
 
-@pytest.mark.criterion("DASHBOARD-BLOCKS-76")
+@pytest.mark.criterion("DASHBOARD-BLOCKS-77")
 def test_the_card_counts_list_students_held_back_by_side(app):
     store, s, coach, _who = _class_with_a_list(app)
     with store.unit((s,)):
@@ -83,7 +83,7 @@ def _alert_message(s):
     return next(m for m in _messages("engine_alert") if (m.msg_metadata or {}).get("lessonInstanceId") == int(s))
 
 
-@pytest.mark.criterion("DASHBOARD-BLOCKS-77")
+@pytest.mark.criterion("DASHBOARD-BLOCKS-78")
 def test_the_alert_message_says_it_in_the_coachs_locale(app, pushes):  # noqa: F811
     from padel_app.models import User
 
@@ -100,7 +100,7 @@ def test_the_alert_message_says_it_in_the_coachs_locale(app, pushes):  # noqa: F
     assert _alert_message(s).text.endswith(" 1 student on your waiting list is set to the other side.")
 
 
-@pytest.mark.criterion("DASHBOARD-BLOCKS-77")
+@pytest.mark.criterion("DASHBOARD-BLOCKS-78")
 def test_no_held_student_leaves_the_message_as_before(app, pushes):  # noqa: F811
     store, (s,), _ = _seed(app, starts=(THU_0900,))
     _send(store, s, TUESDAY, fx.CoachAlert(s, TUESDAY, reason="no_candidate", spot_type=RIGHT, spots=1))
@@ -108,8 +108,8 @@ def test_no_held_student_leaves_the_message_as_before(app, pushes):  # noqa: F81
     assert "lista de espera" not in msg.text and "heldBySide" not in msg.msg_metadata
 
 
-@pytest.mark.criterion("DASHBOARD-BLOCKS-76")
 @pytest.mark.criterion("DASHBOARD-BLOCKS-77")
+@pytest.mark.criterion("DASHBOARD-BLOCKS-78")
 def test_the_engines_own_alert_carries_the_count(app, pushes):  # noqa: F811
     """End to end on the engine's run (no seeded alert): a right place open, the only other student below the class's
     bar and on the coach's list fixed to the left. The run raises "nobody to invite" for the right place itself, and

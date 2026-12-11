@@ -54,7 +54,7 @@ describe("PAD-920 / PAD-960 the coach alert card's words (dashboard.blocks NA2)"
 });
 
 describe("dashboard.blocks NA6: coach-list students held back by side", () => {
-  it("[DASHBOARD-BLOCKS-78] the held-by-side line reads per count and locale", () => {
+  it("[DASHBOARD-BLOCKS-79] the held-by-side line reads per count and locale", () => {
     const two = engineAlertCopy({ ...item, heldBySide: 2 }, "pt");
     expect(two.heldBySideTestId).toBe("needs-you-held-by-side-12");
     expect(resolveText(localeT("pt"), two.heldBySide!)).toBe("2 alunos da tua lista de espera estão noutro lado.");

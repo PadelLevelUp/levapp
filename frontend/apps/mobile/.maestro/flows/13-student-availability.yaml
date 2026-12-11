@@ -161,6 +161,16 @@ appId: com.padellevelup.app
       text: ".*18:00.*20:00.*"
     timeout: 20000
 
+# ── Pull the list down (client.pull-to-refresh CLIENT-PULL-TO-REFRESH-12): the block is read again ──
+- swipe:
+    start: "50%, 35%"
+    end: "50%, 80%"
+    duration: 600
+- extendedWaitUntil:
+    visible:
+      text: ".*18:00.*20:00.*"
+    timeout: 20000
+
 # ── Delete it with confirmation ──
 - tapOn: "Delete blocker"
 - extendedWaitUntil:

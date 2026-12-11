@@ -43,7 +43,8 @@ describe("the committed shard file (rule 3)", () => {
 
   it("found the suite and the shard file it checks (R-032)", () => {
     expect(suite.length).toBeGreaterThan(100);
-    expect(shardFile.starts.length).toBe(4);
+    // Five since 9 Dec 2026: with four, one shard passed its 75 min budget every night.
+    expect(shardFile.starts.length).toBe(5);
   });
 
   it("passes the check", () => {
@@ -202,7 +203,7 @@ describe("a pull request's changed flows (rule 1b)", () => {
 
   it("[DELIVERY-ANDROID-NIGHTLY-LANE-4] adds the changed job to whichever matrix the run has", () => {
     expect(shardMatrix(shardFile, { full: false, changed: true })).toEqual(["all", "changed"]);
-    expect(shardMatrix(shardFile, { full: true, changed: true })).toEqual(["1", "2", "3", "4", "changed"]);
+    expect(shardMatrix(shardFile, { full: true, changed: true })).toEqual(["1", "2", "3", "4", "5", "changed"]);
     expect(shardMatrix(shardFile, { full: false, changed: false })).toEqual(["all"]);
   });
 });

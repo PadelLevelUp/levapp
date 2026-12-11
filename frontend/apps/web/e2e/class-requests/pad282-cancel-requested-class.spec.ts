@@ -22,6 +22,16 @@ import { API_ROOT } from "../helpers/api";
 import { dayEvents, deleteClassRequests, removeBlocksOnDay, removeClassesOnDay } from "../helpers/cleanup";
 import { openCalendar } from "../helpers/navigation";
 import { findClassOnCalendar } from "../helpers/calendar-navigation";
+import { restoreOldEngine, switchCoachToNewEngine } from "../helpers/engine";
+
+// PAD-944: this file runs on the new engine whatever the seed's coach is on: the real switch first and
+// back after, as new-engine-bubble does (switching an already-switched coach adopts only what is due).
+test.beforeAll(() => {
+  switchCoachToNewEngine("e2e-coach");
+});
+test.afterAll(() => {
+  restoreOldEngine("e2e-coach");
+});
 
 const STUDENT_NAME = "E2E Student";
 const STUDENT_USERNAME = "e2e-student";
@@ -126,7 +136,9 @@ test("US-PAD-282: a student can cancel a class they requested that is still virt
     const presences = (await presRes.json()) as Array<{ status: string | null; justification: string | null }>;
     expect(presences).toHaveLength(1);
     expect(presences[0].status).toBe("absent");
-    expect(presences[0].justification).toBe("justified");
+    // PAD-944: the seed's coach is on the new engine, where the engine never writes a justification:
+    // owner ruling D4 (attendance.confirm, rules for a new-engine session): the coach judges every absence.
+    expect(presences[0].justification).toBeNull();
   } finally {
     // PAD-341: remove the class until it stops re-projecting, drop any hold, and
     // delete the request itself — removing the class leaves it `accepted`.

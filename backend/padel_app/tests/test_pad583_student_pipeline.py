@@ -174,6 +174,17 @@ def _student(app, *, tag, near, far, now=NOW):
                                    sent_at=now - timedelta(hours=1),
                                    msg_metadata={"lessonInstanceId": offered.id, "responded": False}))
         db.session.commit()
+        # Every prod class has an engine session (notifications.config rule 18): the student's classes here
+        # are adopted as the switch adopts them, so the count is the one an engine class costs.
+        from padel_app.models import EngineSession
+        from padel_app.services.engine_store import TableStore
+        from padel_app.services.engine_switch import _adopt
+
+        for inst in (LessonInstance.query.join(Presence, Presence.lesson_instance_id == LessonInstance.id)
+                     .filter(Presence.player_id == player.id).all()):
+            if db.session.get(EngineSession, inst.id) is None:
+                _adopt(TableStore(clock=lambda: now), inst, coach.id, now)
+        db.session.commit()
         return player.id, user.id, titles
 
 

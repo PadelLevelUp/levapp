@@ -652,11 +652,10 @@ def test_a_marked_class_is_not_reminded_and_survives_the_block_delete(world, app
     from padel_app.services.notification_service import _reminder_recipients, get_or_create_config, respond_to_reminder
 
     soon = world.one_off("ana", datetime(2026, 12, 2, 19, 0), title="Marcada")
-    block_id = own_block_res(world).get_json()["id"]
-    assert world.call("delete", f"{BLOCKERS}/{block_id}", body={}).status_code == 204
+    own_block_res(world)  # the block stays stored (rule 24's give-back on delete is CALENDAR-STUDENT-BLOCKERS-35)
 
     p = presence_of(app, world.players["ana"], soon)
-    assert p["status"] == "absent" and p["source"] == "availability_block"  # deleting the block undoes nothing
+    assert p["status"] == "absent" and p["source"] == "availability_block"
     assert any(v[1] == "open" for v in vacancies(app, soon))
     with app.app_context():
         instance = db.session.get(LessonInstance, soon)

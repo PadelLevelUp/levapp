@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
+import { sitePreloadScript } from "./src/site/audienceUrl";
 
 // `publicDir` is left at its default ("public"), which matters for more than
 // favicons: `public/.well-known/apple-app-site-association` is what lets an
@@ -54,9 +55,7 @@ function sitePreload(): Plugin {
         for (const [aud, suffix] of [["coaches", "/src/site/pages/CoachesPage.tsx"], ["players", "/src/site/pages/PlayersPage.tsx"], ["others", "/src/site/pages/OthersPage.tsx"]] as const) {
           pages[aud] = closure(find(suffix)).filter((f) => !shared.includes(f));
         }
-        const script = `<script>(function(){try{if(location.pathname!=="/"||localStorage.getItem("accessToken"))return;var q=new URLSearchParams(location.search);var v=(q.get("para")||q.get("audience")||"").toLowerCase();var a={treinadores:"coaches",coaches:"coaches",jogadores:"players",alunos:"players",players:"players",outros:"others",others:"others"}[v]||"coaches";var p=${JSON.stringify(
-          pages,
-        )};${JSON.stringify(shared)}.concat(p[a]||[]).forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.appendChild(l);});}catch(e){}})();</script>`;
+        const script = sitePreloadScript(shared, pages);
         return html.replace("</head>", `    ${script}\n  </head>`);
       },
     },

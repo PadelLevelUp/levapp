@@ -259,7 +259,7 @@ export function RegisterScreen({
       id: "birthDate",
       label: t("auth.register.birthDate"),
       keyboardType: "number-pad",
-      placeholder: "DD/MM/AAAA",
+      placeholder: t("auth.signup.birthDatePlaceholder"),
     },
     // PAD-604: right after the birth date; required, default PT.
     { id: "country", label: t("auth.register.country"), kind: "country" },

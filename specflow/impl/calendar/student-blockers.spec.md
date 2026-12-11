@@ -250,11 +250,36 @@ him a text every day for something he decided." Rules 19–26 state the correcte
       rule 22, PAD-959): `cancel_attendance` passes the block source to `engine_entry.student_not_going`,
       which sends neither the notice nor the student's reply for it. On both engines the coach sees the reason on the student's row as
       a detail line (`attendance.confirm` rule 30), the "indisponível" line.
-24. **Deleting or shortening a block undoes nothing.** Marks made through rule 22 stay when the block
-    is deleted, shortened or moved; nothing is sent. A student who can come after all uses "Afinal
-    vou" on that class (`attendance.confirm` rule 28: back in if a spot is free, else the waiting
-    list). Racing the invitation engine for a seat it may already have given away is what rule 28's
-    spot check is for.
+24. **Deleting, shortening or moving a block gives back the places it took that are still free.** The owner, 10 Dec 2026: "Yes, change the rule: deleting a block undoes its marks where the place is still free, the orphaned marks are repaired, and 'sempre disponível' removes a block saved just before".
+    (It replaces the 26 Nov rule "Deleting or shortening a block undoes nothing", M-9669.) The lead's
+    readings of that sentence (10 Dec 2026, M-18264/M-18268), apart from the owner's words:
+    - **Which marks.** A class is undone when its presence was marked by a block (`decline_source`
+      `availability_block`), is still `not_coming` and not validated by the coach, the class has not
+      started and is not cancelled, and NO stored block of the student covers it any more (rule 5's
+      overlap, the same covered set rule 19 marks). A mark there is no trace of which block made, so
+      "its marks" is read this way. A row the student or coach changed since ("Afinal vou", a plain No, the
+      coach's mark) has no such source and is never touched.
+    - **What undo does.** The student is back in as "Afinal vou" puts them back (`attendance.confirm`
+      rules 28, 32; the engine's `Returns` / `RegularReturns`, engine-answers rule 16), the place re-checked
+      under the session's lock. **Silent:** no message or push to the coach or the student, no "sorry".
+      The coach's class view refreshes live as for any return: the presence's write publishes
+      `presence_changed` (calendar.event-detail rule 24, `engine_store._confirm_presence`).
+    - **A place no longer free** (the class is full, or no place on a side the student plays): the mark
+      stays and nothing is sent; "Afinal vou" (the waiting list) is still theirs.
+    - **Which acts.** Every save or removal that leaves a marked class uncovered: deleting one block, a
+      series' `all`, `future` or `single` scope, a whole schedule, and an edit that shortens or moves a
+      block (rule 20's routes), after that act's commit.
+    - **An old-engine session** is not undone (skipped `old_engine`): prod has none left with a future class
+      (the lead's prod read of 10 Dec 12:48 UTC: every configuration on the new engine, 0 future classes
+      without a session), and PAD-944 removes the old engine.
+    - **The repair of marks already orphaned** is the same function over every student
+      (`blocker_undo_service.repair_orphan_block_marks`), dry run by default, through `flask blockers
+      repair-marks` (`--apply` to write). Each row: presence id, class id, start, action (`restored`,
+      `kept_full`, `kept_covered`, `skipped_<why>`). No migration and nothing on deploy: a run on prod is
+      the owner's go.
+    - **"Estou sempre disponível"** in the setup guide (`dashboard.student-setup-guide` rule 8) first deletes
+      the schedule step 3 saved in this run of the guide, which this rule then undoes; an older schedule
+      or block is not touched.
 25. **Older builds are made harmless, not broken.** Web ships with the server; a released iOS build
     may still carry the PAD-772 question. For it:
     - every blocker save answer above carries `coveredClasses: []`, so the shared helper of such a
@@ -441,13 +466,31 @@ test: `backend/padel_app/tests/test_pad772_blocker_covers_classes.py` › `test_
 - **And** the absence is durable when the engine's outbox is sent (a separate connection reads `absent` at that moment)
 test: `backend/padel_app/tests/test_pad772_blocker_covers_classes.py` › `test_a_new_engine_session_is_marked_by_the_engine`
 
-#### CALENDAR-STUDENT-BLOCKERS-22: A marked class is never reminded or asked on either engine, and deleting the block undoes nothing (rules 23, 24)
-- **Given** a class marked by a block save, on an old-engine session and on a new-engine session
-- **When** the student deletes the block, and then the old engine's reminder pass and the new engine's attendance-request slots (`messages.due`) and a coach's ask (`coach_ask`) run for the class
+#### CALENDAR-STUDENT-BLOCKERS-22: A marked class is never reminded or asked on either engine (rule 23)
+- **Given** a class marked by a block save, on an old-engine session and on a new-engine session, the block still stored
+- **When** the old engine's reminder pass and the new engine's attendance-request slots (`messages.due`) and a coach's ask (`coach_ask`) run for the class
 - **Then** the presence stays `not_coming` with its `declineSource`, no vacancy closes, and no `notification_reminder` (reminder or attendance request) is created for the student on either engine; the coach's ask names them `not_coming`
 - **And** "Afinal vou" (`respond_reminder` with `yes`) with a free spot brings them back to `coming`, and the coach's row then shows no unavailability detail
 - **And** on a new-engine session "Afinal vou" clears `declineSource` too, and an ordinary decline after a mark writes none: the row is `not_coming` with no reason
 test: `backend/padel_app/tests/test_pad772_blocker_covers_classes.py` › `test_a_marked_class_is_not_reminded_and_survives_the_block_delete` (+ `test_on_the_new_engine_the_block_reason_goes_with_the_answer_that_follows`, `test_a_marked_class_gets_no_attendance_request_on_the_new_engine`)
+
+#### CALENDAR-STUDENT-BLOCKERS-35: Deleting a block gives back, silently, each marked place that is still free (rule 24)
+- **Given** a student's block that marked three new-engine classes: one with its place still free, one whose place another student has since taken, and one a second stored block of the student also covers; and a fourth class whose block mark the student has since replaced with a plain No
+- **When** the student deletes the block
+- **Then** the first class's presence is going again (`declineSource` cleared, not validated), with no message or push to the coach or the student, and one `presence_changed` for that class; the second and third keep their mark; the fourth is untouched
+test: `backend/padel_app/tests/test_rule24_block_delete_undoes_marks.py` › `test_deleting_a_block_gives_back_the_places_still_free`
+
+#### CALENDAR-STUDENT-BLOCKERS-36: An edit that leaves a marked class uncovered gives its place back; a schedule delete and a series scope do too (rule 24)
+- **Given** a student's recurring block that marked two classes, and a schedule that marked one
+- **When** the student shortens the block so it no longer covers the later class, and then deletes the schedule
+- **Then** the later class is given back and the earlier one keeps its mark; the schedule's class is given back
+test: `backend/padel_app/tests/test_rule24_block_delete_undoes_marks.py` › `test_an_edit_or_a_schedule_delete_gives_back_what_is_no_longer_covered`
+
+#### CALENDAR-STUDENT-BLOCKERS-37: The repair lists every orphaned mark in a dry run and gives back the same rows on apply (rule 24)
+- **Given** two students whose blocks were deleted before rule 24 changed, leaving block marks on future classes (one of them full now), and a third student whose block still covers their marked class
+- **When** `repair_orphan_block_marks` runs with `dry_run` true, then with `dry_run` false
+- **Then** the dry run returns one row per orphaned mark, `{presenceId, lessonInstanceId, start, action}`, with `restored` or `kept_full`, writes nothing and sends nothing; the apply gives back exactly the `restored` rows, silently; the third student's mark is in neither (still covered); `flask blockers repair-marks` prints the same rows and writes only with `--apply`
+test: `backend/padel_app/tests/test_rule24_block_delete_undoes_marks.py` › `test_the_repair_lists_then_gives_back_the_orphaned_marks`
 
 #### CALENDAR-STUDENT-BLOCKERS-23: What follows a save's answer is one shared decision, and it is never a question (rule 21)
 - **Given** a save answer with no `markedClasses` key (an old server), with an empty list, with one class and with two classes
@@ -511,11 +554,29 @@ test: `backend/padel_app/tests/test_pad772_blocker_covers_classes.py` › `test_
 - **And** the calendar's block sheet shows the line for a block whose `blocksAutoInvitations` is true and not for one whose flag is false, whatever its `type`, and the schedule editor sheet carries it as `schedule-covered-notice`
 test: `frontend/apps/web/src/components/availability/BlockerSheet.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-32] the blocker form says classes in the period are marked` (+ `frontend/apps/mobile/src/features/availability/BlockerSheet.test.tsx`, `frontend/apps/web/src/components/setup-guide/StepUnavailability.test.tsx`, `frontend/apps/mobile/src/features/setup-guide/step-unavailability.test.tsx`, `frontend/apps/web/src/components/calendar/EventDetailSheet.covered.test.tsx` › same name)
 
+#### CALENDAR-STUDENT-BLOCKERS-33: A block saved or removed while the list cannot be read again still reads as done (web, build-41 pass)
+- **Given** the web Disponibilidade tab, and the list read that follows a save or a removal fails
+- **When** the save or the removal itself worked
+- **Then** the user reads ONE toast: the action's own title ("Bloqueio adicionado", "Bloqueio atualizado", "Bloqueio removido") with "A lista não foi atualizada: recarrega a página." (`common.listNotRefreshed`) under it; not the could-not-load toast (`availability.couldNotLoadTitle`), which before replaced the action's toast (`useToast` keeps one) and read as if the action had failed
+- **And** when the read works, the action's toast shows alone, as before; a failed first load of the tab still says it could not load
+test: `frontend/apps/web/src/pages/AvailabilityPage.reloadFails.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-33] a save, then a failed reload: the save's toast with the not-refreshed line`
+test: `frontend/apps/web/src/pages/AvailabilityPage.reloadFails.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-33] a removal, then a failed reload: the removal's toast with the not-refreshed line`
+
+#### CALENDAR-STUDENT-BLOCKERS-34: On iOS a block saved, updated or removed says so; a failed reload after it keeps the list (build-41 pass)
+- **Given** a student on the iOS Disponibilidade tab
+- **When** a save, an update or a removal works
+- **Then** a toast says so with the web's titles ("Bloqueio adicionado", "Bloqueio atualizado", "Bloqueio removido"; before, iOS said nothing); when the list read after it fails, the toast adds "Verifica a ligação e puxa a lista para baixo para tentar de novo." (`common.refreshFailedBody`, true there since the tab takes the pull, `client.pull-to-refresh` CLIENT-PULL-TO-REFRESH-12) and the tab keeps the list it had; before, the whole list gave way to the could-not-load state
+- **And** a failed FIRST load still shows the could-not-load state with its retry
+test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a save, then a failed reload: the save's toast with the stale-list line, and the list stays`
+test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a removal, then a failed reload: the removal's toast with the stale-list line, and the list stays`
+test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a save whose reload works shows the save's toast alone`
+test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a failed first load still shows the error state`
+
 ### Not this spec (PAD-772)
 - `POST /api/app/add_event` (the calendar's "add event" sheet, web `AddEventSheet`, iOS `app/event/new.tsx`): it creates only `personal`, `break`, `holiday` and `off_work` blocks and never sets `blocks_auto_invitations` (`add_event_service`), so what it saves is not an availability block; a student's blocker is created only on the availability tab, the setup guide, or edited from the calendar's block sheet.
 - Marking occurrences that appear after the save (a new enrolment, a class created later, or anything beyond the horizon): they are not marked, and they get no text while the block covers them (rules 4, 11) — see Open questions.
-- Undoing marks when a block is deleted or shortened (rule 24).
-- Deleting one block occurrence: it only narrows the block, so it marks nothing (rule 24).
+- Deleting one block occurrence marks nothing: it only narrows the block (rule 24 then gives back that
+  occurrence's place if it was marked and is free).
 - A coach creating a block for a student: it does not exist (`add_event_service` is user-scoped and rule 2's routes refuse non-students).
 - The student acknowledgement a self-decline sends with no reminder ever sent (the ticket's second finding, old engine only): unchanged; see Open questions.
 
@@ -535,19 +596,41 @@ test: `frontend/apps/web/src/components/availability/BlockerSheet.test.tsx` › 
 - What reaches a student today for a class inside a block, marked or not: nothing class-slot. The delivery backstop `_send_system_message` refuses `notification_invite`, `notification_reminder` and `waiting_list_offer` for an instance a blocker of the recipient overlaps (`system_messages.py:40-44, 111-125`). The old engine's reminder pass also leaves blocked students out before sending (`reminder_skips` → `blocked_players_for_instance`, `notification_service.py:3243-3271`, used at 3294). The new engine's attendance request is a `notification_reminder` sent through that same backstop (`engine_outbox.py:118-128, 201-231`), though its planner `messages.due` does not read blocks (`invitation_engine/messages.py:43-67`).
 - What reaches a student for a declined presence, whatever the block: no reminder on the old engine (`answered_for_reminders` 3222-3235 and the `status` mark in `reminder_skips`, used at 3319 and 3294); no attendance request on the new engine (a regular's No puts them in `absent`, a placed student's `Cancel` takes them out of `going`, `engine_store.py:138-144, 354-355`; `messages.due` asks only going students not in `absent`, `messages.py:53`; `coach_ask` names them `not_coming`).
 
+### Waves (rule 24 amended, the owner 10 Dec 2026)
+1. Backend — CALENDAR-STUDENT-BLOCKERS-35, -36, -37, -22 as amended: `services/blocker_undo_service.py` (one undo function, the
+   repair over every student), the delete and edit routes of rules 19-20 (`modules/frontend_api.py`) call it after their
+   commit; a silent return in `services/engine_store.py` (no outbox row for the return's notice or a sorry in that unit);
+   `cli.py` `flask blockers repair-marks`. `test_pad772_blocker_covers_classes.py`'s
+   `test_a_marked_class_is_not_reminded_and_survives_the_block_delete` keeps the block stored (rule 23 only).
+2. Web and iOS — DASHBOARD-STUDENT-SETUP-GUIDE-32, -33: the guide remembers the schedule step 3 saved; "Estou sempre
+   disponível" deletes it first.
+
 ### Waves (owner correction of PAD-772; the PAD-772 waves 1–5 shipped in PR #1063)
 1. Backend — ATTENDANCE-CONFIRM-44 first (the no-op repeat decline), then CALENDAR-STUDENT-BLOCKERS-17, -18, -19, -21, -22, -27, -28 (backend test), -29, -30, -31, ATTENDANCE-CONFIRM-43 (all green here; -20 stays green): `cancel_attendance` returns early on a `not_coming`, unvalidated presence; `reschedule_block_service` hands back the rows it moved and cloned; the horizon from the later of today and the original row's first occurrence; a marking step shared by the five save routes (covered set → `newly_covered` diff → rule 22 per occurrence, after the block's commit), `markedClasses` and `coveredClasses: []` on the blocker answers, the schedule read answering `[]`, `decline_covered` kept. `frontend/apps/mobile/API-CONTRACT.md` updated (new key, the read and the mark marked legacy). PAD-772 tests: `test_create_answers_the_covered_occurrences_and_marks_nothing` and `test_the_horizon_cuts_…` change into -17's tests (now asserting marks); `test_an_edit_and_a_schedule_save_answer_only_newly_covered_classes` changes into -18's; `test_a_calendar_block_edit_of_a_blocker_answers_covered_classes` changes into -28's; `test_yes_declines_through_the_ordinary_path_without_a_student_message` changes (the save instead of the post) and is renamed for -19; `test_the_mark_rechecks_each_entry_and_skips_what_fails` and `test_one_mark_call_asks_about_at_most_two_hundred_classes` stay (-20); `test_a_repeated_yes_declines_once_and_a_refusal_rolls_back_only_its_entry` changes into -27's (saves racing); `test_a_new_engine_session_is_marked_by_the_engine` changes (triggered by the save); `test_a_marked_class_is_not_reminded_and_survives_the_block_delete` and `test_on_the_new_engine_the_block_reason_goes_with_the_answer_that_follows` change only their setup (marked by a save), and -22 gains the new-engine attendance-request test; `test_only_a_block_decline_drops_the_student_acknowledgement` changes its trigger and becomes `test_only_a_block_save_drops_the_student_acknowledgement` (ATTENDANCE-CONFIRM-43); `test_pad772_decline_source_storage.py` and `test_pad772_migration.py` stay. New: -29's and -30's tests.
 2. Shared packages — CALENDAR-STUDENT-BLOCKERS-23 (green here): `@levelup/config` `blocker-covered.ts` becomes the count-line decision (no question outcome), `@levelup/api` types (`markedClasses`; `declineCoveredClasses` and the schedule read removed from the client, the endpoints stay on the server), `@levelup/types`. `blocker-covered.test.ts` changes; `availability.test.ts` drops the two removed calls.
 3. Web and iOS together — CALENDAR-STUDENT-BLOCKERS-24, -25, -26, -28 (client tests), -32: remove `BlockerCoveredDialog` (web) and `blocker-covered-dialog.tsx` (iOS) from the tab, the calendar's block sheet and the setup guide; show the count toast; invalidate calendar and dashboard after a save that marked and after every schedule save (web's drag already re-reads; iOS has no block drag); the static `blocker-covered-notice` line on every blocker form; PT/EN `availability.covered.marked_*` and `availability.covered.notice` keys, dialog keys removed. `BlockerCoveredDialog.test.tsx` goes (replaced by `AvailabilityPage.marked.test.tsx`); `blocker-covered.test.tsx` (iOS), both `StepUnavailability` tests and both `EventDetailSheet`/`event-detail-covered` tests change; ATTENDANCE-CONFIRM-42's row tests stay.
 
 ### Open questions (PAD-772; the owner could not answer during this run, so each is decided with its reason)
+- **DECIDED (The owner, 10 Dec 2026: "Yes, change the rule: deleting a block undoes its marks where the place is still free, the orphaned marks are repaired, and 'sempre disponível' removes a block saved just before". Built as rule 24, amended.) Was OPEN, for the owner (9 Dec 2026, class-edit night): should deleting or shortening a block undo the marks it
+  made?** The request: deleting or shortening a block returns the student to each future class whose mark came from a
+  block (`decline_source = availability_block`) that no stored block covers any more, through the student's own return
+  path and only while the place is free; choosing "Estou sempre disponível" in setup removes a block saved in the same
+  step, with the same undo; and a one-off command repairs marks already orphaned (dry run first). **This contradicts
+  rule 24 ("Deleting or shortening a block undoes nothing"), which the owner confirmed on 26 Nov 2026 (M-9669; the
+  "Delete or shorten a block" entry below), so it is not built until he decides.** Why it is asked again: on prod (the
+  lead's read, 9 Dec 21:34Z) 78 future classes carry a block's mark across 4 students, and one student has 27 marks and
+  no block stored at all (deleted; rule 24 kept the marks); two of the blocks came from the first-login guide's presets,
+  one saved seconds before the student chose "Estou sempre disponível", which keeps the block and its marks. Options:
+  (a) keep rule 24 as decided; the student uses "Afinal vou" per class; (b) undo on delete or shorten, only where the
+  place is still free, as described, plus the repair command; (c) (b) for the setup guide only ("sempre disponível"
+  removes the block it just saved, with its marks), rule 24 unchanged elsewhere.
 - **Answered by the owner (26 Nov 2026, relayed by the orchestrator, M-9669): no question at all.** The earlier pick "ask them when they save" is withdrawn: saving the block marks the covered classes "Não vai" (rule 19), the student gets no message and no reminder or attendance request for them (rule 23), removing or shortening the block keeps the marks (rule 24), and the coach's notice stays one chat notice per class on the old engine and none on the new engine besides the row's "indisponível" line (rule 23; owner: "good"). The decisions below were taken by the lead under that correction while the owner was away; each is reversible by the owner.
 - **Occurrences that appear later inside an existing block** (a recurring class's occurrences beyond the horizon, an occurrence materialised later, a class the student is enrolled into after the save) — options: (a) mark only what the save covers, and rely on the existing send-time suppression for the rest; (b) mark later occurrences when they become known (at materialisation, at the reminder pass or engine tick, or at enrolment); (c) a periodic job that re-marks every block's covered set. Decision: **(a)**, because the owner's ask is that the student is not texted for what they decided, and that already holds for every occurrence a block covers, marked or not, on both engines: the backstop of rule 11 refuses every reminder, attendance request, invitation and waiting-list offer for it (`system_messages.py:111-125`; the new engine's request goes through it, `engine_outbox.py:118-128`). (b) and (c) add a writer for a case the default block does not reach: the sheet's default end is three months, the horizon itself (rule 16), so only a block with a longer chosen end or none (`calendar.blocks` D83) leaves classes past the horizon unmarked, and occurrences inside the horizon that have no instance row yet are materialised and marked at save. A class the coach adds the student to after the save is the coach's deliberate decision taken over rule 9's warning; marking it at once would undo it. Trade-off: the coach sees such an occurrence as planned until the student or coach marks it. Option (b) at the reminder pass is the next step if the owner wants those marked too.
 - **The horizon** — decision: keep `const:BLOCKER_COVERED_HORIZON_DAYS` (92), because the server now expands the block itself and an endless block must not mark (and materialise) without bound; 92 days is the three months the sheet gives a block with no end date (rule 16), so a sheet-made block is marked whole. Counted from the later of today and the row's first occurrence (review): counting from a stored start months old would mark nothing on an edit; a split row keeps its original's horizon so moving one occurrence never reaches further than the block did.
 - **The cap** — decision: keep `const:BLOCKER_DECLINE_MAX_ENTRIES` (200) on the legacy `decline_covered` call only (rule 25), where it still guards a client-sent list; a save's own marks are bounded by the horizon instead and have no cap, because refusing or truncating a save over many classes would leave some marked and some not for no reason the student can see.
 - **Rows already settled** — decision: a row the coach validated is not marked (`attendance.confirm` rule 29, the coach's mark stands); a row already `not_coming` is left alone and keeps its own source (no second coach notice); a class that has started, or is cancelled, is not marked. Each is the same exclusion the PAD-772 listing already made.
 - **One coach notice per occurrence, or one summary per save** — a default three-month Mon–Thu block over a twice-weekly class is about 25 notices (chat messages; pushes only for late ones). Decision: **per occurrence**, because P-ATTENDANCE-2 and `attendance.confirm` rule 8 promise one notification per cancellation, and the owner confirmed it on 26 Nov 2026 ("good").
-- **Delete or shorten a block** — decision: leave the marks (rule 24): the seat may already be given away, and "Afinal vou" (PAD-684) is the owner's way back, with its spot check. Confirmed by the owner on 26 Nov 2026.
+- **Delete or shorten a block** — decision: leave the marks (rule 24): the seat may already be given away, and "Afinal vou" (PAD-684) is the owner's way back, with its spot check. Confirmed by the owner on 26 Nov 2026. **Superseded by the owner on 10 Dec 2026 (rule 24 as amended).**
 - **"Afinal vou" on a class the block still covers** — the student is back in, and the backstop of rule 11 still holds that class's reminders and attendance requests back while the block covers it. Decision: leave it, because the student is the one who came back and an edit that leaves the class covered does not re-mark it (rule 20); a student who wants reminders for it narrows the block.
 - **Which classes count** — decision: any overlap, the predicate the block already uses for invitations and reminders (rules 5, 12), so a class the block holds invitations back for is the same class it marks.
 - **The other effects of a mark: the late flag and the semi-automatic burst — decided by the owner, 26 Nov 2026: "Keep both as with any can't go."** A mark is an ordinary decline (rule 23): inside the cancellation deadline it is late and pushes the coach, it counts as a (justified, old engine) absence and in the student's absence history, and in semi-automatic mode a block over many classes raises one approval prompt per freed place, at once. Decision: **same as any decline**, because the owner kept "one notice per class" ("good") and a different rule per source would make a block a way to dodge the late flag.

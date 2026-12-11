@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams } from "expo-router";
 import { lightTheme, type BlockerDraftInput } from "@levelup/config";
@@ -29,10 +29,14 @@ import { Text } from "@/components/ui/text";
 import { BlockerSheet } from "@/features/availability/BlockerSheet";
 import { useBlockerSaveFollowUp } from "@/features/availability/use-blocker-save-follow-up";
 import {
+  useBlockersListStale,
   useCreateBlocker,
   useDeleteBlocker,
   useUpdateBlocker,
 } from "@/features/availability/hooks";
+import { toast } from "@/components/ui/toast";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
+import { refetchAll } from "@/lib/pull-refresh";
 
 /** Module-level, so the translator is threaded in rather than hooked. Day
  * names come from availability.days.<n>, keyed by JS getDay(). */
@@ -71,6 +75,16 @@ export default function AvailabilityScreen() {
   const deleteBlocker = useDeleteBlocker();
   // PAD-772 (calendar.student-blockers rule 21): the count line after a save that marked classes.
   const afterSave = useBlockerSaveFollowUp();
+  const listStale = useBlockersListStale();
+  // client.pull-to-refresh rule 1: a pull reads the blocks again, as on the app's other lists; it is what
+  // the stale-list line below (common.refreshFailedBody) asks the student to do.
+  const pull = usePullToRefresh(() => refetchAll(refetch));
+  /**
+   * CALENDAR-STUDENT-BLOCKERS-34: an action that worked says so, as the web does; when the list read after it
+   * failed, the toast adds the stale-list line and the screen keeps the list it had (no error state).
+   */
+  const sayDone = (title: string) =>
+    toast.success(title, listStale() ? t("common.refreshFailedBody") : undefined);
 
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<AvailabilityBlocker | null>(
@@ -103,11 +117,13 @@ export default function AvailabilityScreen() {
   const handleSubmit = async (payload: BlockerDraftInput) => {
     setSaveError(null);
     let answer: { markedClasses?: unknown };
+    const wasEditing = editing !== null;
     try {
       answer = editing
         ? await updateBlocker.mutateAsync({ id: editing.id, data: payload })
         : await createBlocker.mutateAsync(payload);
       closeSheet();
+      sayDone(t(wasEditing ? "availability.updatedToast" : "availability.addedToast"));
     } catch {
       setSaveError(t("availability.couldNotSaveMessage"));
       return;
@@ -122,6 +138,7 @@ export default function AvailabilityScreen() {
     try {
       await deleteBlocker.mutateAsync(pendingDelete.id);
       setPendingDelete(null);
+      sayDone(t("availability.removedToast"));
     } catch {
       setPendingDelete(null);
       setRemoveError(t("availability.couldNotRemoveMessage"));
@@ -138,7 +155,8 @@ export default function AvailabilityScreen() {
         </View>
       );
     }
-    if (isError) {
+    // A failed FIRST load shows the error state; a failed reload after an action keeps the list it had.
+    if (isError && !blockers) {
       return (
         <ErrorState
           message={t("availability.couldNotLoadMessage")}
@@ -228,6 +246,9 @@ export default function AvailabilityScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 16 }}
+        refreshControl={
+          <RefreshControl testID="availability-refresh" refreshing={pull.refreshing} onRefresh={pull.onRefresh} />
+        }
       >
         {/* Rule 14: Indisponibilidade — explanation, Criar bloqueio, the blocks. */}
         <Card testID="availability-blockers-card">

@@ -1027,25 +1027,34 @@ test: `backend/padel_app/tests/test_nobody_to_invite_one_message.py` › `test_a
   that one type
 test: `backend/padel_app/tests/test_nobody_to_invite_one_message.py` › `test_one_type_keeps_the_fields_older_readers_read`
 
-#### DASHBOARD-BLOCKS-76: The card counts the coach-list students held back only by their side (NA6)
+#### DASHBOARD-BLOCKS-76: A message its sender deleted is not unread on the dashboard (messaging.conversations rule 12, R-016)
+- **Given** a coach whose student sent them a message and deleted it before the coach read it
+- **When** the coach's dashboard is built
+- **Then** `messages_overview.unreadMessages` and `conversationsToReply` leave it out, by the same predicate as
+  `/messages/unread_count` (sender is someone else, not soft-deleted, newer than the caller's read mark), so the
+  web nav badge it feeds agrees with the endpoint's 0; `latest` is the newest message that is not deleted
+- **And** a live unread message beside it still counts once, in one conversation to reply
+test: `backend/padel_app/tests/test_dashboard_unread_skips_deleted.py` › `[DASHBOARD-BLOCKS-76]`
+
+#### DASHBOARD-BLOCKS-77: The card counts the coach-list students held back only by their side (NA6)
 - **Given** a new-engine class with a live alert for a right spot, and on its coach's list: student A fixed to the left, student B fixed to the right, student C with no side, student D fixed to the left but already going to the class, and student E fixed to the left who answered No to an invitation for it
 - **When** the coach's dashboard is read
 - **Then** the class's `engine_alert` item carries `heldBySide` 1 (A only)
 - **And** with the alert for either side instead, the item carries no positive `heldBySide`
 test: `backend/padel_app/tests/test_alert_held_by_side.py` › `test_the_card_counts_list_students_held_back_by_side`
 
-#### DASHBOARD-BLOCKS-77: The coach's alert message says it too (NA6)
+#### DASHBOARD-BLOCKS-78: The coach's alert message says it too (NA6)
 - **Given** the same class, the coach's locale pt, and the store's alert for the right spot
 - **When** the outbox sends the alert
 - **Then** the message's text ends with "1 aluno da tua lista de espera está noutro lado." and its `msg_metadata` carries `heldBySide` 1
 - **And** in en it ends with "1 student on your waiting list is set to the other side."; with no held student the text and metadata are as before (no sentence, no `heldBySide`)
 test: `backend/padel_app/tests/test_alert_held_by_side.py` › `test_the_alert_message_says_it_in_the_coachs_locale`
 
-#### DASHBOARD-BLOCKS-78: Both cards show the line from the shared copy helper (NA6)
+#### DASHBOARD-BLOCKS-79: Both cards show the line from the shared copy helper (NA6)
 - **Given** an `engine_alert` item with `heldBySide` 2, and one with no `heldBySide`
 - **When** web `NeedsYouQueue` and iOS `blocks.tsx` render them, in pt and en
 - **Then** the first shows "2 alunos da tua lista de espera estão noutro lado." / "2 students on your waiting list are set to the other side." under test id `needs-you-held-by-side-<lessonInstanceId>`, and the second shows no such line
-test: `frontend/packages/config/src/engine-alert-copy.test.ts` › `[DASHBOARD-BLOCKS-78] the held-by-side line reads per count and locale`
+test: `frontend/packages/config/src/engine-alert-copy.test.ts` › `[DASHBOARD-BLOCKS-79] the held-by-side line reads per count and locale`
 
 ### Open questions
 - **NA6 is a held draft (9 Dec 2026, for the owner's choice).** The case of 8 Dec (class 781): the coach saw "nobody to

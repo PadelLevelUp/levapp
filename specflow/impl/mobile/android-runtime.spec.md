@@ -34,7 +34,7 @@ has no Android SDK or emulator (PAD-298, wave B of the 2026-09-11 Android scopin
 #### Keyboard
 2. **One keyboard-avoidance policy.** Every `KeyboardAvoidingView` takes its `behavior` from
    `keyboardAvoidingBehavior()` in `src/lib/keyboard-avoiding.ts` — `"padding"` on both
-   platforms. Under `edgeToEdgeEnabled` the Android window does not resize for the keyboard
+   platforms. Edge to edge (mandatory since Expo SDK 58 / Android 16; before, `edgeToEdgeEnabled`) the Android window does not resize for the keyboard
    (verified on the PAD-297 emulator, run 34637032903: with `behavior` unset the keyboard
    covered the login screen's Sign In button), so Android pads exactly like iOS. If a screen
    ever needs a different value, that one function changes, not ten screens.
@@ -243,7 +243,7 @@ test: `frontend/apps/mobile/.maestro/flows/280-level-select-scrolls.yaml` (tag `
 - **Given** a student has just signed up on the emulator and is on the code screen
 - **When** they enter the code from their email
 - **Then** "Connect with a coach" (`connect-with-coach`) appears, and the device log has no
-  `addViewAt` mounting exception. Maestro flow `51-verify-transition-rate` walks this 10 times
+  `addViewAt` mounting exception. Maestro flow `51-verify-transition-rate` walks this 6 times
   and `44-signup` once. Both failed at the first walk on the code before this change (B-089 face
   C) and pass after it
 test: `frontend/apps/mobile/.maestro/flows/51-verify-transition-rate.yaml` (tag `MOBILE-ANDROID-RUNTIME-12`)

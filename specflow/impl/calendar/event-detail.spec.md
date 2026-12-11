@@ -66,6 +66,39 @@ approval.**
   shells. Old-engine rows keep today's ids (web `invitee-outcome-<playerId>`), which
   `e2e/notification-engine/invitee-outcomes.spec.ts` keeps reading. An old-engine row carries no
   `tierSource` key at all (a null `tierSource` means a manual invitation on a new-engine session).
+- **ND4. A student viewer gets only their own invitation** (privacy; PAD-920's engine reader skipped the
+  filter the old path has). The class payload's `invitations` for a student viewer holds at most their own
+  row, on a new-engine session (`engine_invitees`) as on an old one (`NotificationEvent` filtered by the
+  viewer); a coach of the class still gets every invitee. Before the fix a student opening a new-engine
+  class received every invitee with `playerId` and `playerName` (live on prod from 24 Nov 2026).
+  The student's own row carries no `tierSource` and no `groupNumber` either: those are the coach's
+  placement of the student (list, group), which the old path never gave a student.
+- **ND5. Who answered** (PAD-944's E2E run): a new-engine invitee row carries `answeredBy` from the engine's
+  invitation (`student`, `coach`, or null while unanswered), as rule 16's old-engine rows do, so a coach-recorded
+  answer shows "registado pelo treinador" / "recorded by the coach" on both shells. Before, the engine reader
+  sent null for every row.
+- **ND6. The open class follows the engine's invitations live** (rule 16's live row, criterion 4's batch). After the
+  engine's unit commits, each transition of an invitation publishes one `notification_responded` to the class's coaches
+  (the coaches of the occurrence, as `presence_changed` is addressed; never a student), payload
+  `{lessonInstanceId, notificationEventId: -<invitation id>, response}`: the id is the row's `id` in the class payload
+  (`engine_invitees`), so both shells' row match finds it. `response` is `yes` or `no` for an answer (the student's, or
+  one the coach recorded), `sorry` for a yes with no room, `reopened` when the waiting list's turn or the coach's manual
+  invitation reopens it, `closed_same_hour` when a placement at the same hour closes it, and `withdrawn` when the coach
+  withdraws it. A yes that places the student also publishes `presence_changed` (rule 24), so the participants regroup.
+  The shared `outcomeAfterResponse` maps `sorry`, `closed_same_hour` and `reopened` (to `pending`: a reopened invitation
+  counts again) beside the five it already mapped (`yes`, `no`, `spot_filled`, `withdrawn`, `expired`); a `reopened`
+  for the open class re-reads it all the same, since the row's "reopened" note and counting time are not in the event.
+  Both shells match a row's id and the event's the same way (`sameInvitationId`) and patch through one helper
+  (`patchInvitations`); the open class's id is read as web reads it (`liveInstanceIdOf`) on both, and a re-read that
+  lands after the sheet moved to another class leaves that class's list alone. Before (prod from 24 Nov 2026 to this change) the engine published only the chat
+  bubble's `message_edited`, which no class view reads, so an open class kept the row's old outcome until reopened.
+  **Web:** an answer whose row is not shown re-reads the open class only; before, it fetched the event's own class,
+  whatever was open, and showed that class's invitations on the open sheet (dormant while only the old engine
+  published answers). **iOS, as web:** `notify_sent` re-reads and opens the invited list only when its `lessonInstanceId` is the open
+  class's (PAD-773; before, iOS acted on any class's send), and a `notification_responded` for the open class whose row
+  is not on screen re-reads the class (web already does). Both are pure helpers in `@levelup/config`. The iOS half
+  reaches coaches with the next App Store build; installed builds keep today's handling, and an unknown `response`
+  leaves their row as it is.
 
 ### Rules
 1. Class events open `ClassDetailSheet`: participants, attendance, edit, delete, notify buttons
@@ -411,6 +444,16 @@ approval.**
     builds for the same class (a test holds the two together), for a one-off and for a series
     occurrence alike.
 
+
+30. **"No participants" only when the count agrees.** The participants block's empty line ("Sem
+    participantes" / "No participants") shows only when the list is empty **and** the header's
+    count (rule 5) is 0. A student's list holds at most their own row (`classes.detail-visibility`
+    rule 3) while their header reads the class's `participantCount`, so a student who is not in the
+    class used to read "Participantes (16/16)" above "Sem participantes". For that student the block
+    shows the header alone. The coach's list is complete, so for the coach the two cannot disagree
+    and nothing changes. Web and iOS read one shared helper (`showsNoParticipantsLine`,
+    `@levelup/config`). Found on the PAD-673 pairs, 10 Dec 2026; numbering self-assigned.
+
 ### Acceptance Criteria
 
 #### CALENDAR-EVENT-DETAIL-1: Sixteen players fit on a laptop, grouped and ordered (rule 22, PAD-659)
@@ -440,6 +483,26 @@ approval.**
 - **Given** the coach has the class open
 - **When** the tick sends the next batch of a spot's invitations
 - **Then** the class's invited list shows them without reopening (the batch publishes `notify_sent`)
+
+#### CALENDAR-EVENT-DETAIL-54: An engine invitation's answer reaches the coach's open class (ND6)
+- **Given** a new-engine class whose coach has it open, with invitations out
+- **When** a student answers yes and is placed, another answers no, the coach records an answer, a yes finds no room, one is reopened, one closes at the same hour, and the coach withdraws one
+- **Then** after each commit the class's coach gets one `notification_responded` with the class, the row's id (`-<invitation id>`) and `yes`, `no`, `sorry`, `reopened`, `closed_same_hour` or `withdrawn`
+- **And** the yes that placed the student also publishes `presence_changed`; a student gets neither event; nothing is published when the unit rolls back
+test: `backend/padel_app/tests/test_engine_answer_live_events.py` › `test_an_engine_answer_tells_the_coachs_open_class` (+3 more)
+
+#### CALENDAR-EVENT-DETAIL-55: iOS acts on a send or an answer only for the open class, as web does (ND6, PAD-773)
+- **Given** the coach's iOS class screen open on one class
+- **When** a `notify_sent` arrives for that class and for another, and a `notification_responded` arrives for a row on screen, for that class with no matching row, and for another class
+- **Then** only that class's send re-reads the class and opens the invited list; the row on screen is patched (its id matched as text); that class's unmatched answer, and a reopen, re-read the class; another class's events change nothing
+test: `frontend/apps/mobile/src/features/calendar/class-live-invitations.test.ts` › `an answer for a row on screen patches that row, whatever the id's type, and reads nothing` (+2 more); `frontend/packages/config/src/invitation-outcome.test.ts` › `a send or an answer acts only for the open class` (+3 more); `frontend/apps/mobile/src/features/calendar/class-live-invitations-wiring.test.ts` › `the class screen hands every live event to the tested module` (+1 more)
+
+#### CALENDAR-EVENT-DETAIL-56: On web an engine answer re-reads the open class only, never another's (ND6)
+- **Given** the coach's web class sheet open on one class
+- **When** a `notification_responded` arrives for that class with no row on screen, and one for another class
+- **Then** the first re-reads that class; the second reads nothing and leaves the list as it is (before, web fetched the event's class and showed its invitations on the open sheet)
+- **And** a re-read that lands after the sheet moved to another class leaves that class's list alone
+test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.notifySent.test.tsx` › `an answer in another class reads nothing and leaves this list alone` (+2 more)
 
 #### CALENDAR-EVENT-DETAIL-5: An empty group is not shown (rule 22)
 - **Given** a class whose 3 participants have all answered "Vou"
@@ -626,7 +689,7 @@ test: `frontend/apps/web/src/components/calendar/AttendanceRow.test.tsx` › `is
 #### CALENDAR-EVENT-DETAIL-29: An invitee row follows the live answer and says how it got there (rules 16, 17)
 - **Given** an invitee row on an open class
 - **When** a live `notification_responded` event arrives, and a row's history is shown
-- **Then** `yes`, `no`, `spot_filled` and `withdrawn` move the row to accepted, declined, spot filled and withdrawn; an answer the app does not know leaves the row as it is
+- **Then** `yes`, `no`, `spot_filled` and `withdrawn` move the row to accepted, declined, spot filled and withdrawn, and the engine's `sorry`, `closed_same_hour` and `reopened` (ND6) to sorry, in another class at the same time and pending; an answer the app does not know leaves the row as it is
 - **And** an invitation moved from an earlier spot says so, and an answer the coach recorded says so first
 - **And** the older `status` field follows the outcome: accepted is `confirmed`, pending is `sent`, anything else `expired`
 test: `frontend/packages/config/src/invitation-outcome.test.ts` › `maps a live event's response to the row's outcome` (+3 more)
@@ -681,6 +744,25 @@ test: `frontend/apps/mobile/src/features/calendar/class-detail-new-engine.test.t
 - **Then** the old-engine invitee has no `tierSource` key at all, and the manual one has `tierSource` null; the shared helper shows "convite manual" only for the second
 test: `backend/padel_app/tests/test_pad920_engine_invitee_outcomes.py` › `test_an_old_engine_invitee_carries_no_tier_source`
 
+
+#### CALENDAR-EVENT-DETAIL-50: A student viewer of a new-engine class sees only their own invitation (new-engine section ND4)
+- **Given** a new-engine session where the coach invited two students by hand
+- **When** the first student reads the class instance
+- **Then** `invitations` holds only their own row, and nothing about the second student
+- **And** a student who was not invited gets `invitations: []`, while the class's coach still gets both rows
+test: `backend/padel_app/tests/test_student_sees_only_own_invitation.py` › `test_a_student_sees_only_their_own_engine_invitation`
+
+#### CALENDAR-EVENT-DETAIL-53: A student's own invitation row carries no tierSource or groupNumber (new-engine section ND4)
+- **Given** a new-engine session where the coach invited a student by hand
+- **When** that student reads the class instance
+- **Then** their own row has no `tierSource` and no `groupNumber` key, while the coach's view of the same row has both keys
+test: `backend/padel_app/tests/test_student_sees_only_own_invitation.py` › `test_a_students_own_row_has_no_tier_or_group`
+
+#### CALENDAR-EVENT-DETAIL-52: A new-engine invitee row says who answered (new-engine section ND5)
+- **Given** a new-engine session with two invitees, one who answered yes themselves and one whose yes the coach recorded
+- **When** the coach reads the class
+- **Then** the first row's `answeredBy` is `student`, the second's `coach`, and an unanswered invitee's is null
+test: `backend/padel_app/tests/test_engine_invitee_answered_by.py` › `test_a_new_engine_invitee_row_says_who_answered`
 #### CALENDAR-EVENT-DETAIL-40: The confirmed count is one shared rule (rule 27)
 - **Given** a list of participants and presence rows, one listed student `present`, one who answered yes, one `absent` (and `confirmed`, as a decline writes), one unanswered, and a `present` row for a student not on the list
 - **Then** the shared helper counts 2, never more than `effectiveFilledSpotsOf` of the same lists, and 0 for no rows
@@ -754,6 +836,13 @@ test: `backend/padel_app/tests/test_student_class_count.py`, `frontend/apps/web/
 - **Then** the push's url is exactly `/calendar?classId=lessoninstance-<id>&date=<YYYY-MM-DD>` of that class, for a one-off and for a series occurrence alike
 - **And** the web calendar, given exactly that url, selects that week and opens that class's detail sheet (rules 10, 11)
 test: `backend/padel_app/tests/test_pad_superseded_push_link.py` › `[CALENDAR-EVENT-DETAIL-48]` (+ `frontend/apps/web/src/pages/CalendarPage.supersededLink.test.tsx`)
+
+#### CALENDAR-EVENT-DETAIL-51: A student who is not in a class is not told it has no participants (rule 30)
+- **Given** a class of 16 with 16 students going, and a student who is not in it opening its sheet (their payload lists no participant and carries `participantCount` 16)
+- **When** the sheet shows the participants block, on web and on iOS
+- **Then** the header reads 16/16 and the line "Sem participantes" is not shown
+- **And** a class with nobody in it (count 0, empty list) still shows "Sem participantes", for the student and the coach alike
+test: `frontend/packages/config/src/capacity.test.ts` › `[CALENDAR-EVENT-DETAIL-51]`, `frontend/apps/web/src/components/calendar/ClassDetailSheet.studentCount.test.tsx` › `[CALENDAR-EVENT-DETAIL-51]`, `frontend/apps/mobile/src/features/calendar/class-screen-student-count.test.ts` › `[CALENDAR-EVENT-DETAIL-51]`
 
 ### Waves
 1. 45 — the shared helper (`@levelup/config`).

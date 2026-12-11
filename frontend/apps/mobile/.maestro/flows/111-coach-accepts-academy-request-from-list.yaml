@@ -59,9 +59,11 @@ appId: com.padellevelup.app
     visible:
       id: "screen-class-requests"
     timeout: 15000
+# iOS folds a card's texts into one accessibility label (flow 02), so the title alone never matches
+# the card exactly: match it as a substring (red on SDK 54 and 58 alike, 10 Dec 2026).
 - scrollUntilVisible:
     element:
-      text: "${output.title}"
+      text: ".*${output.title}.*"
     direction: DOWN
     timeout: 30000
 - assertVisible:

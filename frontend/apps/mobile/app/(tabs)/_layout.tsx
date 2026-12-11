@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tabBarBottom } from "@/lib/bottom-inset";
+import { iconColor } from "@/lib/icon-color";
 import { useAuth } from "@/auth/AuthContext";
 import { postLoginRoute } from "@/auth/postLoginRoute";
 import { LevAppMark } from "@/components/brand/LevAppMark";
@@ -220,7 +221,7 @@ export default function TabsLayout() {
           headerTitle: () => <DashboardGreeting name={user?.name ?? ""} />,
           headerTitleAlign: "left",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home-outline" color={color} size={size} />
+            <Ionicons name="home-outline" color={iconColor(color)} size={size} />
           ),
         }}
       />
@@ -230,7 +231,7 @@ export default function TabsLayout() {
           title: t("nav.calendar"),
           tabBarButtonTestID: "tab-calendar",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="calendar-outline" color={color} size={size} />
+            <Ionicons name="calendar-outline" color={iconColor(color)} size={size} />
           ),
         }}
       />
@@ -242,7 +243,7 @@ export default function TabsLayout() {
           title: t("nav.players"),
           tabBarButtonTestID: "tab-players",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="people-outline" color={color} size={size} />
+            <Ionicons name="people-outline" color={iconColor(color)} size={size} />
           ),
         }}
       />
@@ -265,7 +266,7 @@ export default function TabsLayout() {
               ? t("nav.presences")
               : `${t("nav.presences")}, ${t("nav.presencesBadge", { count: pendingValidation })}`,
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="clipboard-outline" color={color} size={size} />
+            <Ionicons name="clipboard-outline" color={iconColor(color)} size={size} />
           ),
         }}
       />
@@ -276,7 +277,7 @@ export default function TabsLayout() {
           tabBarButtonTestID: "tab-messages",
           tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="chatbubbles-outline" color={color} size={size} />
+            <Ionicons name="chatbubbles-outline" color={iconColor(color)} size={size} />
           ),
         }}
       />
@@ -289,7 +290,7 @@ export default function TabsLayout() {
           title: t("nav.availability"),
           tabBarButtonTestID: "tab-availability",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="time-outline" color={color} size={size} />
+            <Ionicons name="time-outline" color={iconColor(color)} size={size} />
           ),
         }}
       />
@@ -300,7 +301,7 @@ export default function TabsLayout() {
           href: isCoach ? undefined : null,
           tabBarButtonTestID: "tab-training",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="barbell-outline" color={color} size={size} />
+            <Ionicons name="barbell-outline" color={iconColor(color)} size={size} />
           ),
         }}
       />

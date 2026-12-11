@@ -7,8 +7,9 @@ import {
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
-  type TextInput,
   View,
+  type ScrollViewInstance,
+  type TextInputInstance,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useAuth } from "@/auth/AuthContext";
@@ -69,7 +70,7 @@ export default function SignUpScreen() {
   const [created, setCreated] = React.useState(false);
   // auth.register rule 21a: the username follows the suggestion until the user types in it.
   const [usernameTyped, setUsernameTyped] = React.useState(false);
-  const scrollRef = React.useRef<ScrollView>(null);
+  const scrollRef = React.useRef<ScrollViewInstance>(null);
   // y offset of each field inside the scroll view, so the first invalid one
   // can be brought into view (auth.register rule 10: every rejection names
   // the field, and the user must be able to see it).
@@ -77,7 +78,7 @@ export default function SignUpScreen() {
   // Next on each text field moves focus down the form and scrolls that field into
   // view: the keyboard covers the lower half of the form, so a field below it can't
   // be tapped.
-  const inputRefs = React.useRef<Partial<Record<Field, TextInput | null>>>({});
+  const inputRefs = React.useRef<Partial<Record<Field, TextInputInstance | null>>>({});
   const NEXT_FIELD: Partial<Record<Field, Field>> = {
     name: "username",
     username: "email",
@@ -356,7 +357,7 @@ export default function SignUpScreen() {
                 }}
                 testID="signup-birthDate"
                 accessibilityLabel={t("auth.signup.birthDate")}
-                placeholder="DD/MM/AAAA"
+                placeholder={t("auth.signup.birthDatePlaceholder")}
                 keyboardType="number-pad"
                 maxLength={10}
                 value={form.birthDate}

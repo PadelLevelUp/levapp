@@ -38,7 +38,7 @@ signal (PAD-710).
      - The changed flows are the files under `.maestro/flows/*.yaml` that the PR adds or modifies
        and that are runnable (tagged and deleted flows drop out).
      - They run in suite order, led by the warm-up, on their own fresh emulator and database.
-     - Every flow edit gets an Android proof on its own PR in minutes, without the four-shard cost.
+     - Every flow edit gets an Android proof on its own PR in minutes, without the whole-suite cost.
        A change under `subflows/` alone does not trigger the job, because it would touch many flows.
 2. **A shard is a contiguous slice of the suite order.**
    - The suite order is `config.yaml`'s `flowsOrder`, followed by any `flows/*.yaml` it does not
@@ -128,7 +128,7 @@ signal (PAD-710).
 - **Then** it reports the chain `03-class-management → 05-class-deletion` as split
 
 #### DELIVERY-ANDROID-NIGHTLY-LANE-3: A shard's workspace config runs only its own flows, in order
-- **Given** shard 2 of 4
+- **Given** shard 2 of the committed `starts`
 - **When** the planner writes its config
 - **Then** `flows` lists exactly `flows/01-login.yaml` and then shard 2's files
 - **And** `flowsOrder` lists the same names in the same order, with `continueOnFailure: true`

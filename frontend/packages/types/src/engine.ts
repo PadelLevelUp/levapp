@@ -200,6 +200,24 @@ export interface EngineSpotType extends EngineSpotTypeKey {
   verdicts: EngineVerdict[];
 }
 
+/** invite-simulation N5 (settings.tutorials NT5): one student's verdict per open spot type, as the
+ *  explain route answers it for a new-engine class. */
+export interface EngineExplainEntry extends EngineSpotTypeKey {
+  stage: EngineStage | string;
+  tier: number | null;
+  rank: number | null;
+  /** `not_in_pool` only (N3). */
+  reasons?: EngineNotInPoolReason[];
+}
+
+export interface EngineExplain {
+  engine: "new";
+  playerId: string;
+  name?: string;
+  nickname?: string | null;
+  spotTypes: EngineExplainEntry[];
+}
+
 
 // ── Semi-automatic approval (notifications.semi-auto-approval N1, N2, N4) ─────
 

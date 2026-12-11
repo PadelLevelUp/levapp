@@ -142,6 +142,20 @@ describe("isProfileUnsaved (settings.unsaved-edits rule 2)", () => {
 });
 
 describe("ProfileSection registers its unsaved state (PAD-394)", () => {
+  it("[SETTINGS-LANGUAGE-14] the birth-date field's placeholder reads DD/MM/YYYY in English", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const en = JSON.parse(readFileSync(resolve(__dirname, "../../../../../src/locales/en/auth.json"), "utf8"));
+    const before = currentT;
+    currentT = (key: string) => (key === "auth.signup.birthDatePlaceholder" ? en.auth.signup.birthDatePlaceholder : key);
+    try {
+      const { n } = await mountProfile();
+      expect(n.byTestId("settings-profile-birthDate").props.placeholder).toBe("DD/MM/YYYY");
+    } finally {
+      currentT = before;
+    }
+  });
+
   it("[SETTINGS-UNSAVED-EDITS-3] edit -> unsaved; hand-revert -> clean", async () => {
     const { n, registry } = await mountProfile();
     expect(registry().hasUnsaved()).toBe(false);

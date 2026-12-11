@@ -20,7 +20,7 @@ import type { CalendarEvent, CoachPlayer, StudentGroup } from "@levelup/types";
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -169,6 +169,8 @@ export function NotifyModal({
   const [checking, setChecking] = React.useState(false);
   const handleSend = async () => {
     if (selected.size === 0 || checking) return;
+    // MANUAL-21: the search's keyboard would cover the toast that answers the send.
+    Keyboard.dismiss();
     setChecking(true);
     try {
       await runManualInviteFlow<EligibilityCheckEntry>({
@@ -241,10 +243,14 @@ export function NotifyModal({
         toast.success(t("calendar.notify.invitationSent", { count: sent }));
       }
     } catch (err) {
+      const code = (err as { response?: { data?: { code?: string } } }).response?.data?.code;
       // PAD-798 (notifications.manual rule 10): the class started while the picker was open.
-      if ((err as { response?: { data?: { code?: string } } }).response?.data?.code === "CLASS_STARTED") {
+      if (code === "CLASS_STARTED") {
         toast.error(t("calendar.notify.classStarted"));
         resetAndClose();
+      } else if (code === "NO_OPEN_SPOT") {
+        // MANUAL-20: a full new-engine class refuses the whole send; the picker stays open.
+        toast.error(t("calendar.notify.noOpenSpot"));
       } else {
         toast.error(t("calendar.notify.failedSendInvitations"));
       }

@@ -83,12 +83,18 @@ onFlowComplete:
     when:
       platform: iOS
     commands:
-      - hideKeyboard
+      # iOS: hideKeyboard leaves the number pad up (no return key; SDK 54 and 58 alike, 10 Dec 2026).
+      # A coach closes it with the pad's Done bar; so does the flow (checked by recording).
+      - tapOn:
+          text: "Done|OK|Concluído"
 - scrollUntilVisible:
     element:
       id: "settings-preferences-save"
     direction: DOWN
     timeout: 30000
+    # iOS: the scroll stopped with Save clipped at the bottom edge and the tap at its hidden centre
+    # hit nothing; centre it (as flows 132 and 309).
+    centerElement: true
 - tapOn:
     id: "settings-preferences-save"
 - retry:
@@ -108,6 +114,21 @@ onFlowComplete:
 - eraseText: 4
 - inputText: "9"
 - openLink: levelup://players
+# settings.explicit-save rule 5 (iOS: "any other removal of the screen is stopped and asks too"):
+# on SDK 58 the link's navigation asks "Discard changes?" while 9 is held; on SDK 54 it left without
+# asking. Discard (the leave still sends nothing), then the link lands on Players.
+- extendedWaitUntil:
+    visible:
+      id: "settings-unsaved-dialog"
+    timeout: 3000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "settings-unsaved-discard"
+    commands:
+      - tapOn:
+          id: "settings-unsaved-discard"
 - extendedWaitUntil:
     visible:
       id: "screen-players"

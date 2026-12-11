@@ -43,38 +43,45 @@ onFlowComplete:
     timeout: 20000
 - tapOn:
     text: "E2E Tutorial Class"
-- extendedWaitUntil:
-    visible:
+# iOS (PAD-512 suite, 10 Dec): Maestro lists only what is on screen, and the class list (every
+# upcoming class for weeks ahead) pushes the student chips below the fold, so an in-place wait
+# never sees them. Scroll to the chip and centre it instead.
+- scrollUntilVisible:
+    element:
       text: "E2E Student"
+    direction: DOWN
     timeout: 15000
+    centerElement: true
 - tapOn:
     text: "E2E Student"
 
 # ── the waiting list, asked first, with the student's own row ──
-# PAD-710 (Android lane): on 8 Nov (run 42469410279) the swipe overshot to the page end and the block was above the screen; try DOWN once (optional), then UP, centred, so either side is reached.
+# PAD-944: the seed's coach is on the new engine, so the tutorial shows the dry run's per-type queues by
+# tier (settings.tutorials, "Rules for a session on the new engine (PAD-913)", replacing rule 4.3's one
+# waiting-list block). The standing entry fans out as a coach-added waiting-list row, the coach's list,
+# the first tier (notifications.engine-tiers rules 4, 5; settings.tutorials NT1). Asserted by NT4's row id.
+# PAD-710 (Android lane): the swipe can overshoot; try DOWN once (optional), then UP, centred.
 - runFlow:
     when:
       platform: Android
     commands:
       - scrollUntilVisible:
           element:
-            id: "tutorial-waiting-list"
+            id: "tutorial-row-${output.playerId}-.*"
           direction: DOWN
           timeout: 10000
           centerElement: true
           optional: true
       - scrollUntilVisible:
           element:
-            id: "tutorial-waiting-list"
+            id: "tutorial-row-${output.playerId}-.*"
           direction: UP
           timeout: 20000
           centerElement: true
 - scrollUntilVisible:
     element:
-      id: "tutorial-waiting-list"
+      id: "tutorial-row-${output.playerId}-.*"
     direction: DOWN
     timeout: 30000
-- assertVisible:
-    id: "tutorial-waiting-list-${output.playerId}"
 - assertNotVisible:
     text: ".*tutorials\\.understandInvites.*"

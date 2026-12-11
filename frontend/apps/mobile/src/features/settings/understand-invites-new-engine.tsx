@@ -1,4 +1,5 @@
 import {
+  describeEngineExplain,
   describeGate,
   engineLeftOut,
   engineSideKey,
@@ -10,7 +11,7 @@ import {
   resolveText,
   sortGates,
 } from "@levelup/config";
-import type { EngineSpotType, EngineVerdict, InviteSimulation } from "@levelup/types";
+import type { EngineExplain, EngineSpotType, EngineVerdict, InviteSimulation } from "@levelup/types";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
@@ -37,13 +38,39 @@ function typeSlug(type: Pick<EngineSpotType, "side" | "levelId">): string {
   return `${engineSideSlug(type.side)}-${type.levelId ?? "any"}`;
 }
 
+
+/**
+ * settings.tutorials SETTINGS-TUTORIALS-22: the rank column of a tutorial queue. One fixed width for every row, wide
+ * enough for "#999" in `text-sm` on one line, so names, and the line under each, start at one place. It was `w-7`
+ * (28 pt) and "#28" broke over two lines. `RANK_INDENT` is the column plus the row's `gap-2`.
+ */
+export const RANK_COLUMN = "w-12";
+export const RANK_INDENT = "pl-14";
+
+export function RankCell({ rank, testID }: { rank: number | string; testID?: string }) {
+  const { t } = useTranslation();
+  return (
+    <Text
+      className={`${RANK_COLUMN} text-sm text-muted-foreground`}
+      numberOfLines={1}
+      style={{ fontVariant: ["tabular-nums"] }}
+      testID={testID}
+    >
+      {t("tutorials.understandInvites.rank", { rank })}
+    </Text>
+  );
+}
+
 export function NewEngineResults({
   simulation,
   displayName,
+  lookup,
 }: {
   simulation: InviteSimulation;
   /** PAD-683: the coach's name for a student, the payload's name as the fallback. */
   displayName: (id: string | number, fallback: string) => string;
+  /** NT5 (SETTINGS-TUTORIALS-21): the "why isn't … invited?" lookup, after the results, where the web puts it. */
+  lookup?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   const spotTypes = simulation.spotTypes ?? [];
@@ -90,6 +117,8 @@ export function NewEngineResults({
       ))}
 
       <LeftOut verdicts={leftOut} displayName={displayName} />
+
+      {lookup}
     </View>
   );
 }
@@ -123,9 +152,7 @@ function SpotTypeBlock({
             {group.entries.map((entry) => (
               <View key={entry.playerId} className="gap-0.5" testID={`tutorial-row-${entry.playerId}-${slug}`}>
                 <View className="flex-row items-center gap-2">
-                  <Text className="w-7 text-sm text-muted-foreground">
-                    {t("tutorials.understandInvites.rank", { rank: entry.rank })}
-                  </Text>
+                  <RankCell rank={entry.rank} testID={`tutorial-row-${entry.playerId}-${slug}-rank`} />
                   <Text className="flex-1 text-sm font-medium" numberOfLines={1}>
                     {/* PAD-683: the coach's own name for the student, the payload's as the fallback. */}
                     {displayName(entry.playerId, entry.nickname ?? entry.name)}
@@ -133,7 +160,7 @@ function SpotTypeBlock({
                 </View>
                 {/* N6: the verdict's lines in this type, as web shows them; none when it has no verdict here. */}
                 {verdictOf.has(entry.playerId) ? (
-                  <Text className="pl-9 text-xs text-muted-foreground" testID={`tutorial-row-${entry.playerId}-${slug}-stage`}>
+                  <Text className={`${RANK_INDENT} text-xs text-muted-foreground`} testID={`tutorial-row-${entry.playerId}-${slug}-stage`}>
                     {engineVerdictLines(verdictOf.get(entry.playerId)!).map((line) => resolveText(t, line)).join(" · ")}
                   </Text>
                 ) : null}
@@ -188,6 +215,40 @@ function LeftOut({
             ))}
           </View>
         ))}
+    </View>
+  );
+}
+
+
+/** settings.tutorials NT5 (SETTINGS-TUTORIALS-19): the lookup's verdict for a new-engine class, one entry per
+ *  open spot type, as the web shows it: the side word and level, "#rank · tier" when ranked, then the lines. */
+export function EngineLookupVerdict({ verdict, name }: { verdict: EngineExplain; name: string }) {
+  const { t } = useTranslation();
+  const entries = describeEngineExplain(verdict);
+  return (
+    <View className="rounded-lg border border-border p-3" testID="tutorial-verdict">
+      <Text className="text-sm font-medium">{t("tutorials.understandInvites.notInvited", { name })}</Text>
+      {/* SETTINGS-TUTORIALS-20: an answer with no open spot type gets the web's fallback line, not the name alone. */}
+      {entries.length === 0 ? (
+        <Text className="text-sm text-muted-foreground">{t("tutorials.engine.other")}</Text>
+      ) : null}
+      {entries.map((entry, index) => {
+        const type = verdict.spotTypes[index];
+        return (
+          <View key={index} className="mt-1" testID={`tutorial-verdict-type-${type.side ?? "either"}-${type.levelId ?? "any"}`}>
+            <Text className="text-sm font-medium">
+              {t(entry.sideKey)}
+              {entry.levelLabel ? ` · ${entry.levelLabel}` : ""}
+              {entry.rank ? `  ${resolveText(t, entry.rank)}${entry.tier ? ` · ${resolveText(t, entry.tier)}` : ""}` : ""}
+            </Text>
+            {entry.lines.map((line, i) => (
+              <Text key={`${line.key}-${i}`} className="pl-2 text-sm text-muted-foreground" testID={`tutorial-verdict-stage-${type.stage}`}>
+                • {resolveText(t, line)}
+              </Text>
+            ))}
+          </View>
+        );
+      })}
     </View>
   );
 }
