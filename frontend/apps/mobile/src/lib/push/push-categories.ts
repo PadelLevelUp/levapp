@@ -40,6 +40,23 @@ export function pushActionsCapabilities(): readonly string[] {
 
 let categoryAttempt: Promise<boolean> | null = null;
 
+/**
+ * How long tap routing and the device token wait for the category (lead's review, M-18726): a platform
+ * call that never settles must not stop every push tap and the token registration. On timeout they go on
+ * without push-actions; a late success still sets it for a later registration.
+ */
+export const CATEGORY_TIMEOUT_MS = 3_000;
+
+function withinTimeout(attempt: Promise<boolean>): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), CATEGORY_TIMEOUT_MS);
+    void attempt.then((ok) => {
+      clearTimeout(timer);
+      resolve(ok);
+    });
+  });
+}
+
 /** Settles once the launch's first registration attempt has (the device token waits for it, rule 10). */
 export function answerCategoryAttempted(): Promise<boolean> {
   return categoryAttempt ?? Promise.resolve(registered);
@@ -56,7 +73,7 @@ export function startPushResponses(
 ): () => void {
   let stopped = false;
   let subscription: { remove: () => void } | null = null;
-  categoryAttempt = registerAnswerCategory(t);
+  categoryAttempt = withinTimeout(registerAnswerCategory(t));
   void categoryAttempt.then(() => {
     if (stopped) return;
     try {
