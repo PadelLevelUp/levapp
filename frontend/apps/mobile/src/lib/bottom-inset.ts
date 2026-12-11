@@ -59,3 +59,20 @@ export function screenBottomInset(os: OS, insetBottom: number): number {
 export function useScreenBottomInset(): number {
   return screenBottomInset(Platform.OS, useSafeAreaInsets().bottom);
 }
+
+/** The bottom padding, in dp, a form's scroll content had before it took the inset (`pb-12`). */
+export const FORM_CONTENT_BOTTOM = 48;
+
+/**
+ * The bottom padding of a keyboard form's scroll content (rule 12, criterion 23): new class, new event
+ * and edit event are `KEYBOARD_SCREENS`, so the root Stack gives them no padding, and their save button
+ * is the last thing in the scroll. On Android the content takes the inset itself, so the button ends
+ * 48 dp above the navigation bar instead of resting on it. iOS keeps its 48.
+ */
+export function formContentBottomPadding(os: OS, insetBottom: number): number {
+  return FORM_CONTENT_BOTTOM + (os === "android" ? insetBottom : 0);
+}
+
+export function useFormContentBottomPadding(): number {
+  return formContentBottomPadding(Platform.OS, useSafeAreaInsets().bottom);
+}

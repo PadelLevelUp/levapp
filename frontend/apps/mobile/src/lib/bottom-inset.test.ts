@@ -5,7 +5,14 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 
-import { KEYBOARD_SCREENS, rootContentBottomPadding, screenBottomInset, tabBarBottom } from "./bottom-inset";
+import {
+  FORM_CONTENT_BOTTOM,
+  formContentBottomPadding,
+  KEYBOARD_SCREENS,
+  rootContentBottomPadding,
+  screenBottomInset,
+  tabBarBottom,
+} from "./bottom-inset";
 
 describe("PAD-730: content stays out from under the Android navigation bar", () => {
   it("[MOBILE-ANDROID-RUNTIME-15] the tab bar takes Android's 3-button bar (48 dp) under its labels", () => {
@@ -50,5 +57,24 @@ describe("PAD-730: content stays out from under the Android navigation bar", () 
       .sort();
     expect(keyboardRoutes.length).toBeGreaterThan(0);
     expect(keyboardRoutes).toEqual([...KEYBOARD_SCREENS].sort());
+  });
+
+  it("[MOBILE-ANDROID-RUNTIME-23] a keyboard form's scroll content takes the inset on Android", () => {
+    // 3-button navigation: the save button ends 48 dp above a 48 dp bar, not on it.
+    expect(formContentBottomPadding("android", 48)).toBe(FORM_CONTENT_BOTTOM + 48);
+    expect(formContentBottomPadding("android", 24)).toBe(FORM_CONTENT_BOTTOM + 24);
+    expect(formContentBottomPadding("android", 0)).toBe(FORM_CONTENT_BOTTOM);
+    expect(formContentBottomPadding("ios", 34)).toBe(FORM_CONTENT_BOTTOM);
+    expect(FORM_CONTENT_BOTTOM).toBe(48);
+  });
+
+  it("[MOBILE-ANDROID-RUNTIME-23] new class, new event and edit event pad their scroll content with it", () => {
+    const app = join(__dirname, "../../app");
+    for (const route of ["class/new", "event/new", "event/[id]"]) {
+      const source = readFileSync(join(app, `${route}.tsx`), "utf8");
+      expect(source, route).toContain("const formBottom = useFormContentBottomPadding();");
+      // The one scroll view that ends in the save button: its class keeps pb-12 for the first paint, the style wins.
+      expect(source.match(/contentContainerStyle=\{\{ paddingBottom: formBottom \}\}/g), route).toHaveLength(1);
+    }
   });
 });
