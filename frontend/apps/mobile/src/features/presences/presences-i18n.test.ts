@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { validateBanner } from "@levelup/config";
 
 /**
  * Every `t()` key the Presences tab renders must resolve to a STRING in both
@@ -180,7 +181,6 @@ describe("presences translation keys", () => {
       "presences.validate.edit",
       "presences.validate.open",
       "presences.validate.back",
-      "presences.validate.readyBanner",
       "presences.validate.validateClass",
       "presences.validate.saveChanges",
       "presences.validate.undoValidation",
@@ -233,6 +233,18 @@ describe("presences translation keys", () => {
         keys,
         `${key} is no longer rendered by the Presences tab`
       ).toContain(key);
+    }
+  });
+
+  it("renders the banner through the shared validateBanner, whose keys resolve (rule 24a)", () => {
+    // The banner's key is no longer a literal t() here: the shared validateBanner picks it (the orchestrator's
+    // word of 11 Dec 2026), so this pins that the sheet calls it and that both keys it can return resolve.
+    const sheet = fs.readFileSync(path.join(HERE, "ValidateClassesSheet.tsx"), "utf8");
+    expect(sheet).toContain("validateBanner(remaining, isValidated)");
+    const bannerKeys = [validateBanner(0, false)!.key, validateBanner(1, false)!.key];
+    expect(bannerKeys).toEqual(["presences.validate.readyBanner", "presences.validate.awaiting"]);
+    for (const language of ["en", "pt"] as const) {
+      for (const key of bannerKeys) expect(resolvesToString(localeTree(language), key), `${language} ${key}`).toBe(true);
     }
   });
 

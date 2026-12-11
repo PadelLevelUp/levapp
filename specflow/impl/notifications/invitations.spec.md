@@ -75,7 +75,7 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
   `open`, `answered` (with `response` `yes` or `no` and `answeredBy`), `sorry`, `reopened`,
   `withdrawn`, `closed_same_hour` or `class_cancelled`. Two things are not stored, they are derived when shown, so they
   never go stale: **the class has started** (now at or after `startsAt`: no buttons, whatever the
-  stored state), and on the coach's copy **counting**, from `countsUntil` (ISO UTC), which the message
+  stored state; an `answered` invitation still says its answer beside the started line, NB2), and on the coach's copy **counting**, from `countsUntil` (ISO UTC), which the message
   serializer sends only to the coach (one message row is read by both people, so the student never
   receives it). Both shells read all of it through one shared function in `@levelup/config`,
   `engineInviteState(metadata, viewer, now)`, never each its own.
@@ -114,7 +114,16 @@ The new-engine invitation bubble (swap step 8, PAD-920; web `MessageBubble`, iOS
   - `closed_same_hour`: no buttons; "Já inscrito noutra aula à mesma hora" / "Already in another class
     at the same time" (proposed, a new key: today's `messages.bookedSameDay` says "that day").
   - once the class has started (derived): no buttons; "A aula já começou." / "The class has started."
-    (proposed).
+    (proposed). An `answered` invitation says its answer first, in one line (the orchestrator's word of
+    11 Dec 2026, M-19285; the copy is proposed, for the owner): on the student's copy "Respondeste Sim ·
+    A aula já começou." / "You answered Yes · The class has started." and "Respondeste Não · A aula já
+    começou." / "You answered No · The class has started."; on the coach's copy "Respondeu Sim · A aula
+    já começou." / "Answered Yes · The class has started." and "Respondeu Não · A aula já começou." /
+    "Answered No · The class has started."; an answer the coach recorded (`answeredBy` `coach`), on both
+    copies, "Marcado como aceite pelo treinador · A aula já começou." / "Marked as accepted by the coach ·
+    The class has started." and "Marcado como recusado pelo treinador · A aula já começou." / "Marked as
+    declined by the coach · The class has started.". Every other state keeps the started line alone. App
+    Store builds 35–40 keep the started line alone (their own copy of the helper).
 - **NB3. What the coach sees** on their copy: `open` and counting, today's "A aguardar resposta…";
   `open` and not counting, "Sem resposta · já não conta" / "No answer · no longer counts" (proposed);
   the other states as the student's labels.
@@ -1868,6 +1877,13 @@ test: `frontend/apps/web/src/components/messages/MessageBubble.waitlistRefused.t
 - **Given** the same on iOS
 - **Then** the same line, the offer unanswered, and `waitingListResponseOutcome` records nothing
 test: `frontend/apps/mobile/src/features/messages/waiting-list-state.test.ts` › `a refused yes shows the reason and records nothing`
+
+#### NOTIFICATIONS-INVITATIONS-138: A started invitation that was answered says the answer beside "A aula já começou" (NB1, NB2)
+- **Given** new-engine invitation bubbles whose class has started: one answered Yes by the student, one answered No by the student, one marked Yes by the coach, one marked No by the coach, and one never answered
+- **When** the shared `engineInviteState` derives each, for the student's copy and for the coach's copy
+- **Then** none has buttons; the student's copy reads "Respondeste Sim · A aula já começou." and "Respondeste Não · A aula já começou.", the coach's copy "Respondeu Sim · A aula já começou." and "Respondeu Não · A aula já começou."; the two the coach marked read "Marcado como aceite pelo treinador · A aula já começou." and "Marcado como recusado pelo treinador · A aula já começou." on both copies; the unanswered one reads "A aula já começou." alone; the en lines are as NB2 gives them
+- **And** web's `EngineInviteResponse` and iOS's `message-bubble` render that line for a started bubble answered Yes
+test: `frontend/packages/config/src/engine-invite-state.test.ts` › `[NOTIFICATIONS-INVITATIONS-138] a started invitation says the answer that was given`
 
 ### Open questions
 - Vacancy rows after the swap (swap decision 1) — options: drop them and change their readers; keep a
