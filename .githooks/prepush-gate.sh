@@ -19,6 +19,8 @@
 #                       --full, or a change to models/migrations, runs the whole suite
 #   backend/, infra/k8s/ or .github/workflows/ changed  pytest infra/k8s/tests (rule 6): the manifests' tests read the
 #                       backend's environment keys; needs kubectl, and fails by name without it
+#   infra/terraform/, backend/terraform/ or .github/workflows/ changed  pytest infra/terraform/tests (rule 7):
+#                       the staging stack's text tests; no kubectl needed, its own step
 #   cortex/             `cortex store validate` reports no error
 #   specflow/           `cortex validate` names none of the changed files (INDEX.md excluded: generated)
 #   specflow/INDEX.md   refused beside any other changed file (rule 5); alone it is the regenerate PR
@@ -245,6 +247,21 @@ elif changed "$K8S_TOUCH" || [ $FULL -eq 1 ]; then
     FAILED+=("kubectl")
   else
     step "k8s manifest and config tests" "$PY" -m pytest infra/k8s/tests -q -p no:warnings -p no:cacheprovider
+  fi
+fi
+
+# 4c. The staging stack's tests (delivery.pre-push-gate rule 7, PAD-974). CI runs
+#     ../infra/terraform/tests in every backend lane. They read the staging stack, production's stack
+#     and the deploy workflows with nothing but pytest: no kubectl, so they run whatever 4b decided.
+TF_TOUCH='^infra/terraform/|^backend/terraform/|^\.github/workflows/'
+if [ -n "$TREE_ONLY" ]; then
+  :
+elif changed "$TF_TOUCH" || [ $FULL -eq 1 ]; then
+  if [ ! -x "$PY" ]; then
+    red "infra/terraform, a Terraform stack or a workflow changed but backend/.venv is missing: create it (or symlink the main checkout's) first."
+    FAILED+=("backend dependencies (staging stack tests)")
+  else
+    step "staging stack tests" "$PY" -m pytest infra/terraform/tests -q -p no:warnings -p no:cacheprovider
   fi
 fi
 
