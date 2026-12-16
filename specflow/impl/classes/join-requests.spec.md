@@ -166,6 +166,21 @@ approval.**
   - **Not a repair.** NJ5 acts on placements from its release on. Requests already left pending by an
     earlier placement stay as they are (prod, 9 Dec: request 160, Open questions).
 
+- **NJ7. The coach is told of a direct join in the student's conversation, once (PAD-976).** Rule 21 says the
+  request's own message "is still mirrored into the conversation, so the coach reads the note as information;
+  it shows as decided". On the old engine it is: `_accept_automatically` runs after `_notify_coach_of_request`.
+  On the new engine the direct join (NJ1) writes the request already `accepted` and sends the coach only the
+  socket event `join_request_decided`: no message, no push (prod, 13 Dec 2026: two placements by one student,
+  no message written). So a request the engine places at once is mirrored exactly as a pending one is
+  (`_notify_coach_of_request`): the student's message in the coach ↔ student conversation, pt "{name} pediu
+  para entrar em {class}." / en "{name} asked to join {class}." with the note on its own line, `msg_metadata`
+  `{joinRequest: {id, status: "pending"}, lessonInstanceId}` (the ask's shape, so both shells' bubble reads the
+  live status, rule 18, and shows the outcome "Marcada" / "Booked" with no Accept or Decline), its socket
+  events and the coach's push ("Pedido para entrar" / "Request to join"), written after the placement has
+  committed. **Never twice:** every request reaches the coach as one such message, whichever way it goes
+  (placed at once, waiting, accepted or declined later); a refused direct join (`409`) writes no request and
+  no message. This is the coach's line about an automatic acceptance; no dashboard item is added
+  (Open questions).
 
 ### Rules
 1. **Only an eligible student may request**, and only for a class that is visible to them with an
@@ -957,6 +972,14 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
   is not sent for the run's placement and is sent for the student's
 test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_the_runs_coach_push_waits_for_the_end_of_the_quiet_hours`
 
+#### CLASSES-JOIN-REQUESTS-65: A direct join reaches the coach as one message with its push (NJ7, rule 21, PAD-976)
+- **Given** a new-engine class with direct join on and an open spot, and a coach with a push subscription
+- **When** an eligible student asks to join with a note and is placed at once
+- **Then** the coach ↔ student conversation holds exactly one message carrying that request's id, from the
+  student, with the class's name and the note, `msg_metadata.joinRequest.status` `pending`, and the coach got one push
+- **And** a request that waits (direct join off) also yields exactly one such message
+test: `backend/padel_app/tests/test_pad976_joined_by_request.py` › `test_a_direct_join_tells_the_coach_once_with_a_push`
+
 ### Waves (PAD-929)
 1. Backend, no client change: constants, CLASSES-ACADEMY-CLASS-BOOKING-20, -21, CLASSES-JOIN-REQUESTS-42, ELIGIBILITY-OPEN-SPOT-VISIBILITY-18 — `academy_class_service.list_academy_classes(player, coach_id, lesson_type=…)`, `helpers/calendar_helpers.load_open_spot_events_for_player` (the type filter), `academy_class_service.join_class_waiting_list_service`, `class_join_request_service.create_join_request_service`, `frontend_api.py` (the `type` arg, both POST bodies), `utils/client_capabilities.py` (`PRIVATE_CONFIRM`, registered `compat`), the admin switch copy; plus tracing the six direct waiting-list callers, written in Notes.
 2. The no-free-time list on both shells, actions hidden: CLASSES-CLASS-REQUESTS-45 — `packages/api` `listAcademyClasses(coachId, type?)` (no `type` sent for academy, so the old call is unchanged), query key `["academy-classes", coachId, type]`, web and mobile `PrivateClassStep.tsx`, the locales; the existing wizard tests that reach the empty state (`PrivateClassStep.endMode.test.tsx` and its iOS twin) mock the new read. E2E `class-request-wizard.spec.ts` and Maestro flows 62/86/121 pass through the empty state: noted, run at the stream's gate.
@@ -1074,6 +1097,14 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
    iOS refusal sites read the line through `joinRefusalKey`.
 
 ### Open questions
+- **(PAD-976) Where the coach's line about an automatic acceptance goes** — the request asked for "a line in
+  the class's alerts", but a class has no alerts section: the only alerts are the dashboard's needs-you
+  `engine_alert` card and its Assistant message (`dashboard.blocks` NA1-NA3), both about nobody left to invite.
+  Options: (a) the request's message in the student's conversation with its push (NJ7: what rule 21 already
+  says and the old engine does); (b) a new needs-you item for this week's classes; (c) a new alerts section on
+  the class sheet. Pick (a), by agent engine-bugs-m1: it restores what coaches had before the swap, adds no
+  surface, and is the one notice per request (no double with `_notify_coach_of_request`, which a direct join
+  does not call today). (b) or (c) would be new surfaces with their own copy. CLASSES-JOIN-REQUESTS-65 asserts (a).
 - **OPEN (NJ6, 10 Dec 2026): should a same-day student's join REQUEST, which stays `pending` and is "never
   told why" (NJ1, CLASSES-JOIN-REQUESTS-36, -38), also tell the student the reason, still pending?** Options:
   (a) no, as today; (b) the `201` answer carries the reason and the client says "your coach decides; you
