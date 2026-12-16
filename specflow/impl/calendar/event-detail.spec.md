@@ -21,10 +21,10 @@ drained, the old engine is deleted and the replaced items go with it.
 
 | Item | For a new-engine session | Source |
 |---|---|---|
-| Rule 8 (the invitation tie-break) | nothing to choose: one invitation per student per session | `notifications.engine-planning` rule 2 |
-| Rule 16 (six outcomes) | `spot_filled`, terminal `expired` and `queued` go; `withdrawn` stays; the outcomes gain not counting, sorry, reopened, added and direct join; `movedAt` becomes the reopening from the waiting list | `notifications.engine-planning` rules 3, 10; `notifications.engine-answers` rules 3, 4; `notifications.engine-settings` rules 3, 5 |
-| Rule 20 (the engine still filters an add) | an add from the class goes on the coach's list, which skips the pool gates | `notifications.engine-tiers` rule 4 (ruling (3)) |
-| Criteria 3, 15, 16, 18, 29 | replaced with their rules; new criteria at swap step 8 | — |
+| Rule 8 (the invitation tie-break) | nothing to choose: one invitation per student per session | `notifications.engine-planning` rule 2; folded (PAD-944 spec wave) |
+| Rule 16 (six outcomes) | `spot_filled`, terminal `expired` and `queued` go; `withdrawn` stays; the outcomes gain not counting, sorry, reopened, added and direct join; `movedAt` becomes the reopening from the waiting list | `notifications.engine-planning` rules 3, 10; `notifications.engine-answers` rules 3, 4; `notifications.engine-settings` rules 3, 5; folded (PAD-944 spec wave) |
+| Rule 20 (the engine still filters an add) | an add from the class goes on the coach's list, which skips the pool gates | `notifications.engine-tiers` rule 4 (ruling (3)); folded (PAD-944 spec wave) |
+| Criteria 3, 15, 16, 18, 29 | replaced with their rules; new criteria at swap step 8 | folded (PAD-944 spec wave): 3, 18 and 29 retired; 15 and 16 read |
 
 Readings:
 - Rules 6, 7, 19: the waiting list shown is two lists, the coach's first.
@@ -132,7 +132,7 @@ approval.**
 5. The "capacity" field shows effective filled spots over `maxPlayers` — the same value as the calendar event card's `X/Y` (see calendar.view rules 8–9). Declined students are excluded from both. **(PAD-313)** That is the ONE meaning of a count anywhere on this sheet: the capacity header, the participants list header and the coach's attendance header all render `effectiveFilledSpots`, so they cannot contradict each other the way "Capacity 0/4 — 4 open" above "Participants (1/4)" did. A not-coming student stays IN the list, visibly not coming by their state word, and out of every count. **(B-240)** While the coach edits the class, the counts are over the draft's students: a declined student the coach unticked is neither listed nor subtracted (`effectiveFilledSpotsOf`, `@levelup/config`). **(PAD-771) One named exception:** the coach's participants header reads 'X/M · K vagas' / 'X/M · K open', X being `effectiveFilledSpots` (going plus not yet answered; while the coach edits, the draft's count), M `maxPlayers` and K = M − X. With no free spot it reads 'X/M · completa' / 'X/M · full'. Not-coming students stay in the list under 'Não vão' and out of X. This replaces PAD-659's 'N/M inscritos', which counted not-coming students and read as a full class with free spots. **(PO M-7512)** A student's payload lists only their own row, so a student's sheet takes its count from the payload's `participantCount`: the same `LessonInstance.effective_filled_spots` value the card carries (one helper), never a recount of the rows the student has; an older server that sends none keeps today's count. The coach's counts (the B-240 draft and the PAD-771 header) do not change.
 6. The class-detail "invited" (convidados) list is keyed by STUDENT, not by invite record. A student who received several `NotificationEvent` rows for the same instance (multiple rounds, a manual invite plus an automatic one, a re-invite after a decline — all legitimate per notifications.invitations) appears exactly ONCE. The `invitations` array returned by the class-detail payload therefore contains at most one entry per `playerId`
 7. De-duplication happens in the backend serializer (`serialize_class_instance`) so every surface — web detail sheet, mobile — sees the same one-row-per-student list. No client performs its own de-duplication
-8. Tie-break when a student has several invite records for the same instance: an accepted one (`confirmed`) wins; otherwise the most recently created record wins (highest `id`), whatever its state, so a student invited again after an earlier invite expired, was filled or was declined shows the new invite's state (PAD-773). The surviving entry keeps that record's own `id`, so coach response actions still target a real `NotificationEvent`. The row keeps the position of the student's first invite.
+8. Tie-break when a student has several invite records for the same instance: an accepted one (`confirmed`) wins; otherwise the most recently created record wins (highest `id`), whatever its state, so a student invited again after an earlier invite expired, was filled or was declined shows the new invite's state (PAD-773). The surviving entry keeps that record's own `id`, so coach response actions still target a real `NotificationEvent`. The row keeps the position of the student's first invite. **Since PAD-944 (spec wave):** nothing to choose any more: the engine holds one invitation per student per session (`notifications.engine-planning` rule 2).
 9. The collapsed "Invited (N)" header counts distinct students, so N equals the number of rows revealed when the section is expanded
 10. The calendar page accepts a deep link `/calendar?classId=<calendar-event-id>&date=<YYYY-MM-DD>`
     (see dashboard.navigation rule 8). On mount it MUST:
@@ -225,6 +225,7 @@ approval.**
     coach's note when both apply. Both shells take the notes from one shared helper
     (`inviteeNotes`, `@levelup/config`) and render each as `invitee-<id>-<playerId>`. The field is
     new and optional, so older builds ignore it; no capability gate.
+    **Since PAD-944 (spec wave):** the six old outcomes and the old `NotificationEvent` rows hold for no session. The invitee list is the engine's (ND1 below: `notifications.engine-planning` rules 3 and 10, `notifications.engine-answers` rules 3 and 4).
 17. **The coach answers for an invitee (PAD-548).** A `pending` row offers "Marcar como aceitou",
     "Marcar como recusou" and "Eliminar convite" (rule 18); a `declined` row offers "Marcar como
     aceitou" only (the coach deciding is not the engine inviting, `notifications.invitations` rule
@@ -282,6 +283,7 @@ approval.**
     appear in the name, in any order, and accents, case and punctuation don't matter. A blank
     search offers everyone. The search only narrows what is offered: a student already chosen
     stays chosen and stays listed.
+    **Since PAD-944 (spec wave):** "the engine still filters" is the engine's: an add from the class goes on the coach's list, which skips the pool gates (`notifications.engine-tiers` rule 4, ruling (3)).
 
 21. **(PAD-591) The class detail reads the coach's notification settings once.** One
     `POST /class_instance` resolves the class's coach `NotificationConfig` once and passes it to
@@ -481,7 +483,7 @@ approval.**
 - **Then** the participants header reads "12/16 · 4 vagas", the 4 stay listed under "Não vão"
 - **And** with all 16 coming it reads "16/16 · completa"
 
-#### CALENDAR-EVENT-DETAIL-3: A student invited again shows the new invite (rules 8, 16, PAD-773)
+#### CALENDAR-EVENT-DETAIL-3: A student invited again shows the new invite (rules 8, 16, PAD-773) — retired by PAD-944 wave 3b (its only test drove the old engine's code, which is gone)
 - **Given** case 11 was invited by hand to the class's last spot, and case 12's request to join
   took it, so case 11's invite reads "Vaga preenchida" in the chat
 - **When** the class's list is read
@@ -603,11 +605,13 @@ test: `frontend/apps/mobile/.maestro/flows/219-class-waiting-list-scopes.yaml` (
 - **When** the coach opens that class's detail sheet and expands the invited section
 - **Then** the invited list shows exactly two rows, one for Bob and one for Alice
 - **And** the collapsed header reads "Invited (2)"
+- **Reading (PAD-944 spec wave):** the old `NotificationEvent` rows are gone; on the engine a student holds one invitation per session (`notifications.engine-planning` rule 2) and the list shows one row. The test still covers the serializer's dedupe.
 
 #### CALENDAR-EVENT-DETAIL-16: A response outranks a pending invite for the same student
 - **Given** a student with both a `confirmed` invite and a later `sent` invite for the same instance
 - **When** the class-detail payload is serialized
 - **Then** that student's single entry has status `confirmed`
+- **Reading (PAD-944 spec wave):** as for criterion 15, one invitation per student per session on the engine; the test still covers the serializer's tie-break.
 
 #### CALENDAR-EVENT-DETAIL-17: Deleting a one-off event succeeds
 - **Given** a coach viewing a non-recurring personal/break/holiday/off-work event
@@ -617,7 +621,7 @@ test: `frontend/apps/mobile/.maestro/flows/219-class-waiting-list-scopes.yaml` (
   the event — no "failed to delete" toast
 - **And** the same DELETE sent with no body at all is still honoured (204), not rejected with 415
 
-#### CALENDAR-EVENT-DETAIL-18: Invitees show their outcome, not their status (rule 16, PAD-548)
+#### CALENDAR-EVENT-DETAIL-18: Invitees show their outcome, not their status (rule 16, PAD-548) — retired by PAD-944 spec wave (the six old outcomes on `NotificationEvent` rows are gone; the engine's outcomes are ND1)
 - **Given** a class occurrence with six invited students: Ana `confirmed`; Bruno `expired` with `answer = "no"` recorded by the coach; Carla `expired` with `withdrawn_by_coach_at` set; Dinis `sent`; Eva `expired`, `answer = "yes"`, on a vacancy that is `filled`; Filipe `expired` with no answer on a manual invitation after the class started
 - **When** the coach opens the class detail and expands the invited section, on web and on iOS
 - **Then** the rows read Ana "Aceitou", Bruno "Recusou" with "registado pelo treinador", Carla "Convite retirado", Dinis "Ainda sem resposta", Eva "Vaga preenchida", Filipe "Expirou"
@@ -696,7 +700,7 @@ test: `frontend/packages/config/src/participant-groups.test.ts` › `a midnight 
 - **And** the reminder-sent line shows only while the row is `planned` and a reminder went out
 test: `frontend/apps/web/src/components/calendar/AttendanceRow.test.tsx` › `is absent on the student's own row` (+12 more)
 
-#### CALENDAR-EVENT-DETAIL-29: An invitee row follows the live answer and says how it got there (rules 16, 17)
+#### CALENDAR-EVENT-DETAIL-29: An invitee row follows the live answer and says how it got there (rules 16, 17) — retired by PAD-944 spec wave (its `spot_filled` and old status mapping are gone; the engine's outcomes are ND1)
 - **Given** an invitee row on an open class
 - **When** a live `notification_responded` event arrives, and a row's history is shown
 - **Then** `yes`, `no`, `spot_filled` and `withdrawn` move the row to accepted, declined, spot filled and withdrawn, and the engine's `sorry`, `closed_same_hour` and `reopened` (ND6) to sorry, in another class at the same time and pending; an answer the app does not know leaves the row as it is

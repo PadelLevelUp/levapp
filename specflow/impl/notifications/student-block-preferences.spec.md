@@ -43,8 +43,8 @@ hold the same, read onto the engine:
 
 | Rule | For a new-engine session | Source |
 |---|---|---|
-| 5 (automatic block) | the store keeps the student out of `pool` (automatic OR all), on the coach's waiting list too | `notifications.engine-tiers` rule 4, TIERS-19 |
-| 7 (block-all: no attendance reminders) | the engine sends them no attendance request | `notifications.engine-timeline` rule 2, TIMELINE-23 |
+| 5 (automatic block) | the store keeps the student out of `pool` (automatic OR all), on the coach's waiting list too | `notifications.engine-tiers` rule 4, TIERS-19; folded (PAD-944 spec wave) |
+| 7 (block-all: no attendance reminders) | the engine sends them no attendance request | `notifications.engine-timeline` rule 2, TIMELINE-23; folded (PAD-944 spec wave) |
 | 8 (the delivery backstop) | the blockable set also holds the engine's invitation kind `waiting_list_invite`; `sorry` (an answer to the student's own Yes), `added` and `side_moved` (notices of a place they hold) are not blockable, like plain chat | this section; criterion 16 |
 
 
@@ -66,6 +66,7 @@ hold the same, read onto the engine:
    `_get_eligible_students_for_group`) drops the student from the candidate list, at the same
    point where `calendar.student-blockers` rule 5 filters window-blocked candidates. The student
    is therefore never counted in a round, never batched and never gets a `NotificationEvent`.
+   **Since PAD-944 (spec wave):** the old eligibility functions are gone. The engine's store keeps the student out of `pool`, on the coach's waiting list too (`notifications.engine-tiers` rule 4, TIERS-19).
 6. **Manual block.** When `notif_block_manual_invitations` OR `notif_block_all` is set,
    `send_manual_notifications` skips the student **before** the `NotificationEvent` is created, so
    no orphan "sent" event exists for an invitation that was never delivered. Every other selected
@@ -75,6 +76,7 @@ hold the same, read onto the engine:
 7. **Block-all.** When `notif_block_all` is set, the student additionally receives no attendance
    reminders: `send_class_reminders` skips them, still reminds everyone else, and reports them in
    its `blocked` array. A skipped student is never counted in `sent`.
+   **Since PAD-944 (spec wave):** the old reminder pass is gone. The engine sends a block-all student no attendance request (`notifications.engine-timeline` rule 2, TIMELINE-23).
 8. **Hard backstop.** `_send_system_message` refuses to deliver any `notification_invite`,
    `notification_reminder` or `waiting_list_offer` to a recipient whose `notif_block_all` is set,
    whatever fired the send. This is the same delivery choke point and the same blockable

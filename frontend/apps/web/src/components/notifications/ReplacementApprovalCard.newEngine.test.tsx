@@ -12,7 +12,6 @@ vi.mock("@levelup/hooks", async (orig) => ({
   useCoachDisplayName: () => (_id: unknown, real: string | null | undefined) => real ?? "",
 }));
 vi.mock("@/api/notificationEngine", () => ({
-  respondToApproval: vi.fn(),
   respondToEngineApproval: (...a: unknown[]) => respondToEngineApproval(...a),
 }));
 vi.mock("sonner", () => ({ toast: { info: vi.fn(), error: vi.fn() } }));

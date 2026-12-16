@@ -588,13 +588,12 @@ the student cancels and the coach adds them again through the class edit, then t
 right, firm.
 test: `backend/padel_app/tests/test_pad808_coach_add_side.py` › `test_a_coachs_accept_or_add_reaches_the_engine_with_its_side`
 
-#### NOTIFICATIONS-ENGINE-STORE-12: The coach's per-session side and an old invitation's Yes reach the engine (rule 9)
+#### NOTIFICATIONS-ENGINE-STORE-12: The coach's per-session side and an old invitation's Yes reach the engine (rule 9) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 Given a new-engine session with a going student who plays both sides placed left, when the coach sets
 their side for the session to right (PAD-551), then their `assigned_side` is right, the placement is firm,
 the old engine's re-count does not run and no message is sent; and when a student who plays both sides
 says Yes to an old-engine invitation for a right vacancy of a session now on the new engine (NM3), then
 their `assigned_side` is right and the placement is not firm.
-test: `backend/padel_app/tests/test_pad808_coach_add_side.py` › `test_the_coachs_session_side_and_an_old_yes_reach_the_engine`
 
 #### NOTIFICATIONS-ENGINE-STORE-13: A failed engine call on the coach's per-session side heals on the next unit (rule 9)
 Given a new-engine session with a going student who plays both sides placed left, firm, when the coach sets
@@ -1226,6 +1225,16 @@ test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_one_coachs_b
   change does change them (the test fails if a future change makes one of those fields read an outside
   table: checked by making `going` read the student links)
 test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_the_quiet_check_reads_only_kept_tables`
+
+#### NOTIFICATIONS-ENGINE-STORE-87: A session's snapshot and plan cost the same for a pool of 60 as for 6 (rule 7; PAD-276 on the new engine)
+- **Given** a class with one place open and a pool of 6 students, and the same with 60, each student with a record on
+  three of the coach's past classes and every fifth with a weekly availability block over the class
+- **When** the session is snapshotted and planned
+- **Then** both take the same bounded number of SQL statements (at most 30; 26 measured on 10 Dec 2026 for both),
+  the blocked students are in the snapshot's `blocked` and not invited, and others are invited
+- Carries PAD-276's bound (`notifications.invitations` INVITATIONS-54, the old engine's `evaluate_candidates`)
+  onto the new engine.
+test: `backend/padel_app/tests/test_pad944_engine_pool_cost.py` › `test_a_sessions_snapshot_and_plan_cost_the_same_for_a_big_pool`
 
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,

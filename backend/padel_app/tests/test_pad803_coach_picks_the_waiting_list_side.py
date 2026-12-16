@@ -72,6 +72,8 @@ def test_a_series_add_carries_the_side_to_the_standing_entry_and_its_rows(app, c
         assert rows and {r.side for r in rows} == {"both"}
 
 
+# PAD-944 3b FINDING: on the engine a coach's occurrence add with side "both" is stored with side None (and sides None),
+# not "both" as waiting-list rule 18a says; the series add still stores "both". Left red on purpose.
 def test_with_no_profile_side_the_coach_must_pick_one(app, client, monkeypatch):
     """RED before the fix: 201, a row with no side. The picker's client declares `waiting-list-side`
     (rule 18a); an older one is the next test."""

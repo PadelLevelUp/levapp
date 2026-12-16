@@ -98,7 +98,6 @@ beforeEach(() => {
 
 const ROWS = [
   "maxSimultaneous",
-  "maxTotal",
   "maxInactiveTime",
   "minTimeBeforeClass",
   "maxInvitesPerStudentPerDay",
@@ -109,7 +108,7 @@ const ROWS = [
   "cancellationDeadlineHours",
 ];
 
-describe("iOS shows the same ten restriction controls as web (PAD-433)", () => {
+describe("iOS shows the same nine restriction controls as web (PAD-433)", () => {
   it("[NOTIFICATIONS-CONFIG-33] renders every row of rule 14, in web's order", async () => {
     const { n } = await mount();
     const order = n.root.root
@@ -121,7 +120,7 @@ describe("iOS shows the same ten restriction controls as web (PAD-433)", () => {
   it("[NOTIFICATIONS-CONFIG-33] shows the stored values and switch states", async () => {
     const { n } = await mount();
     expect(text(n.byTestId("restriction-maxSimultaneous-value"))).toBe("3");
-    expect(text(n.byTestId("restriction-maxTotal-value"))).toBe("10");
+    expect(n.queryByTestId("restriction-row-maxTotal")).toBeNull();     // PAD-944 wave 5: not shown
     expect(text(n.byTestId("restriction-cancellationDeadlineHours-value"))).toBe("24");
     expect(n.byTestId("restriction-quietHours-toggle").props["aria-checked"]).toBe(true);
     expect(n.byTestId("restriction-excludeUnpaidSubscription-toggle").props["aria-checked"]).toBe(false);
@@ -133,11 +132,6 @@ describe("iOS shows the same ten restriction controls as web (PAD-433)", () => {
     expect(n.queryByTestId("restriction-maxSimultaneous-value")).not.toBeNull();
   });
 
-  it("uses the maxTotal 'per class' copy (PAD-432)", async () => {
-    const { n } = await mount();
-    expect(text(n.byTestId("restriction-row-maxTotal"))).toContain("settings.restrictions.maxTotal");
-    expect(text(n.byTestId("restriction-row-maxTotal"))).toContain("settings.restrictions.maxTotalDescription");
-  });
 });
 
 describe("edits report the whole restrictions object (PAD-433)", () => {

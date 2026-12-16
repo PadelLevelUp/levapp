@@ -152,7 +152,7 @@ a coach acts by hand. The coach's roster always wins.
 - **Then** a note under the eligibility editor names those students and that class
 - **And** they remain enrolled
 
-#### ELIGIBILITY-ENFORCEMENT-7: The widest wave stops at the bar
+#### ELIGIBILITY-ENFORCEMENT-7: The widest wave stops at the bar — retired by PAD-944 wave 3b (its only test drove the old engine's code, which is gone)
 - **Given** a coach whose eligibility is `[{level, within_n_of_class, value: 1}]`
 - **And** an open vacancy whose earlier waves have all been exhausted
 - **When** the engine advances to its widest wave

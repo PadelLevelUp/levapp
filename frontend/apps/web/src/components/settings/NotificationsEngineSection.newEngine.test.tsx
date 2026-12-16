@@ -39,7 +39,6 @@ import { SettingsUnsavedTestHarness } from "@/test/settingsUnsavedTestHarness";
 
 const RESTRICTIONS = {
   maxSimultaneous: { enabled: true, value: 3 },
-  maxTotal: { enabled: false, value: 10 },
   maxInactiveTime: { enabled: true, value: 15 },
   minTimeBeforeClass: { enabled: false, value: 30 },
   maxInvitesPerStudentPerDay: { enabled: false, value: 2 },
@@ -80,7 +79,6 @@ const NEW_CONFIG = {
   },
 } as unknown as NotificationConfig;
 
-const OLD_CONFIG = { ...BASE, engineVersion: "old" } as unknown as NotificationConfig;
 
 const OTHER_SIDE = "settings.invitationGroups.operations.otherSide";
 const value = (id: string) => screen.getByTestId(id).textContent;
@@ -115,7 +113,7 @@ async function mount(cfg: NotificationConfig) {
 }
 
 describe("notifications.config rule 20: the new engine's settings on web (PAD-920)", () => {
-  it("[NOTIFICATIONS-CONFIG-71] shows the new engine's controls to a coach on new only", async () => {
+  it("[NOTIFICATIONS-CONFIG-71] shows the new engine's controls", async () => {
     // ── A coach on "new" ──
     const view = await mount(NEW_CONFIG);
 
@@ -198,24 +196,6 @@ describe("notifications.config rule 20: the new engine's settings on web (PAD-92
       expect(settings.settings.invitationGroups.operations.otherSide).toBe(words);
     }
     view.unmount();
-
-    // ── A coach on "old": today's screen ──
-    await mount(OLD_CONFIG);
-    expect(screen.queryAllByTestId(/^engine-/)).toHaveLength(0);
-    fireEvent.click(screen.getByText("settings.engine.invitationGroups"));
-    const group = await screen.findByTestId("invitation-group-0");
-    expect(screen.queryByTestId("tiers-editor")).toBeNull();
-    expect(screen.queryAllByTestId(/^tier-/)).toHaveLength(0);
-    openSelect(within(group).getAllByRole("combobox")[1]);
-    expect(await screen.findByRole("option", { name: "settings.invitationGroups.operations.balanceSides" })).toBeTruthy();
-    expect(screen.queryByRole("option", { name: OTHER_SIDE })).toBeNull();
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
-
-    // maxInactiveTime still starts at 15.
-    fireEvent.click(screen.getByText("settings.engine.restrictions"));
-    const row = await screen.findByTestId("restriction-row-max-inactive-time");
-    expect(row).toHaveTextContent("15");
-    expect(within(row).getAllByRole("button")[0]).toBeDisabled();
   });
 
   it("perTier follows the groups (remove, add) and is sent only with per_tier", async () => {

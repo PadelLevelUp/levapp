@@ -1,6 +1,5 @@
 import type {
   AbsenceJustification,
-  ApprovalBundle,
   AttendanceGranularity,
   ClassInstance,
   PendingValidation,
@@ -29,8 +28,6 @@ export async function confirmClassPresences(
   invitationsQueued?: boolean;
   /** PAD-567: the player ids this call cleared. */
   cleared?: number[];
-  /** Present in semi-automatic mode when absences created vacancies awaiting approval */
-  approvalBundle?: ApprovalBundle;
 }> {
   const res = await getApi().post(`/app/class_instance/presences/confirm`, {
     classInstance,

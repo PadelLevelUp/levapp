@@ -90,15 +90,16 @@ def test_overdue_jobs_and_missing_singletons_are_visible(app, client, live_sched
     headers = _support(app)
     sched = live_scheduler._scheduler
     sched.add_job(func=print, trigger=DateTrigger(run_date=datetime(2031, 1, 1), timezone="UTC"),
-                  id="process_batches")
+                  id="engine_tick")
     sched.add_job(func=print, trigger=DateTrigger(run_date=datetime(2030, 1, 1), timezone="UTC"),
                   id="reminder_lesson_7_2030-01-02")
     # Ten minutes overdue against a pinned now: the paused scheduler never ran it.
     pin_clock(monkeypatch, datetime(2030, 1, 1, 0, 10))
     body = client.get("/admin/api/engine-health", headers=headers).get_json()["scheduler"]
     assert body["overdue"] == 1
-    assert body["singletons"]["process_batches"] is True
-    assert body["singletons"]["extend_schedule_window"] is False
+    assert body["singletons"]["engine_tick"] is True
+    assert body["singletons"]["prune_delivery_incidents"] is False
+    assert "process_batches" not in body["singletons"] and "extend_schedule_window" not in body["singletons"]
     assert body["byFamily"]["reminder_lesson_*"] == 1
 
 
@@ -146,7 +147,7 @@ def test_a_failed_web_push_is_recorded_without_subscription_data(app):
 def test_a_missed_reminder_job_is_recorded(app, live_scheduler):
     with app.app_context():
         live_scheduler._on_job_missed(SimpleNamespace(job_id="reminder_lesson_5_2027-07-12"))
-        live_scheduler._on_job_missed(SimpleNamespace(job_id="process_batches"))  # not a reminder
+        live_scheduler._on_job_missed(SimpleNamespace(job_id="engine_tick"))  # not a reminder
         (row,) = _incidents(kind="reminder_skipped_past_due")
         assert (row.subject_type, row.subject_id, row.channel) == ("lesson", 5, "scheduler")
 

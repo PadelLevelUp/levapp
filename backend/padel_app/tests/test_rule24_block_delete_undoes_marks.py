@@ -22,7 +22,9 @@ def _new_engine(world, app, *instance_ids):
 
     with app.app_context():
         for iid in instance_ids:
-            db.session.add(EngineSession(lesson_instance_id=iid, coach_id=world.coach, alerted=[]))
+            # PAD-944: a class created on the engine already has its session (CONFIG-63); add one only if not.
+            if db.session.get(EngineSession, iid) is None:
+                db.session.add(EngineSession(lesson_instance_id=iid, coach_id=world.coach, alerted=[]))
         db.session.commit()
 
 

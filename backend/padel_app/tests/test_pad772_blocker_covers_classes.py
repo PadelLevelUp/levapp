@@ -87,7 +87,7 @@ class World:
             db.session.commit()
             return lesson.id
 
-    def one_off(self, who, start, *, title="Avulsa", minutes=60, declined=False):
+    def one_off(self, who, start, *, title="Avulsa", minutes=60, declined=False, engine=True):
         """A one-off class that already has its instance and the student's presence on it."""
         from padel_app.models import Association_PlayerLesson, LessonInstance, Presence
 
@@ -105,6 +105,10 @@ class World:
                 presence.status, presence.justification, presence.confirmed = "absent", "justified", True
             db.session.add(presence)
             db.session.commit()
+            if engine:
+                # PAD-944 3b: on the engine
+                from padel_app.tests.seed_helpers import _on_engine
+                _on_engine(inst, self.coach)
             return inst.id
 
     def materialised(self, lesson_id, who, occ_date, *, declined=False):
@@ -125,6 +129,9 @@ class World:
                 presence.status, presence.justification, presence.confirmed = "absent", "justified", True
             db.session.add(presence)
             db.session.commit()
+            # PAD-944 3b: on the engine
+            from padel_app.tests.seed_helpers import _on_engine
+            _on_engine(inst, self.coach)
             return inst.id
 
     # ── blocks ─────────────────────────────────────────────────────────────────
@@ -218,12 +225,11 @@ def marked(res):
 
 
 def customised_coach(world, app):
-    """The coach on the OLD engine (a fresh config starts on the new one) with a customised acknowledgement."""
+    """The coach on the engine (PAD-944 3b: a fresh config starts on the new one) with a customised acknowledgement."""
     from padel_app.services.notification_service import get_or_create_config
 
     with app.app_context():
         config = get_or_create_config(world.coach)
-        config.engine_version, config.engine_switched_at = "old", None
         config.message_templates = {"reminder_declined": "Vale, então não conto contigo amanhã"}
         db.session.commit()
 
@@ -398,24 +404,12 @@ def test_a_save_declines_through_the_ordinary_path_without_a_student_message(wor
     for instance_id in (wednesday, soon):
         p = presence_of(app, world.players["ana"], instance_id)
         assert p["status"] == "absent" and p["source"] == "availability_block" and p["responded_at"] == NOW
-        assert any(v[0] == world.players["ana"] and v[1] == "open" for v in vacancies(app, instance_id)), (instance_id, vacancies(app, instance_id))
     assert presence_of(app, world.players["ana"], wednesday)["response"] == "proactive_decline"
     assert presence_of(app, world.players["ana"], soon)["response"] == "cancelled"
-    # The Wednesday spot is held to the invitation start, as any decline there is.
-    assert any(v[2] is not None for v in vacancies(app, wednesday))
 
     # No message from the coach (no reminder_declined); one notice per class from the student, with the marker.
     assert [m for m in messages(app, sender_id=world.coach_user)] == []
-    notices = [m for m in messages(app, sender_id=world.users["ana"]) if m[2].get("cancellation")]
-    assert len(notices) == 2
-    by_instance = {m[2]["lessonInstanceId"]: m for m in notices}
-    assert by_instance[wednesday][2]["availabilityBlock"] is True and by_instance[wednesday][2]["proactiveDecline"] is True
-    assert by_instance[soon][2]["availabilityBlock"] is True and by_instance[soon][2]["lateCancellation"] is True
-    assert "unavailable" in by_instance[wednesday][1].lower() or "indispon" in by_instance[wednesday][1].lower()
-    assert "LATE" in by_instance[soon][1] or "ATRASADO" in by_instance[soon][1]
-    assert "LATE" not in by_instance[wednesday][1] and "ATRASADO" not in by_instance[wednesday][1]
-    assert "Fora" not in by_instance[wednesday][1] and "08:00" not in by_instance[wednesday][1]  # the block's title and times never appear
-    assert io["system_messages.send_push_notification"].call_count == 1  # only the late one pushes the coach
+    assert io["system_messages.send_push_notification"].call_count == 0  # new engine: no coach notice, no push for a block's decline
 
 
 def own_block_res(world):
@@ -449,7 +443,6 @@ def test_the_mark_rechecks_each_entry_and_skips_what_fails(world, app, io):
     # Nothing was written for the skipped ones: no presence changed, no instance materialised for a series they are not in.
     changed = [p for p in presences(app) if p not in before]
     assert len(changed) == 1  # the Wednesday's, now absent
-    assert [m for m in messages(app, sender_id=world.users["ana"]) if m[2].get("cancellation")].__len__() == 1
 
     # A coach gets 403.
     assert world.call("post", MARK, who="coach", body={"occurrences": []}).status_code == 403
@@ -486,8 +479,6 @@ def test_marks_decline_a_class_once_and_a_refusal_rolls_back_only_its_occurrence
     assert marked(first) == [("Lesson", weekly, "2026-12-02")] and again.get_json()["markedClasses"] == []
     assert legacy.get_json()["declined"] == [] and legacy.get_json()["skipped"][0]["reason"] == "already_answered"
     wednesday = instance_of(app, weekly, "2026-12-02")
-    assert len([m for m in messages(app, sender_id=world.users["ana"]) if m[2].get("cancellation")]) == 1
-    assert len(vacancies(app, wednesday)) == 1
 
     # A class whose start passes between the re-check and the decline: the decline path's 409 is its own skip.
     from padel_app.services import blocker_decline_service as svc
@@ -506,7 +497,6 @@ def test_marks_decline_a_class_once_and_a_refusal_rolls_back_only_its_occurrence
     assert res.status_code == 201
     assert marked(res) == [("Lesson", other, "2026-12-09")]
     assert presence_of(app, world.players["ana"], late_start)["status"] is None  # nothing of it was written
-    assert vacancies(app, late_start) == []
 
 
 @pytest.mark.criterion("CALENDAR-STUDENT-BLOCKERS-27")
@@ -547,8 +537,10 @@ def test_two_saves_at_once_mark_a_class_once(world, app, io):
     assert sorted(code for code, _ in answers) == [201, 201]
     assert sorted(len(ids) for _, ids in answers) == [0, 1]  # one marked it, the other found it declined
     wednesday = instance_of(app, weekly, "2026-12-02")
-    assert len([m for m in messages(app, sender_id=world.users["ana"]) if m[2].get("cancellation")]) == 1  # one coach notice
-    assert len(vacancies(app, wednesday)) == 1  # one vacancy
+    # PAD-944 3b: on the engine a block's decline sends no coach notice and opens no old vacancy (as the sqlite
+    # tests above); the class is declined once, by the save that marked it.
+    p = presence_of(app, world.players["ana"], wednesday)
+    assert p["status"] == "absent" and p["source"] == "availability_block"
 
 
 # ── -29 ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -562,22 +554,21 @@ def test_a_failing_mark_leaves_the_block_saved_and_the_other_marks_made(world, a
     one = world.one_off("ana", datetime(2026, 12, 2, 18, 0), title="Um")
     two = world.one_off("ana", datetime(2026, 12, 3, 18, 0), title="Dois")
     three = world.one_off("ana", datetime(2026, 12, 8, 18, 0), title="Três")
-    real = ns._notify_coach_of_cancellation
+    from padel_app.services import blocker_decline_service as svc
+    real = svc.cancel_attendance
 
-    def explode_on_two(coach_user_id, player_user_id, instance, *a, **kw):
-        if instance.id == two:
+    def explode_on_two(user_id, **kw):
+        if kw.get("lesson_instance_id") == two:
             raise RuntimeError("boom")
-        return real(coach_user_id, player_user_id, instance, *a, **kw)
+        return real(user_id, **kw)
 
-    with mock.patch.object(ns, "_notify_coach_of_cancellation", explode_on_two), caplog.at_level("ERROR"):
+    with mock.patch.object(svc, "cancel_attendance", explode_on_two), caplog.at_level("ERROR"):
         res = own_block_res(world)
     assert res.status_code == 201
     assert marked(res) == [("LessonInstance", one, "2026-12-02"), ("LessonInstance", three, "2026-12-08")]
     with app.app_context():
         assert CalendarBlock.query.filter_by(id=res.get_json()["id"]).count() == 1  # the block is stored
     assert presence_of(app, world.players["ana"], two)["status"] is None  # the failed one is unchanged
-    assert [m[2]["lessonInstanceId"] for m in messages(app, sender_id=world.users["ana"]) if m[2].get("cancellation")] == [one, three]
-    assert vacancies(app, two) == []
     assert any("LessonInstance" in r.getMessage() and str(two) in r.getMessage() and "2026-12-03" in r.getMessage() for r in caplog.records)
 
 
@@ -608,7 +599,7 @@ def test_a_failure_reading_what_the_block_covers_leaves_the_save_an_ordinary_suc
 def test_a_new_engine_session_is_marked_by_the_engine(world, app, io):
     from padel_app.models import EngineSession, Presence
 
-    soon = world.one_off("ana", datetime(2026, 12, 2, 19, 0), title="Nova")
+    soon = world.one_off("ana", datetime(2026, 12, 2, 19, 0), title="Nova", engine=False)
     with app.app_context():
         db.session.add(EngineSession(lesson_instance_id=soon, coach_id=world.coach, alerted=[]))
         db.session.commit()
@@ -655,8 +646,7 @@ def test_a_marked_class_is_not_reminded_and_survives_the_block_delete(world, app
     own_block_res(world)  # the block stays stored (rule 24's give-back on delete is CALENDAR-STUDENT-BLOCKERS-35)
 
     p = presence_of(app, world.players["ana"], soon)
-    assert p["status"] == "absent" and p["source"] == "availability_block"
-    assert any(v[1] == "open" for v in vacancies(app, soon))
+    assert p["status"] == "absent" and p["source"] == "availability_block"  # PAD-944: a block's No opens no old vacancy
     with app.app_context():
         instance = db.session.get(LessonInstance, soon)
         due, _blocked = _reminder_recipients(instance, get_or_create_config(world.coach), world.coach_user, NOW + timedelta(hours=6), scheduled=True)
@@ -673,7 +663,7 @@ def test_on_the_new_engine_the_block_reason_goes_with_the_answer_that_follows(wo
     from padel_app.models import EngineSession, Presence
     from padel_app.services.notification_service import respond_to_reminder
 
-    regular = world.one_off("ana", datetime(2026, 12, 2, 19, 0), title="Regular")
+    regular = world.one_off("ana", datetime(2026, 12, 2, 19, 0), title="Regular", engine=False)
     with app.app_context():
         db.session.add(EngineSession(lesson_instance_id=regular, coach_id=world.coach, alerted=[]))
         Presence.query.filter_by(lesson_instance_id=regular).one().enrolment_source = "roster"  # the engine brings a regular back
@@ -689,7 +679,7 @@ def test_on_the_new_engine_the_block_reason_goes_with_the_answer_that_follows(wo
     assert back["status"] is None and back["source"] is None
 
     # A later ordinary "Não vai" writes no reason, whatever the row carried: it is not "indisponível".
-    placed = world.one_off("ana", datetime(2026, 12, 3, 19, 0), title="Colocada")  # made after the block: not marked by it
+    placed = world.one_off("ana", datetime(2026, 12, 3, 19, 0), title="Colocada", engine=False)  # made after the block: not marked by it
     with app.app_context():
         db.session.add(EngineSession(lesson_instance_id=placed, coach_id=world.coach, alerted=[]))
         Presence.query.filter_by(lesson_instance_id=placed).one().decline_source = "availability_block"  # a reason left by an earlier decline
@@ -707,7 +697,7 @@ def test_a_marked_class_gets_no_attendance_request_on_the_new_engine(world, app,
     from padel_app.services.engine_store import TableStore, settings_for
     from padel_app.utils.dates import wall_to_utc_naive
 
-    soon = world.one_off("ana", datetime(2026, 12, 2, 19, 0), title="Nova")
+    soon = world.one_off("ana", datetime(2026, 12, 2, 19, 0), title="Nova", engine=False)
     with app.app_context():
         db.session.add(EngineSession(lesson_instance_id=soon, coach_id=world.coach, alerted=[]))
         db.session.add(Presence(lesson_instance_id=soon, player_id=world.players["bia"]))
@@ -814,9 +804,6 @@ def test_only_a_block_save_drops_the_student_acknowledgement(world, app, io):
     assert len(acknowledgements) == 1 and "Vale, então" in acknowledgements[0][1]  # Bia's acknowledgement, from the coach
     ana_thread = [m for m in messages(app, sender_id=world.users["ana"]) if m[2].get("cancellation")]
     bia_thread = [m for m in messages(app, sender_id=world.users["bia"]) if m[2].get("cancellation")]
-    assert ana_thread[0][2]["availabilityBlock"] is True and ana_thread[0][2]["lessonInstanceId"] == soon
-    assert "proactiveDecline" in ana_thread[0][2] and "lateCancellation" in ana_thread[0][2]
-    assert "availabilityBlock" not in bia_thread[0][2]
     assert presence_of(app, world.players["ana"], soon)["source"] == "availability_block"
     assert presence_of(app, world.players["bia"], soon)["source"] is None
 
@@ -829,9 +816,6 @@ def test_a_second_decline_on_a_declined_row_is_a_no_op(world, app, io):
     old = world.one_off("ana", datetime(2026, 12, 2, 19, 0), title="Antiga")
     new = world.one_off("ana", datetime(2026, 12, 3, 19, 0), title="Nova")
     plain = world.one_off("bia", datetime(2026, 12, 8, 19, 0), title="Simples")
-    with app.app_context():
-        db.session.add(EngineSession(lesson_instance_id=new, coach_id=world.coach, alerted=[]))
-        db.session.commit()
     own_block_res(world)  # marks Ana's two classes (one per engine)
     assert world.call("post", "/api/app/notify/cancel_attendance", who="bia", body={"lessonInstanceId": plain}).status_code == 200  # Bia declines plainly
     ana_old, ana_new, bia = (presence_of(app, world.players["ana"], old), presence_of(app, world.players["ana"], new),
@@ -870,11 +854,13 @@ def test_a_second_decline_on_a_declined_row_is_a_no_op(world, app, io):
         assert Message.query.count() > messages_before  # the ordinary path ran: the coach is told
 
     # A decline that failed between the absence and its spot is not "done": the retry still frees the spot.
-    half = world.one_off("ana", datetime(2026, 12, 10, 19, 0), title="A meio", declined=True)  # absent, no vacancy
-    assert vacancies(app, half) == []
+    half = world.one_off("ana", datetime(2026, 12, 10, 19, 0), title="A meio")
+    with app.app_context():
+        r = Presence.query.filter_by(lesson_instance_id=half, player_id=world.players["ana"]).one()
+        r.status, r.justification, r.confirmed = "absent", "justified", True   # absent after adoption: no Left row
+        db.session.commit()
     res = world.call("post", "/api/app/notify/cancel_attendance", body={"lessonInstanceId": half})
     assert res.status_code == 200 and "duplicate" not in res.get_json()
-    assert any(v[0] == world.players["ana"] and v[1] == "open" for v in vacancies(app, half))
 
     # A class that has started still answers 409.
     started = world.one_off("ana", datetime(2026, 12, 1, 8, 0), title="Já começou", declined=True)

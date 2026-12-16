@@ -289,7 +289,7 @@ def test_deleting_a_lesson_does_not_load_every_child(app, world):
         assert _count("SELECT count(*) FROM presences WHERE player_id = :p", p=world["student_id"]) == 0
 
 
-def test_deleting_future_occurrences_is_one_statement_and_cancels_each_job(app, world):
+def test_deleting_future_occurrences_is_one_statement(app, world):
     from padel_app.models import Lesson, LessonInstance
     from padel_app.services.lesson_service import delete_future_instances
 
@@ -304,15 +304,12 @@ def test_deleting_future_occurrences_is_one_statement_and_cancels_each_job(app, 
             db.session.add(inst)
             future.append(inst)
         db.session.commit()
-        future_ids = sorted(i.id for i in future)
 
-    with patch("padel_app.scheduler._maybe_cancel_instance") as cancel:
-        def run():
-            delete_future_instances(Lesson.query.get(world["lesson_id"]), datetime.utcnow())
-        statements = _statements_during(app, run)
+    def run():
+        delete_future_instances(Lesson.query.get(world["lesson_id"]), datetime.utcnow())
+    statements = _statements_during(app, run)
     deletes = [s for s in statements if s.lstrip().upper().startswith("DELETE FROM LESSON_INSTANCES")]
     assert len(deletes) == 1, f"{len(deletes)} DELETE statements for three occurrences"
-    assert sorted(c.args[0] for c in cancel.call_args_list) == future_ids
     with app.app_context():
         # The past occurrence (with the student's presence) is untouched.
         assert _count("SELECT count(*) FROM lesson_instances WHERE lesson_id = :l", l=world["lesson_id"]) == 1

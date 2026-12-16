@@ -61,7 +61,6 @@ const BASE = {
   invitationGroups: GROUPS,
 };
 const NEW = { ...BASE, engineVersion: "new" };
-const OLD = { ...BASE, engineVersion: "old" };
 
 type N = Awaited<ReturnType<typeof renderNative>>;
 const text = (n: N, id: string) => String(n.byTestId(id).props.children);
@@ -114,14 +113,7 @@ describe("iOS Settings → Auto-Invite Engine on the new engine (notifications.c
     expect(Object.keys(api.updateNotificationConfig.mock.calls[0][0])).toEqual(["invitationGroups"]);
   });
 
-  it("[NOTIFICATIONS-CONFIG-72] shows the new engine's controls and the tiers editor to a coach on new only", async () => {
-    // A coach on `old` sees today's screen: none of the new controls, no tiers editor.
-    const old = await mount(OLD);
-    for (const id of ["settings-engine-new", "engine-max-at-a-time-value", "engine-timing-method-fixed", "engine-auto-entry", "engine-side-choice", "settings-tiers-header", "tiers-editor"]) {
-      expect(old.queryByTestId(id)).toBeNull();
-    }
-    old.root.unmount();
-
+  it("[NOTIFICATIONS-CONFIG-72] shows the new engine's controls and the tiers editor", async () => {
     const n = await mount(NEW);
     // M shows the engine's default; the pair falls back to maxInactiveTime (30) until stepped.
     expect(text(n, "engine-max-at-a-time-value")).toBe("12");

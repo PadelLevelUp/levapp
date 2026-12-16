@@ -15,7 +15,7 @@ from flask_jwt_extended import create_access_token
 from padel_app.sql_db import db
 from padel_app.tests.helpers import pin_clock
 from padel_app.tests.test_native_push import _dm_fixture, _mock_response
-from padel_app.tests.test_pad684_come_back import NOW, PUBLISH, PUSH, START, _open_vacancy, _row, _seed
+from padel_app.tests.test_pad684_come_back import NOW, PUBLISH, PUSH, START, _come_back, _row, _seed
 
 EXPO_POST = "padel_app.utils.expo_push.requests.post"
 API = "padel_app.modules.notification_engine_api"
@@ -85,7 +85,8 @@ def test_notification_answer_equals_bubble_answer(app, client, clock):
         assert via_push.get_json() == via_bubble.get_json() == {"action": "declined"}
         db.session.expire_all()
         assert _row(ids, "ana").attendance_state == _row(ids, "bruno").attendance_state
-        assert _open_vacancy(ids, "ana") is not None and _open_vacancy(ids, "bruno") is not None
+        # PAD-944: the class is the engine's; a No frees the place the student may take back ("Afinal vou").
+        assert _come_back(ids, "ana") == _come_back(ids, "bruno") == "rejoin"
 
 
 @pytest.mark.criterion("NOTIFICATIONS-PUSH-ACTIONS-1")
@@ -114,7 +115,7 @@ def test_stale_notification_answer_changes_nothing(app, client, clock):
         msg_id = _reminder(ids, "ana")
         assert _answer(client, ids, "ana", "no", message_id=msg_id).get_json() == {"action": "declined"}
         db.session.expire_all()
-        before = (_row(ids, "ana").attendance_state, _open_vacancy(ids, "ana").id)
+        before = (_row(ids, "ana").attendance_state, _come_back(ids, "ana"))
         messages_before = Message.query.count()
 
         res = _answer(client, ids, "ana", "yes", message_id=msg_id)
@@ -124,7 +125,7 @@ def test_stale_notification_answer_changes_nothing(app, client, clock):
         assert body["action"] == "stale" and body["messageId"] == msg_id
         assert body["message"]["id"] == msg_id and body["message"]["metadata"]["response"] == "no"
         db.session.expire_all()
-        assert (_row(ids, "ana").attendance_state, _open_vacancy(ids, "ana").id) == before
+        assert (_row(ids, "ana").attendance_state, _come_back(ids, "ana")) == before
         assert Message.query.count() == messages_before  # nothing sent, to the coach or anyone
 
 
@@ -154,7 +155,6 @@ def test_a_started_class_takes_no_notification_answer(app, client, monkeypatch):
         assert res.status_code == 200 and res.get_json()["action"] in ("expired", "stale")
         db.session.expire_all()
         assert _row(ids, "ana").attendance_state == state
-        assert _open_vacancy(ids, "ana") is None
 
 
 # The other routes a button would call: the guard answers before the service is reached.
@@ -173,8 +173,10 @@ def _route_cases(ids):
          {"lessonInstanceId": inst}, f"{API}.respond_to_reminder"),
         ("/api/app/notify/respond_waiting_list", "waiting_list_offer", {"lessonInstanceId": inst},
          {"lessonInstanceId": inst}, f"{API}.respond_to_waiting_list"),
-        ("/api/app/notify/respond", "notification_invite", {"notificationEventId": 41, "lessonInstanceId": inst},
-         {"notificationEventId": 41}, f"{API}.respond_to_notification"),
+        # PAD-944: a positive id is an old-engine invitation, answered "expired" with no service (invitations NB8);
+        # the old builds' negative id (NB6) is the route's live path for this body.
+        ("/api/app/notify/respond", "notification_invite", {"notificationEventId": -41, "lessonInstanceId": inst},
+         {"notificationEventId": -41}, "padel_app.services.engine_entry.respond_as_old_client"),
         ("/api/app/notify/respond", "notification_invite",
          {"engine": "new", "invitationId": 42, "lessonInstanceId": inst},
          {"invitationId": 42}, "padel_app.services.engine_entry.respond_to_invitation"),

@@ -28,7 +28,14 @@ approval.**
 
 | Item | For a new-engine session | Source |
 |---|---|---|
-| Rule 21 (an automatic accept) | replaced: with the setting on (never for a semi-automatic coach, as today: `notifications.config` rule 19), a request is the engine's `DirectJoin`, placed at once on a side the student fits, refused for the hard reasons of NJ1, and otherwise left waiting for the coach as rule 21 says; with the setting off it waits for the coach as today | `notifications.engine-settings` rule 5; NJ1 |
+| Rule 21 (an automatic accept) | replaced: with the setting on (never for a semi-automatic coach, as today: `notifications.config` rule 19), a request is the engine's `DirectJoin`, placed at once on a side the student fits, refused for the hard reasons of NJ1, and otherwise left waiting for the coach as rule 21 says; with the setting off it waits for the coach as today | `notifications.engine-settings` rule 5; NJ1. Folded (PAD-944 spec wave) |
+| Rule 10's second bullet (invitations already sent are retired when a spot fills) | replaced: when an accepted request (or any path) fills the place, the other open invitations stay open until answered or the class starts, and a late yes is answered "sorry" with the waiting-list offer; no `spot_filled` retirement (PAD-944 wave 3b; see Open questions) | `notifications.engine-planning` rule 10 (owner ruling D4, "never revoked"), `notifications.engine-answers` rule 4. Folded (PAD-944 spec wave) |
+
+**Since PAD-944 (spec wave):** the old engine is gone, so "an old-engine session" above holds for no session any more.
+The two table rows are folded: the new-engine reading is the only one that runs. A class with no engine session
+(started, ended, cancelled, or created less than a run ago) gets the neutral answer: a join request and the coach's
+accept for it answer `409 class_closed` (`notifications.config` rule 18, NOTIFICATIONS-CONFIG-97). The old accept path
+(closing an old vacancy row, first fill wins on the vacancy) is gone.
 
 - **NJ1. Refusal codes.** The route's own pre-checks run first, on both engines, in this order:
   `not_visible`, then for a private class `const:REFUSAL_PRIVATE_UNCONFIRMED` (rule 22), then
@@ -172,6 +179,10 @@ approval.**
    empty spot. Eligibility is re-checked server-side on request — a client that shows a stale
    calendar cannot create an ineligible request. A private class also needs the private-lesson
    confirmation (rule 22).
+   **Replaced for a student below the bar (the owner, 10 Dec 2026): "It waits for the coach, who decides; the
+   older rule is marked replaced".** A request from a student below the class's bar is not refused `409
+   ineligible`: it is created `pending` and waits for the coach, as NJ1 says for the engine's soft refusals (with
+   direct join off as with it on). Visibility, the empty spot and the private-lesson confirmation still refuse.
 2. **Requesting a non-materialized recurrence occurrence materializes it first**
    (`get_or_materialize_instance`), because a request must attach to a real instance. This is the
    one path where a student's action creates an instance row.
@@ -183,7 +194,8 @@ approval.**
    rejected automatically.
 6. **On accept**, the student is enrolled exactly as any other enrolment: enrolment association plus
    presence, through the same path the invitation engine uses (`_add_player_to_instance`). Any
-   vacancy for that spot is marked filled and attributed to the requesting student. **Which spot
+   vacancy for that spot is marked filled and attributed to the requesting student. **Since PAD-944 (spec wave):**
+   no vacancy row exists any more, so nothing is marked filled; the placement is the engine's (NJ3). **Which spot
    (PAD-715, D7 of PAD-672; owner 2026-10-21, Q7):** a left or right student takes an open spot of
    their own side (else a side-less one, else the oldest); a `both` or side-less student takes the
    spot whose closing leaves the class most balanced — the going players' sides plus the sides of the
@@ -220,7 +232,8 @@ approval.**
     invitation (a waiting-list student's included), or a manual add — that spot is gone:
     - the class stops appearing as an open spot in every student's calendar;
     - invitation messages already sent for it are retired exactly as they are today when a spot is
-      taken (the existing `spot_filled` / invite-retirement path);
+      taken (the existing `spot_filled` / invite-retirement path); **since PAD-944 (spec wave)** this bullet is
+      folded: no `spot_filled` retirement runs, the replacement is the table's second row;
     - all other `pending` requests for that spot become `superseded`.
 11. **Superseded requesters are answered according to the coach's `auto_notify_enabled` setting:**
     - **On** — the system replies to each of them automatically ("this spot has been taken").
@@ -233,9 +246,13 @@ approval.**
     (`notifications.semi-auto-approval`) exists so a coach approves before the engine solicits
     anybody. A join request is already a coach decision, so it can be accepted regardless of a
     vacancy's `approval_status`, and accepting it resolves any pending approval prompt for that
-    vacancy — the spot it guarded is gone.
+    vacancy — the spot it guarded is gone. **Since PAD-944 (spec wave):** no approval prompt or vacancy
+    `approval_status` exists any more; the request is accepted as any request is (NJ1, NJ3).
 14. Requests for a class that has started (on the club's clock, PAD-256), been cancelled or completed are rejected by the server and
     any still-pending requests for it are closed.
+    **Since PAD-944 (spec wave):** a class with no engine session (also one created less than a run ago) is treated
+    the same way: the request and the coach's accept answer `409 class_closed` (`notifications.config` rule 18,
+    NOTIFICATIONS-CONFIG-97).
 
 15. **Wire contract (PAD-131).** Requests are addressed like a class edit — by the calendar event
     (`model`, `originalId`, `date`) — so a virtual occurrence can be requested (rule 2):
@@ -479,17 +496,18 @@ approval.**
 
 ### Acceptance Criteria
 
-#### CLASSES-JOIN-REQUESTS-1: Eligible student requests an open spot
+#### CLASSES-JOIN-REQUESTS-1: Eligible student requests an open spot; one below the bar waits for the coach (rule 1)
 - **Given** an eligible student seeing a visible class with an empty spot
 - **When** they request to attend
 - **Then** a ClassJoinRequest is created with status `pending`
 - **And** the coach is notified
+- **And** a student below the class's bar who requests it gets a `pending` request too, waiting for the coach (rule 1 replaced, the owner, 10 Dec 2026), while a class the coach does not show still answers `409 not_visible`
 
 #### CLASSES-JOIN-REQUESTS-2: Coach accepts
 - **Given** a pending request
 - **When** the coach accepts
 - **Then** the student is enrolled with an association and a presence
-- **And** any vacancy for that spot is marked filled and attributed to that student
+- **And** on an old-engine class (until PAD-944 wave 3b), any vacancy for that spot was marked filled and attributed to that student; on the engine the placement is the engine's (NJ3). Since PAD-944 (spec wave) only the engine's reading runs
 - **And** the request status becomes `accepted`
 
 #### CLASSES-JOIN-REQUESTS-3: The accepted student reads that they are in the class, not waiting (rule 19, PAD-678)
@@ -532,6 +550,8 @@ approval.**
 - **Then** the vacancy is filled by the requesting student
 - **And** the two outstanding invitation messages are retired exactly as they are when a spot is
   taken today
+- **Reading for a new-engine session** (the new-engine table, PAD-944 wave 3b): the two invitations stay open (owner
+  ruling D4) and a late yes to either is answered "sorry"; nothing is retired
 
 #### CLASSES-JOIN-REQUESTS-9: The coach is warned before a request takes a spot of the other side (PAD-808)
 - **Given** a pending request for the left side, and the class's only open spots are on the right
@@ -708,7 +728,7 @@ test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.joinSide.test.
 - **When** an eligible student requests the left side
 - **Then** the answer is 201 with status `accepted` and the student is enrolled
 - **And** the student's app says they are in and reads the class again, instead of "request sent"
-- **And** with the setting off, for a student the coach excluded, or for an older client whose profile side has no open spot, the request is created `pending` and nobody is enrolled
+- **And** with the setting off, or for a student the coach excluded, the request is created `pending` and nobody is enrolled; an older client whose profile side has no open spot is refused 409 `side_full` with nothing written (the engine's direct join, NJ1)
 test: `frontend/apps/web/src/components/calendar/ClassDetailSheet.joinSide.test.tsx` › `a 201 accepted answer says the student is in, and re-reads the class` (+5 more)
 
 #### CLASSES-JOIN-REQUESTS-34: Accepting fills the spot of the student's side (rules 6, 20)
@@ -1057,6 +1077,10 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
   upcoming new-engine class with no engine placement yet.
 
 ### Decided
+- **A join request below the bar waits for the coach (the owner, 10 Dec 2026, 18:42 UTC).** Asked whether rule 1's
+  `409 ineligible` (the old engine's path) or NJ1 (the engine's: the request is created and waits for the coach)
+  holds for a student below the bar with direct join off (finding F5 of PAD-944): "It waits for the coach, who
+  decides; the older rule is marked replaced". Rule 1 carries the replacement; -1 says so.
 - **(PAD-937) A pending request when the class fills under manual approval: the rules stand (the owner, 9 Dec
   2026; option (b) of the question raised on 8 Dec).** P-CLASSES-4 ("First fill wins"), rule 10's superseding,
   rule 11's automatic reply and rule 20's move to the waiting list (the owner's answer Q2 of 2026-10-21) are
@@ -1074,6 +1098,13 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
    iOS refusal sites read the line through `joinRefusalKey`.
 
 ### Open questions
+- **Two of the owner's rulings meet here; the engine follows the later one (PAD-944 wave 3b, 10 Dec 2026).**
+  Rule 10's second bullet (October, kept by the owner on 9 Dec) retires the invitations already sent when a
+  place fills by any path, an accepted join request included. Owner ruling D4 ("never revoked",
+  `notifications.engine-planning` rule 10) keeps an invitation open until it is answered or the class starts,
+  and a late yes gets "sorry". Every class has been on the engine since 24-25 Nov, so prod follows D4. Rule 10
+  is not reworded; the new-engine table and CLASSES-JOIN-REQUESTS-8 carry D4's reading. For the owner to
+  confirm at PAD-944's release.
 - **OPEN (NJ6, 10 Dec 2026): should a same-day student's join REQUEST, which stays `pending` and is "never
   told why" (NJ1, CLASSES-JOIN-REQUESTS-36, -38), also tell the student the reason, still pending?** Options:
   (a) no, as today; (b) the `201` answer carries the reason and the client says "your coach decides; you
