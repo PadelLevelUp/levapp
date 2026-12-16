@@ -172,3 +172,17 @@ describe("the coach answers an academy join-request ask from its bubble (rule 18
     expect(classJoinRequestsApi.acceptClassJoinRequest).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("a direct join's ask reaches the coach already decided (NJ7, PAD-976)", () => {
+  it("[CLASSES-JOIN-REQUESTS-65] the coach's bubble shows the outcome, with no Accept or Decline", async () => {
+    classJoinRequestsApi.listClassJoinRequests.mockResolvedValue([{ id: 77, status: "accepted" }]);
+
+    renderBubble(joinRequestAskMessage(), /* isMine */ false, /* userId (the coach) */ 1, "Carla");
+
+    const block = await screen.findByTestId("join-request-bubble-actions");
+    await waitFor(() => expect(block.getAttribute("data-state")).toBe("outcome"));
+    expect(block.textContent).toContain("classRequests.coachStatus.accepted");
+    expect(screen.queryByTestId("join-request-bubble-accept")).toBeNull();
+    expect(screen.queryByTestId("join-request-bubble-decline")).toBeNull();
+  });
+});

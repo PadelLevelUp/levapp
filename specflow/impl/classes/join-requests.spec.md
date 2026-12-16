@@ -173,6 +173,25 @@ accept for it answer `409 class_closed` (`notifications.config` rule 18, NOTIFIC
   - **Not a repair.** NJ5 acts on placements from its release on. Requests already left pending by an
     earlier placement stay as they are (prod, 9 Dec: request 160, Open questions).
 
+- **NJ7. The coach is told of a direct join in the student's conversation, once (PAD-976).** Rule 21 says the
+  request's own message "is still mirrored into the conversation, so the coach reads the note as information;
+  it shows as decided". The old engine did (its `_accept_automatically` ran after `_notify_coach_of_request`; both engines' paths
+  until PAD-944 removed the old one, #1179).
+  On the new engine the direct join (NJ1) writes the request already `accepted` and sends the coach only the
+  socket event `join_request_decided`: no message, no push (prod, 13 Dec 2026: two placements by one student,
+  no message written). So a request the engine places at once is mirrored exactly as a pending one is
+  (`_notify_coach_of_request`): the student's message in the coach ↔ student conversation, pt "{name} pediu
+  para entrar em {class}." / en "{name} asked to join {class}." with the note on its own line, `msg_metadata`
+  `{joinRequest: {id, status: "pending"}, lessonInstanceId}` (the ask's shape, so both shells' bubble reads the
+  live status, rule 18, and shows the outcome "Marcada" / "Booked" with no Accept or Decline), its socket
+  events and the coach's push ("Pedido para entrar" / "Request to join"), written after the placement has
+  committed. The pending path's other steps go with it: the socket events `message_created` and
+  `join_request_created` (the coach's lists and open class sheet re-read on it), the web push and the Expo push;
+  like the pending path, nothing waits for quiet hours (a person acted; NJ5's quiet-hours hold is the run's own).
+  **Never twice:** every request reaches the coach as one such message, whichever way it goes
+  (placed at once, waiting, accepted or declined later); a refused direct join (`409`) writes no request and
+  no message. Introduced by PAD-918 (24ab61c84, #970, 12 Nov 2026), which wrote the direct join without
+  the message; the new engine never sent it. Found by PAD-976.
 
 ### Rules
 1. **Only an eligible student may request**, and only for a class that is visible to them with an
@@ -976,6 +995,17 @@ test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` �
 - **Then** in both the request is closed and rule 12's alert message written; the coach's "Aula cheia" push
   is not sent for the run's placement and is sent for the student's
 test: `backend/padel_app/tests/test_pad937_first_fill_on_engine_placements.py` › `test_the_runs_coach_push_waits_for_the_end_of_the_quiet_hours`
+
+#### CLASSES-JOIN-REQUESTS-65: A direct join reaches the coach as one message with its push (NJ7, rule 21, PAD-976)
+- **Given** a new-engine class with direct join on and open spots, and a coach with a push subscription
+- **When** an eligible student asks to join with a note and is placed at once
+- **Then** the coach ↔ student conversation holds exactly one message carrying that request's id, from the
+  student, with "pediu para entrar" and the note, `msg_metadata.joinRequest.status` `pending`, the coach got one web
+  push and one Expo push, and `join_request_created` went to the coach
+- **And** the same student asking again is refused `409` and no message is added
+- **And** a request that waits (direct join off) also yields exactly one such message
+- **And** the coach's request list returns it `accepted`, so both shells' bubble shows the outcome (`classRequests.coachStatus.accepted`) with no Accept or Decline
+test: `backend/padel_app/tests/test_pad976_direct_join_message.py` › `test_a_direct_join_tells_the_coach_once_with_a_push` (+ `test_a_waiting_request_still_tells_the_coach_once`), `frontend/apps/web/src/components/messages/MessageBubble.coachRequestActions.test.tsx` › `[CLASSES-JOIN-REQUESTS-65] the coach's bubble shows the outcome, with no Accept or Decline`, `frontend/apps/mobile/src/features/messages/join-request-bubble-decided.test.ts` › `[CLASSES-JOIN-REQUESTS-65] the coach's bubble reads the live request and shows the outcome`
 
 ### Waves (PAD-929)
 1. Backend, no client change: constants, CLASSES-ACADEMY-CLASS-BOOKING-20, -21, CLASSES-JOIN-REQUESTS-42, ELIGIBILITY-OPEN-SPOT-VISIBILITY-18 — `academy_class_service.list_academy_classes(player, coach_id, lesson_type=…)`, `helpers/calendar_helpers.load_open_spot_events_for_player` (the type filter), `academy_class_service.join_class_waiting_list_service`, `class_join_request_service.create_join_request_service`, `frontend_api.py` (the `type` arg, both POST bodies), `utils/client_capabilities.py` (`PRIVATE_CONFIRM`, registered `compat`), the admin switch copy; plus tracing the six direct waiting-list callers, written in Notes.
