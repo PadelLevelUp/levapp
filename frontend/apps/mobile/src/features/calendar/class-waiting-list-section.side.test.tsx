@@ -1,7 +1,7 @@
 /**
  * PAD-803 (notifications.waiting-list rule 18a) on iOS: adding a student to a class's waiting list
- * asks the side — the profile side pre-selected and tagged "Habitual"; with no profile side nothing
- * is pre-selected and the add waits for one; the add posts the side chosen.
+ * asks the side — Ambos pre-selected for every student, the profile side tagged "Habitual"; a student
+ * with no profile side also starts on Ambos and the add does not wait; the add posts the side chosen.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -74,32 +74,48 @@ async function openAdd() {
 const checked = (n: Awaited<ReturnType<typeof openAdd>>, id: string) => n.byTestId(id).props.accessibilityState?.checked;
 
 describe("PAD-803 the coach names the side when adding to a class's waiting list (rule 18a)", () => {
-  it("pre-selects the profile side, tags it Habitual, and posts the side chosen", async () => {
+  it("[NOTIFICATIONS-WAITING-LIST-34] pre-selects Ambos, tags the profile side Habitual, and posts the side chosen", async () => {
     api.addToClassWaitingList.mockClear();
     const n = await openAdd();
     expect(n.queryByTestId("class-waiting-list-side")).toBeNull();
     await n.press("class-waiting-list-candidate-1");
-    expect(checked(n, "class-waiting-list-side-left")).toBe(true);
+    expect(checked(n, "class-waiting-list-side-both")).toBe(true);
+    expect(checked(n, "class-waiting-list-side-left")).toBe(false);
     expect(n.queryByTestId("class-waiting-list-side-usual-left")).not.toBeNull();
-    expect(n.queryByTestId("class-waiting-list-side-usual-right")).toBeNull();
-    await n.press("class-waiting-list-side-both");
+    expect(n.queryByTestId("class-waiting-list-side-usual-both")).toBeNull();
+    await n.press("class-waiting-list-side-left");
     await n.press("class-waiting-list-confirm");
     await n.flush();
     expect(api.addToClassWaitingList).toHaveBeenCalledTimes(1);
+    expect((api.addToClassWaitingList.mock.calls[0] as unknown[])[0]).toMatchObject({ playerId: 1, side: "left" });
+  });
+
+  it("[NOTIFICATIONS-WAITING-LIST-34] posts Ambos when the coach keeps the pre-selection", async () => {
+    api.addToClassWaitingList.mockClear();
+    const n = await openAdd();
+    await n.press("class-waiting-list-candidate-1");
+    await n.press("class-waiting-list-confirm");
+    await n.flush();
     expect((api.addToClassWaitingList.mock.calls[0] as unknown[])[0]).toMatchObject({ playerId: 1, side: "both" });
   });
 
-  it("with no profile side nothing is pre-selected and the add waits for a side", async () => {
+  it("[NOTIFICATIONS-WAITING-LIST-34] with no profile side it also starts on Ambos and the add does not wait", async () => {
     api.addToClassWaitingList.mockClear();
     const n = await openAdd();
     await n.press("class-waiting-list-candidate-2");
-    for (const s of ["right", "left", "both"]) expect(checked(n, `class-waiting-list-side-${s}`)).toBe(false);
+    expect(checked(n, "class-waiting-list-side-both")).toBe(true);
+    for (const s of ["right", "left", "both"]) expect(n.queryByTestId(`class-waiting-list-side-usual-${s}`)).toBeNull();
     await n.press("class-waiting-list-confirm");
     await n.flush();
-    expect(api.addToClassWaitingList).not.toHaveBeenCalled();
+    expect(api.addToClassWaitingList).toHaveBeenCalledTimes(1);
+    expect((api.addToClassWaitingList.mock.calls[0] as unknown[])[0]).toMatchObject({ playerId: 2, side: "both" });
+  });
+
+  it("[NOTIFICATIONS-WAITING-LIST-34] a side picked for one student does not carry to the next", async () => {
+    const n = await openAdd();
+    await n.press("class-waiting-list-candidate-1");
     await n.press("class-waiting-list-side-right");
-    await n.press("class-waiting-list-confirm");
-    await n.flush();
-    expect((api.addToClassWaitingList.mock.calls[0] as unknown[])[0]).toMatchObject({ playerId: 2, side: "right" });
+    await n.press("class-waiting-list-candidate-2");
+    expect(checked(n, "class-waiting-list-side-both")).toBe(true);
   });
 });

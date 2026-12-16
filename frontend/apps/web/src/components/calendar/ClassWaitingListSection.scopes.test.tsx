@@ -81,8 +81,8 @@ describe("PAD-560 the add dialog's three scopes (rule 20)", () => {
     expect(until).not.toContain("2030");
     confirm();
     await waitFor(() => expect(api.addToClassWaitingList).toHaveBeenCalledTimes(1));
-    // PAD-803 (rule 18a): the add names the side too - the profile side, pre-selected.
-    expect(lastAdd()).toEqual({ model: "LessonInstance", originalId: 7, date: "2026-10-13", playerId: 2, scope: "series", side: "right" });
+    // PAD-803 (rule 18a): the add names the side too - Ambos, pre-selected for every student (held for the owner).
+    expect(lastAdd()).toEqual({ model: "LessonInstance", originalId: 7, date: "2026-10-13", playerId: 2, scope: "series", side: "both" });
   });
 
   it("[CALENDAR-EVENT-DETAIL-23] a period is a number of classes or an end date, never both (rule 19a)", async () => {
