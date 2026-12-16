@@ -175,7 +175,8 @@ accept for it answer `409 class_closed` (`notifications.config` rule 18, NOTIFIC
 
 - **NJ7. The coach is told of a direct join in the student's conversation, once (PAD-976).** Rule 21 says the
   request's own message "is still mirrored into the conversation, so the coach reads the note as information;
-  it shows as decided". On the old engine it is: `_accept_automatically` runs after `_notify_coach_of_request`.
+  it shows as decided". The old engine did (its `_accept_automatically` ran after `_notify_coach_of_request`; both engines' paths
+  until PAD-944 removed the old one, #1179).
   On the new engine the direct join (NJ1) writes the request already `accepted` and sends the coach only the
   socket event `join_request_decided`: no message, no push (prod, 13 Dec 2026: two placements by one student,
   no message written). So a request the engine places at once is mirrored exactly as a pending one is
