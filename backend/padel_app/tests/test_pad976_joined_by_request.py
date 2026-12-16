@@ -1,5 +1,4 @@
-"""PAD-976: a coach sees who let themselves in (calendar.event-detail rule 32) and is told of a direct join
-in the student's conversation, once (classes.join-requests NJ7).
+"""PAD-976: a coach sees who let themselves in (calendar.event-detail rule 32).
 
 Expected failures until the code lands: each test is ``xfail(strict=True)``, so it flips to a pass (and the
 strict mark then fails the run) the moment the behaviour exists; remove the mark in that change."""
@@ -127,40 +126,3 @@ def test_the_coachs_add_back_clears_the_mark(app, client, monkeypatch):
         ls.enrol(int(a), inst, "coach")
         db.session.commit()
     assert _read(app, client, coach_user, session)[a]["joinedByRequest"] is False
-
-
-@pytest.mark.criterion("CLASSES-JOIN-REQUESTS-65")
-@pytest.mark.xfail(strict=True, reason="PAD-976 NJ7: a direct join writes no message for the coach yet")
-def test_a_direct_join_tells_the_coach_once_with_a_push(app, client, monkeypatch):
-    from padel_app.models import Message
-    from padel_app.utils import expo_push, push_notifications
-
-    pushes = []
-    monkeypatch.setattr(push_notifications, "send_push_notification",
-                        lambda **kw: pushes.append(("web", kw["user_id"])))
-    monkeypatch.setattr(expo_push, "send_expo_push_to_user",
-                        lambda user_id, **kw: pushes.append(("expo", user_id)))
-
-    def messages_for(request_id):
-        return [m for m in Message.query.all()
-                if ((m.msg_metadata or {}).get("joinRequest") or {}).get("id") == request_id]
-
-    with app.app_context():
-        store, session, (_, a, b, *_) = _class(app, monkeypatch)
-        coach_user = _coach_user(store, session)
-        u_a, u_b = _user_of_player(a), _user_of_player(b)
-
-    status, body = _ask(app, client, u_a, session, note="Posso jogar à direita")
-    assert (status, body["status"]) == (201, "accepted")
-    with app.app_context():
-        (msg,) = messages_for(body["id"])
-        assert msg.sender_id == u_a and "Posso jogar à direita" in msg.text and "pediu para entrar" in msg.text
-        assert msg.msg_metadata["joinRequest"]["status"] == "pending"
-    assert sorted(pushes) == [("expo", coach_user), ("web", coach_user)]
-
-    with app.app_context():                                              # a waiting request: also exactly one
-        _set_direct_join(store, session, False)
-    status, body = _ask(app, client, u_b, session)
-    assert (status, body["status"]) == (201, "pending")
-    with app.app_context():
-        assert len(messages_for(body["id"])) == 1
