@@ -378,6 +378,9 @@ def _join_new_engine(player, instance, coach_id, side, note, now, *, check_side=
                                    status="accepted", created_at=now, decided_at=now, note=note, side=side)
             db.session.add(row)
             db.session.commit()
+            # NJ7 (CLASSES-JOIN-REQUESTS-65): rule 21's message reaches the coach on a direct join too, once,
+            # after the placement has committed; the bubble reads the live status and shows it decided.
+            _notify_coach_of_request(row, instance)
             _publish_join_request_decided(row)
             return row, True
     elif check_side and side in ("left", "right"):
