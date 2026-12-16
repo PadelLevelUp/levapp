@@ -1,5 +1,5 @@
 """classes.join-requests NJ7 (PAD-976): a new-engine direct join reaches the coach as the request's message with
-its push, exactly once, as rule 21 says and as the old engine does."""
+its push, exactly once, as rule 21 says and as the old engine did before PAD-944 removed it."""
 import pytest
 
 from padel_app.sql_db import db
