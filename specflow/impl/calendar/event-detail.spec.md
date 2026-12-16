@@ -484,8 +484,7 @@ approval.**
       engine then reads the seat as a fill (`engine_store._placement`: `fill` → `invitation`), which it treats
       as it treats `direct` (`invitation_engine/messages.py` `ASKED` holds both). An engine placement on a kept
       row (a return) writes its own `placed_how` already. A student viewer's payload never carries the key
-      (`classes.detail-visibility`). An old-engine session is always `false`: its automatic accept is the
-      coach's own accept path and leaves no trace of having been automatic.
+      (`classes.detail-visibility`). (Since PAD-944, #1179, every session is on the new engine.)
     - **How long.** For that occurrence, as long as that place lasts, after the class too; nothing carries to
       the series or to another occurrence.
     - **The mark.** On rule 22's grouped row, web `ParticipantGroups` and iOS `ParticipantGroups`, a
@@ -933,7 +932,8 @@ test: `frontend/packages/config/src/participant-groups.test.ts` › `[CALENDAR-E
   `presence_changed` is published only for how `invitation`.
 - A coach's hand accept (`_decide_join_request`) enrols through `_add_player_to_instance` (`fill`), sets
   `decided_by_coach_id`, and runs `engine_entry.coach_added` (a `SideAssigned`, no `Placed`), so `placed_how`
-  stays empty. The old engine's automatic accept (`_accept_automatically`) is this same path.
+  stays empty. The old engine's automatic accept (`_accept_automatically`, removed with it by #1179) was this
+  same path.
 - The coach's participant rows: `serializers/lesson.py` `serialize_class_instance` → `serialize_presences`
   (`serializers/presence.py`), keys `id … assignedSide, sideEditable`: nothing about how the place was taken.
   A student viewer gets only their own presence. `joinRequests` lists only `pending` requests.
@@ -953,7 +953,7 @@ test: `frontend/packages/config/src/participant-groups.test.ts` › `[CALENDAR-E
   acceptance; (b) also a request the coach accepted by hand. Pick (a), by agent engine-bugs-m1, for the owner:
   the mark exists to tell the coach of a place they did not give; a hand accept is the coach's own act, already
   in their request list and chat, as a coach's add is. It is also what the data supports without a new column:
-  a hand accept leaves `placed_how` empty and the old engine's automatic accept sets `decided_by_coach_id`, so
+  a hand accept leaves `placed_how` empty and the old engine's automatic accept set `decided_by_coach_id`, so
   neither is told apart today. Changes CALENDAR-EVENT-DETAIL-58's B.
 - **(PAD-976) How long the mark lasts** — pick: that occurrence's place, as long as it lasts (the lead's
   assumption); never the series.
