@@ -55,14 +55,12 @@ def _starts():
 def test_the_apply_moves_the_starts_writes_the_marks_and_proves_the_numbers(app, tmp_path, monkeypatch):
     """[IMPORT-ONBOARDING-RUNNER-24] [IMPORT-ONBOARDING-RUNNER-25] [IMPORT-ONBOARDING-RUNNER-26]
     [IMPORT-ONBOARDING-RUNNER-27] [IMPORT-ONBOARDING-RUNNER-29]"""
-    from padel_app import scheduler
     from padel_app.models import Association_PlayerLesson, Lesson, LessonInstance, Presence
     from padel_app.services import engine_switch, notification_service, system_messages
 
     ids = _roster_run(app, tmp_path)
     called = []
-    for module, name in ((scheduler, "_maybe_schedule_instance"), (scheduler, "arm_ask_for_student"),
-                         (engine_switch, "on_occurrence_created"), (system_messages, "notify_student_added_to_class"),
+    for module, name in ((engine_switch, "on_occurrence_created"), (system_messages, "notify_student_added_to_class"),
                          (notification_service, "_sync_standing_entries_for_new_instance")):
         monkeypatch.setattr(module, name, lambda *a, _n=name, **k: called.append(_n))
     with app.app_context():

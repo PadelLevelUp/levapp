@@ -60,7 +60,6 @@ def boot(tmp_path, monkeypatch):
     monkeypatch.delenv("E2E_SCHEDULER_HELD", raising=False)
     monkeypatch.setattr(sched_mod, "_scheduler", None)
     monkeypatch.setattr(sched_mod, "_app", None)
-    monkeypatch.setattr(sched_mod, "_startup_reschedule", lambda app: started.append("reschedule"))
     monkeypatch.setattr(sched_mod, "_start_scheduler_leadership", lambda app, s: started.append("leadership"))
     url = f"sqlite:///{tmp_path / 'jobs.db'}"
     # The scheduler's pool options are Postgres's; SQLite's engine refuses pool_size.
@@ -103,7 +102,7 @@ def test_api_under_the_split_is_a_paused_job_store_client(boot):
     assert sched.state == STATE_PAUSED
     assert sched.running, "ensure_scheduler_ready() checks running: paused passes"
     assert sched.get_jobs() == [], "no recurring jobs: replace_existing would push the worker's forward"
-    assert started == [], "no leadership thread, no startup reschedule"
+    assert started == [], "no leadership thread"
     assert "scheduler_leadership" not in app.extensions
 
     # A request handler's schedule_* call lands in the shared store, where the worker finds it.
@@ -118,14 +117,14 @@ def test_api_under_the_split_is_a_paused_job_store_client(boot):
 @pytest.mark.criterion("DELIVERY-WORKER-ROLE-2")
 def test_without_the_split_the_api_competes_as_before(boot):
     app, sched, started = boot(ROLE="api", WORKER_SPLIT="off")
-    assert {j.id for j in sched.get_jobs()} >= {"process_batches", "extend_schedule_window"}
+    assert {j.id for j in sched.get_jobs()} >= {"engine_tick", "prune_delivery_incidents"}
     assert started == ["leadership"]
 
 
 @pytest.mark.criterion("DELIVERY-WORKER-ROLE-2")
 def test_a_worker_competes_under_the_split(boot):
     app, sched, started = boot(ROLE="worker", WORKER_SPLIT="on")
-    assert {j.id for j in sched.get_jobs()} >= {"process_batches", "retention_sweep"}
+    assert {j.id for j in sched.get_jobs()} >= {"engine_tick", "retention_sweep"}
     assert started == ["leadership"]
 
 

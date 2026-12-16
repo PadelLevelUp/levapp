@@ -298,23 +298,29 @@ def test_the_command_contacts_nobody_where_the_edit_path_does(app, tmp_path, mon
         vacancy_calls.append(instance.id)
 
     monkeypatch.setattr(engine_entry, "replan", spy_replan)
-    monkeypatch.setattr(notification_service, "vacancies_after_class_edit", spy_vacancies)
     before = _everything(app)
 
     result = _notifications(app, ONBOARDING_ID, "on", database=scene["database"])
 
     assert result.exit_code == 0, result.output
-    assert replans == [] and vacancy_calls == []
+    assert replans == []
     assert _everything(app) == before             # no message, event, vacancy, session or job row
 
     with app.app_context():
+        from padel_app.models.lesson_instances import LessonInstance
+        from padel_app.tests.seed_helpers import _on_engine
+        from padel_app.utils.dates import utcnow_naive
+        for inst in LessonInstance.query.filter_by(lesson_id=scene["b"]).all():
+            if inst.start_datetime > utcnow_naive() and inst.status == "scheduled":
+                # PAD-944 3b: on the engine
+                _on_engine(inst, scene["coach_id"])
         _, status = edit_class_service({
             "event": {"model": "Lesson", "originalId": scene["b"], "date": (_monday() + timedelta(days=1)).isoformat()},
             "scope": "future",
             "updates": {"notificationsEnabled": False},
         })
         assert status in (200, 201)
-    assert vacancy_calls, "the control: the app's own save does re-plan the class it edits"
+    assert replans, "the control: the app's own save does re-plan the class it edits"
 
 
 # ---------------------------------------------------------------------------

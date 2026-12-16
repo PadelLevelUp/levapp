@@ -12,24 +12,18 @@ from padel_app.modules.frontend_api import (
 from padel_app.utils.dates import utc_to_wall_naive, utcnow_naive
 from padel_app.services.lesson_service import get_or_materialize_instance
 from padel_app.services.notification_service import (
-    withdraw_invitation,
     get_config_dict,
     update_config,
-    send_class_reminders,
     already_invited_players,
-    send_manual_notifications,
-    ClassStartedError,
     class_has_started,
     trigger_invitations,
     process_invitation_batches,
     get_notification_activity,
     get_notification_groups,
     get_waiting_list,
-    respond_to_notification,
     respond_to_reminder,
     cancel_attendance,
     respond_to_waiting_list,
-    coach_respond_to_notification,
     get_standing_waiting_list,
     InvalidStandingEndError,
     add_standing_waiting_list_entry,
@@ -141,24 +135,12 @@ def save_config():
     # PAD-672 (rule 3a): the switch to semi-automatic turned automatic acceptance off.
     if getattr(config, "auto_accept_turned_off", False):
         payload["notice"] = "auto_accept_off"
-    # PAD-478 (notifications.config rule 10c): saved, but the jobs were not re-armed.
-    if getattr(config, "reschedule_failed", False):
-        payload["rescheduleFailed"] = True
-    # PAD-478 (rule 10f): the classes whose reminder time is already past under what was
-    # just saved. The save sends nothing for them; the form asks the coach.
+    # PAD-478 (rule 10f) as PAD-944 wave 3a leaves it (CONFIG-92): nothing is past due on the new engine;
+    # the empty list keeps the shape App Store builds 35-39 read.
     if "reminderTiming" in data:
-        # The configuration is already committed: a listing that fails must not answer 500
-        # for a save that happened. The form is told the check could not be made.
-        from padel_app.services import past_due_service
+        from padel_app.services.past_due_service import nothing_past_due
 
-        try:
-            payload["pastDue"] = past_due_service.past_due(coach.id)
-        except Exception as exc:  # noqa: BLE001 — logged; the save itself succeeded
-            from padel_app.sql_db import db
-
-            db.session.rollback()
-            current_app.logger.error("save_config: past-due listing failed for coach %s: %s", coach.id, exc)
-            payload["pastDueUnknown"] = True
+        payload["pastDue"] = nothing_past_due()
 
     # PAD-133 / eligibility.enforcement rule 9: when the coach saves an
     # eligibility bar, report which already-enrolled students would not meet it.
@@ -258,8 +240,12 @@ def invite_simulation():
     """
     coach = _current_coach()
     _data, instance, departing_player_id = _simulation_inputs(coach)
-    from padel_app.services.invite_simulation_service import simulate_vacancy
-    return jsonify(simulate_vacancy(instance, coach.id, departing_player_id))
+    # invite-simulation N7 (PAD-944 wave 3a): the new engine answers; a class with no session, not planned.
+    from padel_app.services import engine_simulation
+
+    if engine_simulation.is_new_engine_session(instance):
+        return jsonify(engine_simulation.simulate(instance, coach.id, departing_player_id))
+    return jsonify(engine_simulation.not_planned(instance, coach.id, departing_player_id))
 
 
 @bp.post("/invite_simulation/explain")
@@ -273,8 +259,12 @@ def invite_simulation_explain():
         player_id = int(data.get("playerId"))
     except (TypeError, ValueError):
         abort(400, "playerId is required")
-    from padel_app.services.invite_simulation_service import explain_player
-    verdict = explain_player(instance, coach.id, departing_player_id, player_id)
+    from padel_app.services import engine_simulation
+
+    if engine_simulation.is_new_engine_session(instance):
+        verdict = engine_simulation.explain(instance, coach.id, departing_player_id, player_id)
+    else:                                              # invite-simulation N7 (PAD-944 wave 3a)
+        verdict = engine_simulation.explain_not_planned(instance, coach.id, player_id)
     if verdict is None:
         abort(404)
     return jsonify(verdict)
@@ -359,11 +349,8 @@ def manual_notify():
             return jsonify({"error": "acrossSides must be a list"}), 400
         return _engine_manual(instance, [p for p in player_ids if p not in blocked_by_id], blocked,
                               across_sides=[int(p) for p in across])
-    try:
-        events = send_manual_notifications(instance.id, player_ids, coach.id)
-    except ClassStartedError:  # the start came while the lists above were worked out
-        return _class_started()
-    return jsonify({"sent": len(events), "blocked": blocked})
+    # notifications.config rule 18 (PAD-944 3b): a class with no engine session gets the started answer.
+    return _class_started()
 
 
 def _engine_manual(instance, player_ids, blocked, across_sides=()):
@@ -388,19 +375,19 @@ def _class_started():
 @bp.post("/past_due/send")
 @jwt_required()
 def send_past_due_reminders():
-    """PAD-478 (notifications.config rule 10f): the coach's explicit yes. The body names the
-    classes the form listed; the server decides again which of them are past due for THIS
-    coach and runs the ordinary reminder pass for those."""
-    from padel_app.services.past_due_service import MAX_KEYS, send_past_due
+    """PAD-478 (notifications.config rule 10f): the coach's explicit yes, as PAD-944 wave 3a leaves it
+    (CONFIG-92): nothing is past due on the new engine, so every key is skipped and nothing is sent; the
+    checks and the answer's shape stay for App Store builds 35-39."""
+    from padel_app.services.past_due_service import MAX_KEYS, nothing_sent
 
-    coach = _current_coach()
+    _current_coach()                                   # only a coach may call it
     data = request.get_json() or {}
     keys = data.get("reminders")
     if not isinstance(keys, list):
         return jsonify({"error": "reminders must be a list of class keys"}), 400
     if len(keys) > MAX_KEYS:
         return jsonify({"error": f"at most {MAX_KEYS} classes per request"}), 400
-    return jsonify(send_past_due(coach.id, keys))
+    return jsonify(nothing_sent(keys))
 
 
 @bp.post("/send_reminders")
@@ -418,16 +405,8 @@ def send_reminders():
 
     if engine_for(instance) == "new":       # class-reminders-manual rule 5: the engine asks
         return _engine_send_reminders(instance)
-    result = send_class_reminders(instance.id)
-    # PAD-107 + PAD-112: report what the service actually sent. This used to
-    # return ``len(instance.players_relations)`` — the enrolment count — which
-    # lied whenever a student had already responded, had hit their reminder cap,
-    # is unavailable for this slot (PAD-107), or blocked all notifications
-    # (PAD-112). ``blocked`` names them so the short count is explainable.
-    return jsonify({
-        "sent": result.get("sent", 0),
-        "blocked": result.get("blocked", []),
-    })
+    # notifications.config rule 18 (PAD-944 3b): a class with no engine session sends nothing.
+    return jsonify({"sent": 0, "blocked": []})
 
 
 def _engine_send_reminders(instance):
@@ -544,6 +523,11 @@ def activity():
     return jsonify(items)
 
 
+# notifications.invitations NB8 (PAD-944 wave 4): what the answer and withdrawal routes say for a positive id, an
+# invitation of the old engine (a NotificationEvent). The old builds read "expired" as a closed invitation.
+OLD_ENGINE_ANSWER = {"action": "expired"}
+
+
 def _stale_answer(data, user_id, kind, target):
     """notifications.push-actions rule 2 (PAD-936): None unless the body names a `messageId` that is
     no longer a live question (then the reply that ends the answer). No `messageId`: today's path."""
@@ -581,9 +565,9 @@ def respond():
         from padel_app.services.engine_entry import respond_as_old_client
 
         return jsonify(respond_as_old_client(-notification_event_id, data.get("action"), user_id))
-    action = data.get("action")  # "yes" | "no"
-    result = respond_to_notification(notification_event_id, action, user_id)
-    return jsonify(result)
+    # notifications.invitations NB8 (PAD-944 wave 4): the old engine is gone; a positive id is an old
+    # invitation, closed for good. Nothing is written.
+    return jsonify(OLD_ENGINE_ANSWER)
 
 
 @bp.post("/respond_reminder")
@@ -738,9 +722,7 @@ def coach_respond():
 
         return jsonify(respond_as_old_client(-notification_event_id, data.get("action"), int(get_jwt_identity()),
                                              coach_id=coach.id))
-    action = data.get("action")  # "yes" | "no"
-    result = coach_respond_to_notification(notification_event_id, action, coach.id)
-    return jsonify(result)
+    return jsonify(OLD_ENGINE_ANSWER)  # notifications.invitations NB8: an old invitation, closed for good
 
 
 @bp.delete("/invitations/<int(signed=True):event_id>")
@@ -753,7 +735,7 @@ def withdraw_invitation_route(event_id: int):
         from padel_app.services.engine_entry import withdraw_by_coach
 
         return jsonify(withdraw_by_coach(abs(event_id), coach.id))
-    return jsonify(withdraw_invitation(event_id, coach.id))
+    return jsonify(OLD_ENGINE_ANSWER)  # notifications.invitations NB8: an old invitation, nothing to withdraw
 
 
 @bp.post("/approval/respond")

@@ -93,7 +93,7 @@ def nudge(user_id: int) -> bool:
     from padel_app.serializers.message import serialize_message
     from padel_app.services.conversation_access import message_recipient_ids
     from padel_app.services.messaging_service import get_unread_count
-    from padel_app.services.replacement_approval_service import _get_or_create_assistant_conversation
+    from padel_app.services.assistant_conversation import get_or_create_assistant_conversation as _get_or_create_assistant_conversation
     from padel_app.sql_db import db
     from padel_app.utils.expo_push import send_expo_push_to_user
     from padel_app.utils.push_notifications import send_push_notification
