@@ -39,9 +39,6 @@ const simulation: InviteSimulation = {
   evaluatedAt: "2026-12-10T10:00:00",
   approvalRequired: false,
   gates: [],
-  waitingListPlacement: null,
-  spot: { side: null, levelCode: null, levelSource: "none" } as unknown as InviteSimulation["spot"],
-  rounds: [],
   engine: "new",
   spotTypes: [
     { side: "left", levelId: 3, levelLabel: "M3", count: 1, queue: [], verdicts: [] },

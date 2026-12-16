@@ -116,6 +116,12 @@ def test_kpi_to_confirm_uses_the_club_clock(app, monkeypatch, utc_now, wall_star
         presence = Presence.query.filter_by(lesson_instance_id=instance_id, player_id=player_id).one()
         presence.status, presence.invited, presence.confirmed = None, True, False
         db.session.commit()
+        from padel_app.models.Association_CoachLessonInstance import Association_CoachLessonInstance
+        from padel_app.models.notification_config import NotificationConfig
+        coach_id = Association_CoachLessonInstance.query.filter_by(lesson_instance_id=instance_id).one().coach_id
+        if NotificationConfig.query.filter_by(coach_id=coach_id).first() is None:
+            db.session.add(NotificationConfig(coach_id=coach_id, auto_notify_enabled=True))
+            db.session.commit()
         _pin_utc(monkeypatch, utc_now)
         items = build_player_kpi_block(player_id=player_id)["data"]["items"]
         values = {i["label"]: i["value"] for i in items if i["label"] == "Invites"}

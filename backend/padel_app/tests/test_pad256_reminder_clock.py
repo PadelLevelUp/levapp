@@ -80,13 +80,13 @@ def test_club_now_is_utc_now_on_the_club_clock(monkeypatch, utc_now, wall_now):
 ])
 @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-25")
 def test_reminder_fire_time_is_on_the_club_clock(wall_start, timing, fires_utc):
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
 
     assert _fire_time_utc(wall_start, timing) == fires_utc
 
 
 def test_fire_time_is_none_without_a_timing():
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
 
     assert _fire_time_utc(at(SUMMER, 14), None) is None
     assert _fire_time_utc(at(SUMMER, 14), {"type": "unknown"}) is None

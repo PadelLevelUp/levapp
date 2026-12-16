@@ -20,7 +20,7 @@ Reads POSTGRES_HOST/PORT/USER/PW like the test suite. Builds
 `levelup_pad571_baseline` and drops it at the end unless --keep-db. Nothing
 here touches staging or prod; there is no network call.
 
-Pattern: backend/scripts/notification_cost_probe.py (PAD-276).
+Pattern: the PAD-276 notification cost probe (old engine; removed in PAD-944 wave 3b).
 """
 import argparse
 import json

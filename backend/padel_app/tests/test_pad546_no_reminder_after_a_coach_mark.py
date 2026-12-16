@@ -125,16 +125,3 @@ def test_the_mark_is_read_at_send_time_on_every_pass(app):
         assert sent[ids["bruno"][0]] == 1, "a cleared mark brings the reminder back"
         assert sent[ids["carla"][0]] == 1, "a mark made between passes stops the follow-up"
 
-
-def test_no_late_ask_is_armed_for_a_marked_student(app):
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.services.notification_service import next_ask_time
-
-    with app.app_context():
-        instance_id, ids = _seed()
-        _mark(instance_id, ids["ana"][0], "present")
-        inst = db.session.get(LessonInstance, instance_id)
-        # Past the reminder time (48 h before), so an unmarked student would be asked now.
-        now = START - timedelta(hours=20)
-        assert next_ask_time(inst, ids["ana"][0], now=now) is None
-        assert next_ask_time(inst, ids["carla"][0], now=now) is not None

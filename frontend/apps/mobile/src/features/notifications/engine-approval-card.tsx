@@ -21,7 +21,7 @@ import { Text } from "@/components/ui/text";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
-// Ionicons take a color string, not a class (replacement-approval-card.tsx's APPROVED_ICON_COLOR).
+// Ionicons take a color string, not a class (the same green the invite bubble uses).
 const APPROVED_ICON_COLOR = "#059669";
 
 /**

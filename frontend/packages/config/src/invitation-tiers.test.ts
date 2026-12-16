@@ -8,17 +8,15 @@ import {
   perTierAfterRemove,
   perTierAligned,
   ruleForAttribute,
-  tierAttributesFor,
+  TIER_ATTRIBUTES,
 } from "./invitation-tiers";
 import { localeT } from "./testkit/locale-t";
 
-const sideOps = (v?: "old" | "new") => tierAttributesFor(v).find((a) => a.id === "side")!.operations.map((o) => o.id);
+const sideOps = () => TIER_ATTRIBUTES.find((a) => a.id === "side")!.operations.map((o) => o.id);
 
 describe("PAD-920 the tiers editor's shared data (notifications.config rule 20)", () => {
-  it("offers the other-side tier to a coach on the new engine only", () => {
-    expect(sideOps("new")).toEqual(["same_as_vacancy", "different_from_vacancy"]);
-    expect(sideOps("old")).toEqual(["same_as_vacancy"]);
-    expect(sideOps(undefined)).toEqual(["same_as_vacancy"]);
+  it("offers the other-side tier", () => {
+    expect(sideOps()).toEqual(["same_as_vacancy", "different_from_vacancy"]);
     expect(localeT("pt")("settings.invitationGroups.operations.otherSide")).toBe("Lado contrário");
     expect(localeT("en")("settings.invitationGroups.operations.otherSide")).toBe("Other side");
   });

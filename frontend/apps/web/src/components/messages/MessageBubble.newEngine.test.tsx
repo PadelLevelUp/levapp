@@ -178,6 +178,38 @@ describe("PAD-920 the new engine's invitation bubble on web", () => {
   });
 });
 
+describe("PAD-944 wave 5: an old replacement_approval message", () => {
+  const oldApproval = (content: string): Message => ({
+    id: "old-approval",
+    senderId: 2,
+    content,
+    timestamp: "2026-11-12T18:00:00Z",
+    isRead: true,
+    messageType: "replacement_approval",
+    // The old shape: a bundleId and its vacancies, no engine request id.
+    metadata: { bundleId: "b-old", lessonInstanceId: 3, windowOpenAt: null, responded: false, vacancies: [{ vacancyId: 1, declinedPlayerId: 9, declinedPlayerName: "Rui", queue: [] }] },
+  });
+  const show = (m: Message) =>
+    renderAll(<MessageBubble message={m} isMine={false} userId={5} participantName="Dinis" onReply={noop} onEdit={noop} onDelete={noop} onReaction={noop} />);
+  const noCard = () => {
+    expect(screen.queryByTestId("replacement-approval-card")).toBeNull();
+    expect(screen.queryByTestId("approval-yes")).toBeNull();
+    expect(screen.queryByTestId("approval-dismiss")).toBeNull();
+  };
+
+  it("[NOTIFICATIONS-SEMI-AUTO-APPROVAL-46] shows its stored text only: no card and no approval buttons", () => {
+    show(oldApproval("Aprovar convites para as vagas de quinta?"));
+    expect(screen.getByText("Aprovar convites para as vagas de quinta?")).toBeTruthy();
+    noCard();
+  });
+
+  it("[NOTIFICATIONS-SEMI-AUTO-APPROVAL-46] a blank stored text reads as the neutral old-request line", () => {
+    show(oldApproval("   "));
+    expect(screen.getByText("notificationsUi.replacementApproval.oldRequest")).toBeTruthy();
+    noCard();
+  });
+});
+
 describe("a started invitation says the answer that was given, on web (the orchestrator's word, 11 Dec 2026)", () => {
   it("[NOTIFICATIONS-INVITATIONS-138] web shows the answer beside the started line, on both copies", () => {
     const PAST = "2020-01-01T09:00:00Z";

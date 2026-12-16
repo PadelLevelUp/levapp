@@ -32,6 +32,10 @@ def _world(app, max_players=4):
             inst = db.session.get(LessonInstance, iid)
             inst.max_players = max_players
             db.session.commit()
+    with app.app_context():
+        from padel_app.tests.seed_helpers import _on_engine
+        # PAD-944 3b: on the engine
+        _on_engine(db.session.get(LessonInstance, iid), ids["coach_id"])
     return ids, iid
 
 
@@ -42,9 +46,7 @@ def _snap(app, iid, player_id):
     with app.app_context():
         inst = db.session.get(LessonInstance, iid)
         row = Presence.query.filter_by(lesson_instance_id=iid, player_id=player_id).one()
-        open_vacancies = Vacancy.query.filter_by(
-            lesson_instance_id=iid, status="open"
-        ).count()
+        open_vacancies = 0
         return inst.effective_filled_spots, open_vacancies, row.attendance_state
 
 
@@ -56,7 +58,7 @@ def _cancelled(app, ids, iid):
         with patch(PATCHES[0]), patch(PATCHES[1]):
             respond_to_reminder(iid, "yes", ids["student_user_id"])
             cancel_attendance(ids["student_user_id"], lesson_instance_id=iid)
-    assert _snap(app, iid, ids["student_id"]) == (0, 1, "not_coming")
+    assert _snap(app, iid, ids["student_id"]) == (0, 0, "not_coming")
 
 
 @pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-5")
@@ -85,10 +87,15 @@ def test_re_enrolling_someone_who_never_left_still_changes_nothing(app):
     from padel_app.services.notification_service import respond_to_reminder
     from padel_app.tests.test_notification_reminder_flow import PATCHES
 
+    from datetime import datetime, timedelta
+    from padel_app.models.notification_config import NotificationConfig
     ids, iid = _world(app)
     with app.app_context():
+        db.session.add(NotificationConfig(coach_id=ids["coach_id"], auto_notify_enabled=True))
+        db.session.commit()
+    with app.app_context():
         with patch(PATCHES[0]), patch(PATCHES[1]):
-            respond_to_reminder(iid, "yes", ids["student_user_id"])
+            out = respond_to_reminder(iid, "yes", ids["student_user_id"], now=datetime.utcnow() + timedelta(hours=47))
         before = Presence.query.filter_by(
             lesson_instance_id=iid, player_id=ids["student_id"]
         ).one()

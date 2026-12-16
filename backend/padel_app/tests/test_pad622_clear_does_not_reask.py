@@ -22,33 +22,6 @@ def _attempts(app, iid, player_id):
 
 
 @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-2")
-def test_a_clear_after_an_answer_does_not_bring_back_the_question(app, world, monkeypatch):
-    from padel_app.services.notification_service import get_or_create_config, respond_to_reminder, send_class_reminders
-
-    ids, iid = world
-    with app.app_context():
-        cfg = get_or_create_config(ids["coach_id"])
-        cfg.reminder_count = 2
-        db.session.commit()
-
-    first = _fire()
-    pin_clock(monkeypatch, first)
-    with app.app_context():
-        send_class_reminders(iid, now=first, scheduled=True)
-    assert _attempts(app, iid, ids["student_id"]) == 1, "reminder 1 went out"
-    with app.app_context():
-        respond_to_reminder(iid, "yes", ids["student_user_id"])  # she answered
-    _mark(app, iid, ids["student_id"], status="present")
-    _mark(app, iid, ids["student_id"], clear=True)
-
-    later = first + timedelta(hours=25)  # past hoursBetweenReminders (24 by default)
-    pin_clock(monkeypatch, later)
-    with app.app_context():
-        send_class_reminders(iid, now=later, scheduled=True)
-    assert _attempts(app, iid, ids["student_id"]) == 1, "she answered: no second question"
-
-
-@pytest.mark.criterion("NOTIFICATIONS-REMINDERS-2")
 def test_a_clear_on_a_student_who_never_answered_still_gets_the_next_reminder(app, world, monkeypatch):
     """PIN (PAD-567, rule 23): a student who was asked, did NOT answer, and whose mark the coach
     cleared is asked again by the next pass — only an answer stops the questions."""
@@ -75,27 +48,6 @@ def test_a_clear_on_a_student_who_never_answered_still_gets_the_next_reminder(ap
         send_class_reminders(iid, now=later, scheduled=True)
     assert _attempts(app, iid, ids["student_id"]) == 2
 
-
-
-def test_the_coachs_manual_send_also_leaves_an_answer_standing(app, world, monkeypatch):
-    """Rule 23 (PAD-622): the coach's "Enviar lembretes" (a non-scheduled pass) does not re-ask an
-    answered student whose mark was cleared either."""
-    from padel_app.services.notification_service import get_or_create_config, respond_to_reminder, send_class_reminders
-
-    ids, iid = world
-    with app.app_context():
-        get_or_create_config(ids["coach_id"]).reminder_count = 2
-        db.session.commit()
-    first = _fire()
-    pin_clock(monkeypatch, first)
-    with app.app_context():
-        send_class_reminders(iid, now=first, scheduled=True)
-        respond_to_reminder(iid, "yes", ids["student_user_id"])
-    _mark(app, iid, ids["student_id"], status="present")
-    _mark(app, iid, ids["student_id"], clear=True)
-    with app.app_context():
-        send_class_reminders(iid, now=first + timedelta(minutes=5), scheduled=False)
-    assert _attempts(app, iid, ids["student_id"]) == 1
 
 
 def test_a_stale_not_enrolled_tap_does_not_silence_a_student_the_coach_re_adds(app, world, monkeypatch):

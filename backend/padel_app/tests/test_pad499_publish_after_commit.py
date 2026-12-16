@@ -6,7 +6,6 @@ Ordering is read from SQLAlchemy's own after_commit event (a second connection i
 see flushed rows, so it cannot tell a flush from a commit — memory "after-commit needs a commit
 counter"). A trail records "commit" on after_commit and "publish:<type>" on publish.
 """
-from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
@@ -62,20 +61,6 @@ def _two_invited(app):
     return instance_id, coach_id, a, b, events
 
 
-def test_the_retired_invitations_edit_is_published_after_the_commit_that_closed_the_spot(app, monkeypatch, trail):
-    from padel_app.models.players import Player
-    from padel_app.services import notification_service as ns
-    from padel_app.tests.helpers import pin_clock
-
-    pin_clock(monkeypatch, NOW)
-    with app.app_context(), patch(PATCHES[1]):
-        instance_id, coach_id, a, b, events = _two_invited(app)
-        trail.clear()
-        retired_message = events[b].message_id
-        ns.respond_to_notification(events[a].id, "yes", Player.query.get(a).user_id, now=NOW + timedelta(minutes=1))
-        _published_at_the_closing_commit(trail, retired_message)
-
-
 def test_a_rollback_drops_the_queued_publishes(app, monkeypatch, trail):
     from padel_app.models.notification_event import NotificationEvent
     from padel_app.services import notification_service as ns
@@ -113,64 +98,6 @@ def _message_of(event_id):
     return NotificationEvent.query.get(event_id).message_id
 
 
-def test_coach_accept_publishes_at_its_commit(app, trail):
-    from padel_app.services.notification_service import coach_respond_to_notification
-    from padel_app.tests.test_notification_integration import PATCHES as INT_PATCHES
-    from padel_app.tests.test_pad317_one_vacancy_close import _invite, _open_vacancy, _world
-
-    ids = _world(app)
-    with app.app_context():
-        vacancy_id = _open_vacancy(ids["instance_id"], ids["coach_id"], ids["ana"])
-        accepted = _invite(ids["instance_id"], ids["coach_id"], ids["bea"], vacancy_id, "sent")
-        retired_message = _message_of(_invite(ids["instance_id"], ids["coach_id"], ids["caio"], vacancy_id, "sent"))
-        trail.clear()
-        with patch(INT_PATCHES[1]):  # push only; `publish` is the trail's
-            coach_respond_to_notification(accepted, "yes", ids["coach_id"])
-        _published_at_the_closing_commit(trail, retired_message)
-
-
-def test_waiting_list_yes_publishes_at_its_commit(app, trail):
-    """PAD-446: the waiting list is invitation group 0; its door is the student accept."""
-    from padel_app.models import NotificationEvent, WaitingListEntry
-    from padel_app.services.notification_service import respond_to_notification
-    from padel_app.tests.test_notification_integration import PATCHES as INT_PATCHES
-    from padel_app.tests.test_pad317_one_vacancy_close import _invite, _open_vacancy, _world
-
-    ids = _world(app)
-    with app.app_context():
-        vacancy_id = _open_vacancy(ids["instance_id"], ids["coach_id"], ids["ana"])
-        retired_message = _message_of(_invite(ids["instance_id"], ids["coach_id"], ids["caio"], vacancy_id, "sent"))
-        bea = _invite(ids["instance_id"], ids["coach_id"], ids["bea"], vacancy_id, "sent")
-        NotificationEvent.query.get(bea).round_number = 0
-        db.session.add(WaitingListEntry(lesson_instance_id=ids["instance_id"], player_id=ids["bea"],
-                                        coach_id=ids["coach_id"], is_active=True))
-        db.session.commit()
-        trail.clear()
-        with patch(INT_PATCHES[1]):  # push only; `publish` is the trail's
-            assert respond_to_notification(bea, "yes", ids["bea_user_id"])["action"] == "confirmed"
-        _published_at_the_closing_commit(trail, retired_message)
-
-
-def test_join_accept_publishes_at_its_commit(app, trail):
-    from padel_app.tests.test_notification_integration import PATCHES as INT_PATCHES
-    from padel_app.tests.test_pad128_eligibility import _seed as _seed128
-    from padel_app.tests.test_pad131_join_requests import _config, _decide, _request, _student
-    from padel_app.tests.test_pad317_one_vacancy_close import _invite, _open_vacancy
-
-    ids = _seed128(app, eligibility_rules=None)
-    _config(app, ids, open_spots_visible=True)
-    asker = _student(app, ids, "asker-499")
-    candidate = _student(app, ids, "candidate-499")
-    with app.app_context():
-        vacancy_id = _open_vacancy(ids["instance_id"], ids["coach_id"])
-        retired_message = _message_of(_invite(ids["instance_id"], ids["coach_id"], candidate, vacancy_id, "sent"))
-    request_id, _, _ = _request(app, ids, asker)
-    trail.clear()
-    with patch(INT_PATCHES[1]):  # push only; `publish` is the trail's
-        assert _decide(app, ids, request_id, accept=True) == "accepted"
-    _published_at_the_closing_commit(trail, retired_message)
-
-
 # PAD-570: `test_the_return_publishes_at_its_commit` is gone with the come-back it pinned
 # (attendance.confirm rule 28): a yes after a cancellation is refused and commits nothing.
 
@@ -189,76 +116,7 @@ def test_reconcile_publishes_at_its_commit(app, trail):
         _published_at_the_closing_commit(trail, retired_message)
 
 
-@pytest.mark.parametrize("stale_spot", [False, True])
-def test_the_coach_putting_a_returner_back_publishes_at_its_commit(app, monkeypatch, trail, stale_spot):
-    """enrol's return. Without a stale spot the reconcile closes nothing and commits nothing, and
-    either order publishes at the same commit (a guard). With one, the reconcile closes it and
-    commits: the returner's own retired edit must go out with that commit (#527 final read 6)."""
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.models.players import Player
-    from padel_app.services.lesson_service import enrol
-    from padel_app.tests.helpers import pin_clock
-    from padel_app.tests.test_pad499_accept_lock_ends_early import _cancelled_then_back
-
-    pin_clock(monkeypatch, NOW)
-    instance_id, r_user, invite_id, _i_user = _cancelled_then_back(app)
-    with app.app_context(), patch(PATCHES[1]):
-        if stale_spot:
-            from padel_app.models.vacancy import Vacancy
-
-            coach_id = Vacancy.query.filter_by(lesson_instance_id=instance_id).first().coach_id
-            db.session.add(Vacancy(lesson_instance_id=instance_id, coach_id=coach_id, status="open",
-                                   current_round_number=1, current_batch_number=1, last_activity_at=NOW))
-            db.session.commit()
-        retired_message = _message_of(invite_id)
-        r_player = Player.query.filter_by(user_id=r_user).one().id
-        trail.clear()
-        enrol(r_player, LessonInstance.query.get(instance_id), "coach")
-        assert trail.count("close") == (2 if stale_spot else 1), trail
-        _published_at_the_closing_commit(trail, retired_message)
-
-
 # ── #527 final read items 1 and 3: nothing goes out before the REAL commit ──────────────────
-
-@pytest.mark.parametrize("where", ["enrolment", "commit"])
-def test_a_failed_single_commit_publishes_nothing(app, monkeypatch, trail, where):
-    """r3: X's yes closes V1 (retiring Z's invitation) and the single commit then fails. Neither
-    X's own "Accepted" edit nor Z's retired bubble may have been published: the database rolled
-    back, so X holds no place and Z's invitation is live. (A savepoint inside the enrolment used to
-    fire the queue early; publishing at once instead of queueing fails this too.)"""
-    from padel_app.models.notification_event import NotificationEvent
-    from padel_app.services import notification_service as ns
-    from padel_app.tests.helpers import pin_clock
-    from padel_app.tests.test_pad499_accept_lock_ends_early import _two_open_spots_for_one_place
-
-    pin_clock(monkeypatch, NOW)
-    instance_id, ids, (x, _y, z) = _two_open_spots_for_one_place(app)
-    real_add = ns._add_player_to_instance
-
-    def failing(player_id, instance):
-        if where == "enrolment":
-            raise RuntimeError("enrolment failed")
-        real_commit = db.session.commit
-
-        def boom():
-            raise RuntimeError("commit failed")
-
-        monkeypatch.setattr(db.session, "commit", boom)
-        try:
-            return real_add(player_id, instance)
-        finally:
-            monkeypatch.setattr(db.session, "commit", real_commit)
-
-    monkeypatch.setattr(ns, "_add_player_to_instance", failing)
-    with app.app_context(), patch(PATCHES[1]):
-        watched = {db.session.get(NotificationEvent, ids[p][0]).message_id for p in (x, z)}
-        trail.clear()
-        with pytest.raises(RuntimeError):
-            ns.respond_to_notification(ids[x][0], "yes", ids[x][1], now=NOW + timedelta(minutes=1))
-        db.session.rollback()
-        db.session.commit()  # a later, unrelated commit must not send them either
-        sent = [t for t in trail if t.startswith("publish:message_edited")]
-        assert not [t for t in sent if int(t.rsplit(":", 1)[1]) in watched], trail
 
 
 def test_the_queue_waits_through_a_savepoint_release_and_survives_its_rollback(app):
@@ -285,31 +143,3 @@ def test_the_queue_waits_through_a_savepoint_release_and_survives_its_rollback(a
         db.session.commit()
         assert ran == ["a"]
 
-
-def test_the_coach_marking_a_returner_present_publishes_at_its_commit(app, monkeypatch, trail):
-    """#527 final read item 6 (add_presences). R cancelled (R's spot V_R invites I); the class also
-    carries a stale open V_X. The coach marks R present: R's own V_R closes (retiring I's
-    invitation), and the reconcile then closes V_X — and commits. I's retired edit must go out with
-    that commit; queued after the reconcile it would wait for a later, unrelated one."""
-    from padel_app.models import Coach
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.models.players import Player
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.lesson_service import add_presences
-    from padel_app.tests.helpers import pin_clock
-    from padel_app.tests.test_pad499_accept_lock_ends_early import _cancelled_then_back
-
-    pin_clock(monkeypatch, NOW)
-    instance_id, r_user, invite_id, _i_user = _cancelled_then_back(app)
-    with app.app_context(), patch(PATCHES[1]):
-        instance = LessonInstance.query.get(instance_id)
-        coach_id = Vacancy.query.filter_by(lesson_instance_id=instance_id).first().coach_id
-        db.session.add(Vacancy(lesson_instance_id=instance_id, coach_id=coach_id, status="open",
-                               current_round_number=1, current_batch_number=1, last_activity_at=NOW))
-        db.session.commit()
-        retired_message = _message_of(invite_id)
-        r_player = Player.query.filter_by(user_id=r_user).one().id
-        trail.clear()
-        add_presences(instance, [{"playerId": r_player, "status": "present"}])
-        assert trail.count("close") == 2, trail  # R's own spot, then the stale one
-        _published_at_the_closing_commit(trail, retired_message)

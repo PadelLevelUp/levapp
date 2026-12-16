@@ -39,7 +39,7 @@ def _switchable(app, *, starts=(LATER,), players=3, capacity=4, auto_entry=False
     EngineSession.query.delete()
     for session in sessions:
         _instance(session).created_at = NOW - timedelta(days=1)
-    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=True)
+    config = NotificationConfig(coach_id=coach_id, auto_notify_enabled=True, engine_version="old")  # PAD-944: default is new
     config.invitation_start_timing = {"type": "hours_before", "value": 24}
     config.auto_entry_before_attendance_request = auto_entry
     db.session.add(config)
@@ -80,10 +80,8 @@ def test_a_regulars_early_no_survives_the_switch(app, monkeypatch):
     from padel_app.invitation_engine import effects as fx
     from padel_app.models import ReminderAttempt
     from padel_app.models.Association_PlayerLesson import Association_PlayerLesson
-    from padel_app.models.vacancy import Vacancy
     from padel_app.services.engine_switch import engine_for, switch_coach
     from padel_app.services.lesson_service import enrol
-    from padel_app.services.notification_service import _ensure_vacancy_for_player
 
     coach_id, (session,), (absent, other, invitee) = _switchable(app, capacity=2)
     inst = _instance(session)
@@ -93,7 +91,6 @@ def test_a_regulars_early_no_survives_the_switch(app, monkeypatch):
     p = _presence(session, absent)
     p.confirmed, p.status, p.justification, p.response = True, "absent", "justified", "proactive_decline"
     db.session.commit()
-    _ensure_vacancy_for_player(inst, coach_id, absent)
 
     switch_coach(coach_id, now=NOW)
     db.session.expire_all()
@@ -102,7 +99,6 @@ def test_a_regulars_early_no_survives_the_switch(app, monkeypatch):
     p = _presence(session, absent)
     assert (p.status, p.response, p.justification, p.left_reason) == (
         "absent", "proactive_decline", "justified", "regular_no")
-    assert [v.status for v in Vacancy.query.filter_by(lesson_instance_id=inst.id)] == ["expired"]
     snap = _snapshot(session, NOW)
     assert str(absent) in snap.absent and snap.placement(str(absent)) is None
     assert {r.id for r in snap.regulars} == {str(absent), str(other)}

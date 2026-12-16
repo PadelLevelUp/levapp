@@ -8,20 +8,14 @@ import type {
 } from "@levelup/types";
 import type {
   PlayerSide,
-  ApprovalAction,
-  ApprovalSuggestionState,
-  ApprovalVacancyResult,
   ClassWaitingListScopeRequest,
   CoachClassWaitingListRow,
   EligibilityCheckEntry,
   EligibilityCheckResult,
   EligibilityImpact,
-  InviteExplain,
   InviteSimulation,
   InviteSimulationRequest,
-  MessageTemplates,
   NotificationConfig,
-  NotificationEventItem,
   StandingWaitingListEntry,
   StudentGroup,
 } from "@levelup/types";
@@ -50,57 +44,12 @@ export async function updateNotificationConfig(
 ): Promise<
   NotificationConfig & {
     eligibilityImpact?: EligibilityImpact;
-    /** PAD-478 (notifications.config rule 10c): the configuration is saved, but the server could
-     *  not re-arm the reminder and invitation jobs of classes already scheduled. */
-    rescheduleFailed?: boolean;
-    /** PAD-478 (rule 10f): present on a timing save. The classes whose reminder time is already
-     *  past under what was just saved. The save sent nothing for them; the form asks the coach. */
-    pastDue?: PastDue;
-    /** The timing is saved, but the server could not make that check. */
-    pastDueUnknown?: boolean;
     /** PAD-672 (rule 3a): `auto_accept_off` — this save switched the mode to semi-automatic, which
      *  turned automatic acceptance of join requests off in the same save. */
     notice?: "auto_accept_off";
   }
 > {
   const res = await getApi().post("/app/notify/config", data);
-  return res.data;
-}
-
-/** One class the coach is asked about (notifications.config rule 10f). */
-export interface PastDueClass {
-  /** `i:<instanceId>`, or `o:<lessonId>:<date>` for a class not materialised yet. Opaque to the form. */
-  key: string;
-  title: string;
-  /** The class's wall-clock start, without a zone: `2027-07-12T18:00:00`. */
-  startsAt: string;
-  students: number;
-}
-
-export interface PastDue {
-  reminders: PastDueClass[];
-  /** Set when sending is not permitted now (the coach's quiet hours): the UTC instant a yes is sent at. */
-  quietUntil: string | null;
-}
-
-export interface PastDueSendResult {
-  sent: number;
-  scheduledFor: string | null;
-  classes: { key: string; sent: number; scheduledFor: string | null }[];
-  skipped: number;
-}
-
-/** The most classes one send request may name; the server answers 400 above it
- *  (`MAX_KEYS` in past_due_service.py, tied by test_pad478_ask_before_sending.py). The form
- *  sends a longer list in several requests. */
-export const PAST_DUE_SEND_MAX = 200;
-
-/**
- * The coach's explicit yes (rule 10f). The keys are a request, not an instruction: the server
- * checks each class again and runs the ordinary reminder pass for those still past due.
- */
-export async function sendPastDueReminders(keys: string[]): Promise<PastDueSendResult> {
-  const res = await getApi().post("/app/notify/past_due/send", { reminders: keys });
   return res.data;
 }
 
@@ -123,15 +72,6 @@ export async function checkEligibility(
     playerIds,
   });
   return { ineligible: res.data?.ineligible ?? [], sideAsk: res.data?.sideAsk ?? [] };
-}
-
-export async function toggleLessonNotifications(
-  model: string,
-  originalId: string,
-  date: string
-): Promise<{ notificationsEnabled: boolean }> {
-  const res = await getApi().post("/app/notify/toggle_class", { model, originalId, date });
-  return res.data;
 }
 
 /**
@@ -215,11 +155,6 @@ export async function checkAvailabilityConflicts(
   return res.data?.blocked ?? [];
 }
 
-export async function getNotificationActivity(): Promise<NotificationEventItem[]> {
-  const res = await getApi().get("/app/notify/activity");
-  return res.data;
-}
-
 export async function getNotificationGroups(
   model: string,
   originalId: string,
@@ -292,31 +227,6 @@ export async function withdrawInvitation(
   notificationEventId: number
 ): Promise<{ action: "withdrawn" | "confirmed" | "accepted" | "declined" | "spot_filled" | "expired" | "pending" }> {
   const res = await getApi().delete(`/app/notify/invitations/${notificationEventId}`);
-  return res.data;
-}
-
-export async function respondToApproval(
-  bundleId: string,
-  action: ApprovalAction
-): Promise<{
-  action: ApprovalAction;
-  /** PAD-545: the bundle was replaced by a recompute; every vacancy answers "stale". */
-  superseded?: boolean;
-  vacancies: { vacancyId: number; result: ApprovalVacancyResult }[];
-}> {
-  const res = await getApi().post("/app/notify/approval/respond", { bundleId, action });
-  return res.data;
-}
-
-/** PAD-545 (semi-auto-approval rule 12): the class's suggestion state, for its coach. */
-export async function getApprovalSuggestions(instanceId: number): Promise<ApprovalSuggestionState> {
-  const res = await getApi().get(`/app/notify/approval/instance/${instanceId}`);
-  return res.data;
-}
-
-/** PAD-545: recompute the class's suggestions from its state now; sends nothing. */
-export async function recomputeApprovalSuggestions(instanceId: number): Promise<ApprovalSuggestionState> {
-  const res = await getApi().post(`/app/notify/approval/instance/${instanceId}/recompute`);
   return res.data;
 }
 
@@ -395,11 +305,6 @@ export async function respondToWaitingList(
   return res.data;
 }
 
-export async function updateMessageTemplates(templates: Partial<MessageTemplates>): Promise<NotificationConfig> {
-  const res = await getApi().post("/app/notify/config", { messageTemplates: templates });
-  return res.data;
-}
-
 export async function getStandingWaitingList(): Promise<StandingWaitingListEntry[]> {
   const res = await getApi().get("/app/notify/standing_waiting_list");
   return res.data;
@@ -469,8 +374,8 @@ export async function simulateInvites(req: InviteSimulationRequest): Promise<Inv
 /** Why one roster player is, or is not, invited for that hypothetical vacancy. */
 export async function explainInviteCandidate(
   req: InviteSimulationRequest & { playerId: string | number },
-  // settings.tutorials NT5: a new-engine class answers per spot type (invite-simulation N5).
-): Promise<InviteExplain | EngineExplain> {
+  // settings.tutorials NT5: the answer is per spot type (invite-simulation N5).
+): Promise<EngineExplain> {
   const res = await getApi().post("/app/notify/invite_simulation/explain", req);
   return res.data;
 }
@@ -529,14 +434,17 @@ export async function withdrawEngineInvitation(invitationId: number): Promise<{ 
   return res.data;
 }
 
+/** What a class's approval state answers: the engine's state, or `{state: "none"}` for a class with no engine session. */
+export type ClassApprovalState = EngineApprovalState | { state: "none"; semiAutomatic?: boolean };
+
 /** A class's approval state; a new-engine session answers `{engine: "new", ...}` (semi-auto-approval N1). */
-export async function getApprovalState(instanceId: number): Promise<ApprovalSuggestionState | EngineApprovalState> {
+export async function getApprovalState(instanceId: number): Promise<ClassApprovalState> {
   const res = await getApi().get(`/app/notify/approval/instance/${instanceId}`);
   return res.data;
 }
 
 /** Recompute from the class; a dismissed new-engine session is reopened and re-planned (N3). */
-export async function recomputeApprovalState(instanceId: number): Promise<ApprovalSuggestionState | EngineApprovalState> {
+export async function recomputeApprovalState(instanceId: number): Promise<ClassApprovalState> {
   const res = await getApi().post(`/app/notify/approval/instance/${instanceId}/recompute`);
   return res.data;
 }

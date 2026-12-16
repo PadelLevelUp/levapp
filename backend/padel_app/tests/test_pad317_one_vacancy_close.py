@@ -23,7 +23,7 @@ import pytest
 from unittest.mock import patch
 
 from padel_app.sql_db import db
-from padel_app.tests.test_notification_integration import (
+from padel_app.tests.seed_helpers import (
     PATCHES,
     _create_coach,
     _create_coach_player,
@@ -123,84 +123,11 @@ def _message_is_actionable(event_id):
 
 # --- caller 1: a student accepts their invitation --------------------------
 
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-58")
-def test_the_student_accept_retires_every_live_invitation_including_queued(app):
-    ids = _world(app)
-    with app.app_context():
-        from padel_app.services.notification_service import respond_to_notification
-
-        vacancy_id = _open_vacancy(ids["instance_id"], ids["coach_id"], ids["ana"])
-        accepted = _invite(ids["instance_id"], ids["coach_id"], ids["bea"], vacancy_id, "sent")
-        queued = _invite(ids["instance_id"], ids["coach_id"], ids["caio"], vacancy_id, "queued")
-
-        with patch(PATCHES[0]), patch(PATCHES[1]):
-            respond_to_notification(accepted, "yes", ids["bea_user_id"])
-
-        from padel_app.models import NotificationEvent, Vacancy
-
-        assert Vacancy.query.get(vacancy_id).status == "filled"
-        assert NotificationEvent.query.get(accepted).status == "confirmed"
-        # The queued one is the regression: it used to survive and be sent after.
-        assert _live_events(vacancy_id) == []
-        assert NotificationEvent.query.get(queued).status == "expired"
-        assert not _message_is_actionable(queued)
-
 
 # --- caller 2: the coach accepts on the student's behalf -------------------
 
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-58")
-def test_the_coach_accept_retires_the_events_and_their_messages(app):
-    ids = _world(app)
-    with app.app_context():
-        from padel_app.services.notification_service import coach_respond_to_notification
-
-        vacancy_id = _open_vacancy(ids["instance_id"], ids["coach_id"], ids["ana"])
-        accepted = _invite(ids["instance_id"], ids["coach_id"], ids["bea"], vacancy_id, "sent")
-        other = _invite(ids["instance_id"], ids["coach_id"], ids["caio"], vacancy_id, "queued")
-
-        with patch(PATCHES[0]), patch(PATCHES[1]):
-            coach_respond_to_notification(accepted, "yes", ids["coach_id"])
-
-        from padel_app.models import NotificationEvent, Vacancy
-
-        assert Vacancy.query.get(vacancy_id).status == "filled"
-        assert NotificationEvent.query.get(accepted).status == "confirmed"
-        assert _live_events(vacancy_id) == []
-        # This path expired the row but left the bubble live — the button stayed.
-        assert not _message_is_actionable(other)
-
 
 # --- caller 3: a waiting-list student's yes (PAD-446: group 0, no placement) --
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-58")
-def test_a_waiting_list_yes_retires_the_invitations_it_outran(app):
-    """PAD-446: the waiting list is invitation group 0, so its door is the student accept — and it
-    closes the spot through the same routine, retiring every other live invitation."""
-    ids = _world(app)
-    with app.app_context():
-        from padel_app.models import NotificationEvent, Vacancy, WaitingListEntry
-        from padel_app.services.notification_service import respond_to_notification
-
-        vacancy_id = _open_vacancy(ids["instance_id"], ids["coach_id"], ids["ana"])
-        sent = _invite(ids["instance_id"], ids["coach_id"], ids["caio"], vacancy_id, "sent")
-        bea_invite = _invite(ids["instance_id"], ids["coach_id"], ids["bea"], vacancy_id, "sent")
-        NotificationEvent.query.get(bea_invite).round_number = 0  # group 0
-        entry = WaitingListEntry(
-            lesson_instance_id=ids["instance_id"], player_id=ids["bea"],
-            coach_id=ids["coach_id"], is_active=True,
-        )
-        db.session.add(entry)
-        db.session.commit()
-
-        with patch(PATCHES[0]), patch(PATCHES[1]):
-            result = respond_to_notification(bea_invite, "yes", ids["bea_user_id"])
-
-        assert result["action"] == "confirmed"
-        assert Vacancy.query.get(vacancy_id).status == "filled"
-        assert _live_events(vacancy_id) == []
-        assert NotificationEvent.query.get(sent).status == "expired"
-        assert not _message_is_actionable(sent)
-        assert WaitingListEntry.query.get(entry.id).is_active is False
 
 
 # --- the routine's own contract --------------------------------------------
@@ -247,32 +174,3 @@ def test_a_second_close_is_a_no_op(app):
 
 
 # --- caller 4: the coach accepts a join request ----------------------------
-
-@pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-58")
-def test_the_join_request_accept_retires_every_live_invitation(app):
-    """The fourth door (classes.join-requests rule 10). It already retired through
-    the broadcast, but that matched ``sent`` only — a queued invitation lived on."""
-    from padel_app.models import NotificationEvent, Vacancy
-    from padel_app.tests.test_pad128_eligibility import _seed
-    from padel_app.tests.test_pad131_join_requests import _config, _decide, _request, _student
-
-    ids = _seed(app, eligibility_rules=None)
-    _config(app, ids, open_spots_visible=True)
-    asker = _student(app, ids, "asker-317")
-    candidate = _student(app, ids, "candidate-317")
-
-    with app.app_context():
-        vacancy_id = _open_vacancy(ids["instance_id"], ids["coach_id"])
-        queued = _invite(
-            ids["instance_id"], ids["coach_id"], candidate, vacancy_id, "queued",
-        )
-
-    request_id, _, _ = _request(app, ids, asker)
-    with patch(PATCHES[0]), patch(PATCHES[1]):
-        assert _decide(app, ids, request_id, accept=True) == "accepted"
-
-    with app.app_context():
-        vacancy = Vacancy.query.get(vacancy_id)
-        assert (vacancy.status, vacancy.filled_by_player_id) == ("filled", asker)
-        assert _live_events(vacancy_id) == []
-        assert NotificationEvent.query.get(queued).status == "expired"

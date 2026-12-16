@@ -292,21 +292,19 @@ def test_unknown_and_import_seats_of_a_regular_are_not_make_ups(app):
 # ── the tiebreaker and the simulation ────────────────────────────────────────
 
 @pytest.mark.criterion("ATTENDANCE-STATS-7")
-def test_the_justified_misses_tiebreaker_ranks_by_classes_owed_and_the_simulation_shows_the_count(app):
+def test_the_justified_misses_tiebreaker_ranks_by_classes_owed(app):
     """Ana: 2 justified absences in 10 classes (20 %), 2 owed. Bruno: 1 justified absence in
-    2 classes (50 %), 1 owed. By the rate Bruno went first; by classes owed Ana does, and the
-    simulation's priority entry carries the integer the engine sorted on."""
-    from unittest.mock import patch
-
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.models.notification_config import NotificationConfig
-    from padel_app.services.invite_simulation_service import simulate_vacancy
+    2 classes (50 %), 1 owed. By the rate Bruno went first; by classes owed Ana does. On the new engine
+    the count is the store's (``makeups_owed_for``, what ``Student.makeups_owed`` carries) and the
+    planner's ``justified_misses`` criterion orders by it (PAD-944 wave 3b: the old simulation that
+    showed it is gone)."""
+    from padel_app.services.notification_service import makeups_owed_for
+    from padel_app.tests.test_invitation_engine_tiers import _first
 
     ids = _seed(app)
     with app.app_context():
         ana = _add_student(ids["coach_id"], "ana", ids["level_ids"]["5"])
         bruno = _add_student(ids["coach_id"], "bruno", ids["level_ids"]["5"])
-        departing = _add_student(ids["coach_id"], "departing", ids["level_ids"]["5"])
         _enrol(ids, ana)      # regulars: their present rows are not guest make-ups (rule 3, D2)
         _enrol(ids, bruno)
         _justified(ids, ana, 60)
@@ -315,26 +313,8 @@ def test_the_justified_misses_tiebreaker_ranks_by_classes_owed_and_the_simulatio
             _past_class(ids, ana, status="present", days_ago=d)
         _justified(ids, bruno, 60)
         _past_class(ids, bruno, status="present", days_ago=50)
-        from padel_app.models.presences import Presence
-        db.session.add(Presence(player_id=departing, lesson_instance_id=ids["instance_id"],
-                                invited=True, confirmed=False))
-        config = NotificationConfig.query.filter_by(coach_id=ids["coach_id"]).first()
-        config.invitation_groups = [{"name": "Everyone", "rules": []}]
-        config.priority_criteria = [{"id": "justified_misses", "label": "Justified Misses", "enabled": True}]
-        config.eligibility_rules = []
         db.session.commit()
 
-        instance = LessonInstance.query.get(ids["instance_id"])
-        with patch("padel_app.services.notification_service.publish"), \
-                patch("padel_app.services.notification_service.send_push_notification"):
-            sim = simulate_vacancy(instance, ids["coach_id"], departing)
-        candidates = [c for r in sim["rounds"] for c in r["candidates"]]
-        # playerId is a string in the payload (notifications.invite-simulation rule 11).
-        assert {str(ana), str(bruno)} <= {c["playerId"] for c in candidates}, candidates
-        order = [c["playerId"] for c in candidates if c["playerId"] in (str(ana), str(bruno))]
-        assert order == [str(ana), str(bruno)]
-        by_player = {c["playerId"]: c["priority"] for c in candidates}
-        assert [(e["id"], e["owed"]) for e in by_player[str(ana)]] == [("justified_misses", 2)]
-        assert [(e["id"], e["owed"]) for e in by_player[str(bruno)]] == [("justified_misses", 1)]
-        # Builds released before PAD-505 read `rate`; it stays so they never render "NaN%".
-        assert by_player[str(ana)][0]["rate"] == 0.2
+        owed = makeups_owed_for([ana, bruno], ids["coach_id"])
+    assert (owed[ana], owed[bruno]) == (2, 1)
+    assert _first(("justified_misses",), A={"makeups_owed": owed[ana]}, B={"makeups_owed": owed[bruno]}) == ["A"]

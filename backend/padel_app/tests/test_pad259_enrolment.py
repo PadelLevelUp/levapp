@@ -50,7 +50,7 @@ def _materialise(app, lesson_id, day):
     from padel_app.models import Lesson
     from padel_app.services.lesson_service import get_or_materialize_instance
 
-    with app.app_context(), patch("padel_app.scheduler._maybe_schedule_instance"):
+    with app.app_context():
         return get_or_materialize_instance(Lesson.query.get(lesson_id), day).id
 
 
@@ -86,7 +86,7 @@ def test_a_coach_adds_a_player_to_one_occurrence(app):
     carol = _extra_player(app, "Carol")
     lesson_id, day = _seed_roster_lesson(app, ids["coach_id"], [ids["student_id"]])
     instance_id = _materialise(app, lesson_id, day)
-    with app.app_context(), patch("padel_app.scheduler._maybe_schedule_instance"):
+    with app.app_context():
         instance = LessonInstance.query.get(instance_id)
         edit_lesson_instance_helper({**_edit_payload(instance), "add_player_ids": [carol]}, instance)
         row = Presence.query.filter_by(lesson_instance_id=instance_id, player_id=carol).one()
@@ -120,7 +120,7 @@ def test_removing_a_player_deletes_the_enrolment_and_retires_the_reminder(app):
     ids = _seed_coach_and_student(app)
     lesson_id, day = _seed_roster_lesson(app, ids["coach_id"], [ids["student_id"]])
     instance_id = _materialise(app, lesson_id, day)
-    with app.app_context(), patch("padel_app.scheduler._maybe_schedule_instance"):
+    with app.app_context():
         presence = Presence.query.filter_by(lesson_instance_id=instance_id, player_id=ids["student_id"]).one()
         attempts.record_attempt(message=None, instance_id=instance_id, player_id=ids["student_id"],
                                 presence_id=presence.id, number=1)

@@ -23,7 +23,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from padel_app.models.notification_config import DEFAULT_RESTRICTIONS
-from padel_app.scheduler import _fire_time_utc
+from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
 from padel_app.utils.dates import utc_to_wall_naive
 from padel_app.utils.notification_preview import simulate_batch_processor
 
