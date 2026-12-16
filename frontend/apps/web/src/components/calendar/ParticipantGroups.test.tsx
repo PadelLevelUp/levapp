@@ -122,3 +122,26 @@ describe("ParticipantGroups (rule 22)", () => {
     );
   });
 });
+
+/**
+ * PAD-976 (`calendar.event-detail` rule 32): the row of a student who let themselves in carries a mark.
+ * Expected failure (`it.fails`) until the code lands; remove `.fails` in that change.
+ */
+describe("ParticipantGroups (rule 32)", () => {
+  it.fails("[CALENDAR-EVENT-DETAIL-59] a self-joined row shows the mark", () => {
+    const marked = presences.map((p) => (p.playerId === "1" ? { ...p, joinedByRequest: true } : p));
+    render(
+      <ParticipantGroups
+        participants={participants as never}
+        presences={marked as never}
+        roster={roster as never}
+        onOpen={vi.fn()}
+      />
+    );
+    const mark = within(screen.getByTestId("participant-row-1")).getByTestId("participant-joined-by-request");
+    expect(mark.textContent).toBe("calendar.participants.joinedByRequest");
+    expect(mark.getAttribute("title")).toBe("calendar.participants.joinedByRequestHint");
+    expect(within(screen.getByTestId("participant-row-1")).getByTestId("participant-side")).toBeTruthy();
+    expect(screen.getAllByTestId("participant-joined-by-request")).toHaveLength(1);
+  });
+});

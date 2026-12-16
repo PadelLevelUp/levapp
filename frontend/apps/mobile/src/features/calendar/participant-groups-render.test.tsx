@@ -124,3 +124,29 @@ describe("PAD-660: the coach's nickname in the sheet", () => {
     expect(p).toContain('testID="participant-popup-real-name"');
   });
 });
+
+/**
+ * PAD-976 (`calendar.event-detail` rule 32): the row of a student who let themselves in carries a mark.
+ * Expected failure (`it.fails`) until the code lands; remove `.fails` in that change.
+ */
+describe("ParticipantGroups (rule 32)", () => {
+  it.fails("[CALENDAR-EVENT-DETAIL-59] a self-joined row shows the mark", async () => {
+    const participants = [player(1, "Zé"), player(2, "Ana")];
+    const presences = [
+      { playerId: 1, status: null, validated: false, confirmed: true },
+      { playerId: 2, status: null, validated: false, confirmed: true, joinedByRequest: true },
+    ] as never;
+    const roster = [rosterEntry(1, "left"), rosterEntry(2, "right")];
+    const n = await renderNative(
+      <ParticipantGroups participants={participants} presences={presences} roster={roster} onOpen={() => undefined} />
+    );
+    const row = n.byTestId("participant-row-2");
+    const marks = row.findAll((x) => x.props?.testID === "participant-joined-by-request" && typeof x.type === "string");
+    expect(marks).toHaveLength(1);
+    expect(marks[0].props.accessibilityLabel).toBe("calendar.participants.joinedByRequestHint");
+    expect(
+      n.root.root.findAll((x) => x.props?.testID === "participant-joined-by-request" && typeof x.type === "string")
+    ).toHaveLength(1);
+    expect(row.findAll((x) => x.props?.testID === "participant-side" && typeof x.type === "string")).toHaveLength(1);
+  });
+});
