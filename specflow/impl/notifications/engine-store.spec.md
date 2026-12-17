@@ -528,7 +528,11 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
       (rule 18: the coach's automatic notifications or the class's own reminders off), or the student
       blocks all notifications (`notif_block_all`, engine-timeline rule 2). *Decided by the orchestrator on
       17 Dec 2026 under the owner's rule (the owner may overturn it):* confirmed at once, as before PAD-975,
-      because waiting for a reminder that never comes would leave the student unanswered for good.
+      because waiting for a reminder that never comes would leave the student unanswered for good. The same
+      holds when one of the student's own availability blocks (`blocks_auto_invitations`) covers the class
+      (the predicate the delivery backstop uses, `instance_window_is_blocked_for_user`): the attendance request
+      is recorded but its message is dropped, so it never reaches them. *Decided by the orchestrator on 17 Dec
+      2026 under the owner's rule (the owner may overturn it).*
     Then the presence is written as rules 14 and 15 say. Otherwise the return is **unanswered**: rules 14
     and 15's writes except the answer (`status`, `justification`, `left_reason` and `decline_source`
     cleared, `validated` false, the placement's `placed_how`, `placed_at` and side), and `confirmed` false,
@@ -1311,8 +1315,9 @@ test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `te
 test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_a_return_after_the_reminder_went_out_is_confirmed`
 
 #### NOTIFICATIONS-ENGINE-STORE-92: A return no reminder will follow is confirmed at once (rule 27)
-- **Given** a class three days away, in four cases: the coach's attendance-request timing `none`; the coach's
-  automatic notifications off; the class's own reminders off; the student blocking all notifications
+- **Given** a class three days away, in five cases: the coach's attendance-request timing `none`; the coach's
+  automatic notifications off; the class's own reminders off; the student blocking all notifications; one of
+  the student's own availability blocks covering the class
 - **When** the regular who said No returns
 - **Then** in each case the row reads `coming`
 test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_a_return_no_reminder_will_follow_is_confirmed`
