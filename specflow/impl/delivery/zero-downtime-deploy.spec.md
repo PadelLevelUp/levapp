@@ -242,6 +242,13 @@ gunicorn's boot path into the leadership thread.
 19. **Autogenerate leaves tables the app does not own.** Alembic's comparison ignores `apscheduler_jobs`, online and offline, so a generated migration never proposes dropping the scheduler's job store.
 20. The migrate step waits for a migrate container left running by an earlier run and never kills it, and when the upgrade fails the step exits with the upgrade's own exit code.
 21. **The E2E hold (PAD-610).** A test server started with `E2E_SCHEDULER_HELD` starts its scheduler paused and touches no job at boot. The debug release route becomes the runner once (it removes the retired jobs and resumes the scheduler; until PAD-944 wave 2b it rescheduled), and a second call releases nothing. The route answers 404 unless the E2E debug routes are on.
+22. **No server default the model does not declare (PAD-712).** A database that reached head through
+   the migrations carries, on a column whose model declares no server default, none, whatever shape
+   it started from. Production's `users.is_superadmin` kept `DEFAULT false` (read 17 Dec 2026; a
+   from-empty database has none): revision `c712d5e6f7a8` drops it. It changes metadata only (no row,
+   no table rewrite on Postgres), runs again without effect, and its downgrade does nothing, since
+   the revision before it declares no default either. `flask db check` does not compare server
+   defaults, so only a schema diff against a from-empty database shows such a difference.
 
 ### Acceptance Criteria
 
@@ -481,6 +488,15 @@ test: `backend/padel_app/tests/test_pad265_alembic_heads.py` › `test_main_exit
 - **Then** the comparison proposes nothing for that table, online and offline
 - **And** the app's own tables are still compared
 test: `backend/padel_app/tests/test_pad265_alembic_filters.py` › `test_without_the_filter_autogenerate_would_drop_the_job_store` (+3 more)
+
+#### DELIVERY-ZERO-DOWNTIME-DEPLOY-39: `users.is_superadmin` carries no server default at head (rule 22, PAD-712)
+- **Given** a `users` table whose `is_superadmin` has a server default, with rows
+- **When** revision `c712d5e6f7a8` upgrades **Then** the column has no server default, is still
+  NOT NULL, and every row keeps its value
+- **And** on a table that never had the default, and on a second run, it changes nothing and raises
+  nothing; its downgrade changes nothing
+- **And** it follows `7110c5ec48b2`
+test: `backend/padel_app/tests/test_pad712_migration.py` › `test_it_drops_the_stray_default_and_keeps_the_rows` (+2 more)
 
 ### Notes
 - Image-level proof of rules 9-11 is manual: `backend/scripts/smoke_image_schema_gate.sh <image>`
