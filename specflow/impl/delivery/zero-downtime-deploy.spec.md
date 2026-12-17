@@ -495,7 +495,7 @@ test: `backend/padel_app/tests/test_pad265_alembic_filters.py` › `test_without
   NOT NULL, and every row keeps its value
 - **And** on a table that never had the default, and on a second run, it changes nothing and raises
   nothing; its downgrade changes nothing
-- **And** it follows `2fd357010352`
+- **And** it follows `7110c5ec48b2`
 test: `backend/padel_app/tests/test_pad712_migration.py` › `test_it_drops_the_stray_default_and_keeps_the_rows` (+2 more)
 
 ### Notes
