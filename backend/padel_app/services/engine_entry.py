@@ -455,16 +455,20 @@ def answer_attendance_request(instance, presence, action: str, now: datetime | N
         except UnitConflict:
             return {"action": "spot_filled"}
         if _recorded(effects, fx.Placed, student):
-            _settle_reminder(instance, presence.player_id, "yes", now, read=True)
-            return _returned_answer(instance, presence.player_id)
+            answer = _returned_answer(instance, presence.player_id)
+            if not answer.get("awaitingReminder"):         # rule 27: a waiting return answered no reminder
+                _settle_reminder(instance, presence.player_id, "yes", now, read=True)
+            return answer
         # Nothing placed: a second tap (another device) read the presence before the first one placed
         # them. Read it again, after the unit: going now is a repeat yes, else the place went.
         from padel_app.models.presences import Presence
 
         fresh = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=presence.player_id).first()
         if fresh is not None and fresh.status != "absent":
-            _settle_unsettled_yes(instance, presence.player_id, now)
-            return {"action": "confirmed", "duplicate": True}
+            answer = _returned_answer(instance, presence.player_id)
+            if not answer.get("awaitingReminder"):
+                _settle_unsettled_yes(instance, presence.player_id, now)
+            return {**answer, "duplicate": True}
         return {"action": "spot_filled"}
     effects = handle(instance, rq.ConfirmAttendance(student), now)
     if _recorded(effects, fx.Answered, student):

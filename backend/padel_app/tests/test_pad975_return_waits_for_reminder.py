@@ -239,3 +239,54 @@ def test_a_blocks_give_back_follows_the_same_rule(far):
     assert _unanswered(repaired, regular)
     assert _coach_notices(repaired) == [], "silent: the coach is not told (rule 24)"
     assert len(_to_student(repaired, regular)) == before, "silent: nothing reaches the student"
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-88")
+def test_the_waiting_return_gets_the_real_reminder_and_answers_it(far, monkeypatch):
+    """The ticket's own check, through the real paths: the answer route (``respond_to_reminder``, with its
+    refusals), the real run (``engine_runner.run_tick``: the sessions' pass and the outbox) and
+    ``pendingConfirmation`` (``student_may_confirm``)."""
+    from padel_app.models import Message, ReminderAttempt
+    from padel_app.models.players import Player
+    from padel_app.services.engine_runner import run_tick
+    from padel_app.services.notification_service import respond_to_reminder, student_may_confirm
+    from padel_app.tests.helpers import pin_clock
+
+    start = NOW + timedelta(days=3)
+    store, session, (regular, *_), _ = far(start)
+    user_id = db.session.get(Player, int(regular)).user_id
+    _no(session, regular, NOW)
+
+    def may_confirm(at):
+        db.session.expire_all()
+        return student_may_confirm(_presence(session, regular), _instance(session), None, now=at)
+
+    assert respond_to_reminder(int(session), "yes", user_id, now=NOW + timedelta(minutes=5)) == {
+        "action": "confirmed", "awaitingReminder": True}
+    db.session.expire_all()
+    assert _unanswered(session, regular)
+
+    slot = start - timedelta(hours=24)
+    # The run ticks every minute on prod; one tick before the slot (rule 23: a session's first run only
+    # starts asking from then on, so a run that first meets it after its slot would skip that slot).
+    pin_clock(monkeypatch, slot - timedelta(minutes=1))
+    run_tick(slot - timedelta(minutes=1))
+    assert may_confirm(slot - timedelta(minutes=1)) is False, "not asked yet: no 'Vou' before the reminder"
+
+    pin_clock(monkeypatch, slot + timedelta(minutes=1))
+    run_tick(slot + timedelta(minutes=1))
+    db.session.expire_all()
+    sent = ReminderAttempt.query.filter(ReminderAttempt.lesson_instance_id == int(session),
+                                        ReminderAttempt.player_id == int(regular),
+                                        ReminderAttempt.sent_at.isnot(None)).all()
+    assert len(sent) == 1, "the run sent them the attendance request"
+    reminders = [m for m in Message.query.filter_by(message_type="notification_reminder").all()
+                 if (m.msg_metadata or {}).get("lessonInstanceId") == int(session)
+                 and any(cp.user_id == user_id for cp in m.conversation.participants)]
+    assert len(reminders) == 1, "the reminder reached their conversation"
+    assert may_confirm(slot + timedelta(minutes=2)) is True
+
+    pin_clock(monkeypatch, slot + timedelta(minutes=3))
+    assert respond_to_reminder(int(session), "yes", user_id, now=slot + timedelta(minutes=3)) == {"action": "confirmed"}
+    db.session.expire_all()
+    assert _coming(session, regular)
