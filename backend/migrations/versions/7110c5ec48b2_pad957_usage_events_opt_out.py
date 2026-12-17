@@ -9,14 +9,14 @@ anything is forwarded; the switch in Settings on web and iOS comes with the clie
 - Downgrade: drops it, only when present.
 
 Revision ID: 7110c5ec48b2
-Revises: f972a1b2c3d4
+Revises: 2fd357010352
 Create Date: 2026-12-10 19:30:00.000000
 """
 import sqlalchemy as sa
 from alembic import op
 
 revision = "7110c5ec48b2"
-down_revision = "f972a1b2c3d4"
+down_revision = "2fd357010352"
 branch_labels = None
 depends_on = None
 
