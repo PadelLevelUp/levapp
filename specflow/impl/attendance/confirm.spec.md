@@ -287,7 +287,8 @@ Readings:
      the rule-10 lock order — the student's own open vacancy, then the class — the server re-checks
      capacity (`effective_filled_spots` against `effective_max_players`) BEFORE recording anything.
      With a spot: the presence returns to `coming` (status, justification and `validated` cleared,
-     the answer recorded as a "yes"), their own vacancy closes through `_close_vacancy`, which
+     the answer recorded as a "yes"; or, for a return that waits for the reminder,
+     `notifications.engine-store` rule 27, to `planned` with no answer recorded), their own vacancy closes through `_close_vacancy`, which
      expires every open invitation for it as `spot_filled`, and the answer is
      `{"action": "confirmed"}`. Without: nothing is recorded and the answer is
      `{"action": "spot_filled"}`; the screen then shows the waiting-list line and button. A repeat
@@ -306,7 +307,8 @@ Readings:
      afinal vai a <class><when>." / "<name> is coming to <class><when> after all." (real name,
      `players.nickname` rule 4), and a push to the coach whose body names the student by the
      coach's display name (`players.nickname` rule 9c). The class detail's participant list moves
-     them to "Vão" through `presence_changed` (`calendar.event-detail` rule 24).
+     them to "Vão" through `presence_changed` (`calendar.event-detail` rule 24), or to "Por responder"
+     for a return that waits for the reminder (`notifications.engine-store` rule 27).
      The `reminder_confirmed` template is not sent on a come-back: the screen that tapped shows the
      answer, and one tap gives the conversation one message (the coach's notice above).
    - **Semi-automatic mode:** a pending approval prompt for the closed vacancy is marked `stale`
@@ -650,7 +652,8 @@ Readings:
 
 #### ATTENDANCE-CONFIRM-32: "Afinal vou" with a spot (PAD-684, rule 28)
 - **Given** a fixed student Ana who said "Não vou" to Thursday 18:00 (4 places, 3 holding), an
-  open vacancy for her place and an open invitation to Bruno for it
+  open vacancy for her place and an open invitation to Bruno for it; the coach's automatic
+  notifications are off, so no reminder will come (`notifications.engine-store` rule 27)
 - **When** Ana's class detail loads, and she taps "Afinal vou"
 - **Then** `comeBack` is `"rejoin"`; the answer is `{"action": "confirmed"}`; her row reads
   `coming` (a return that confirms at once, `notifications.engine-store` rule 27); the vacancy is `filled`; Bruno's invitation reads "Vaga preenchida" (`spot_filled`);
@@ -671,7 +674,8 @@ Readings:
   capacity
 
 #### ATTENDANCE-CONFIRM-35: The coach's "Não vai" can be undone by the student (PAD-684, rule 29)
-- **Given** the coach marked Ana "Não vai" (`missed`) before the class, with a spot free
+- **Given** the coach marked Ana "Não vai" (`missed`) before the class, with a spot free; the coach's
+  automatic notifications are off, so no reminder will come (`notifications.engine-store` rule 27)
 - **When** Ana taps "Afinal vou"
 - **Then** her row reads `coming` (a return that confirms at once, `notifications.engine-store` rule
   27) and the mark is cleared; after the class ends the same tap is not offered (`comeBack: null`)

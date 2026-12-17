@@ -1284,7 +1284,10 @@ test: `backend/padel_app/tests/test_pad944_engine_pool_cost.py` › `test_a_sess
   (the student is going in the snapshot and their vacancy is closed); the coach gets the "afinal vai" notice
 - **And** at the first attendance-request slot the engine sends them an `AttendanceRequested`, and their Yes then
   writes them `coming`
-test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_a_return_days_ahead_waits_for_the_reminder`
+- **And** through the real paths: `pendingConfirmation` is false before the slot; the run (`engine_runner.run_tick`)
+  at the slot sends them the attendance request (a sent `ReminderAttempt` and a `notification_reminder` in their
+  conversation); `pendingConfirmation` is then true, and their Yes through `respond_reminder` writes them `coming`
+test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_a_return_days_ahead_waits_for_the_reminder` (+1 more)
 
 #### NOTIFICATIONS-ENGINE-STORE-89: A return less than 24 hours before is confirmed at once (rule 27)
 - **Given** the same class, 12 hours before it, its reminder instant moved after the return (2 hours before)
