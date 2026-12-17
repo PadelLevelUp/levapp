@@ -778,11 +778,14 @@ test: `backend/padel_app/tests/test_engine_afinal_vou_free_place.py` › `test_c
 test: `frontend/apps/web/src/components/messages/MessageBubble.comeBack.test.tsx` › `[ATTENDANCE-CONFIRM-46] the bubble offers "Afinal vou" only for rejoin` (+ `frontend/apps/mobile/src/features/messages/components/message-bubble.comeBack.test.tsx` › same name; `frontend/apps/web/src/components/calendar/ClassDetailSheet.comeBack.test.tsx`, `frontend/apps/web/src/components/dashboard/coach/ComeBackSlot.test.tsx`, `frontend/apps/mobile/src/features/dashboard/ComeBackSlot.test.tsx` › `[ATTENDANCE-CONFIRM-46] …`)
 
 #### ATTENDANCE-CONFIRM-47: A student who cancelled one class comes back from the class detail while a place is free (rule 32; end to end)
-- **Given** a new-engine class with a free place on Rui's side, Rui placed for that class only and then cancelled
+- **Given** a new-engine class four days away whose coach's reminder has not gone out yet (automatic
+  notifications on), with a free place on Rui's side, Rui placed for that class only and then cancelled
 - **When** Rui opens the class detail on web, sees "Afinal vou" and taps it; then another student who
   cancelled opens the class (now full on that side)
-- **Then** Rui's row reads `coming` and the coach's participant list moves him to "Vão"; the second student
-  sees "A tua vaga já foi ocupada" and the waiting-list button and no "Afinal vou"
+- **Then** the answer is `confirmed` with `awaitingReminder: true` (a return that waits for the reminder,
+  `notifications.engine-store` rule 27), Rui's row reads `planned` and the coach's participant list has him
+  under "Por responder"; he holds the place: the second student sees "A tua vaga já foi ocupada" and the
+  waiting-list button and no "Afinal vou"
 test: `frontend/apps/web/e2e/attendance/engine-afinal-vou-free-place.spec.ts` › `[ATTENDANCE-CONFIRM-47] a student who cancelled comes back while a place is free`
 
 #### ATTENDANCE-CONFIRM-48: A class const:CANCEL_FAR_DAYS or more club days away needs the date warning; a nearer one does not (rule 33, PAD-963)
