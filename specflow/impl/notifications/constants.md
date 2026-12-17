@@ -14,6 +14,7 @@ constants:
   COACH_ALERT: "coach_alert"
   ALERT_NO_CANDIDATE: "no_candidate"
   NO_REMINDER_AFTER_INVITATION_WITHIN: "24 hours"
+  RETURN_CONFIRMS_WITHIN: "24 hours"
 ---
 
 # notifications constants
@@ -53,3 +54,6 @@ suite.
 - `NO_REMINDER_AFTER_INVITATION_WITHIN`: a student going by an invitation last sent less than this before
   the class's real start is not sent the scheduled attendance request (engine-timeline rule 9; the owner,
   PAD-964, 7 Dec 2026).
+- `RETURN_CONFIRMS_WITHIN`: a return ("Afinal vou", a block's give-back) less than this before the class's real
+  start is confirmed at once; at or above it, it waits for the reminder unless the reminder has gone out or none
+  will come (engine-store rule 27; the owner, PAD-975, 17 Dec 2026).

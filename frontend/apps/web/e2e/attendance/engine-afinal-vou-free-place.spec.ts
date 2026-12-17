@@ -6,8 +6,9 @@
  * after. A one-off class of two: E2E Student (right) holds one place, the left place is open.
  * e2e-student-3 is invited to it, takes it on the answer route and cancels; then E2E Student Two
  * (left) is invited, takes it and cancels. Both are students placed for that class only who cancelled.
- * E2E Student Two opens the class detail, sees "Afinal vou" and comes back: their row reads `coming`
- * and the coach's participant list has them under "Vão". e2e-student-3 then opens the class, now full
+ * E2E Student Two opens the class detail, sees "Afinal vou" and comes back: four days out, before the
+ * coach's reminder, their row reads `planned` and the coach's list has them under "Por responder" (PAD-975,
+ * engine-store rule 27); they hold the place. e2e-student-3 then opens the class, now full
  * on that side: the spot-taken line and the waiting-list join, no "Afinal vou".
  * Asserted by test ids and data attributes only (PAD-320).
  */
@@ -142,18 +143,20 @@ test("[ATTENDANCE-CONFIRM-47] a student who cancelled comes back while a place i
     comeBack.click(),
   ]);
   expect(answer.status(), await answer.text()).toBe(200);
-  expect((await answer.json()).action).toBe("confirmed");
-  await expect(page.getByTestId("attendance-state").first()).toHaveAttribute("data-state", "coming", { timeout: 10_000 });
+  // PAD-975 (engine-store rule 27): four days out, before the coach's reminder, he is back in the class but has
+  // not confirmed; the reminder will ask him.
+  expect(await answer.json()).toMatchObject({ action: "confirmed", awaitingReminder: true });
+  await expect(page.getByTestId("attendance-state").first()).toHaveAttribute("data-state", "planned", { timeout: 10_000 });
   await expect(page.getByTestId("attendance-come-back")).toHaveCount(0);
 
-  // The coach's participant list has him under "Vão".
+  // The coach's participant list has him under "Por responder".
   const coachContext = await browser.newContext();
   try {
     const coach = await coachContext.newPage();
     await loginAsCoach(coach);
     await openClassDetail(coach);
-    const going = coach.locator('[data-testid="participant-group"][data-group="going"]');
-    await expect(going.getByTestId(`participant-row-${rui!.playerId}`)).toBeVisible({ timeout: 10_000 });
+    const pending = coach.locator('[data-testid="participant-group"][data-group="pending"]');
+    await expect(pending.getByTestId(`participant-row-${rui!.playerId}`)).toBeVisible({ timeout: 10_000 });
   } finally {
     await coachContext.close();
   }

@@ -257,6 +257,8 @@ export async function respondToReminder(
     | "already_declined"
     | "already_marked";
   duplicate?: boolean;
+  // PAD-975: a return that waits for the reminder (still `confirmed`, so older builds keep working).
+  awaitingReminder?: boolean;
 }> {
   const res = await getApi().post("/app/notify/respond_reminder", withMessageId({ lessonInstanceId, action }, opts));
   return res.data;

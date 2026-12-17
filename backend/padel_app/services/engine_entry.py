@@ -306,6 +306,18 @@ def _settle_unsettled_yes(instance, player_id: int, now: datetime) -> None:
     _settle_reminder(instance, player_id, "yes", at, read=True)
 
 
+def _returned_answer(instance, player_id: int) -> dict:
+    """The answer to a placed return (engine-store rule 27, attendance.confirm rule 28): ``confirmed``, with
+    ``awaitingReminder`` when the store left the student unanswered until the reminder asks them. Additive:
+    a build that does not read it keeps its ``confirmed`` handling and re-reads the class."""
+    from padel_app.models.presences import Presence
+
+    fresh = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=player_id).first()
+    if fresh is not None and fresh.status != "absent" and not fresh.confirmed:
+        return {"action": "confirmed", "awaitingReminder": True}
+    return {"action": "confirmed"}
+
+
 def _recorded(effects, kind, student: str) -> bool:
     return any(isinstance(e, kind) and e.student == student for e in effects)
 
@@ -443,16 +455,20 @@ def answer_attendance_request(instance, presence, action: str, now: datetime | N
         except UnitConflict:
             return {"action": "spot_filled"}
         if _recorded(effects, fx.Placed, student):
-            _settle_reminder(instance, presence.player_id, "yes", now, read=True)
-            return {"action": "confirmed"}
+            answer = _returned_answer(instance, presence.player_id)
+            if not answer.get("awaitingReminder"):         # rule 27: a waiting return answered no reminder
+                _settle_reminder(instance, presence.player_id, "yes", now, read=True)
+            return answer
         # Nothing placed: a second tap (another device) read the presence before the first one placed
         # them. Read it again, after the unit: going now is a repeat yes, else the place went.
         from padel_app.models.presences import Presence
 
         fresh = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=presence.player_id).first()
         if fresh is not None and fresh.status != "absent":
-            _settle_unsettled_yes(instance, presence.player_id, now)
-            return {"action": "confirmed", "duplicate": True}
+            answer = _returned_answer(instance, presence.player_id)
+            if not answer.get("awaitingReminder"):
+                _settle_unsettled_yes(instance, presence.player_id, now)
+            return {**answer, "duplicate": True}
         return {"action": "spot_filled"}
     effects = handle(instance, rq.ConfirmAttendance(student), now)
     if _recorded(effects, fx.Answered, student):

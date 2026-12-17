@@ -265,7 +265,9 @@ him a text every day for something he decided." Rules 19–26 state the correcte
       rules 28, 32; the engine's `Returns` / `RegularReturns`, engine-answers rule 16), the place re-checked
       under the session's lock. **Silent:** no message or push to the coach or the student, no "sorry".
       The coach's class view refreshes live as for any return: the presence's write publishes
-      `presence_changed` (calendar.event-detail rule 24, `engine_store._confirm_presence`).
+      `presence_changed` (calendar.event-detail rule 24, `engine_store._confirm_presence`). Whether they
+      are back as `coming` or unanswered (`planned`, asked by the reminder) is `notifications.engine-store`
+      rule 27's, as for any return.
     - **A place no longer free** (the class is full, or no place on a side the student plays): the mark
       stays and nothing is sent; "Afinal vou" (the waiting list) is still theirs.
     - **Which acts.** Every save or removal that leaves a marked class uncovered: deleting one block, a
@@ -472,7 +474,7 @@ test: `backend/padel_app/tests/test_pad772_blocker_covers_classes.py` › `test_
 - **Given** a class marked by a block save, on an old-engine session and on a new-engine session, the block still stored
 - **When** the old engine's reminder pass and the new engine's attendance-request slots (`messages.due`) and a coach's ask (`coach_ask`) run for the class
 - **Then** the presence stays `not_coming` with its `declineSource`, no vacancy closes, and no `notification_reminder` (reminder or attendance request) is created for the student on either engine; the coach's ask names them `not_coming`
-- **And** "Afinal vou" (`respond_reminder` with `yes`) with a free spot brings them back to `coming`, and the coach's row then shows no unavailability detail
+- **And** "Afinal vou" (`respond_reminder` with `yes`) with a free spot brings them back to `coming` (a return that confirms at once, `notifications.engine-store` rule 27), and the coach's row then shows no unavailability detail
 - **And** on a new-engine session "Afinal vou" clears `declineSource` too, and an ordinary decline after a mark writes none: the row is `not_coming` with no reason
 test: `backend/padel_app/tests/test_pad772_blocker_covers_classes.py` › `test_a_marked_class_is_not_reminded_and_survives_the_block_delete` (+ `test_on_the_new_engine_the_block_reason_goes_with_the_answer_that_follows`, `test_a_marked_class_gets_no_attendance_request_on_the_new_engine`)
 
