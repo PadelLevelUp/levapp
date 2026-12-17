@@ -325,6 +325,12 @@ def serialize_class_instance(obj, viewer_player_id=None, occurrence_date=None) -
             for p in getattr(obj, "presences", [])
             if not is_student or p.player_id == viewer_player_id
         )
+        if not is_student:
+            # PAD-976 (calendar.event-detail rule 32): the coach sees which place the student took by their own
+            # request, accepted automatically (the engine's direct join). A student viewer never gets the key.
+            direct = {p.id for p in getattr(obj, "presences", []) if p.placed_how == "direct"}
+            for row in presences:
+                row["joinedByRequest"] = row["id"] in direct
 
         # Effective cancellation deadline for this instance (PAD-43) so the
         # frontend can render deadline UX. Falls back to the default when the

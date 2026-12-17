@@ -731,7 +731,9 @@
       "fullProfile": "Ver perfil completo",
       "close": "Fechar",
       "openProfile": "Ver perfil de {{name}}",
-      "popupLabel": "Perfil do jogador"
+      "popupLabel": "Perfil do jogador",
+      "joinedByRequest": "Pediu para entrar",
+      "joinedByRequestHint": "Entrou por pedido próprio, aceite automaticamente."
     },
     "sidePick": {
       "title": "Em que lado queres jogar nesta aula?",
