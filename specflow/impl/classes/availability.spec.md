@@ -46,7 +46,8 @@ module.
    `freeWindows` is computed server-side as working time − the coach's occurrences, blocks and
    other requests' holds − the requester's and every valid invitee's occurrences and `unavailable`
    blocks (recurring ones expanded, `CLUB_TZ`), in club wall-clock `HH:MM`, windows ≥ 30 min,
-   today's from the next quarter hour, days before today omitted. **Nobody's busy intervals are
+   today's from the next quarter hour that has not started (seconds count; `classes.class-requests`
+   rule 8), days before today omitted. **Nobody's busy intervals are
    returned** — only the resulting windows — so an invitee's classes and blocks stay their private
    calendar (`calendar.student-blockers` privacy posture). If any participant fails rule 12, the
    answer is `400 INVALID_PARTICIPANTS` with the `participants` array, and no windows.

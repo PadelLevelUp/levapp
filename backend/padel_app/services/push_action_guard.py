@@ -30,6 +30,28 @@ def push_category(message) -> str | None:
     return None if _answered(meta) else ANSWER_YES_NO
 
 
+#: The web buttons' titles: the bubble's own Yes and No (`messages.yes`/`messages.no`), by language.
+_WEB_ACTION_TITLES = {"pt": ("Sim", "Não"), "en": ("Yes", "No")}
+
+
+def web_push_fields(message, language) -> dict | None:
+    """Rule 12: what a web push of ``message`` adds to today's ``{title, body, url}`` (the message, its
+    conversation and the Yes/No ``actions`` in the person's language), or None: a message without
+    buttons, one already answered, or while the `push-actions` capability is switched off (rule 4)."""
+    if push_category(message) is None:
+        return None
+    from padel_app.utils.client_capabilities import PUSH_ACTIONS, switched_off
+
+    if (switched_off().get(PUSH_ACTIONS) or {}).get("off"):
+        return None
+    yes, no = _WEB_ACTION_TITLES["en" if str(language or "pt").startswith("en") else "pt"]
+    return {
+        "messageId": message.id,
+        "conversationId": message.conversation_id,
+        "actions": [{"action": "yes", "title": yes}, {"action": "no", "title": no}],
+    }
+
+
 def _answered(meta: dict) -> bool:
     return bool(meta.get("responded") or meta.get("superseded") or meta.get("expired"))
 

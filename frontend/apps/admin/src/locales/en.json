@@ -389,6 +389,12 @@
           "overdue": "overdue",
           "onTime": "on time",
           "failures": "Session failures, 24 h"
+        },
+        "unadopted": {
+          "title": "Classes the adoption keeps failing on",
+          "count": "{{count}} with no engine session",
+          "none": "none",
+          "coach": "coach"
         }
       },
       "coaches": {

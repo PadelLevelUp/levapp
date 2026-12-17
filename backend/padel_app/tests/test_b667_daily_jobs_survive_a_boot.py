@@ -15,7 +15,8 @@ from apscheduler.triggers.interval import IntervalTrigger
 from padel_app import scheduler as sched_mod
 from padel_app.tests.test_pad695_worker_role import boot  # noqa: F401 — the real-init_scheduler fixture
 
-DAILY = ("extend_schedule_window", "prune_delivery_incidents", "retention_sweep", "finance_gcp_import")
+# extend_schedule_window was one until PAD-944 retired it (notifications.config rule 18).
+DAILY = ("prune_delivery_incidents", "retention_sweep", "finance_gcp_import")
 
 
 def _next_runs(sched):
@@ -46,24 +47,24 @@ def test_a_second_boot_keeps_the_next_run(boot):
 def test_a_boot_after_a_missed_run_adds_one_catch_up(boot):
     app, sched, _ = boot(ROLE="api", WORKER_SPLIT="off")
     sched_mod._shutdown_quietly(sched)
-    # The leader was down across extend_schedule_window's minute: its stored next run is past.
+    # The leader was down across prune_delivery_incidents's minute: its stored next run is past.
     # The store pickles the whole job, next run included, so edit it through the store.
     from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 
     store = SQLAlchemyJobStore(url=boot.url)
     store.start(sched, "default")
-    job = store.lookup_job("extend_schedule_window")
+    job = store.lookup_job("prune_delivery_incidents")
     job.next_run_time = datetime.now(timezone.utc) - timedelta(hours=2)
     store.update_job(job)
     store.shutdown()
     app, sched, _ = boot(ROLE="api", WORKER_SPLIT="off")
-    catch_up = sched.get_job("extend_schedule_window_catchup")
+    catch_up = sched.get_job("prune_delivery_incidents_catchup")
     assert catch_up is not None
     assert catch_up.next_run_time <= datetime.now(timezone.utc) + timedelta(seconds=5)
-    assert catch_up.func is sched_mod._run_extend_schedule_window
+    assert catch_up.func is sched_mod._run_prune_delivery_incidents
     # The others were not missed, and the daily job itself is back on its fixed minute.
-    assert sched.get_job("prune_delivery_incidents_catchup") is None
-    assert sched.get_job("extend_schedule_window").next_run_time > datetime.now(timezone.utc)
+    assert sched.get_job("retention_sweep_catchup") is None
+    assert sched.get_job("prune_delivery_incidents").next_run_time > datetime.now(timezone.utc)
 
 
 @pytest.mark.criterion("DELIVERY-WORKER-ROLE-10")

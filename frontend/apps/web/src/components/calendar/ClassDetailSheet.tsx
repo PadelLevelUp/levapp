@@ -38,7 +38,6 @@ import { ClassCapacityBar } from "./ClassCapacityBar";
 import { ClassPlanningSection } from "./ClassPlanningSection";
 
 import type {
-  ApprovalBundle,
   CalendarEvent,
   ClassInstance,
   ClassInvitation,
@@ -75,7 +74,7 @@ import {
   getApprovalState,
   recomputeApprovalState,
 } from "@/api/notificationEngine";
-import { isEngineApproval, joinRefusalKey, waitingListSideChoice, INVITATION_OUTCOME_KEY, INVITATION_OUTCOME_TONE, inviteeActionsFor, inviteeNotes, inviteeTierText, isNewEngineInvitee, engineInvitationId, pendingInviteCount, outcomeAfterCoachAction, invitationLiveAction, patchInvitations, statusForOutcome, mergeSuggestionBundles, suggestionBundles } from "@levelup/config";
+import { isEngineApproval, joinRefusalKey, waitingListSideChoice, INVITATION_OUTCOME_KEY, INVITATION_OUTCOME_TONE, inviteeActionsFor, inviteeNotes, inviteeTierText, isNewEngineInvitee, engineInvitationId, pendingInviteCount, outcomeAfterCoachAction, invitationLiveAction, patchInvitations, statusForOutcome } from "@levelup/config";
 import { confirmClassPresences, setPresenceSide } from "@/api/presences";
 import { confirmClassTraining } from "@/api/training";
 import { subscribeAppEvents } from "@/api/events";
@@ -201,7 +200,27 @@ export function ClassDetailSheet({
   // asks nothing and keeps the real name.
   const displayName = useCoachDisplayName({ enabled: canManage });
 
-  const [classInstance, setClassInstance] = useState<ClassInstance | null>(null);
+  // calendar.event-detail rule 31 (PAD-967): the detail is kept WITH the id of the class it was loaded
+  // for, and shown only while that class is the open one. The sheet stays mounted across a close, and
+  // a bare `classInstance` kept the previous class and drew it (title, time, actions) until the next
+  // class's detail arrived, or for good when that load failed.
+  const [loaded, setLoaded] = useState<{ forId: string; data: ClassInstance } | null>(null);
+  const classInstance = loaded && event && loaded.forId === event.id ? loaded.data : null;
+  const [loadFailedFor, setLoadFailedFor] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  /** Lands a detail read for `ev` only if `ev` is still the open class; a late answer is dropped. */
+  const landFor = (ev: CalendarEvent) => (data: ClassInstance) => {
+    if (eventRef.current?.id !== ev.id) return;
+    setLoaded({ forId: ev.id, data });
+  };
+  /** In-place updates of the open class's detail (an optimistic patch). */
+  const setClassInstance = (update: (prev: ClassInstance | null) => ClassInstance | null) => {
+    setLoaded((cur) => {
+      if (!cur) return cur;
+      const next = update(cur.data);
+      return next ? { ...cur, data: next } : null;
+    });
+  };
 
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState<ClassInstance | null>(null);
@@ -314,12 +333,8 @@ export function ClassDetailSheet({
   // reset effect below must not fold the invited section the coach is working in.
   const keepInvitationsOpenRef = useRef(false);
   const [invitationsOpen, setInvitationsOpen] = useState(false);
-  // PAD-765 (semi-auto-approval rule 12): every pending bundle of the class, oldest spot first.
-  const [approvalBundles, setApprovalBundles] = useState<ApprovalBundle[]>([]);
-  // PAD-770: the bundles the coach answered here; their card stays through a re-read until closed.
-  const answeredBundleIdsRef = useRef<Set<string>>(new Set());
-  // PAD-545 / PAD-542 (semi-auto-approval rule 12): the class's suggestion state, read on open so
-  // a pending list survives a reload, and an ignored one offers "Suggest automatic invitations".
+  // PAD-545 / PAD-542 (semi-auto-approval rule 12): the class's approval state, read on open so
+  // a pending request survives a reload, and an ignored one offers "Suggest automatic invitations".
   const [suggestionsIgnored, setSuggestionsIgnored] = useState(false);
   // PAD-920 (semi-auto-approval N1): a new-engine session's approval state is its pending request.
   // Across re-reads, an approved card stays and a dismissed one reads "Ignorado" (criterion 45).
@@ -345,9 +360,6 @@ export function ClassDetailSheet({
           setSuggestionsIgnored((s as EngineApprovalState).dismissedGroups.length > 0);
           return;
         }
-        // PAD-770 (rule 12b): a spot that filled or a student who joined since drops out here.
-        setApprovalBundles((prev) => mergeSuggestionBundles(prev, suggestionBundles(s), answeredBundleIdsRef.current));
-        setSuggestionsIgnored(s.state === "dismissed");
       })
       .catch(() => undefined);
     return () => {
@@ -367,9 +379,6 @@ export function ClassDetailSheet({
       if (isEngineApproval(s)) {
         // N3: a dismissed session is reopened and re-planned; its fresh request shows here.
         dispatchEngineApproval({ type: "recomputed", state: s as EngineApprovalState });
-        setSuggestionsIgnored(false);
-      } else if (s.state === "pending" && s.bundle) {
-        setApprovalBundles(suggestionBundles(s));
         setSuggestionsIgnored(false);
       } else {
         setSuggestionsIgnored(false);
@@ -412,9 +421,15 @@ export function ClassDetailSheet({
   }, [canManage, open]);
 
   useEffect(() => {
-    if (!event) return;
+    // rule 31 (PAD-967): a close ends this class's opening; nothing of it is kept for the next one.
+    if (!event) {
+      setLoaded(null);
+      setLoadFailedFor(null);
+      return;
+    }
 
     let mounted = true;
+    setLoadFailedFor(null);
 
     // PAD-73: the optimistic "I just declined" flags belong to ONE class. Clear
     // them whenever the sheet switches classes, otherwise opening another class
@@ -423,16 +438,22 @@ export function ClassDetailSheet({
     setCancelAttendanceOpen(false);
 
     async function load() {
-      const data = await getClassInstance(event);
-      if (!mounted) return;
-      setClassInstance(data);
+      try {
+        const data = await getClassInstance(event!);
+        if (!mounted) return;
+        landFor(event!)(data);
+      } catch {
+        // rule 31: a failed load shows the failure, never the class opened before.
+        if (mounted) setLoadFailedFor(event!.id);
+      }
     }
 
     load();
     return () => {
       mounted = false;
     };
-  }, [event]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [event, reloadKey]);
 
 
   // PAD-548 (calendar.event-detail rule 17): the row shows the outcome the server answered.
@@ -463,7 +484,7 @@ export function ClassDetailSheet({
         keepInvitationsOpenRef.current = true;
         // A failed re-read never reaches the reset effect, so clear the flag here; a successful
         // one is consumed (and cleared) by that effect.
-        getClassInstance(ev).then(setClassInstance).catch(() => {
+        getClassInstance(ev).then(landFor(ev)).catch(() => {
           keepInvitationsOpenRef.current = false;
         });
       }
@@ -521,9 +542,7 @@ export function ClassDetailSheet({
     setLocalInvitations(classInstance.invitations ?? []);
     setInvitationsOpen(keepInvitationsOpenRef.current);
     keepInvitationsOpenRef.current = false;
-    setApprovalBundles([]);
     dispatchEngineApproval({ type: "reset" });
-    answeredBundleIdsRef.current = new Set();
     setPlannedExerciseIds(classInstance.plannedExerciseIds ?? []);
     setIsPlanningMode(false);
     setCancelAttendanceOpen(false);
@@ -560,7 +579,7 @@ export function ClassDetailSheet({
         // reading takes it from a presence or the event instead.
         const openId = liveInstanceIdOf(classInstanceRef.current, openEvent);
         if (reminderArrivedFor(data, openId)) {
-          if (openEvent) getClassInstance(openEvent).then(setClassInstance).catch(() => {});
+          if (openEvent) getClassInstance(openEvent).then(landFor(openEvent)).catch(() => {});
           return;
         }
         if (!canManage) return;
@@ -570,7 +589,7 @@ export function ClassDetailSheet({
         const occurrence =
           openEvent?.model === "Lesson" ? { lessonId: openEvent.originalId, date: openEvent.date } : null;
         if (presenceChangedFor(data, openId, occurrence)) {
-          if (openEvent) getClassInstance(openEvent).then(setClassInstance).catch(() => {});
+          if (openEvent) getClassInstance(openEvent).then(landFor(openEvent)).catch(() => {});
           return;
         }
 
@@ -601,7 +620,7 @@ export function ClassDetailSheet({
         // requests closed → re-fetch so the requests block is current.
         if (data.type === "join_request_created" || data.type === "join_requests_superseded" || data.type === "waiting_list_changed") {
           const ev = eventRef.current;
-          if (ev) getClassInstance(ev).then(setClassInstance).catch(() => {});
+          if (ev) getClassInstance(ev).then(landFor(ev)).catch(() => {});
         }
 
       } catch { /* a malformed payload must not break the sheet */ }
@@ -621,7 +640,7 @@ export function ClassDetailSheet({
     setSideBusy(playerId);
     try {
       await setPresenceSide(classInstance, playerId, side);
-      if (event) setClassInstance(await getClassInstance(event));
+      if (event) landFor(event)(await getClassInstance(event));
     } catch (err) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       toast({
@@ -652,7 +671,7 @@ export function ClassDetailSheet({
   const refreshInstance = async () => {
     if (!event) return;
     try {
-      setClassInstance(await getClassInstance(event));
+      landFor(event)(await getClassInstance(event));
     } catch {
       /* keep what we have */
     }
@@ -768,6 +787,37 @@ export function ClassDetailSheet({
     ? t("calendar.detail.deleteAttendanceNote")
     : undefined;
 
+  // rule 31 (PAD-967): until the clicked class's own detail is here the sheet shows that it is loading,
+  // or that the load failed (retry or close); nothing of another class, and no action to take.
+  if (event && open && !classInstance) {
+    const failed = loadFailedFor === event.id;
+    return (
+      <Sheet open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+        <SheetContent className="w-full sm:max-w-md overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle className="sr-only">{failed ? t("calendar.detail.loadFailed") : t("common.loading")}</SheetTitle>
+          </SheetHeader>
+          {failed ? (
+            <div data-testid="class-detail-load-failed" className="mt-10 space-y-4 text-center">
+              <p className="text-sm text-muted-foreground">{t("calendar.detail.loadFailed")}</p>
+              <div className="flex justify-center gap-2">
+                <Button data-testid="class-detail-load-retry" onClick={() => setReloadKey((k) => k + 1)}>
+                  {t("common.retry")}
+                </Button>
+                <Button data-testid="class-detail-load-close" variant="outline" onClick={onClose}>
+                  {t("ui.dialog.close")}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div data-testid="class-detail-loading" className="mt-10 flex justify-center" aria-busy="true">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
+    );
+  }
   if (!event || !classInstance || !players || !levels) return null;
   if (!active) return null;
   // PAD-771 (calendar.event-detail rule 5): the coach's participants header.
@@ -1117,21 +1167,15 @@ export function ClassDetailSheet({
         presences: updatedPresences,
         notifiedPlayers,
         invitationsQueued,
-        approvalBundle: bundle,
       } = await confirmClassPresences(classInstance, payload);
 
+      // rule 31 (PAD-967): the patch belongs to the class this save was for, never to one opened since.
+      const savedFor = classInstance.id;
       setClassInstance((prev) =>
-        prev ? { ...prev, presences: updatedPresences } : prev
+        prev && prev.id === savedFor ? { ...prev, presences: updatedPresences } : prev
       );
 
-      if (bundle) {
-        // Semi-automatic mode: invitations await coach approval
-        setApprovalBundles((prev) => [...prev.filter((b) => b.bundleId !== bundle.bundleId), bundle]);
-        toast({
-          title: t("calendar.detail.attendanceSavedTitle"),
-          description: t("calendar.detail.approvalNeededDescription"),
-        });
-      } else if (notifiedPlayers.length > 0 && event && updatedPresences.length > 0) {
+      if (notifiedPlayers.length > 0 && event && updatedPresences.length > 0) {
         // Fetch by the actual LessonInstance ID from presences (works even for
         // recurring lessons that were just materialized during confirmation)
         const instanceId = Number(updatedPresences[0].lessonInstanceId);
@@ -2046,29 +2090,6 @@ export function ClassDetailSheet({
             </>
           )}
 
-          {canManage && !isEditing && approvalBundles.length > 0 && (
-            <>
-              <Separator />
-              {/* PAD-765 (rule 12): one card per pending bundle, oldest spot first. */}
-              {approvalBundles.map((approvalBundle) => (
-                <ReplacementApprovalCard
-                  key={approvalBundle.bundleId}
-                  bundle={approvalBundle}
-                  allowDismiss
-                  onResult={(action) => {
-                    // PAD-545: an ignored list leaves the class; the coach can ask for a fresh one.
-                    if (action === "dismiss") {
-                      setApprovalBundles((prev) => prev.filter((b) => b.bundleId !== approvalBundle.bundleId));
-                      setSuggestionsIgnored(true);
-                    } else {
-                      answeredBundleIdsRef.current.add(approvalBundle.bundleId);
-                    }
-                  }}
-                />
-              ))}
-            </>
-          )}
-
           {canManage && !isEditing && engineApproval.cards.length > 0 && (
             <>
               <Separator />
@@ -2087,7 +2108,7 @@ export function ClassDetailSheet({
             </>
           )}
 
-          {canManage && !isEditing && approvalBundles.length === 0 && suggestionsIgnored && (
+          {canManage && !isEditing && suggestionsIgnored && (
             <>
               <Separator />
               <Button
@@ -2245,7 +2266,7 @@ export function ClassDetailSheet({
                 enrolledIds={(classInstance.participants ?? []).map((p) => p.id)}
                 onChanged={() => {
                   const ev = eventRef.current;
-                  if (ev) getClassInstance(ev).then(setClassInstance).catch(() => {});
+                  if (ev) getClassInstance(ev).then(landFor(ev)).catch(() => {});
                 }}
               />
             </>

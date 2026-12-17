@@ -51,8 +51,10 @@ appId: com.padellevelup.app
       visible:
         id: "overlap-confirm"
     commands:
-      - tapOn:
-          id: "overlap-confirm"
+      - runFlow:
+          file: ../subflows/press-dialog-action.yaml
+          env:
+            ACTION_ID: "overlap-confirm"
 
 # ── Back on the calendar the new class appears in the Monday list ──
 - extendedWaitUntil:

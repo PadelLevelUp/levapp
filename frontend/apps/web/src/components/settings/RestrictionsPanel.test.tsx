@@ -30,7 +30,6 @@ import { RestrictionsPanel } from "./RestrictionsPanel";
 
 const RESTRICTIONS: NotificationRestrictions = {
   maxSimultaneous: { enabled: true, value: 3 },
-  maxTotal: { enabled: true, value: 10 },
   maxInactiveTime: { enabled: false, value: 60 },
   minTimeBeforeClass: { enabled: false, value: 30 },
   maxInvitesPerStudentPerDay: { enabled: false, value: 3 },
@@ -53,6 +52,14 @@ describe("RestrictionsPanel — excluded players are named after a reload (PAD-4
     const row = screen.getByTestId("restriction-row-excluded-players");
     expect(row.textContent).toContain("Alice Andrade");
     expect(row.textContent).not.toMatch(/\b42\b/);
+  });
+});
+
+describe("RestrictionsPanel shows no maxTotal row (PAD-944 wave 5, rule 14)", () => {
+  it("[NOTIFICATIONS-CONFIG-33] has no maxTotal control, even when the config still carries the field", () => {
+    render(<RestrictionsPanel restrictions={{ ...RESTRICTIONS, maxTotal: { enabled: true, value: 10 } }} onChange={() => undefined} />);
+    expect(screen.queryByText("settings.restrictions.maxTotal")).toBeNull();
+    expect(screen.queryByText("settings.restrictions.maxTotalDescription")).toBeNull();
   });
 });
 

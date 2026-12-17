@@ -33,8 +33,10 @@ appId: com.padellevelup.app
     timeout: 10000
 - tapOn:
     id: "add-by-qr-rotate"
-- tapOn:
-    id: "add-by-qr-rotate-confirm"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "add-by-qr-rotate-confirm"
 - assertVisible:
     id: "add-by-qr-url"
 - tapOn:

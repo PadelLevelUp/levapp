@@ -78,7 +78,7 @@ def preview_notification_schedule(
     Nothing is written to the database.
     """
     from padel_app.models import Association_CoachLessonInstance, LessonInstance
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
     from padel_app.services.notification_service import get_or_create_config
 
     now = from_dt or utcnow_naive()

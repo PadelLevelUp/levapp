@@ -44,15 +44,17 @@ gunicorn's boot path into the leadership thread.
 1. **One scheduler leader per database.** (With `WORKER_SPLIT` on, only worker processes compete
    and the API is a job-store client: `delivery.worker-role`.) Outside TEST_MODE and the PAD-610
    E2E hold, every API process starts APScheduler **paused** and runs a leadership thread. The thread takes
-   `pg_try_advisory_lock(SCHEDULER_LOCK_KEY)` on a dedicated, unpooled connection; the holder runs
-   the startup reschedule, then resumes its scheduler. `SCHEDULER_LEADERSHIP=off` disables it
+   `pg_try_advisory_lock(SCHEDULER_LOCK_KEY)` on a dedicated, unpooled connection; the holder removes
+   the retired jobs from the store (`notifications.config` rule 18; until PAD-944 wave 2b it ran the
+   startup reschedule here), then resumes its scheduler. `SCHEDULER_LEADERSHIP=off` disables it
    (single-process escape hatch).
 2. **Leadership follows the session.** The holder pings its connection every 5 s. When the session
    dies (Postgres restarted, the container stopping) the lock is gone: the holder pauses its
    scheduler and retries; the other process takes the lock within one interval of the old
-   session ending. A failing reschedule gives the lock back and retries.
-3. **The reschedule is off the boot path.** gunicorn accepts requests while the leadership thread
-   re-arms jobs; `/api/app/healthz` does not wait for it.
+   session ending. A failing start (until PAD-944 wave 2b, the reschedule) gives the lock back and retries.
+3. **The leader's start is off the boot path.** gunicorn accepts requests while the leadership thread
+   takes the lock and starts the jobs (until PAD-944 wave 2b it also re-armed the old engine's jobs);
+   `/api/app/healthz` does not wait for it.
 4. **Migrate, then start before stop.** (rollout half) With `--migrate` (both deploys pass it) the
    deploy first runs the migrate step (rule 9) to completion while the old container keeps
    serving, and logs that the old container serves during it; a failed migrate step ends the
@@ -239,7 +241,7 @@ gunicorn's boot path into the leadership thread.
 18. **The migration history has one head.** Every pull request and every push to `staging` and `main` runs the head check (`migration-heads.yaml`): two heads, a revision id used twice, or a parent that does not exist fail it, and the failure says how to merge the heads.
 19. **Autogenerate leaves tables the app does not own.** Alembic's comparison ignores `apscheduler_jobs`, online and offline, so a generated migration never proposes dropping the scheduler's job store.
 20. The migrate step waits for a migrate container left running by an earlier run and never kills it, and when the upgrade fails the step exits with the upgrade's own exit code.
-21. **The E2E hold (PAD-610).** A test server started with `E2E_SCHEDULER_HELD` starts its scheduler paused and reschedules nothing at boot. The debug release route reschedules once and resumes it, and a second call releases nothing. The route answers 404 unless the E2E debug routes are on.
+21. **The E2E hold (PAD-610).** A test server started with `E2E_SCHEDULER_HELD` starts its scheduler paused and touches no job at boot. The debug release route becomes the runner once (it removes the retired jobs and resumes the scheduler; until PAD-944 wave 2b it rescheduled), and a second call releases nothing. The route answers 404 unless the E2E debug routes are on.
 
 ### Acceptance Criteria
 
@@ -257,8 +259,8 @@ gunicorn's boot path into the leadership thread.
 #### DELIVERY-ZERO-DOWNTIME-DEPLOY-3: Boot does not reschedule (rules 1, 3)
 - **Given** a production boot (not TEST_MODE, not held)
 - **When** `init_scheduler` runs
-- **Then** the scheduler starts paused, no reschedule runs, and the leadership thread's acquire runs
-  the reschedule and then resumes
+- **Then** the scheduler starts paused, no job is touched, and the leadership thread's acquire removes
+  the retired jobs and then resumes (until PAD-944 wave 2b the acquire ran the startup reschedule)
 
 #### DELIVERY-ZERO-DOWNTIME-DEPLOY-4: The new container answers before the old one stops (rule 4)
 - **Given** `padelapp` live on 5000 and the upstream applied
@@ -459,10 +461,10 @@ test: `backend/padel_app/tests/test_pad704_second_copy.py` › `test_dry_run_pri
 #### DELIVERY-ZERO-DOWNTIME-DEPLOY-36: Under the E2E hold the scheduler starts paused until it is released (rules 1, 21)
 - **Given** the test server started with `E2E_SCHEDULER_HELD`, and without it
 - **When** it boots, and the debug release route is called twice
-- **Then** on the test server without the hold the scheduler starts running and reschedules at boot; with it the scheduler starts paused and reschedules nothing
-- **And** the first release reschedules once and resumes it; the second answers that nothing was released
+- **Then** on the test server without the hold the scheduler starts running at boot; with it the scheduler starts paused and touches nothing
+- **And** the first release resumes it once (since PAD-944 wave 2b it reschedules nothing); the second answers that nothing was released
 - **And** the release route answers 404 unless the E2E debug routes are on
-test: `backend/padel_app/tests/test_pad610_scheduler_held_under_e2e.py` › `test_without_the_flag_the_scheduler_starts_running_and_reschedules_at_boot` (+4 more)
+test: `backend/padel_app/tests/test_pad610_scheduler_held_under_e2e.py` › `test_without_the_flag_the_scheduler_starts_running_at_boot` (+4 more)
 
 #### DELIVERY-ZERO-DOWNTIME-DEPLOY-37: The migration history has one head, and the check says how to fix it (rule 18)
 - **Given** a history with one head, with two heads, with a revision id used twice, and with a parent that does not exist

@@ -17,7 +17,21 @@ from padel_app.sql_db import db
 logger = logging.getLogger(__name__)
 
 
-def send_push_notification(user_id, title, body, url="/"):
+#: The fields a web push may carry beyond today's ``{title, body, url}`` (notifications.push-actions
+#: rule 12, PAD-936); none is set unless the caller passes ``extra``.
+WEB_PUSH_EXTRA_FIELDS = ("messageId", "conversationId", "actions")
+
+
+def web_push_body(title, body, url, extra=None) -> str:
+    """The JSON a browser receives: today's three fields, then rule 12's when ``extra`` has them."""
+    data = {"title": title, "body": body, "url": url}
+    for key in WEB_PUSH_EXTRA_FIELDS:
+        if extra and extra.get(key) is not None:
+            data[key] = extra[key]
+    return json.dumps(data)
+
+
+def send_push_notification(user_id, title, body, url="/", extra=None):
     from padel_app.utils.view_as import suppressed
 
     # admin.approvals-and-users rule 9 (PAD-532): nothing leaves under a view-as token.
@@ -46,14 +60,11 @@ def send_push_notification(user_id, title, body, url="/"):
     if push_outbox.enabled():
         return any([
             push_outbox.enqueue("webpush", user_id,
-                                {"title": title, "body": body, "url": url, "subscriptionId": subscription_id})
+                                {"title": title, "body": body, "url": url, "subscriptionId": subscription_id,
+                                 **{k: extra[k] for k in WEB_PUSH_EXTRA_FIELDS if extra and extra.get(k) is not None}})
             for subscription_id, _ in subscriptions
         ])
-    payload = json.dumps({
-        "title": title,
-        "body": body,
-        "url": url,
-    })
+    payload = web_push_body(title, body, url, extra)
 
     # PAD-294 (messaging.push-notifications rule 10): the lookup above ran on
     # the caller; the network call runs on the bounded sender's worker, so the

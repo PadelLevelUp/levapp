@@ -33,13 +33,7 @@ def _edit(app, model, original_id, day, scope, updates, now=None):
 
     with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]), \
             patch("padel_app.utils.dates.club_now_naive", return_value=now or _noon_before(day)), \
-            patch("padel_app.utils.expo_push.send_expo_push_to_user"), \
-            patch("padel_app.scheduler._maybe_schedule_instance"), \
-            patch("padel_app.scheduler._maybe_schedule_lesson"), \
-            patch("padel_app.scheduler.cancel_lesson_reminder_jobs"), \
-            patch("padel_app.scheduler.schedule_lesson_reminder_jobs"), \
-            patch("padel_app.scheduler.prune_lesson_reminder_jobs"), \
-            patch("padel_app.scheduler.move_lesson_reminder_jobs"):
+            patch("padel_app.utils.expo_push.send_expo_push_to_user"):
         result, status = edit_class_service({
             "event": {"model": model, "originalId": original_id, "date": day.isoformat()},
             "scope": scope,

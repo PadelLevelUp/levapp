@@ -80,7 +80,6 @@ export function profileIncompleteBodyKey(missing: readonly ("level" | "side")[])
   if (level) return "dashboard.profileCompleteness.studentBodyLevel";
   return "dashboard.profileCompleteness.studentBodySide";
 }
-export * from "./waiting-list-first";
 export * from "./merge-plan";
 export * from "./invitation-outcome";
 export * from "./name-search";
@@ -123,4 +122,5 @@ export * from "./class-request-invitees";
 export * from "./private-request-summary";
 export * from "./whatsapp-handoff";
 export * from "./add-side-ask";
+export * from "./manual-across-sides";
 export * from "./planned-exercises";

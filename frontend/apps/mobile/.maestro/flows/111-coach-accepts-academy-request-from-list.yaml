@@ -77,8 +77,10 @@ appId: com.padellevelup.app
       visible:
         id: "eligibility-confirm"
     commands:
-      - tapOn:
-          id: "eligibility-confirm-proceed"
+      - runFlow:
+          file: ../subflows/press-dialog-action.yaml
+          env:
+            ACTION_ID: "eligibility-confirm-proceed"
 # A decided request leaves Em aberto for Histórico (first run, 2026-09-26: the accept worked but
 # the accepted row was hidden in the old collapsed section). Wait for the pending row to go, then
 # open the Histórico tab by id.

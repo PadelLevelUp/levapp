@@ -146,7 +146,14 @@ def _add_blocker(user_id, start, end, *, blocks_auto=True, recurrence_rule=None,
 def _setup(app, *, blocker=None):
     """Build coach + one eligible student and return (instance, vacancy, config,
     coach_id, player_id). `blocker` is a callable(user_id, instance) -> None."""
-    from padel_app.services.notification_service import get_eligible_students
+    def get_eligible_students(vacancy, instance, coach_id, cfg, n):
+        from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
+        from padel_app.models.players import Player
+        from padel_app.services.engine_store import TableStore
+        links = Association_CoachPlayer.query.filter_by(coach_id=coach_id).all()
+        users = {lk.player_id: db.session.get(Player, lk.player_id).user for lk in links}
+        blocks = TableStore._own_blocks(instance, links, users)
+        return [lk for lk in links if "availability_blocker" not in blocks[str(lk.player_id)]]
 
     cu = _create_user("Coach", "coach-avail")
     coach = _create_coach(cu)
@@ -161,6 +168,9 @@ def _setup(app, *, blocker=None):
     instance = _create_instance(coach, level, start)
     vacancy = _create_vacancy(instance, coach, level)
     cfg = _config(coach.id)
+    from padel_app.tests.seed_helpers import _on_engine
+    # PAD-944 3b: on the engine
+    _on_engine(instance, coach.id)
 
     if blocker:
         blocker(su.id, instance)
@@ -294,22 +304,27 @@ def _setup_two_students(suffix):
 
 
 @pytest.mark.criterion("CALENDAR-STUDENT-BLOCKERS-4")
-def test_pad107_manual_notify_skips_blocked_student(app):
-    """No NotificationEvent, no Message and no push for a blocked student."""
+def test_pad107_manual_notify_skips_blocked_student(app, client):
+    """No invitation, no Message and no push for a blocked student."""
+    from flask_jwt_extended import create_access_token
+    from padel_app.tests.seed_helpers import _on_engine
     with app.app_context():
-        from padel_app.models import NotificationEvent
-        from padel_app.services.notification_service import send_manual_notifications
-
+        from padel_app.models import EngineInvitation
+        app.config["JWT_SECRET_KEY"] = "test-jwt-secret"
         coach, instance, (blocked, blocked_user), (free, free_user) = (
             _setup_two_students("manual"))
-
-        events = send_manual_notifications(
-            instance.id, [blocked.id, free.id], coach.id)
-
-        assert {e.player_id for e in events} == {free.id}
-        assert NotificationEvent.query.filter_by(player_id=blocked.id).count() == 0
+        # a class with one open place: the two were enrolled for a class of 4
+        # PAD-944 3b: on the engine
+        _on_engine(instance, coach.id)
+        # un-enrol both so the invitation has somewhere to go
+        Presence.query.filter_by(lesson_instance_id=instance.id).delete()
+        db.session.commit()
+        token = create_access_token(identity=str(coach.user_id))
+        res = client.post("/api/app/notify/manual", json={
+            "model": "LessonInstance", "originalId": instance.id,
+            "playerIds": [blocked.id, free.id]}, headers={"Authorization": f"Bearer {token}"})
+        assert EngineInvitation.query.filter_by(player_id=blocked.id).count() == 0
         assert _messages_for_user(blocked_user.id) == []
-        # The available classmate is unaffected.
         assert len(_messages_for_user(free_user.id)) == 1
 
 

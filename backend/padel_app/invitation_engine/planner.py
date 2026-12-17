@@ -247,14 +247,16 @@ def close_same_hour(snapshot: SessionSnapshot, student: str, now: datetime) -> t
 
 
 def coach_invites(snapshot: SessionSnapshot, settings: EngineSettings, students: tuple[str, ...],
-                  now: datetime) -> tuple[Effect, ...]:
+                  now: datetime, across_sides: frozenset[str] = frozenset()) -> tuple[Effect, ...]:
     """The coach invites ``students`` by hand (engine-answers rule 15; engine-tiers rule 4; the owner's
     decision 17). Each is refused with a reason, or sent an invitation of the coach's-list tier at once,
     marked manual: no bar, no gate of the coach's, no quiet hours, window, toggle or M (it counts toward
     M, rule 8). Its offer is every open spot type the student's sides fit, a side named only per rule 9;
     its T is the tier's ``between_groups``, as for a send that leaves the tier nobody to ask
     (engine-timeline rule 4). A student who holds a row that no longer counts has it reopened (D1).
-    A student the snapshot does not name is the caller's error (``KeyError``)."""
+    A student the snapshot does not name is the caller's error (``KeyError``). A student in ``across_sides``
+    (the coach confirmed them across sides, ``notifications.manual`` NM5) whose sides fit no open spot type is
+    offered every open one instead of refused, so ``side_named`` names the open side."""
     counts = spot_counts(snapshot)
     open_sides = frozenset().union(*(type_sides(t, counts) for t, _ in spot_types(snapshot, counts)))
     tier = next((i for i, t in enumerate(settings.tiers) if t.source == "coach_list"), None)
@@ -264,7 +266,7 @@ def coach_invites(snapshot: SessionSnapshot, settings: EngineSettings, students:
     for sid in dict.fromkeys(students):              # a student named twice is invited once
         student = snapshot.students[sid]
         held = snapshot.invitation(sid)
-        offer = student.sides & open_sides
+        offer = student.sides & open_sides or (open_sides if sid in across_sides else frozenset())
         reason = ("already_in_class" if snapshot.placement(sid) is not None or sid in {r.id for r in snapshot.regulars}
                   else "same_hour" if sid in snapshot.busy_same_time
                   else "already_invited" if held is not None and timeline.counting(held, now)

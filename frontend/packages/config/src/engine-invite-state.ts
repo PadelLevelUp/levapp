@@ -57,14 +57,27 @@ export function engineInviteStartMs(meta: Pick<EngineInviteMeta, "startsAt">): n
   return instant(meta.startsAt);
 }
 
+/**
+ * NB2 (the orchestrator's word, 11 Dec 2026): a started invitation that was answered says the answer beside the
+ * started line, in one line: the student's own words on their copy ("Respondeste Sim"), the coach's reading on
+ * theirs ("Respondeu Sim"), and an answer the coach recorded the same on both. Any other state: null.
+ */
+function startedAnswerLabel(meta: EngineInviteMeta, viewer: "student" | "coach"): string | null {
+  if (meta.state !== "answered" || (meta.response !== "yes" && meta.response !== "no")) return null;
+  const answer = meta.response === "yes" ? "Yes" : "No";
+  if (meta.answeredBy === "coach") return `messages.engineInvite.startedByCoach${answer}`;
+  return viewer === "student" ? `messages.engineInvite.startedYou${answer}` : `messages.engineInvite.started${answer}`;
+}
+
 export function engineInviteState(meta: EngineInviteMeta, viewer: "student" | "coach", now: Date): EngineInviteView {
   const startsAt = instant(meta.startsAt);
-  // NB1: the class having started is derived, so it never goes stale; it wins over any stored state.
+  // NB1: the class having started is derived, so it never goes stale; it wins over any stored state, and an
+  // answered invitation still says its answer beside it (NB2).
   if (startsAt !== null && now.getTime() >= startsAt) {
     return {
       state: "started",
       buttons: false,
-      labelKey: "messages.engineInvite.classStarted",
+      labelKey: startedAnswerLabel(meta, viewer) ?? "messages.engineInvite.classStarted",
       testId: `invite-state-${meta.invitationId}-started`,
     };
   }

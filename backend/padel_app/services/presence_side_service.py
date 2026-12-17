@@ -46,7 +46,6 @@ def set_presence_side(coach, instance, player_id, side):
     occurrence, 409 once the occurrence has ended (class times are club-local, R-023)."""
     from padel_app.models.presences import Presence
     from padel_app.services import notification_service as ns
-    from padel_app.services.lesson_service import primary_coach
 
     if side is not None and side not in SIDES:
         raise PresenceSideError(400, "INVALID_SIDE")
@@ -82,14 +81,8 @@ def set_presence_side(coach, instance, player_id, side):
                 current_app.logger.exception("PAD-808: telling the engine the side in lesson_instance %s failed",
                                              instance.id)
         return presence
-    try:
-        presence.side = side
-        db.session.flush()
-        owner = primary_coach(instance)
-        retired = ns.rebalance_after_side_change(instance, owner.id if owner is not None else coach.id)
-        ns._publish_retired(retired)  # queued, sent by the commit below (PAD-499)
-        db.session.commit()
-    except Exception:
-        db.session.rollback()  # never leave the class lock held on a failure
-        raise
+    # notifications.config rule 18 (PAD-944 3b, CONFIG-97): no engine session. The side is written; nothing
+    # is re-counted and no engine is told.
+    presence.side = side
+    db.session.commit()
     return presence

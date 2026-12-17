@@ -12,7 +12,8 @@ from datetime import timedelta
 import pytest
 
 from padel_app.sql_db import db
-from padel_app.tests.test_pad808_accept_warns_when_the_side_is_gone import _new_engine_class, _request
+from padel_app.tests.seed_helpers import _new_engine_class
+from padel_app.tests.test_pad808_accept_warns_when_the_side_is_gone import _request
 from padel_app.tests.test_pad937_one_request_one_presence import (  # noqa: F401 — _quiet is a fixture
     _config, _invite_and_answer, _last_message_id, _quiet, _req, _to_student, _user,
 )

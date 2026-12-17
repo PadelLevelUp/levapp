@@ -99,6 +99,8 @@ onFlowComplete:
     point: "50%, 45%"
     retryTapIfNoChange: false
 - waitForAnimationToEnd
+# MOBILE-ANDROID-RUNTIME-24: on SDK 58 Android this second long press mounted the menu's backdrop with
+# its content invisible (fade-in left at opacity 0); the menu now has no entering animation on Android.
 - longPressOn:
     text: "Maestro message edited"
 - extendedWaitUntil:
@@ -111,8 +113,10 @@ onFlowComplete:
     visible:
       id: "message-delete-confirm"
     timeout: 10000
-- tapOn:
-    id: "message-delete-confirm"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "message-delete-confirm"
 - extendedWaitUntil:
     visible:
       text: "Message deleted|Deleted message"

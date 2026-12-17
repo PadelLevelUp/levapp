@@ -177,6 +177,12 @@
     "engineInvite": {
       "sorry": "You said yes, but the spot had already been taken.",
       "classStarted": "The class has started.",
+      "startedYouYes": "You answered Yes · The class has started.",
+      "startedYouNo": "You answered No · The class has started.",
+      "startedYes": "Answered Yes · The class has started.",
+      "startedNo": "Answered No · The class has started.",
+      "startedByCoachYes": "Marked as accepted by the coach · The class has started.",
+      "startedByCoachNo": "Marked as declined by the coach · The class has started.",
       "notCounting": "No answer · no longer counts",
       "withdrawn": "The coach withdrew this invitation.",
       "closedSameHour": "Already in another class at the same time",

@@ -26,13 +26,19 @@ drained, the old engine is deleted and the replaced rules and their criteria go 
 
 | Rule | Replaced by | Why |
 |---|---|---|
-| 1 | `notifications.engine-answers` rule 4 | a late Yes gets "sorry" with the waiting-list offer; nothing is retired at the fill (D4) |
-| 4 | `notifications.engine-tiers` rules 5, 6, 8 and `notifications.engine-planning` rule 5 | two tiers (coach's, students'), paced by X, M and T like any tier (D12, Q4, Q7) |
-| 4e | `notifications.engine-tiers` rule 6 and `notifications.engine-settings` rule 4 | group 0 has no side rules unless the coach turns side-bound lists on |
-| 13 | `notifications.engine-answers` rule 7 | one claim per session, as every Yes |
-| 16 | `notifications.engine-planning` rule 9 | a side is named only when it is outside the student's subset (D11) |
-| 16a | `notifications.engine-answers` rule 3 | nothing moves between spots (D1) |
-| 4a, 4c | `notifications.engine-tiers` rules 3, 4 | the students' list passes every gate; the coach's list is the coach's decision (ruling (3)) |
+| 1 | `notifications.engine-answers` rule 4 | a late Yes gets "sorry" with the waiting-list offer; nothing is retired at the fill (D4) — folded (PAD-944 spec wave) |
+| 4 | `notifications.engine-tiers` rules 5, 6, 8 and `notifications.engine-planning` rule 5 | two tiers (coach's, students'), paced by X, M and T like any tier (D12, Q4, Q7) — folded (PAD-944 spec wave) |
+| 4e | `notifications.engine-tiers` rule 6 and `notifications.engine-settings` rule 4 | group 0 has no side rules unless the coach turns side-bound lists on — folded (PAD-944 spec wave) |
+| 13 | `notifications.engine-answers` rule 7 | one claim per session, as every Yes — folded (PAD-944 spec wave) |
+| 16 | `notifications.engine-planning` rule 9 | a side is named only when it is outside the student's subset (D11) — folded (PAD-944 spec wave) |
+| 16a | `notifications.engine-answers` rule 3 | nothing moves between spots (D1) — folded (PAD-944 spec wave) |
+| 4a, 4c | `notifications.engine-tiers` rules 3, 4 | the students' list passes every gate; the coach's list is the coach's decision (ruling (3)) — folded (PAD-944 spec wave) |
+
+**Since PAD-944 wave 6 (the reading for every row above):** the old engine's code is gone (`notifications.config`
+rule 18: every coach is on the new engine; no drain). Rules 1, 4, 4a, 4c, 4e, 13, 16 and 16a hold for no session
+any more; the new-engine rule in each row is the only one that runs. The old text stays as the record. A
+waiting-list student of the old engine's group 0 is now asked as a tier of the engine's plan, and a Yes is
+answered by `notifications.engine-answers`.
 
 In semi-automatic mode (rule 4's last sentence; owner ruling D2), waiting-list invitations wait for the
 coach's approval like any invitation, and automatic entry from a list does not (`notifications.engine-planning`
@@ -397,7 +403,7 @@ Kept unchanged for the new engine, the plan silent: rule 15b (the last standing 
 
 ### Acceptance Criteria
 
-#### NOTIFICATIONS-WAITING-LIST-1: The fill offers the list; a late yes posts nothing; one confirmation per place (PAD-621)
+#### NOTIFICATIONS-WAITING-LIST-1: The fill offers the list; a late yes posts nothing; one confirmation per place (PAD-621) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
 - **Given** Ana and Bruno invited to Friday's one spot
 - **When** Ana's yes fills it
 - **Then** Bruno's bubble turns to "Vaga preenchida" with "Juntar-me à lista de espera" at once, with no push and no new message to him
@@ -528,7 +534,7 @@ Kept unchanged for the new engine, the plan silent: rule 15b (the last standing 
 - **When** the spot starts with `maxSimultaneous` 1
 - **Then** Bea is invited first
 
-#### NOTIFICATIONS-WAITING-LIST-20: A student answers one waiting-list offer before the next spot asks them (PAD-446, coordinator default)
+#### NOTIFICATIONS-WAITING-LIST-20: A student answers one waiting-list offer before the next spot asks them (PAD-446, coordinator default) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a student on the waiting list of classes A and B of one coach, and an open spot in each
 - **When** A's spot asks them first and B's spot then sends
 - **Then** B's spot asks its own group, not them, while A's offer is live
@@ -539,18 +545,18 @@ Kept unchanged for the new engine, the plan silent: rule 15b (the last standing 
 - **When** the spot starts
 - **Then** both waiting-list students are invited in that batch, and nobody from the coach's groups
 
-#### NOTIFICATIONS-WAITING-LIST-22: The last waiting-list student's no moves on to the groups at once (PAD-446)
+#### NOTIFICATIONS-WAITING-LIST-22: The last waiting-list student's no moves on to the groups at once (PAD-446) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a spot whose only invitation out is to the one waiting-list student
 - **When** that student answers no
 - **Then** the decline's follow-up invites the next candidate from the coach's first invitation group, without waiting for `maxInactiveTime`
 
-#### NOTIFICATIONS-WAITING-LIST-23: A waiting-list yes spends the credit in the accept's commit (PAD-446)
+#### NOTIFICATIONS-WAITING-LIST-23: A waiting-list yes spends the credit in the accept's commit (PAD-446) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a waiting-list student with a standing entry (3 credits, 0 used) holding a group-0 invitation
 - **When** they answer yes and the spot is still open
 - **Then** they are enrolled, their entry for the class is closed and the standing entry has 1 credit used
 - **And** if the accept's single commit fails instead, the entry is still active and no credit is used
 
-#### NOTIFICATIONS-WAITING-LIST-24: A waiting-list no closes the entry for that class only (PAD-446)
+#### NOTIFICATIONS-WAITING-LIST-24: A waiting-list no closes the entry for that class only (PAD-446) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** a waiting-list student with a standing entry holding a group-0 invitation for class A, and a queued entry for class B
 - **When** they answer no
 - **Then** their entry for class A is closed, no credit is spent, and they are never invited to class A again

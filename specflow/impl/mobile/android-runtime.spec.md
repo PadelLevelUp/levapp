@@ -85,7 +85,8 @@ has no Android SDK or emulator (PAD-298, wave B of the 2026-09-11 Android scopin
    (`alignSelf: "stretch"`, which the dialogs already carry from PAD-102). B-067 is the
    failure this rule prevents: the select's option list shrink-wrapped to 0 × 0, and no
    Android user could pick a value in any select in the app while the list sat open on screen.
-   **Portalled dialogs, alert dialogs and selects carry no layout animation on Android**, entering
+   **Portalled dialogs, alert dialogs, selects and the two message menus (the long-press menu on a
+   message bubble and the chat's more-options menu) carry no layout animation on Android**, entering
    or exiting (`src/lib/dialog-motion.ts`); iOS keeps a 150 ms fade both ways. The exit
    animation left a dialog drawn after React removed it (B-089 face A, PAD-314 #251). The
    entering animation could report itself finished at once and leave the content at opacity 0:
@@ -94,6 +95,11 @@ has no Android SDK or emulator (PAD-298, wave B of the 2026-09-11 Android scopin
    iteration 1 with the content node present at its full bounds and reported not visible to
    the user (run 35114681841). The same build without the entering animation passed 60 of 60
    (run 35114685284).
+   On Expo SDK 58 the message menus, which still faded in on Android, showed face B to users:
+   on the Android lane flow 09's second long press mounted the menu's backdrop but not its
+   content (no menu item in the tree, no menu on screen), 2 runs of 2 (#1204, 11 Dec 2026),
+   while the SDK 54 app passed the same flow (run 48766681378). No component passes a raw
+   reanimated `entering` or `exiting`: portalled surfaces take them from `dialog-motion`.
 9. **A select's options scroll when they are taller than the list (PAD-655, B-549; number
    self-assigned, unconfirmed).** Both platforms, every select: the shared `SelectContent`
    caps the list box (max-h-96) and puts the options in a `ScrollView` that fits inside it,
@@ -143,6 +149,12 @@ has no Android SDK or emulator (PAD-298, wave B of the 2026-09-11 Android scopin
      fails when a screen with a `KeyboardAvoidingView` is missing from the list;
    - settings, which added the inset itself, adds none on Android (`useScreenBottomInset`), so
      nothing is padded twice.
+   - the forms among the keyboard screens that end in a save button (new class, new event, edit
+     event) get no root padding, so their own scroll content takes the inset: its bottom padding is
+     the form's 48 dp plus the inset (`formContentBottomPadding`). Without it the button, at the end
+     of the scroll, rested exactly at the top of a 48 dp navigation bar, with nothing between them
+     (found reading Android run 48740311209, 11 Dec 2026). The padding is inside the scroll, so it
+     does not change how the keyboard lifts the form;
    iOS is unchanged: its tab bar keeps 24/84 for the home indicator, and its screens keep their
    own insets. `bottom-inset.test.ts` pins the arithmetic; the Play screenshot job
    (`android-store-screenshots.yaml`, pixel_2, 3-button navigation) shows it.
@@ -280,6 +292,13 @@ test: `frontend/apps/mobile/.maestro/flows/44-signup.yaml` (tag `MOBILE-ANDROID-
 - **Then** the field is above the keyboard (the screen gets no root padding), and every screen
   with a `KeyboardAvoidingView` is in `KEYBOARD_SCREENS` (`bottom-inset.test.ts`)
 
+#### MOBILE-ANDROID-RUNTIME-23: A keyboard form's save button ends clear of the navigation bar (rule 12)
+- **Given** Android with a bottom inset, and the new class, new event or edit event form scrolled to its end
+- **Then** the scroll content's bottom padding is the form's own 48 dp plus the inset, so the save button ends 48 dp above the navigation bar
+- **And** on iOS the padding is the 48 dp it was
+- **And** each of the three forms takes its padding from that one function
+test: `frontend/apps/mobile/src/lib/bottom-inset.test.ts` › `[MOBILE-ANDROID-RUNTIME-23] a keyboard form's scroll content takes the inset on Android` (+1 more)
+
 #### MOBILE-ANDROID-RUNTIME-18: A dialog is never taller than the window between its safe areas (rule 14)
 - **Given** a window 844 pt tall with safe areas of 62 pt at the top and 34 pt at the bottom
 - **When** a dialog opens
@@ -320,9 +339,19 @@ test: `frontend/apps/mobile/src/components/ui/dialog.test.tsx` › `[MOBILE-ANDR
 - **And** the time picker's wheel is gone while the keyboard is up, with the typed field still there, and is back when the keyboard hides
 test: `frontend/apps/mobile/src/components/ui/time-picker-input.keyboard.test.tsx` › `[MOBILE-ANDROID-RUNTIME-22] the wheel steps aside while the keyboard is up, and comes back` (+1 more)
 
+#### MOBILE-ANDROID-RUNTIME-24: The message menus open visible on Android: no layout animation there, the iOS fade elsewhere (rule 8)
+- **Given** a message bubble's long-press menu or the chat's more-options menu
+- **When** it opens and closes
+- **Then** on Android it has no entering and no exiting animation, so its items are on screen and in the tree as soon as it opens
+- **And** on iOS it fades in and out over 150 ms, and no component under `src/` or `app/` passes a raw reanimated `entering` or `exiting`
+test: `frontend/apps/mobile/src/features/messages/components/message-menus-motion.test.tsx` › `[MOBILE-ANDROID-RUNTIME-24] the long-press menu has no layout animation on Android` (+3 more)
+
 ### Notes
 - Web n/a: this leaf changes nothing on web (R-024's parity is between the shells that exist;
   Android joins iOS).
 - Rule 2's Android value was decided by the first emulator run (padding); rule 6's pre-grant is
   a lane step owned by PAD-297 (`scripts/ci-android-maestro.sh`).
-- OPEN: none.
+- OPEN: none. Decided without the owner (11 Dec 2026, the owner could not be asked during the run): rule 8
+  and MOBILE-ANDROID-RUNTIME-24 cover the two message menus, because on SDK 58 an Android user's long press
+  showed nothing (B-089 face B) and the dialogs' fix already existed; iOS's menus move from a 120 ms to the
+  shared 150 ms fade.

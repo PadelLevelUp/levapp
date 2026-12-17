@@ -169,8 +169,10 @@ appId: com.padellevelup.app
     visible:
       text: "Attendance records: 0"
     timeout: 15000
-- tapOn:
-    id: "player-remove-confirm"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "player-remove-confirm"
 - extendedWaitUntil:
     visible:
       id: "players-search"
@@ -254,8 +256,10 @@ appId: com.padellevelup.app
 - assertVisible:
     id: "competency-delete-confirm"
     enabled: true
-- tapOn:
-    id: "competency-delete-confirm"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "competency-delete-confirm"
 - extendedWaitUntil:
     notVisible:
       id: "competency-row-id-${output.competencyId}"
