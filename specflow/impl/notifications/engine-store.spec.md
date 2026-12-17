@@ -168,7 +168,8 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
     `regular_returns`) writes the presence as coming as the old path's return did: the coach's "Não vai"
     mark cleared (`validated` false), `confirmed`, `response` `confirmed` and `responded_at` the placement's
     time, and one `presence_changed`; so they count as confirmed (rule 6) and are not asked again for that
-    occurrence (`attendance.confirm` rule 28); the coach is told as rule 16 says. When the engine places nobody (the regular's side is full: a
+    occurrence (`attendance.confirm` rule 28), when rule 27 says the return confirms at once; otherwise the
+    presence is written unanswered as rule 27 says; the coach is told as rule 16 says. When the engine places nobody (the regular's side is full: a
     "sorry" only), the answer route answers `spot_filled` and nothing on the presence changes. A student who
     is not a regular and said No or cancelled returns through rule 15 (the owner, 26 Nov 2026). A
     `spot_filled` changes nothing on the presence, its block-decline reason (`decline_source`) included.
@@ -188,14 +189,17 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
       `decline_source` cleared, `enrolment_source` `fill` (the student stays a one-class student; never
       `roster`), `placed_how` `returns`, `assigned_side` the engine's side; one `presence_changed` for the
       class's coach after the commit, and the coach is told as rule 16 says. The answer is
-      `{"action": "confirmed"}`. **No standing credit is spent:** the credit was spent when the student
+      `{"action": "confirmed"}`. The answer fields (`confirmed`, `response`, `responded_at`) are written so
+      only when rule 27 says the return confirms at once; otherwise as rule 27 writes them, and the answer
+      carries `awaitingReminder: true`. **No standing credit is spent:** the credit was spent when the student
       was first placed from a standing row (rule 11), and a return is not a new placement from that row.
     - **Not placed** (no free place on a side they play, placed elsewhere at the same hour, or a place
       that went between the screen and the tap): the answer is `{"action": "spot_filled"}` and nothing on
       the presence, the reminder attempt or the waiting lists changes. App Store builds that still show the
       button on a full class get this honest answer and their existing "A tua vaga já foi ocupada" line.
     - **Who is asked again:** nobody new. The returning student is confirmed and gets no attendance
-      request for the occurrence; the place they took is no longer open, so the planner sends no new
+      request for the occurrence (a return rule 27 leaves unanswered is asked by the schedule like every
+      unanswered going student); the place they took is no longer open, so the planner sends no new
       invitation for it; open invitations for it stay open (`notifications.engine-planning` rule 10)
       and their Yes gets the sorry. A pending approval request whose group has no open place left is the
       planner's to withdraw (`ApprovalWithdrawn`, rule 5) on its next run, as after any other placement.
@@ -505,6 +509,42 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
     - **Requests are unchanged:** the engine's `handle` plans in the request's own unit as today; the skip is
       the run's only. The run's log line counts the sessions it skipped (`skipped=`) and, in `shadow`, those
       it would have skipped (`would_skip=`). A session no longer listed is forgotten.
+27. **A return waits for the reminder unless the class is close, the reminder has gone out, or none will
+    come (PAD-975; the owner's decision of 17 Dec 2026: "Its b, but if they click afinal vou within 24h
+    they're considered confirmed.").** When the store applies a `Placed` with `how` `regular_returns` or
+    `returns` (rules 14 and 15: "Afinal vou" on every screen, and the silent give-back of
+    `calendar.student-blockers` rule 24, which `flask blockers repair-marks` also runs), the return
+    **confirms at once** when any of these holds at the placement's time:
+    - the class starts in less than const:RETURN_CONFIRMS_WITHIN (real hours to the class's real start, as
+      engine-timeline rule 9 measures). At exactly const:RETURN_CONFIRMS_WITHIN it does not;
+    - **the reminder has gone out**: the class's first attendance-request instant (`attendance_request_at`,
+      the coach's timing) is at or before the placement's time, whether or not this student was asked, or
+      this student was already sent an attendance request for the occurrence (a `ReminderAttempt` with a
+      `sent_at`, voided rounds included: the coach's ask). *Decided by the orchestrator on 17 Dec 2026 under
+      the owner's rule (the owner may overturn it):* the class's instant, not only a reminder to this
+      student, because a return after the first slot is asked only at the next slot, or never after the
+      last one;
+    - **no reminder will come**: the coach's attendance-request timing is `none`, the session does not ask
+      (rule 18: the coach's automatic notifications or the class's own reminders off), or the student
+      blocks all notifications (`notif_block_all`, engine-timeline rule 2). *Decided by the orchestrator on
+      17 Dec 2026 under the owner's rule (the owner may overturn it):* confirmed at once, as before PAD-975,
+      because waiting for a reminder that never comes would leave the student unanswered for good.
+    Then the presence is written as rules 14 and 15 say. Otherwise the return is **unanswered**: rules 14
+    and 15's writes except the answer (`status`, `justification`, `left_reason` and `decline_source`
+    cleared, `validated` false, the placement's `placed_how`, `placed_at` and side), and `confirmed` false,
+    `response` `none`, `responded_at` empty (the earlier No goes), with one `presence_changed` for the
+    class's coach after the commit. So:
+    - the student's row reads `planned` ("Por responder") on every list and count, web and iOS;
+    - they hold the place like any unanswered going student (the engine counts going students): their
+      vacancy closes and no new invitation goes for it, as for any return;
+    - the attendance-request schedule asks them at its next slot (`messages.due`: they were placed before
+      it), and their Yes or No there is the ordinary answer;
+    - the coach is told as rule 16 says (a silent give-back stays silent);
+    - the answer route answers `{"action": "confirmed", "awaitingReminder": true}`
+      (`attendance.confirm` rule 28). Additive: a build that does not read it keeps its `confirmed`
+      handling and re-reads the class.
+    Each of the three tests is one function in `services/engine_store.py` (`return_confirms_at_once`,
+    `_reminder_went_out`, `_never_asked`), so a changed answer is one edit.
 
 ### Not this spec
 - Which sessions the store lists and how it builds the settings (`notifications.config` rules 18, 19).
@@ -720,7 +760,7 @@ coach too.
 test: `backend/padel_app/tests/test_engine_afinal_vou_presence.py` › `test_a_no_and_a_cancellation_tell_the_coach`
 
 #### NOTIFICATIONS-ENGINE-STORE-29: A regular's "Afinal vou" with a spot lands on coming (rule 14)
-Given a new-engine class whose regular said No, when the regular answers yes, then the answer is
+Given a new-engine class two hours away whose regular said No (a return that confirms at once, rule 27), when the regular answers yes, then the answer is
 `confirmed`, the presence is going with `confirmed`, `response` `confirmed` and `responded_at` the answer's
 time, the snapshot counts them confirmed, and one `presence_changed` reaches the coach; and given the same
 regular marked "Não vai" by the coach (`validated`) before the class, their yes also clears `validated`, so
@@ -751,8 +791,8 @@ request for them, then the presence stays `absent` with its `confirmed` and `res
 test: `backend/padel_app/tests/test_engine_afinal_vou_presence.py` › `test_an_answered_yes_is_never_written_on_an_absent_presence`
 
 #### NOTIFICATIONS-ENGINE-STORE-34: A non-regular's "Afinal vou" with a free place lands on coming, spends no credit (rule 15)
-- **Given** a new-engine class of 4 where Rui, placed for that one class from a standing waiting-list row
-  with one credit left, cancelled; a left place is free and Bia holds an open invitation offering it
+- **Given** a new-engine class of 4, two hours away (a return that confirms at once, rule 27), where Rui,
+  placed for that one class from a standing waiting-list row with one credit left, cancelled; a left place is free and Bia holds an open invitation offering it
 - **When** Rui posts `yes` to `/api/app/notify/respond_reminder`
 - **Then** the answer is `{"action": "confirmed"}`; his presence is going with `confirmed`, `response`
   `confirmed`, `responded_at` the answer's time, `enrolment_source` `fill`, `placed_how` `returns`,
@@ -1236,6 +1276,53 @@ test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_the_quiet_ch
   onto the new engine.
 test: `backend/padel_app/tests/test_pad944_engine_pool_cost.py` › `test_a_sessions_snapshot_and_plan_cost_the_same_for_a_big_pool`
 
+#### NOTIFICATIONS-ENGINE-STORE-88: A return days ahead, before the reminder, is unanswered and asked at the first slot (rule 27)
+- **Given** a new-engine class three days away whose coach asks 24 hours before, and its regular who said No
+- **When** the regular taps "Afinal vou" (`respond_reminder` with `yes`) while their place is free
+- **Then** the answer is `{"action": "confirmed", "awaitingReminder": true}`; the presence is going with
+  `attendanceState` `planned`, `confirmed` false, `response` `none` and no `respondedAt`; the place is held
+  (the student is going in the snapshot and their vacancy is closed); the coach gets the "afinal vai" notice
+- **And** at the first attendance-request slot the engine sends them an `AttendanceRequested`, and their Yes then
+  writes them `coming`
+test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_a_return_days_ahead_waits_for_the_reminder`
+
+#### NOTIFICATIONS-ENGINE-STORE-89: A return less than 24 hours before is confirmed at once (rule 27)
+- **Given** the same class, 12 hours before it, its reminder instant moved after the return (2 hours before)
+- **When** the regular who said No taps "Afinal vou"
+- **Then** the answer is `{"action": "confirmed"}` with no `awaitingReminder`, the row reads `coming`, and no
+  attendance request is sent to them at the slot
+test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_a_return_under_24_hours_is_confirmed_at_once`
+
+#### NOTIFICATIONS-ENGINE-STORE-90: The boundary is const:RETURN_CONFIRMS_WITHIN exactly (rule 27)
+- **Given** the same class with its reminder instant 2 hours before
+- **When** the regular returns exactly const:RETURN_CONFIRMS_WITHIN before the start, and in a second case one
+  minute later
+- **Then** the first is unanswered (`planned`) and the second is `coming`
+test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_exactly_24_hours_before_waits_and_a_minute_later_confirms`
+
+#### NOTIFICATIONS-ENGINE-STORE-91: A return after the reminder went out is confirmed at once (rule 27)
+- **Given** a class three days away whose coach asks 72 hours before (the instant has passed), and a second class
+  whose instant is still ahead but whose coach already sent this student an attendance request by hand
+- **When** each regular who said No returns
+- **Then** both rows read `coming` and neither answer carries `awaitingReminder`
+test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_a_return_after_the_reminder_went_out_is_confirmed`
+
+#### NOTIFICATIONS-ENGINE-STORE-92: A return no reminder will follow is confirmed at once (rule 27)
+- **Given** a class three days away, in four cases: the coach's attendance-request timing `none`; the coach's
+  automatic notifications off; the class's own reminders off; the student blocking all notifications
+- **When** the regular who said No returns
+- **Then** in each case the row reads `coming`
+test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_a_return_no_reminder_will_follow_is_confirmed`
+
+#### NOTIFICATIONS-ENGINE-STORE-93: A block's give-back follows the same rule, silently (rule 27; student-blockers rule 24)
+- **Given** a student whose availability block declined their class three days away, and another class of
+  theirs 12 hours away declined by the same block
+- **When** the student deletes the block, and in a second case the repair command (`repair_orphan_block_marks`,
+  `flask blockers repair-marks --apply`) gives back a mark with no covering block
+- **Then** the class three days away reads `planned` (unanswered), the one 12 hours away `coming`, and the
+  repaired class three days away `planned`; no message reaches the coach or the student
+test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_a_blocks_give_back_follows_the_same_rule`
+
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,
    `dispatch`); `ApprovalRequest` joins the outbox with `notifications.engine-planning` wave 6.
@@ -1322,6 +1409,12 @@ test: `backend/padel_app/tests/test_pad944_engine_pool_cost.py` › `test_a_sess
    predicate and `wake_at` from the snapshot and settings, beside `timeline`/`messages`/`planner`),
    `services/engine_store.py` (the set-based re-read of the kept rows), `services/engine_runner.py` /
    `invitation_engine/engine.py` (`tick` skips, the log line). STORE-79 first: it is the premise.
+
+22. (PAD-975, a return waits for the reminder, 17 Dec 2026) STORE-88 to STORE-93, `attendance.confirm`
+   ATTENDANCE-CONFIRM-56 — `invitation_engine/constants.py` (`RETURN_CONFIRMS_WITHIN`),
+   `invitation_engine/timeline.py` (`fire_at` from a start), `services/engine_store.py` (rule 27's three
+   functions and the unanswered write), `services/engine_entry.py` (`awaitingReminder`), `packages/config`
+   `reminder-answer.ts` and the copy in both locales (web and iOS read the one mapping).
 
 ### Open questions
 - A stale `presences.side` after a cancel (rule 9) — left as is (lead, 2026-11-14): a student who joined

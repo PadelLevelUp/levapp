@@ -293,9 +293,15 @@ Readings:
      `{"action": "spot_filled"}`; the screen then shows the waiting-list line and button. A repeat
      tap answers `{"action": "confirmed", "duplicate": true}`. Two students racing for the last
      spot: one is seated, the other gets `spot_filled`.
-   - **Coming back lands on `coming`** ("volta a Vai"), also before the first reminder instant:
-     the student has just said they are coming, so rule 27's ask has been answered and no
-     reminder is sent to them for this occurrence.
+   - **Coming back lands on `coming`** ("volta a Vai") only when the return confirms at once
+     (`notifications.engine-store` rule 27; the owner, 17 Dec 2026, PAD-975): the class starts in less
+     than 24 hours, its reminder has gone out, or no reminder will come; then no reminder is sent to them
+     for this occurrence. Otherwise it lands on `planned` ("Por responder"): the student holds the place,
+     the reminder asks them like the others and their answer to it decides. The answer then carries
+     `awaitingReminder: true`, and the screen that tapped (class detail and dashboard, web and iOS) says
+     "Voltaste à aula. Confirmas quando receberes o lembrete." / "You're back in the class. You'll confirm
+     when the reminder comes." (`calendar.detail.backAwaitingReminder`, mapped once in `packages/config`
+     `reminderAnswerOutcome`) instead of the confirmation, and re-reads the class.
    - **The coach is told:** a message from the student in their shared conversation, "<name>
      afinal vai a <class><when>." / "<name> is coming to <class><when> after all." (real name,
      `players.nickname` rule 4), and a push to the coach whose body names the student by the
@@ -647,7 +653,7 @@ Readings:
   open vacancy for her place and an open invitation to Bruno for it
 - **When** Ana's class detail loads, and she taps "Afinal vou"
 - **Then** `comeBack` is `"rejoin"`; the answer is `{"action": "confirmed"}`; her row reads
-  `coming`; the vacancy is `filled`; Bruno's invitation reads "Vaga preenchida" (`spot_filled`);
+  `coming` (a return that confirms at once, `notifications.engine-store` rule 27); the vacancy is `filled`; Bruno's invitation reads "Vaga preenchida" (`spot_filled`);
   the coach's conversation with Ana gains "Ana Silva afinal vai a Quinta 18h …" and the coach is
   pushed; her next Thursday is untouched
 
@@ -667,8 +673,8 @@ Readings:
 #### ATTENDANCE-CONFIRM-35: The coach's "Não vai" can be undone by the student (PAD-684, rule 29)
 - **Given** the coach marked Ana "Não vai" (`missed`) before the class, with a spot free
 - **When** Ana taps "Afinal vou"
-- **Then** her row reads `coming` and the mark is cleared; after the class ends the same tap is
-  not offered (`comeBack: null`)
+- **Then** her row reads `coming` (a return that confirms at once, `notifications.engine-store` rule
+  27) and the mark is cleared; after the class ends the same tap is not offered (`comeBack: null`)
 
 #### ATTENDANCE-CONFIRM-36: The coach's mark stands (PAD-570, rule 29)
 - **Given** a student the coach validated present before the reminder instant
@@ -834,6 +840,14 @@ test: `backend/padel_app/tests/test_new_engine_cancelled_by_student.py` › `tes
 - **And** for a class whose reminder instant has passed but no request was ever sent to the student, before the cancellation cutoff, it is true, and a No then is recorded `proactive_decline`
 - **And** after the cancellation cutoff it is false whatever was sent
 test: `backend/padel_app/tests/test_proactive_flag_follows_the_engine.py` › `test_on_a_new_engine_session_the_flag_is_the_engines_own_test` (+1 more)
+
+#### ATTENDANCE-CONFIRM-56: A return that waits for the reminder is told so, not confirmed (rule 28, PAD-975)
+- **Given** the server's answer to "Afinal vou" `{"action": "confirmed", "awaitingReminder": true}`
+- **When** the shared mapping `reminderAnswerOutcome` reads it (web and iOS class detail and dashboard)
+- **Then** it records nothing locally and says `calendar.detail.backAwaitingReminder` as a success, and the
+  key exists in both locales of both apps
+- **And** `{"action": "confirmed"}` alone still records `confirmed` with no message
+test: `frontend/packages/config/src/reminder-answer.test.ts` › `[ATTENDANCE-CONFIRM-56] a return that waits for the reminder is told so, not confirmed`
 
 ### Today (PAD-963)
 - The real case (prod, read-only, 8 Dec 2026; presences and the nginx access log, times UTC): the student
