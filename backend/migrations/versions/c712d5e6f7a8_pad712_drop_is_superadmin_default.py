@@ -11,14 +11,14 @@ production's schema and the migrations' (the scheduler's own table aside).
 - Downgrade: nothing. The revision before this one declares no default either.
 
 Revision ID: c712d5e6f7a8
-Revises: 2fd357010352
+Revises: 7110c5ec48b2
 Create Date: 2026-12-17 19:40:00.000000
 """
 import sqlalchemy as sa
 from alembic import op
 
 revision = "c712d5e6f7a8"
-down_revision = "2fd357010352"
+down_revision = "7110c5ec48b2"
 branch_labels = None
 depends_on = None
 

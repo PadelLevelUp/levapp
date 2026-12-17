@@ -76,6 +76,6 @@ def test_a_table_that_never_had_the_default_is_left_as_it_is_and_downgrade_does_
 
 
 @pytest.mark.criterion(CRITERION)
-def test_it_follows_the_engine_version_default():
+def test_it_follows_the_usage_events_migration():
     mod = _load()
-    assert (mod.revision, mod.down_revision) == ("c712d5e6f7a8", "2fd357010352")
+    assert (mod.revision, mod.down_revision) == ("c712d5e6f7a8", "7110c5ec48b2")
