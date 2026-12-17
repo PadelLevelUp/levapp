@@ -732,7 +732,9 @@
       "fullProfile": "View full profile",
       "close": "Close",
       "openProfile": "View {{name}}'s profile",
-      "popupLabel": "Player profile"
+      "popupLabel": "Player profile",
+      "joinedByRequest": "Asked to join",
+      "joinedByRequestHint": "Joined by their own request, accepted automatically."
     },
     "sidePick": {
       "title": "Which side do you want to play in this class?",
