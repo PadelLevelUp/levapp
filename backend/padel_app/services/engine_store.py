@@ -273,6 +273,7 @@ def _return_unanswered(presence) -> None:
 
     presence.confirmed = False
     presence.response, presence.responded_at = "none", None
+    presence.recorded_by = "student"            # the return is theirs; a coach's "Não vai" record goes with it
     publish_presence_changed(presence.lesson_instance, presence.player_id)
 
 

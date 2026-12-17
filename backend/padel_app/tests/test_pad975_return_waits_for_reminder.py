@@ -76,7 +76,7 @@ def _yes(session, student, at):
 def _unanswered(session, student):
     p = _presence(session, student)
     return (p.status is None and p.attendance_state == "planned" and p.confirmed is False
-            and p.response == "none" and p.responded_at is None)
+            and p.response == "none" and p.responded_at is None and p.recorded_by == "student")
 
 
 def _coming(session, student):
@@ -165,21 +165,48 @@ def test_exactly_24_hours_before_waits_and_a_minute_later_confirms(far, before, 
 
 
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-91")
-@pytest.mark.parametrize("case", ["instant_passed", "asked_by_hand"])
+@pytest.mark.parametrize("case", ["instant_passed", "instant_now", "asked_by_hand"])
 def test_a_return_after_the_reminder_went_out_is_confirmed(far, case):
     from padel_app.models import ReminderAttempt
 
     start = NOW + timedelta(days=3)
     # The class's instant 72 hours before (2 hours ago), or still ahead (24 hours before) with the coach's ask
     # already sent to this student by hand.
-    store, session, (regular, *_), _ = far(start, reminder=72 if case == "instant_passed" else 24)
+    # "instant_now": the return lands exactly on the class's instant (72 hours 5 minutes before), which counts as gone.
+    hours = {"instant_passed": 72, "instant_now": 72 + 5 / 60, "asked_by_hand": 24}[case]
+    store, session, (regular, *_), _ = far(start, reminder=None if case == "instant_now" else int(hours))
+    if case == "instant_now":
+        from padel_app.models.notification_config import NotificationConfig
+
+        config = NotificationConfig.query.filter_by(coach_id=store.coach_of(session)).one()
+        config.reminder_type, config.reminder_value = "hours_before", 72
+        db.session.commit()
+        start = _instance(session).start_datetime
     if case == "asked_by_hand":
         db.session.add(ReminderAttempt(lesson_instance_id=int(session), player_id=int(regular), number=1,
                                        sent_at=NOW - timedelta(hours=1)))
         db.session.commit()
     _no(session, regular, NOW)
-    assert _yes(session, regular, NOW + timedelta(minutes=5)) == {"action": "confirmed"}
+    at = start - timedelta(hours=72) if case == "instant_now" else NOW + timedelta(minutes=5)
+    assert _yes(session, regular, at) == {"action": "confirmed"}
     assert _coming(session, regular)
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-90")
+@pytest.mark.parametrize("utc_at, waits", [(datetime(2026, 7, 9, 19, 0), True), (datetime(2026, 7, 9, 19, 30), False)])
+def test_the_boundary_counts_real_hours_in_summer_time(far, monkeypatch, utc_at, waits):
+    """Lisbon is UTC+1 in July: a class at 20:00 wall clock starts at 19:00 UTC, so exactly 24 real hours before
+    is 19:00 UTC the day before and 19:30 UTC is 23.5 hours before (a wall-clock subtraction would read 24.5)."""
+    from padel_app.tests.helpers import pin_clock
+
+    start = datetime(2026, 7, 10, 20, 0)
+    pin_clock(monkeypatch, utc_at - timedelta(hours=1))
+    store, session, (regular, *_), _ = far(start, reminder=2)
+    _no(session, regular, utc_at - timedelta(hours=1))
+
+    answer = _yes(session, regular, utc_at)
+    assert answer.get("awaitingReminder", False) is waits
+    assert _unanswered(session, regular) if waits else _coming(session, regular)
 
 
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-92")
