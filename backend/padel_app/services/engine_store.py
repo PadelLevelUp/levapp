@@ -265,6 +265,60 @@ def _confirm_presence(presence, at: datetime) -> None:
     publish_presence_changed(presence.lesson_instance, presence.player_id)
 
 
+def _return_unanswered(presence) -> None:
+    """Engine-store rule 27: a return that waits for the reminder. The student holds the place but has not
+    answered: ``confirmed`` false, ``response`` ``none`` (their earlier No goes), no answer time; the coach's
+    list moves them to "Por responder" through one ``presence_changed`` after the commit."""
+    from padel_app.services.presence_events import publish_presence_changed
+
+    presence.confirmed = False
+    presence.response, presence.responded_at = "none", None
+    publish_presence_changed(presence.lesson_instance, presence.player_id)
+
+
+def return_confirms_at_once(session: str, player_id: int, inst, at: datetime) -> bool:
+    """Engine-store rule 27 (PAD-975; the owner, 17 Dec 2026: "if they click afinal vou within 24h they're
+    considered confirmed"): a return is the student's yes when the class starts in less than
+    ``RETURN_CONFIRMS_WITHIN`` (real hours), when the reminder has gone out, or when none will ever come."""
+    from padel_app.invitation_engine.constants import RETURN_CONFIRMS_WITHIN
+
+    start = inst.start_datetime
+    if start is None or wall_to_utc_naive(start) - at < RETURN_CONFIRMS_WITHIN:
+        return True
+    return _reminder_went_out(session, player_id, inst, at) or _never_asked(session, player_id, inst)
+
+
+def _reminder_went_out(session: str, player_id: int, inst, at: datetime) -> bool:
+    """Rule 27, decided by the orchestrator on 17 Dec 2026 under the owner's rule: the class's first
+    attendance-request instant is at or before ``at`` (whether or not this student was asked: a return after
+    it would wait for the next slot, or for none), or this student was already sent one for the occurrence
+    (the coach's ask), voided rounds included."""
+    from padel_app.invitation_engine.timeline import fire_at
+    from padel_app.models import ReminderAttempt
+
+    first = fire_at(inst.start_datetime, settings_for(session).attendance_request)
+    if first is not None and first <= at:
+        return True
+    return ReminderAttempt.query.filter(
+        ReminderAttempt.lesson_instance_id == inst.id, ReminderAttempt.player_id == player_id,
+        ReminderAttempt.sent_at.isnot(None)).first() is not None
+
+
+def _never_asked(session: str, player_id: int, inst) -> bool:
+    """Rule 27, decided by the orchestrator on 17 Dec 2026 under the owner's rule: no attendance request will
+    reach the student for the occurrence, so there is nothing to wait for. The coach's request timing is
+    ``none``, the session does not ask (rule 18: the coach's automatic notifications or the class's own off),
+    or the student blocks all notifications (engine-timeline rule 2)."""
+    from padel_app.models.players import Player
+
+    if settings_for(session).attendance_request.type == "none":
+        return True
+    if not TableStore._asks_now(TableStore().coach_of(session), inst):
+        return True
+    player = db.session.get(Player, player_id)
+    return bool(getattr(getattr(player, "user", None), "notif_block_all", False))
+
+
 def _written_as_coming(presence) -> bool:
     return bool(presence.confirmed) and presence.response == "confirmed"
 
@@ -1344,12 +1398,16 @@ class TableStore:
 
                 publish_presence_changed(inst, int(e.student))
             if e.how in RETURNS:
-                # Rules 14, 15 ("Afinal vou", attendance.confirm rules 28-29): the return is the student's yes,
-                # as the old path's _retake_spot wrote it; the coach's "Não vai" mark and the block-decline
-                # reason go with the absence. The coach's notice is this row's, sent by dispatch (rule 16).
+                # Rules 14, 15 ("Afinal vou", attendance.confirm rules 28-29): the coach's "Não vai" mark and the
+                # block-decline reason go with the absence. The coach's notice is this row's, sent by dispatch
+                # (rule 16). Rule 27 (PAD-975): the return is the student's yes only when it confirms at once;
+                # otherwise they are back unanswered and the attendance request asks them.
                 presence.validated = False
                 presence.decline_source = None
-                _confirm_presence(presence, e.at)
+                if return_confirms_at_once(e.session, int(e.student), inst, e.at):
+                    _confirm_presence(presence, e.at)
+                else:
+                    _return_unanswered(presence)
         elif isinstance(e, fx.SideAssigned):
             presence = self._presence(e)
             before = SIDE_FROM_APP.get(presence.assigned_side)
