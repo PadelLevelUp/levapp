@@ -55,6 +55,7 @@ def far(app, monkeypatch):
         sent.clear()
         return store, session, pids, sent
 
+    make.app = app
     yield make
     ctx.pop()
 
@@ -317,3 +318,101 @@ def test_the_waiting_return_gets_the_real_reminder_and_answers_it(far, monkeypat
     assert respond_to_reminder(int(session), "yes", user_id, now=slot + timedelta(minutes=3)) == {"action": "confirmed"}
     db.session.expire_all()
     assert _coming(session, regular)
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-93")
+def test_a_given_back_place_is_asked_by_the_real_run_and_its_yes_writes_coming(far, monkeypatch):
+    """The repair of the block marks rests on this: a place a deleted block gives back more than 24 hours ahead
+    waits unanswered, and the normal schedule later asks the student and their Yes writes "Vão". Through the real
+    routes (the block's save marks the class, rule 19; its delete gives the place back, rule 24), the real run
+    (``engine_runner.run_tick``) and the answer route."""
+    from flask_jwt_extended import create_access_token
+
+    from padel_app.models import Message, ReminderAttempt
+    from padel_app.models.players import Player
+    from padel_app.models.presences import DECLINE_SOURCE_AVAILABILITY_BLOCK
+    from padel_app.services.engine_runner import run_tick
+    from padel_app.services.notification_service import respond_to_reminder, student_may_confirm
+    from padel_app.tests.helpers import pin_clock
+
+    start = NOW + timedelta(days=3)
+    store, session, (regular, *_), _ = far(start)
+    user_id = db.session.get(Player, int(regular)).user_id
+    client = far.app.test_client()
+    auth = {"Authorization": f"Bearer {create_access_token(identity=str(user_id))}"}
+
+    day = start.date().isoformat()
+    saved = client.post("/api/app/availability_blockers", headers=auth,
+                        json={"title": "Fora", "date": day, "startTime": "08:00", "endTime": "23:00", "isRecurring": False})
+    assert saved.status_code == 201, saved.get_data(as_text=True)
+    db.session.expire_all()
+    p = _presence(session, regular)
+    assert p.attendance_state == "not_coming" and p.decline_source == DECLINE_SOURCE_AVAILABILITY_BLOCK
+
+    pin_clock(monkeypatch, NOW + timedelta(minutes=5))
+    deleted = client.delete(f"/api/app/availability_blockers/{saved.get_json()['id']}", headers=auth, json={})
+    assert deleted.status_code == 204, deleted.get_data(as_text=True)
+    db.session.expire_all()
+    assert _unanswered(session, regular), "given back more than 24 hours ahead: waiting for the reminder"
+    assert _coach_notices(session) == [], "silent (rule 24)"
+
+    slot = start - timedelta(hours=24)
+    pin_clock(monkeypatch, slot - timedelta(minutes=1))
+    run_tick(slot - timedelta(minutes=1))
+    pin_clock(monkeypatch, slot + timedelta(minutes=1))
+    run_tick(slot + timedelta(minutes=1))
+    db.session.expire_all()
+    assert ReminderAttempt.query.filter(ReminderAttempt.lesson_instance_id == int(session),
+                                        ReminderAttempt.player_id == int(regular),
+                                        ReminderAttempt.sent_at.isnot(None)).count() == 1
+    reminders = [m for m in Message.query.filter_by(message_type="notification_reminder").all()
+                 if (m.msg_metadata or {}).get("lessonInstanceId") == int(session)
+                 and any(cp.user_id == user_id for cp in m.conversation.participants)]
+    assert len(reminders) == 1, "the normal schedule sent them the attendance request"
+    assert student_may_confirm(_presence(session, regular), _instance(session), None,
+                               now=slot + timedelta(minutes=2)) is True
+
+    pin_clock(monkeypatch, slot + timedelta(minutes=3))
+    assert respond_to_reminder(int(session), "yes", user_id, now=slot + timedelta(minutes=3)) == {"action": "confirmed"}
+    db.session.expire_all()
+    assert _coming(session, regular)
+
+
+def test_a_return_the_students_own_block_still_covers(far, monkeypatch):
+    """The lead's check (M-20296): "Afinal vou" on a class the student's own availability block still covers,
+    more than 24 hours ahead and before the reminder. The engine's attendance request at the slot is recorded
+    (a sent attempt), but the delivery backstop for a covered class drops its message, so no reminder reaches
+    the student; "Vou" opens only on the class itself. Pinned as the branch behaves; the case is the lead's
+    question (M-20297)."""
+    from padel_app.models import CalendarBlock, Message, ReminderAttempt
+    from padel_app.models.players import Player
+    from padel_app.services.engine_runner import run_tick
+    from padel_app.services.notification_service import respond_to_reminder, student_may_confirm
+    from padel_app.tests.helpers import pin_clock
+
+    start = NOW + timedelta(days=3)
+    store, session, (regular, *_), _ = far(start)
+    user_id = db.session.get(Player, int(regular)).user_id
+    _no(session, regular, NOW)
+    db.session.add(CalendarBlock(user_id=user_id, type="unavailable", start_datetime=start - timedelta(hours=1),
+                                 end_datetime=start + timedelta(hours=2), blocks_auto_invitations=True, title="Fora"))
+    db.session.commit()
+
+    assert respond_to_reminder(int(session), "yes", user_id, now=NOW + timedelta(minutes=5)) == {
+        "action": "confirmed", "awaitingReminder": True}
+    db.session.expire_all()
+    assert _unanswered(session, regular)
+
+    slot = start - timedelta(hours=24)
+    for t in (slot - timedelta(minutes=1), slot + timedelta(minutes=1)):
+        pin_clock(monkeypatch, t)
+        run_tick(t)
+    db.session.expire_all()
+    assert ReminderAttempt.query.filter(ReminderAttempt.lesson_instance_id == int(session),
+                                        ReminderAttempt.player_id == int(regular),
+                                        ReminderAttempt.sent_at.isnot(None)).count() == 1
+    assert [m for m in Message.query.filter_by(message_type="notification_reminder").all()
+            if (m.msg_metadata or {}).get("lessonInstanceId") == int(session)] == [], "the backstop drops it"
+    assert _unanswered(session, regular)
+    assert student_may_confirm(_presence(session, regular), _instance(session), None,
+                               now=slot + timedelta(minutes=2)) is True
