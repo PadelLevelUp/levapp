@@ -1324,7 +1324,11 @@ test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `te
   `flask blockers repair-marks --apply`) gives back a mark with no covering block
 - **Then** the class three days away reads `planned` (unanswered), the one 12 hours away `coming`, and the
   repaired class three days away `planned`; no message reaches the coach or the student
-test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_a_blocks_give_back_follows_the_same_rule`
+- **And** through the real routes and run: a block saved over a class three days away marks it, its delete gives
+  the place back `planned`, the run (`engine_runner.run_tick`) at the first slot sends the student the attendance
+  request (a `notification_reminder` in their conversation), and their Yes through `respond_reminder` writes them
+  `coming` (the repair of orphaned marks rests on this)
+test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_a_blocks_give_back_follows_the_same_rule` (+1 more)
 
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,
