@@ -57,6 +57,7 @@ import {
 } from "@/features/calendar/unavailable-student-dialog";
 import { useCoachPlayers } from "@/features/players/hooks";
 import { keyboardAvoidingBehavior } from "@/lib/keyboard-avoiding";
+import { useFormContentBottomPadding } from "@/lib/bottom-inset";
 
 // PAD-246: one shared palette for every picker — calendar.mobile-views rule 6.
 const COLORS: readonly string[] = CLASS_COLOR_SWATCHES;
@@ -93,6 +94,8 @@ function addMinutesClamped(start: string, minutes: number): string {
 
 export default function NewClassScreen() {
   const { t } = useTranslation();
+  // mobile.android-runtime rule 12 (PAD-730): the save button ends clear of Android's navigation bar.
+  const formBottom = useFormContentBottomPadding();
   const params = useLocalSearchParams<{ date?: string; cloneModel?: string; cloneId?: string; cloneDate?: string }>();
   const { user } = useAuth();
   const { data: levels } = useCoachLevels();
@@ -417,6 +420,7 @@ export default function NewClassScreen() {
         <ScrollView
           className="flex-1"
           contentContainerClassName="gap-4 p-4 pb-12"
+          contentContainerStyle={{ paddingBottom: formBottom }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >

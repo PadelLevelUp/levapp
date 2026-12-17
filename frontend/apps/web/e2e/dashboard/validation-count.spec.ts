@@ -10,6 +10,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { loginAsCoach } from "../helpers/auth";
+import { ui } from "../helpers/i18n";
 import { openDashboard } from "../helpers/navigation";
 
 function firstNumber(text: string | null): number {
@@ -38,7 +39,10 @@ test("US-201: the validation card and the Presences trigger agree, and the card 
   await card.getByRole("button", { name: /review|rever/i }).click();
   await page.waitForURL(/\/presences/);
   await listLoaded;
-  await expect(page.getByText(/page not found|página não encontrada|404/i)).toHaveCount(0);
+  // Not the not-found page (App.tsx `path="*"`): its heading by its locale key, an exact name, so a "404"
+  // inside other text (a seeded username's random suffix, 10 Dec 2026) is not it.
+  await expect(page.getByRole("heading", { name: ui("misc.notFound.heading") })).toHaveCount(0);
+  await expect(page.getByText(ui("misc.notFound.message"))).toHaveCount(0);
 
   const trigger = page.getByTestId("presences-validate-trigger");
   await expect(trigger).toBeVisible();

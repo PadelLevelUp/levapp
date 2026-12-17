@@ -31,6 +31,11 @@ Stated as the engine's observable inputs; storage is the engine package's (PAD-9
    the same way and have no quota yet.
 4. **Side's quota is const:SIDE_QUOTA per side (D19).** Not a setting. Capacities are even (Q5,
    closed by the ruling).
+   **Amended (the owner, 10 Dec 2026): "Support odd capacities: the odd place counts for either side".** A
+   class's capacity may be odd. const:SIDE_QUOTA is the half rounded up, so the counts of rule 6 make the odd
+   place an `either` spot: 5 places are 2 left, 2 right and 1 either; 1 place is 1 either; 13 places are 6, 6 and
+   1. Even capacities are unchanged. No place is "the" odd one: once one side holds the rounded-up half, the
+   class's total caps the other side at the rounded-down half (the lead's readings below, Decided).
 5. **A going student counts under a value only once placed on it (§4).** A {left, right} regular the
    coach has not placed counts under neither side until `last_invite_at`
    (`notifications.engine-timeline` rule 6). A student placed by a Yes counts under the side they were
@@ -132,12 +137,51 @@ same-side group and an other-side group, when candidates are computed, then left
 right-siders are both same-side candidates and the other-side group has none.
 test: `backend/padel_app/tests/test_invitation_engine_spots.py` › `test_either_spot_side_rules`
 
+#### NOTIFICATIONS-ENGINE-SPOTS-9: An odd capacity's extra place is an either spot (rules 4, 6)
+Given an empty class of capacity 1, 5 and 13 in turn, when the counts are computed, then `must(L)`, `must(R)` and
+`either` are 0, 0, 1; 2, 2, 1; and 6, 6, 1; with capacity 5 and 2 left and 2 right going, `either` is 1 and both
+sides are open; with 3 left and 2 right going, `class_empty` is 0 and no spot type is left.
+test: `backend/padel_app/tests/test_invitation_engine_spots.py` › `test_an_odd_capacity_makes_its_extra_place_an_either_spot`
+
+#### NOTIFICATIONS-ENGINE-SPOTS-10: The odd place is invited and placed for either side (rules 4, 7)
+Given a 1-place class whose one-sided regular says No, and a 5-place and a 13-place class each with one place
+left and both sides at the rounded-down half, when the engine plans and a student answers Yes, then the place is
+offered to students of either side (side named: none), and the first Yes is placed on the student's side; on the
+5- and 13-place classes the other side is then full.
+test: `backend/padel_app/tests/invitation_scenarios/test_scenarios.py` › `test_scenario[P48-one-place-class-invites-either-side]`
+test: `backend/padel_app/tests/invitation_scenarios/test_scenarios.py` › `test_scenario[P49-five-places-the-odd-place-goes-to-either-side]`
+test: `backend/padel_app/tests/invitation_scenarios/test_scenarios.py` › `test_scenario[P50-thirteen-places-the-odd-place-goes-to-either-side]`
+
+#### NOTIFICATIONS-ENGINE-SPOTS-11: "Afinal vou" takes the odd place on a 1-place class (rule 4)
+Given a 1-place class whose one-sided regular said No and whose place nobody took, when the regular answers "Afinal
+vou", then they are placed again (before, side quota 0 left them nowhere to go).
+test: `backend/padel_app/tests/invitation_scenarios/test_scenarios.py` › `test_scenario[P51-one-place-class-afinal-vou]`
+
 ### Waves
 Cross-spec order: `notifications/_overview.md`, "Engine waves".
 1. (W1) SPOTS-1, SPOTS-2, SPOTS-3, SPOTS-4, SPOTS-8 — `invitation_engine/planner.py` (a pure count
    function over `SessionSnapshot`), `const:SIDE_QUOTA`.
 2. (W7) SPOTS-5, SPOTS-6, SPOTS-7 — scenario pins; they pass once planning W5 and answers W3 land.
 3. (Owner decisions, PAD-915) SPOTS-4 again — `invitation_engine/spots.py` (a one-sided regular above quota keeps their side).
+
+4. (Odd capacities, the owner 10 Dec 2026) SPOTS-9, -10, -11: `const:SIDE_QUOTA` (`invitation_engine/constants.py`
+   `side_quota`); no other code (planner counts, answers' open sides and the timeline read it). Scenario files
+   P48-P51. Clients unchanged: an either spot is already drawn as "Qualquer lado" (web and iOS tutorial results and
+   the class's approval card, `engineSideKey`).
+
+### Decided
+- **Odd capacities (the owner, 10 Dec 2026, 18:27-18:40 UTC): "Support odd capacities: the odd place counts for
+  either side".** It amends ruling Q5 ("capacities are even"). Prod fact given with the ask (not read by this
+  spec's author): a private class on 27 Nov 2026 sent 21 invitations, none placeable. The lead's readings of the
+  sentence (10 Dec 2026; the owner can reverse each):
+  1. No place is "the odd one": it is an either-side place, taken by the first student of either side who is
+     placed; once a side holds the rounded-up half, the class's total caps the other at the rounded-down half.
+  2. The coach's view shows it as the existing either-side spot ("Qualquer lado"); no new UI.
+  3. The "Ninguém para convidar" alert counts it as one either-side spot type, as today (engine-planning rule 11
+     unchanged).
+  4. Its invitation names no side; a Yes places the student on their side, a {L, R} student by the existing rules.
+  5. It applies at the next plan of every existing session; no migration.
+  6. Who is asked on a private (1-place) class does not change; this only makes the place placeable.
 
 ### Open questions
 - A class with no level: no level rule (D3, "to revisit later") or today's fail-closed (rule 4d)? —

@@ -20,8 +20,9 @@ ALERT_NO_CANDIDATE = "no_candidate"           # CoachAlert.reason: no tier can t
 
 
 def side_quota(capacity: int) -> int:
-    """SIDE_QUOTA: side's quota per value, capacity / 2 (D19; capacities are even, Q5)."""
-    return capacity // 2
+    """SIDE_QUOTA: side's quota per value, the half rounded up (D19; odd capacities, the owner 10 Dec 2026: "the
+    odd place counts for either side", so the counts make it an either spot; even capacities are unchanged)."""
+    return (capacity + 1) // 2
 
 
 def method_b_parts(n: int) -> tuple[int, ...]:

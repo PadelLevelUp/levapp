@@ -33,6 +33,9 @@ appId: com.padellevelup.app
       id: "settings-evaluations-title"
     direction: DOWN
     timeout: 30000
+    # iOS (PAD-512 suite, 10 Dec): the scroll stopped with the title on the bottom edge
+    # ([14,834][388,858] of 874), and the group below it was off screen, so not listed. Centre it.
+    centerElement: true
 - assertVisible:
     id: "settings-evaluations"
 - scrollUntilVisible:

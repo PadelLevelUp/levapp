@@ -25,9 +25,15 @@ Object.defineProperty(window, "matchMedia", {
  */
 const TOP_LAYER_PSEUDO_CLASSES = new Set([":modal", ":popover-open"]);
 const jsdomMatches = Element.prototype.matches;
-Element.prototype.matches = function matches(this: Element, selector: string): boolean {
-  return TOP_LAYER_PSEUDO_CLASSES.has(selector) ? false : jsdomMatches.call(this, selector);
-};
+// defineProperty, not assignment: since TypeScript 6 the DOM lib types `matches` as type-predicate
+// overloads, which a plain function cannot be assigned to without a cast.
+Object.defineProperty(Element.prototype, "matches", {
+  configurable: true,
+  writable: true,
+  value: function matches(this: Element, selector: string): boolean {
+    return TOP_LAYER_PSEUDO_CLASSES.has(selector) ? false : jsdomMatches.call(this, selector);
+  },
+});
 
 /**
  * PAD-637: Radix's checkbox measures itself, and jsdom has no ResizeObserver. Sign-up's test stubbed it

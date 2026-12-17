@@ -65,3 +65,14 @@ def test_either_spot_side_rules():
     # A must(R) spot, for contrast: "other" admits exactly the subset that lacks R.
     must_r = SpotType("R", 3)
     assert [side_admits("other", must_r, s.sides, c) for s in (left, right, flexible)] == [True, False, False]
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-SPOTS-9")
+@pytest.mark.parametrize("capacity,want", [(1, (0, 0, 1)), (5, (2, 2, 1)), (13, (6, 6, 1)), (8, (4, 4, 0))])
+def test_an_odd_capacity_makes_its_extra_place_an_either_spot(capacity, want):
+    """The owner, 10 Dec 2026: "the odd place counts for either side" (rule 4 amended; even capacities unchanged)."""
+    c, numbers = _counts(capacity=capacity)
+    assert (numbers[3], numbers[4], numbers[5]) == want
+    c, numbers = _counts(capacity=5, left=2, right=2)
+    assert numbers[5] == 1 and c.open["L"] > 0 and c.open["R"] > 0          # either side may take the free place
+    assert spot_types(_snapshot(capacity=5, left=3, right=2)) == ()          # full: no spot type is left

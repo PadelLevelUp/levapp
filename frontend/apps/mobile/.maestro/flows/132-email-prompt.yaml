@@ -44,6 +44,9 @@ onFlowComplete:
       id: "settings-profile-save"
     direction: DOWN
     timeout: 15000
+    # iOS, RN 0.88 (PAD-512, 10 Dec): the scroll stopped with Save clipped by the viewport's bottom inset
+    # (its centre hidden), and the tap at the centre hit nothing; SDK 54 passed. Centre it.
+    centerElement: true
 - tapOn:
     id: "settings-profile-save"
 # The code screen (as flow 44 drives it: the real input is an invisible overlay, rule 8b).

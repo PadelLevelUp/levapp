@@ -62,6 +62,38 @@ describe("step 3, unavailability (iOS)", () => {
     expect(nav.replace).toHaveBeenLastCalledWith("/setup-guide?step=coach_link");
   });
 
+  // Rule 8 (the owner, 10 Dec 2026: "'sempre disponível' removes a block saved just before").
+  it("[DASHBOARD-STUDENT-SETUP-GUIDE-33] always available deletes the schedule this guide saved, and only that one", async () => {
+    // The list answers with whatever schedule was saved, as the server would.
+    api.listBlockers.mockImplementation(async () => {
+      const call = api.putSchedule.mock.calls.at(-1) as unknown as [string] | undefined;
+      return call ? [blockerRow({ id: 30, scheduleId: call[0], recurrenceEnd: "2099-01-01" })] : [];
+    });
+    const order: string[] = [];
+    api.deleteSchedule.mockImplementation(async (...args: unknown[]) => { order.push(`delete:${String(args[0])}`); return undefined; });
+    api.updateMe.mockImplementation(async () => { order.push("alwaysAvailable"); return makeMe({ coaches: [] }); });
+
+    const n = await openStep3();
+    await n.press("setup-preset-work_weekdays");
+    await n.press("setup-unavailability-save");
+    await settle(n);
+    const [id] = api.putSchedule.mock.calls[0] as unknown as [string];
+    await settle(n);
+    expect(n.queryByTestId("setup-saved-schedule")).not.toBeNull();
+    await n.press("setup-always-available");
+    await settle(n);
+    expect(order).toEqual([`delete:${id}`, "alwaysAvailable"]);
+  });
+
+  it("[DASHBOARD-STUDENT-SETUP-GUIDE-33] a schedule saved before the guide opened is not deleted", async () => {
+    api.listBlockers.mockResolvedValue([blockerRow({ id: 31, scheduleId: "older", recurrenceEnd: "2099-01-01" })]);
+    const n = await openStep3();
+    await n.press("setup-always-available");
+    await settle(n);
+    expect(api.deleteSchedule).not.toHaveBeenCalled();
+    expect(api.updateMe).toHaveBeenCalledWith({ alwaysAvailable: true });
+  });
+
   it("[DASHBOARD-STUDENT-SETUP-GUIDE-16] a preset saves one schedule and moves on", async () => {
     const n = await openStep3();
     expect(n.byTestId("setup-unavailability-save").props.disabled).toBe(true);

@@ -17,6 +17,9 @@ aliases:
 > **Superseded in part by [2026-10-21 GKE readiness](2026-10-21-gke-readiness.md)** (PAD-694): the
 > host was resized e2-micro → e2-small on 2026-10-19, and the platform target is GKE Autopilot
 > (not Cloud Run). Owner decisions 2 and 3 below stand; decision 1 stands while on the VM.
+>
+> **Owner decision 1 below was reversed on 2026-12-09** (PAD-974): see
+> [staging on its own VM](staging-on-its-own-vm.md). The analysis of option A1 below is what was taken.
 
 Status: DECIDED 2026-10-10 (see Owner decision) · drafted 2026-10-10 · Session E (wave 14) for the owner. Decision document only: nothing
 was changed on any server. Production facts are the read-only measurements of 2026-10-09

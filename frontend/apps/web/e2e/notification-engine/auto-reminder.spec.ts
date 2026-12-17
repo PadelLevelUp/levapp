@@ -31,6 +31,7 @@
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { API_APP, API_AUTH } from "../helpers/api";
 import { cleanupReminderTestClasses } from "../helpers/reminder-test-class";
+import { engineTick } from "../helpers/engine";
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -257,6 +258,9 @@ test.describe("Automatic Scheduler Reminders — full pipeline", () => {
       // ── Step 3: Wait for the reminder job to fire ─────────────────────────
       console.log("\n── Step 3: Waiting for APScheduler job to fire ──");
       await new Promise((r) => setTimeout(r, msToWait));
+      // PAD-944: the debug class is the new engine's from creation; its run sends the reminder once the
+      // instant has passed, so drive one run here rather than wait for the minute run.
+      engineTick();
       console.log("  ✓ Wait complete — polling for messages");
 
       // ── Step 4: Both students received a reminder message ─────────────────

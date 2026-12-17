@@ -71,7 +71,7 @@
       "recursUntilSeasonEndHint": "Ends at your season's end date.",
       "noSeasonCoversDate": "Your season does not cover this date. Define your season in Settings → Calendar, or choose another way to end the series (a date or a number of classes).",
       "autoNotifications": "Auto notifications",
-      "autoNotificationsDescription": "Automatic reminders and invitations for this class",
+      "autoNotificationsDescription": "\"Are you coming?\" reminders for this class. Off, the class gets no automatic invitations either.",
       "color": "Color",
       "participants": "Participants",
       "creating": "Creating…",
@@ -148,6 +148,7 @@
       "markUnjustified": "Mark {{name}}'s absence unjustified"
     },
     "detail": {
+      "loadFailed": "Could not load this class.",
       "typePrivate": "Private",
       "typeAcademy": "Academy",
       "date": "Date",
@@ -160,7 +161,7 @@
       "level": "Level",
       "selectPlaceholder": "Select",
       "autoNotifications": "Auto notifications",
-      "autoNotificationsDescription": "Automatic reminders and invitations for this class",
+      "autoNotificationsDescription": "\"Are you coming?\" reminders for this class. Off, the class gets no automatic invitations either. To stop only the invitations, use \"Automatic invitations\" below.",
       "color": "Color",
       "recurring": "Recurring",
       "recurringClass": "Recurring class",
@@ -238,7 +239,6 @@
       "cancel": "Cancel",
       "save": "Save",
       "attendanceSavedTitle": "Attendance saved",
-      "approvalNeededDescription": "Approval needed to invite replacements",
       "invitesQueuedDescription": "Invitations to replace them are being sent",
       "invitesSentDescription_one": "Sent an invite to {{count}} player",
       "invitesSentDescription_other": "Sent an invite to {{count}} players",
@@ -416,6 +416,15 @@
       "classStarted": "This class has already started; invitations are closed.",
       "noOpenSpot": "This class has no open spots.",
       "alreadyInvited": "Already holding an open invitation for this class: {{names}}",
+      "acrossSides": {
+        "title": "Invite for the other side?",
+        "body": "These students do not play on the side of the open place. If they say yes, they take that side for this class only.",
+        "line": "{{name}} plays {{side}}; the open place is on the {{open}}.",
+        "left": "left",
+        "right": "right",
+        "confirm": "Invite anyway",
+        "cancel": "Cancel"
+      },
       "refusedNoOpenSpot": "No open place on a side they play: {{names}}",
       "refusedAlreadyInClass": "Already in the class: {{names}}",
       "refusedSameHour": "Already in another class at that time: {{names}}",
@@ -509,7 +518,14 @@
       "sideTitle": "Accept into a spot on the other side?",
       "sideGoneLeft": "There is no spot on the left any more in this class. If you accept, {{name}} takes a right spot and plays left. Confirm?",
       "sideGoneRight": "There is no spot on the right any more in this class. If you accept, {{name}} takes a left spot and plays right. Confirm?",
-      "sideConfirm": "Accept anyway"
+      "sideConfirm": "Accept anyway",
+      "sideAskTitle": "Choose the side",
+      "sideAskBody": "No open place on this student's side. Which side do you add them on?",
+      "sideAskOver": "No open place on the {{side}}: adding them there puts the class over on that side.",
+      "sideAskLeft": "Left",
+      "sideAskRight": "Right",
+      "sideAskSideLeft": "left",
+      "sideAskSideRight": "right"
     },
     "eligibility": {
       "title": "Eligibility",
@@ -546,7 +562,7 @@
     },
     "autoInvites": {
       "title": "Automatic invitations",
-      "hint": "Whether the engine invites students to fill this class's open spots on its own. Reminders are always sent.",
+      "hint": "Whether the app invites students to this class's open spots on its own. It does not change the reminders.",
       "source": {
         "type": "Default for this class type",
         "lesson": "Set for this series",
@@ -578,6 +594,7 @@
         "not_visible": "This class is not open to requests",
         "spot_filled": "This class is already full",
         "ineligible": "You do not meet this class's eligibility bar",
+        "same_day_class": "You already have a class with this coach that day. Talk to your coach.",
         "not_pending": "This request was already decided",
         "busy_same_hour": "You're already in another class at the same time",
         "side_full": "There's no spot left on your side. You can join the waiting list.",

@@ -58,6 +58,9 @@ appId: com.padellevelup.app
 # ── Request again → pending screen ──
 - tapOn:
     id: "login-reapply"
+# iOS offers "Save Password?" once the login form leaves the screen (B-728); it covers the
+# pending screen (PAD-512 suite, 10 Dec, red alone after a DB reset).
+- runFlow: ../subflows/dismiss-save-password.yaml
 - extendedWaitUntil:
     visible:
       id: "coach-pending"

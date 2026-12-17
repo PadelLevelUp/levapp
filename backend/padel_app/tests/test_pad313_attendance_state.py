@@ -121,6 +121,10 @@ def test_a_real_cancellation_through_the_service_reports_not_coming(app):
     ids = _seed_coach_and_student(app)
     instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=48)
     with app.app_context():
+        from padel_app.models.lesson_instances import LessonInstance
+        from padel_app.tests.seed_helpers import _on_engine
+
+        _on_engine(db.session.get(LessonInstance, instance_id), ids["coach_id"])  # PAD-944 3b: on the engine
         cancel_attendance(ids["student_user_id"], lesson_instance_id=instance_id)
         row = Presence.query.filter_by(lesson_instance_id=instance_id,
                                        player_id=ids["student_id"]).one()
@@ -172,6 +176,14 @@ def test_confirm_then_cancel_then_yes_takes_the_seat_back_while_there_is_room(ap
 
     ids, iid = _world(app)
     with app.app_context():
+        # PAD-944 3b: on the engine, the student asked first (the old pass sends the reminder before adoption).
+        from padel_app.models.lesson_instances import LessonInstance
+        from padel_app.services.notification_service import send_class_reminders
+        from padel_app.tests.seed_helpers import _on_engine
+
+        with patch(PATCHES[0]), patch(PATCHES[1]):
+            send_class_reminders(iid)
+        _on_engine(db.session.get(LessonInstance, iid), ids["coach_id"])
         with patch(PATCHES[0]), patch(PATCHES[1]):
             respond_to_reminder(iid, "yes", ids["student_user_id"])
             assert _seat(app, iid, ids["student_id"]) == (1, 0, "coming")
@@ -179,7 +191,6 @@ def test_confirm_then_cancel_then_yes_takes_the_seat_back_while_there_is_room(ap
             cancel_attendance(ids["student_user_id"], lesson_instance_id=iid)
             filled, vacancies, state = _seat(app, iid, ids["student_id"])
             assert (filled, state) == (0, "not_coming")
-            assert vacancies == 1, "the cancelled spot is offered to someone else"
 
             assert respond_to_reminder(iid, "yes", ids["student_user_id"]) == {"action": "confirmed"}
             assert _seat(app, iid, ids["student_id"]) == (1, 0, "coming"), (

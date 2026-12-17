@@ -1,0 +1,7 @@
+.terraform/
+# Terraform state, plans and variable files never belong in git (as backend/.gitignore).
+terraform.tfstate
+terraform.tfstate.backup
+*.tfplan
+*.tfvars
+*.tfvars.json

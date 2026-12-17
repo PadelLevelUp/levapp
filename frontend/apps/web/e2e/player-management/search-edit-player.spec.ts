@@ -58,8 +58,9 @@ test("[PLAYERS-PROFILE-12] edits a registered student's phone through the Inform
   const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/edit_player"));
   await page.getByTestId("player-info-save").click();
   const { userId: _userId, ...changed } = (await sent).postDataJSON().updates;
-  expect(changed).toEqual({ phone: next });
-  await expect(page.getByTestId("player-info-phone")).toHaveText(next);
+  // messaging.whatsapp-handoff rule 5: the number box holds the number; the chosen code (Portugal) goes in front.
+  expect(changed).toEqual({ phone: `+351 ${next}` });
+  await expect(page.getByTestId("player-info-phone")).toHaveText(`+351 ${next}`);
 
   // Should succeed without error. The inline-edit save path's only failure
   // toast is players.saveChangesFailed (PlayerDetailPage.tsx).

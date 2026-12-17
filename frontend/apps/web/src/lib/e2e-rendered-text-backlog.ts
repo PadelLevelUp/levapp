@@ -47,7 +47,6 @@ export const BACKLOG: readonly BacklogEntry[] = [
   { file: "pw:messaging/conversation-day-label.spec.ts", max: 1, reason: "1 en UI string, e.g. '^Yesterday$'" },
   { file: "pw:player-management/add-player.spec.ts", max: 1, reason: "1 en UI string, e.g. 'strengths.*weaknesses'" },
   { file: "pw:player-management/create-player-level-dropdown.spec.ts", max: 1, reason: "1 en UI string, e.g. 'no levels defined yet'" },
-  { file: "pw:player-management/delete-player.spec.ts", max: 1, reason: "1 en UI string, e.g. 'are you sure'" },
   { file: "pw:player-management/ticket-pad-105-coach-no-username.spec.ts", max: 1, reason: "1 both UI string, e.g. '^username$'" },
   { file: "pw:players/add-to-classes.spec.ts", max: 1, reason: "1 en UI string, e.g. 'no classes this week'" },
   { file: "pw:schedule-calendar/class-delete-confirm.spec.ts", max: 1, reason: "1 en UI string, e.g. 'delete this class\\?'" },

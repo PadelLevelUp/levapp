@@ -488,6 +488,8 @@ export function usePrivateSend(draft: PrivateRequestDraft, coachId: string, onDo
         description: refusal ? t(`classRequestWizard.refusal.${refusal.code}`, { defaultValue: t(`classRequests.refusal.${refusal.code}`, { defaultValue: "" }) }) || undefined : undefined,
       });
       draft.setSlot(null);
+      // Rule 8 (criterion 70): a started time was offered; read the free times again so it goes.
+      if (refusal?.code === "in_the_past") draft.reread();
     } finally {
       draft.setSending(false);
     }

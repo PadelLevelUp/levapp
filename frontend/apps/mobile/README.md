@@ -2,7 +2,7 @@
 
 Native iOS/Android client for the LevelUp padel coaching platform, talking to the same Flask backend as the web app. Part of the one-core-two-shells monorepo: all platform-agnostic logic lives in `packages/*` (`@levelup/types`, `@levelup/api`, `@levelup/hooks`, `@levelup/validation`, `@levelup/config`) and is shared with `apps/web`; this app is the native shell.
 
-**Stack:** Expo (SDK 54) + Expo Router (file-based routing in `app/`), NativeWind (Tailwind for RN), react-native-reusables/@rn-primitives UI, TanStack Query, Zod. E2E tested with Maestro on the iOS Simulator.
+**Stack:** Expo (SDK 58, React Native 0.88) + Expo Router (file-based routing in `app/`), NativeWind (Tailwind for RN), react-native-reusables/@rn-primitives UI, TanStack Query, Zod. E2E tested with Maestro on the iOS Simulator.
 
 ## Structure
 

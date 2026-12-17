@@ -132,7 +132,7 @@ describe("edit: the save decision (classes.edit rule 9)", () => {
     const h = editHarness({ ...base, participants: [{ id: "1" }, { id: "2" }] }, [{ playerId: "2" }]);
     await h.run();
     expect(h.eligibility).toHaveBeenCalledWith(["2"]);
-    expect(h.ui.askEligibility).toHaveBeenCalledWith([{ playerId: "2" }], { addPlayers: ["2"] });
+    expect(h.ui.askEligibility).toHaveBeenCalledWith([{ playerId: "2" }], { addPlayers: ["2"] }, []);
     expect(h.finalize).not.toHaveBeenCalled();
   });
 

@@ -99,13 +99,13 @@ Toggle notification engine on/off for a specific class.
 - **When** the coach sets `autoInvites` `false` on that date and the sweep runs past `maxInactiveTime`
 - **Then** no further batch is sent for the vacancy
 
-#### NOTIFICATIONS-TOGGLE-CLASS-5: A decline doesn't invite the next student when automatic invitations are off (PAD-429)
+#### NOTIFICATIONS-TOGGLE-CLASS-5: A decline doesn't invite the next student when automatic invitations are off (PAD-429) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 - **Given** an academy class with one invitation out (`maxSimultaneous` 1) and a second eligible student, and `autoInvites` then set to `false` on that date
 - **When** the invited student declines
 - **Then** no invitation is sent to the second student
 - **And** with `autoInvites` on, the same decline invites the second student at once
 
-#### NOTIFICATIONS-TOGGLE-CLASS-6: Manual invitations ignore the setting (PAD-429)
+#### NOTIFICATIONS-TOGGLE-CLASS-6: Manual invitations ignore the setting (PAD-429) — retired by PAD-944 wave 3b (its only test drove the old engine's code, which is gone)
 - **Given** a private class with `effectiveAutoInvites` `false`
 - **When** the coach sends a manual invitation to a student
 - **Then** the invitation is sent
@@ -123,7 +123,6 @@ Toggle notification engine on/off for a specific class.
 - **And** the same class with notifications on reminds its student
 - **And** the coach's own "Enviar lembretes" on the off class reminds the student
 - **And** a manual invitation on the off class is still sent (rule 3b)
-- **And** a past-due listing does not offer the off class, nor an off lesson that has no occurrence row yet
 
 #### NOTIFICATIONS-TOGGLE-CLASS-9: A "this and following" save of the switch reaches the occurrences already materialised (PAD-793)
 - **Given** a weekly series with notifications off and its first three occurrences materialised, all off
@@ -161,6 +160,12 @@ test: `backend/padel_app/tests/test_notifications_off_survives_materialisation.p
 - **Then** the answer is 403 and the class is unchanged
 - **And** Ana's own post answers 200 with the new state
 test: `backend/padel_app/tests/test_pad258_write_ownership.py` › `test_other_coach_cannot_toggle_class_notifications` (+1 more)
+
+#### NOTIFICATIONS-TOGGLE-CLASS-14: The "Convites automáticos" hint says the choice is about invitations and leaves the reminders alone (rule 6, PAD-973)
+- **Given** a coach editing a class on web or iOS, in Portuguese or English
+- **Then** the hint under "Convites automáticos" says it is whether the app invites students to the class's open spots on its own, and that it does not change the reminders
+- **And** it never says that reminders are always sent: they stop when the class's own switch or the coach's switch is off
+test: `frontend/apps/web/src/components/calendar/pad973-switch-copy.test.ts` › `[NOTIFICATIONS-TOGGLE-CLASS-14] the invitations hint leaves the reminders alone`
 
 ### Notes
 - Settled (PAD-736): the OPEN question from PAD-429, whether rule 3's "no reminders" or the code

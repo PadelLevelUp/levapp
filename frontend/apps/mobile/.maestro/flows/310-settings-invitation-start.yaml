@@ -23,18 +23,29 @@ onFlowComplete:
     timeout: 15000
 - tapOn:
     id: "settings-nav-notifications"
+# PAD-944: the seed's coach is on the new engine, whose controls (notifications.config rule 20,
+# CONFIG-72) sit above this section, so the header is below the fold: wait for the screen, then scroll.
 - extendedWaitUntil:
     visible:
-      id: "settings-reminders-header"
+      id: "settings-auto-invite"
     timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "settings-reminders-header"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - tapOn:
     id: "settings-reminders-header"
 
 # ── The saved state, as the server holds it ──
+# Centred: on the iPhone 17 Pro the stepper otherwise rests at the bottom edge (bounds [36,844][64,872] on an
+# 874-pt screen, 11 Dec 2026), below the panel's visible end, and the five presses land on nothing.
 - scrollUntilVisible:
     element:
       id: "reminder-start-invitations-days-dec"
     direction: DOWN
+    centerElement: true
 - assertVisible:
     id: "reminder-start-invitations-days-value"
     text: "7"
@@ -63,9 +74,13 @@ onFlowComplete:
       id: "past-due-dialog"
     timeout: 4000
     optional: true
-- tapOn:
-    id: "past-due-decline"
-    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "past-due-decline"
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "past-due-decline"
 
 # ── Leave Settings and come back ──
 - scrollUntilVisible:
@@ -80,10 +95,18 @@ onFlowComplete:
     timeout: 10000
 - tapOn:
     id: "settings-nav-notifications"
+# PAD-944: the seed's coach is on the new engine, whose controls (notifications.config rule 20,
+# CONFIG-72) sit above this section, so the header is below the fold: wait for the screen, then scroll.
 - extendedWaitUntil:
     visible:
-      id: "settings-reminders-header"
+      id: "settings-auto-invite"
     timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "settings-reminders-header"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - tapOn:
     id: "settings-reminders-header"
 - scrollUntilVisible:

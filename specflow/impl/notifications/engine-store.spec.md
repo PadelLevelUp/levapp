@@ -96,8 +96,13 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
    engine as `CoachSetsSide(student, side)` after that change's own commit, instead of the old engine's
    re-count. If that call fails, the change stands and the coach's request still succeeds (the failure
    is logged and the engine's part rolled back): at the start of each unit of a session, the store
-   writes a going presence's `side`, when it is `left` or `right` and differs from its `assigned_side`,
-   as its `assigned_side`, so the engine's next run counts the coach's side, firm. An engine placement
+   records a going presence's `side`, when it is `left` or `right` and differs from its `assigned_side`,
+   as the engine's firm `SideAssigned` effect (an `engine_effects` row; the presence's `assigned_side`, and
+   its `side_moved_at` when it held another side, as that effect writes them), so the engine's next run
+   counts the coach's side, firm. Every coach side change is therefore in the session's effect log, the
+   call's own unit included: that unit starts with this write, so the engine then sees the side already
+   held and adds no second effect (PAD-965: before, the start-of-unit write was silent and the change left
+   no effect and no `side_moved_at`). An engine placement
    (`Placed`) on a side other than the presence's set `side` clears that `side`: it was the coach's choice
    for an earlier stay (a cancelled one), not this placement, so neither the start-of-unit write nor
    firmness overrides the engine's own placement. Clearing the side
@@ -128,9 +133,10 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
     credits are used up (`credits_total` not NULL) the entry closes, and so do its other active class rows.
     A NULL limit never runs out and never closes. An effect applied again spends nothing (rule 1). The
     coach accepting a join request spends on its own path (`classes.join-requests` rule 8) and reaches the
-    engine as `CoachAdded`, which writes no `Placed`, so that credit is spent once. Waiting-list rule 15b
-    (the last credit withdraws the student's other open offers) is not done on the new engine; see Open
-    questions.
+    engine as `CoachAdded`, which writes no `Placed`, so that credit is spent once. When the credit spent
+    is the entry's last, the same unit closes the student's other open invitations the entry paid for
+    (waiting-list rule 15b on the new engine: `notifications.waiting-list-owner-rules` rule 2, the owner's
+    word of 10 Dec 2026), `closed_reason` `credits_spent`.
 12. **State stored before the class had its level keeps its meaning (engine effective level, 2026-11-25;
     lead's decision).** A session adopted while the store still handed the engine an inherited class as
     having no level (before rule 4's effective level) holds spot types stored with no level: its coach
@@ -582,20 +588,27 @@ the student cancels and the coach adds them again through the class edit, then t
 right, firm.
 test: `backend/padel_app/tests/test_pad808_coach_add_side.py` › `test_a_coachs_accept_or_add_reaches_the_engine_with_its_side`
 
-#### NOTIFICATIONS-ENGINE-STORE-12: The coach's per-session side and an old invitation's Yes reach the engine (rule 9)
+#### NOTIFICATIONS-ENGINE-STORE-12: The coach's per-session side and an old invitation's Yes reach the engine (rule 9) — retired by PAD-944 wave 4 (the old engine's answer and withdrawal paths are gone; `notifications.invitations` NB8)
 Given a new-engine session with a going student who plays both sides placed left, when the coach sets
 their side for the session to right (PAD-551), then their `assigned_side` is right, the placement is firm,
 the old engine's re-count does not run and no message is sent; and when a student who plays both sides
 says Yes to an old-engine invitation for a right vacancy of a session now on the new engine (NM3), then
 their `assigned_side` is right and the placement is not firm.
-test: `backend/padel_app/tests/test_pad808_coach_add_side.py` › `test_the_coachs_session_side_and_an_old_yes_reach_the_engine`
 
 #### NOTIFICATIONS-ENGINE-STORE-13: A failed engine call on the coach's per-session side heals on the next unit (rule 9)
 Given a new-engine session with a going student who plays both sides placed left, firm, when the coach sets
 their side for the session to right and the engine's call raises, then the request still returns the
 presence with `side` right, the engine's `assigned_side` is still left, and the session's next unit (a
-planning run) has `assigned_side` right and counts the student on the right, firm.
+planning run) has `assigned_side` right, counts the student on the right, firm, and logs one firm
+`SideAssigned` right for them.
 test: `backend/padel_app/tests/test_pad808_coach_add_side.py` › `test_a_failed_engine_call_on_the_coachs_side_heals_on_the_next_unit`
+
+#### NOTIFICATIONS-ENGINE-STORE-86: A coach's side change on a placed student is in the effect log (rule 9)
+Given a new-engine session with a going student who plays both sides, placed left by an accepted request,
+when the coach sets their side for the session to right (PAD-551), then the presence and the engine's
+placement read right, firm, the session's effect log gains exactly one `SideAssigned` for them, right and
+firm, and the presence's `side_moved_at` is set.
+test: `backend/padel_app/tests/test_pad965_coach_side_change_is_logged.py` › `test_a_coachs_side_change_on_a_placed_student_is_a_firm_side_assigned_effect`
 
 #### NOTIFICATIONS-ENGINE-STORE-14: An engine placement on another side clears a stale per-session side (rule 9)
 Given a new-engine session where a student who plays both sides joined by an accepted left request and then
@@ -1213,6 +1226,16 @@ test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_one_coachs_b
   table: checked by making `going` read the student links)
 test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_the_quiet_check_reads_only_kept_tables`
 
+#### NOTIFICATIONS-ENGINE-STORE-87: A session's snapshot and plan cost the same for a pool of 60 as for 6 (rule 7; PAD-276 on the new engine)
+- **Given** a class with one place open and a pool of 6 students, and the same with 60, each student with a record on
+  three of the coach's past classes and every fifth with a weekly availability block over the class
+- **When** the session is snapshotted and planned
+- **Then** both take the same bounded number of SQL statements (at most 30; 26 measured on 10 Dec 2026 for both),
+  the blocked students are in the snapshot's `blocked` and not invited, and others are invited
+- Carries PAD-276's bound (`notifications.invitations` INVITATIONS-54, the old engine's `evaluate_candidates`)
+  onto the new engine.
+test: `backend/padel_app/tests/test_pad944_engine_pool_cost.py` › `test_a_sessions_snapshot_and_plan_cost_the_same_for_a_big_pool`
+
 ### Waves
 1. (PAD-916) STORE-1 to STORE-5, STORE-7, STORE-8 — `padel_app/services/engine_store.py` (content keys, the outbox,
    `dispatch`); `ApprovalRequest` joins the outbox with `notifications.engine-planning` wave 6.
@@ -1305,11 +1328,10 @@ test: `backend/padel_app/tests/test_pad945_skip_quiet.py` › `test_the_quiet_ch
   by an accepted request for a side, cancelled, and is placed again by the engine on that same side reads
   firm, so `last_invite_at` never moves them. Rare, and clearing `presences.side` on every engine
   placement is a wider change than PAD-808.
-- Waiting-list rule 15b on the new engine (rule 11) — out of the switch fix (lead, 2026-11-19), for the
-  owner, who confirmed 15b on 2026-10-21: when a Yes spends a standing entry's last credit, should the
-  student's other open engine invitations paid by that entry be withdrawn? The engine never revokes (D4),
-  and a withdrawal needs its own bubble state and copy. Until then a second Yes from that entry places the
-  student without a credit.
+- Waiting-list rule 15b on the new engine (rule 11) — **answered by the owner, 10 Dec 2026 (PAD-669):
+  "build the last-credit rule before the first credit entry".** Rule 11 now closes the other offers; the
+  how is `notifications.waiting-list-owner-rules` rule 2 (bubble state `withdrawn`, `response`
+  `credits_spent`, the line every build already shows, so no new copy).
 - "Afinal vou" from a student who is not a regular (rule 14, STORE-31; 26 Nov 2026) — **answered by the
   owner (26 Nov 2026, relayed by the orchestrator): "Let's fix it. We should only show afinal vou if
   there's still places left."** Such a student takes a free place on their side back through the engine's

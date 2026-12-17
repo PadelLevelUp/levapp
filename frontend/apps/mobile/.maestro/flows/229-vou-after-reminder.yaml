@@ -34,6 +34,14 @@ appId: com.padellevelup.app
 # The occurrence as the calendar addresses it (the manual reminder needs it).
 - evalScript: "${output.event = json(http.get(output.api + '/api/app/calendar?from=' + output.day + 'T00:00:00&to=' + output.day + 'T23:59:59', { headers: { 'Authorization': 'Bearer ' + output.coachTok } }).body).filter(function (e) { return e.type === 'class' && e.title === 'E2E Student'; })[0]}"
 - assertTrue: "${output.event != null}"
+# PAD-944: the accepted request is a one-place class; the coach makes this occurrence two places, so a spot
+# is free after "Não vou". On the new engine (the seed's coach) a one-place class offers no "Afinal vou"
+# (its side quota is 0); whether it should is an open owner question, so this flow asserts nothing about it.
+- evalScript: "${output.widened = http.post(output.api + '/api/app/edit_class', { headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + output.coachTok }, body: JSON.stringify({ event: { model: output.event.model, originalId: output.event.originalId, date: output.day }, scope: 'single', updates: { maxPlayers: 2 } }) }).ok}"
+- assertTrue: "${output.widened == true}"
+# The single-occurrence edit materialises a virtual occurrence: read it again as the calendar now addresses it.
+- evalScript: "${output.event = json(http.get(output.api + '/api/app/calendar?from=' + output.day + 'T00:00:00&to=' + output.day + 'T23:59:59', { headers: { 'Authorization': 'Bearer ' + output.coachTok } }).body).filter(function (e) { return e.type === 'class' && e.title === 'E2E Student'; })[0]}"
+- assertTrue: "${output.event != null}"
 
 # ── Rule 27, before the ask: the student sees only "Não vou" ──
 - runFlow: ../subflows/login-student.yaml

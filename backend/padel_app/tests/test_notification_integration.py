@@ -1,5 +1,5 @@
 """
-Integration tests for the invitation flow (trigger_invitations, respond_to_notification).
+Integration tests for the invitation flow (trigger_invitations; the answer path went in PAD-944 wave 4).
 
 These tests use a real SQLite in-memory DB (via the `app` fixture from conftest.py).
 `publish` and `send_push_notification` are patched to avoid external side effects.
@@ -13,98 +13,21 @@ from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from padel_app.sql_db import db
+from padel_app.tests.seed_helpers import (  # noqa: F401 — moved there (PAD-944 wave 3b); re-exported
+    PATCHES,
+    _create_user,
+    _create_coach,
+    _create_player,
+    _create_level,
+    _create_instance,
+    _seed_notification_config,
+    _create_coach_player,
+)
 
-
-PATCHES = [
-    "padel_app.services.notification_service.publish",
-    "padel_app.services.notification_service.send_push_notification",
-    "padel_app.services.system_messages.publish",  # PAD-914: system messages publish from here
-    "padel_app.services.system_messages.send_push_notification",
-]
 
 # ---------------------------------------------------------------------------
 # Seed helpers (kept minimal — only what each test actually needs)
 # ---------------------------------------------------------------------------
-
-def _create_user(name, username, email="", status="active"):
-    from padel_app.models.users import User
-    u = User(name=name, username=username, email=email or f"{username}@test.com",
-             password="hashed", status=status)
-    db.session.add(u)
-    db.session.flush()
-    return u
-
-
-def _create_coach(user):
-    from padel_app.models.coaches import Coach
-    c = Coach(user_id=user.id)
-    db.session.add(c)
-    db.session.flush()
-    return c
-
-
-def _create_player(user):
-    from padel_app.models.players import Player
-    p = Player(user_id=user.id)
-    db.session.add(p)
-    db.session.flush()
-    return p
-
-
-def _create_level(coach, label="Beg", code="B1"):
-    from padel_app.models.coach_levels import CoachLevel
-    lv = CoachLevel(coach_id=coach.id, label=label, code=code, display_order=1)
-    db.session.add(lv)
-    db.session.flush()
-    return lv
-
-
-def _create_instance(coach, level, enrolled_players=(), start_offset_hours=48, max_players=4):
-    """Create a Lesson + LessonInstance, enrol players, wire coach. Returns instance."""
-    from padel_app.models.lessons import Lesson
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.models.clubs import Club
-    from padel_app.models.Association_CoachLessonInstance import Association_CoachLessonInstance
-
-    club = Club(name="Test Club", description="", location="City")
-    db.session.add(club)
-    db.session.flush()
-
-    start = datetime.utcnow() + timedelta(hours=start_offset_hours)
-    lesson = Lesson(title="Test Class", start_datetime=start,
-                    end_datetime=start + timedelta(hours=1),
-                    is_recurring=False, type="academy", max_players=max_players,
-                    color="#000", status="active", club_id=club.id)
-    db.session.add(lesson)
-    db.session.flush()
-
-    instance = LessonInstance(
-        lesson_id=lesson.id, start_datetime=start,
-        end_datetime=start + timedelta(hours=1),
-        max_players=max_players, status="scheduled",
-        level_id=level.id, notifications_enabled=True,
-    )
-    db.session.add(instance)
-    db.session.flush()
-
-    db.session.add(Association_CoachLessonInstance(coach_id=coach.id,
-                                                    lesson_instance_id=instance.id))
-    from padel_app.models.presences import Presence
-
-    for player in enrolled_players:
-        # PAD-259: the presence row is the enrolment.
-        db.session.add(Presence(player_id=player.id, lesson_instance_id=instance.id,
-                                invited=True, confirmed=False, enrolment_source="coach"))
-    db.session.commit()
-    return instance
-
-
-def _seed_notification_config(coach_id, auto_notify=True):
-    from padel_app.models.notification_config import NotificationConfig
-    cfg = NotificationConfig(coach_id=coach_id, auto_notify_enabled=auto_notify)
-    db.session.add(cfg)
-    db.session.commit()
-    return cfg
 
 
 # ---------------------------------------------------------------------------
@@ -234,190 +157,6 @@ class TestTriggerInvitations:
 # TestRespondToNotification
 # ---------------------------------------------------------------------------
 
-class TestRespondToNotification:
-
-    def _seed_invite_event(self, app, coach, student, instance):
-        """Create a Vacancy and NotificationEvent for the student. Returns (vacancy, event)."""
-        from padel_app.models.vacancy import Vacancy
-        from padel_app.models.notification_event import NotificationEvent
-
-        vacancy = Vacancy(
-            lesson_instance_id=instance.id,
-            coach_id=coach.id,
-            status="open",
-            current_round_number=1,
-            current_batch_number=1,
-        )
-        vacancy.create()
-
-        event = NotificationEvent(
-            coach_id=coach.id,
-            lesson_instance_id=instance.id,
-            player_id=student.id,
-            type="auto",
-            round_number=1,
-            status="sent",
-            vacancy_id=vacancy.id,
-        )
-        event.create()
-        return vacancy, event
-
-    @pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-30")
-    def test_yes_adds_player_to_instance_and_confirms_presence(self, app):
-        """Responding 'yes' enrols the player (a Presence row) and sets event status=confirmed."""
-        from padel_app.services.notification_service import respond_to_notification
-        from padel_app.models.notification_event import NotificationEvent
-        from padel_app.models.presences import Presence
-
-        with app.app_context():
-            cu = _create_user("Coach", "coach-yes")
-            su = _create_user("Student", "student-yes")
-            coach = _create_coach(cu)
-            student = _create_player(su)
-            level = _create_level(coach)
-            # Empty class so student is not already enrolled
-            instance = _create_instance(coach, level, enrolled_players=[], max_players=4)
-            _seed_notification_config(coach.id, auto_notify=True)
-
-            vacancy, event = self._seed_invite_event(app, coach, student, instance)
-            event_id = event.id
-            student_user_id = su.id
-
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                result = respond_to_notification(event_id, "yes", student_user_id)
-
-            updated_event = NotificationEvent.query.get(event_id)
-            enrolled = Presence.query.filter_by(
-                player_id=student.id, lesson_instance_id=instance.id
-            ).first()
-
-        assert result["action"] == "confirmed"
-        assert updated_event.status == "confirmed"
-        assert enrolled is not None
-
-    @pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-30")
-    def test_yes_marks_vacancy_filled(self, app):
-        """Responding 'yes' sets vacancy.status='filled' and records filled_by_player_id."""
-        from padel_app.services.notification_service import respond_to_notification
-        from padel_app.models.vacancy import Vacancy
-
-        with app.app_context():
-            cu = _create_user("Coach", "coach-fill")
-            su = _create_user("Student", "student-fill")
-            coach = _create_coach(cu)
-            student = _create_player(su)
-            level = _create_level(coach)
-            instance = _create_instance(coach, level, enrolled_players=[], max_players=4)
-            _seed_notification_config(coach.id, auto_notify=True)
-
-            vacancy, event = self._seed_invite_event(app, coach, student, instance)
-            vacancy_id = vacancy.id
-            event_id = event.id
-            student_id = student.id
-
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                respond_to_notification(event_id, "yes", su.id)
-
-            updated_vacancy = Vacancy.query.get(vacancy_id)
-            assert updated_vacancy.status == "filled"
-            assert updated_vacancy.filled_by_player_id == student_id
-
-    @pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-58")
-    def test_yes_expires_competing_invites(self, app):
-        """When one player accepts, all other 'sent' events for the same vacancy become 'expired'."""
-        from padel_app.services.notification_service import respond_to_notification
-        from padel_app.models.notification_event import NotificationEvent
-        from padel_app.models.vacancy import Vacancy
-
-        with app.app_context():
-            cu = _create_user("Coach", "coach-compete")
-            su1 = _create_user("Student1", "student-c1")
-            su2 = _create_user("Student2", "student-c2")
-            coach = _create_coach(cu)
-            student1 = _create_player(su1)
-            student2 = _create_player(su2)
-            level = _create_level(coach)
-            instance = _create_instance(coach, level, enrolled_players=[], max_players=4)
-            _seed_notification_config(coach.id, auto_notify=True)
-
-            vacancy, event1 = self._seed_invite_event(app, coach, student1, instance)
-
-            # Add a second competing event for the same vacancy
-            event2 = NotificationEvent(
-                coach_id=coach.id,
-                lesson_instance_id=instance.id,
-                player_id=student2.id,
-                type="auto",
-                round_number=1,
-                status="sent",
-                vacancy_id=vacancy.id,
-            )
-            event2.create()
-
-            event1_id = event1.id
-            event2_id = event2.id
-
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                respond_to_notification(event1_id, "yes", su1.id)
-
-            evt2 = NotificationEvent.query.get(event2_id)
-
-        assert evt2.status == "expired"
-
-    def test_no_response_marks_event_expired(self, app):
-        """Responding 'no' marks the event as expired."""
-        from padel_app.services.notification_service import respond_to_notification
-        from padel_app.models.notification_event import NotificationEvent
-
-        with app.app_context():
-            cu = _create_user("Coach", "coach-no")
-            su = _create_user("Student", "student-no")
-            coach = _create_coach(cu)
-            student = _create_player(su)
-            level = _create_level(coach)
-            instance = _create_instance(coach, level, enrolled_players=[], max_players=4)
-            _seed_notification_config(coach.id, auto_notify=True)
-
-            vacancy, event = self._seed_invite_event(app, coach, student, instance)
-            event_id = event.id
-
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                result = respond_to_notification(event_id, "no", su.id)
-
-            updated = NotificationEvent.query.get(event_id)
-
-        assert result["action"] == "declined"
-        assert updated.status == "expired"
-
-    def test_yes_when_vacancy_already_filled_offers_waiting_list(self, app):
-        """Race condition: vacancy already filled when player says yes → spot_filled_waiting_list_offered."""
-        from padel_app.services.notification_service import respond_to_notification
-        from padel_app.models.vacancy import Vacancy
-        from padel_app.models.notification_event import NotificationEvent
-
-        with app.app_context():
-            cu = _create_user("Coach", "coach-race")
-            su = _create_user("Student", "student-race")
-            coach = _create_coach(cu)
-            student = _create_player(su)
-            level = _create_level(coach)
-            instance = _create_instance(coach, level, enrolled_players=[], max_players=4)
-            _seed_notification_config(coach.id, auto_notify=True)
-
-            vacancy, event = self._seed_invite_event(app, coach, student, instance)
-
-            # Mark vacancy as already filled by someone else before student responds
-            v = Vacancy.query.get(vacancy.id)
-            v.status = "filled"
-            db.session.commit()
-
-            event_id = event.id
-
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                result = respond_to_notification(event_id, "yes", su.id)
-
-        assert result["action"] == "spot_filled_waiting_list_offered"
-
 
 # ---------------------------------------------------------------------------
 # TestPastClassInvitationExpiry — PAD-68 follow-up
@@ -431,17 +170,6 @@ class TestRespondToNotification:
 # Every un-actioned invitation must be retired once the class is over —
 # started, canceled or completed — and a late answer must record nothing.
 # ---------------------------------------------------------------------------
-
-def _create_coach_player(coach, player, level=None):
-    from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
-    cp = Association_CoachPlayer(
-        coach_id=coach.id,
-        player_id=player.id,
-        level_id=level.id if level else None,
-    )
-    db.session.add(cp)
-    db.session.flush()
-    return cp
 
 
 class TestPastClassInvitationExpiry:
@@ -565,38 +293,6 @@ class TestPastClassInvitationExpiry:
                 process_invitation_batches(now=datetime.utcnow())
             self._assert_retired(ids)
 
-    def test_sweep_retires_manual_invite_with_no_vacancy(self, app):
-        """Manual notifications carry no vacancy, so a vacancy-driven cleanup
-        would miss them. The sweep is driven off NotificationEvent instead."""
-        from padel_app.services.notification_service import (
-            process_invitation_batches,
-            send_manual_notifications,
-        )
-        from padel_app.models.messages import Message
-        from padel_app.models.notification_event import NotificationEvent
-
-        with app.app_context():
-            cu = _create_user("Coach", "coach-manual-stale")
-            su = _create_user("Student", "student-manual-stale")
-            coach = _create_coach(cu)
-            student = _create_player(su)
-            level = _create_level(coach)
-            _create_coach_player(coach, student, level)
-            instance = _create_instance(coach, level, enrolled_players=[], max_players=4)
-            _seed_notification_config(coach.id, auto_notify=True)
-
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                events = send_manual_notifications(instance.id, [student.id], coach.id)
-                event_id = events[0].id
-                message_id = events[0].message_id
-                assert NotificationEvent.query.get(event_id).status == "sent"
-                assert message_id is not None
-
-                process_invitation_batches(now=datetime.utcnow() + timedelta(days=3))
-
-            assert NotificationEvent.query.get(event_id).status == "expired"
-            assert Message.query.get(message_id).msg_metadata.get("responded") is True
-
     # -- the negative case: do not over-expire -------------------------------
 
     def test_sweep_leaves_future_class_invites_alone(self, app):
@@ -618,90 +314,9 @@ class TestPastClassInvitationExpiry:
             assert "response" not in msg.msg_metadata
             assert Vacancy.query.get(ids["vacancy_id"]).status == "open"
 
-    @pytest.mark.criterion("NOTIFICATIONS-INVITATIONS-30")
-    def test_timely_yes_still_confirms(self, app):
-        """And a normal, in-time acceptance is unaffected."""
-        from padel_app.services.notification_service import respond_to_notification
-        from padel_app.models.presences import Presence
-        from padel_app.models.notification_event import NotificationEvent
-
-        with app.app_context():
-            ids = self._seed_pending_invite(suffix="timely", start_offset_hours=24)
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                result = respond_to_notification(
-                    ids["event_id"], "yes", ids["candidate_user_id"],
-                    now=datetime.utcnow() + timedelta(hours=1),
-                )
-
-            assert result["action"] == "confirmed"
-            assert NotificationEvent.query.get(ids["event_id"]).status == "confirmed"
-            assert Presence.query.filter_by(
-                player_id=ids["candidate_id"], lesson_instance_id=ids["instance_id"]
-            ).first() is not None
 
     # -- late responses ------------------------------------------------------
 
-    def test_late_yes_on_stale_invite_enrols_nobody(self, app):
-        """A late 'I'll take it' records nothing and puts nobody in a class that
-        already happened."""
-        from padel_app.services.notification_service import respond_to_notification
-        from padel_app.models.presences import Presence
-
-        with app.app_context():
-            ids = self._seed_pending_invite(suffix="lateyes")
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                result = respond_to_notification(
-                    ids["event_id"], "yes", ids["candidate_user_id"],
-                    now=datetime.utcnow() + timedelta(days=3),
-                )
-
-            assert result == {"action": "expired"}
-            assert Presence.query.filter_by(
-                player_id=ids["candidate_id"], lesson_instance_id=ids["instance_id"]
-            ).first() is None
-            self._assert_retired(ids)
-
-    def test_late_no_on_stale_invite_sends_no_replacement(self, app):
-        """A late decline must not kick off another invitation round either."""
-        from padel_app.services.notification_service import respond_to_notification
-        from padel_app.models.notification_event import NotificationEvent
-
-        with app.app_context():
-            ids = self._seed_pending_invite(suffix="lateno")
-            # A second candidate who must never be invited.
-            other_u = _create_user("Other", "other-lateno")
-            other = _create_player(other_u)
-            _create_coach_player(ids["coach"], other)
-            db.session.commit()
-
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                result = respond_to_notification(
-                    ids["event_id"], "no", ids["candidate_user_id"],
-                    now=datetime.utcnow() + timedelta(days=3),
-                )
-
-            assert result == {"action": "expired"}
-            assert NotificationEvent.query.filter_by(player_id=other.id).count() == 0
-            self._assert_retired(ids)
-
-    def test_late_coach_recorded_yes_enrols_nobody(self, app):
-        """The coach's manual 'they said yes' path is gated by the same rule."""
-        from padel_app.services.notification_service import coach_respond_to_notification
-        from padel_app.models.presences import Presence
-
-        with app.app_context():
-            ids = self._seed_pending_invite(suffix="coachlate")
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                result = coach_respond_to_notification(
-                    ids["event_id"], "yes", ids["coach_id"],
-                    now=datetime.utcnow() + timedelta(days=3),
-                )
-
-            assert result == {"action": "expired"}
-            assert Presence.query.filter_by(
-                player_id=ids["candidate_id"], lesson_instance_id=ids["instance_id"]
-            ).first() is None
-            self._assert_retired(ids)
 
     def test_late_waiting_list_yes_creates_no_entry(self, app):
         """Joining the waiting list for a class that already happened is a no-op."""
@@ -757,27 +372,4 @@ class TestPastClassInvitationExpiry:
                 )
 
             assert result == {"action": "expired"}
-            self._assert_retired(ids)
-
-    def test_retirement_is_idempotent(self, app):
-        """Repeated late taps converge — nothing is double-retired or re-sent."""
-        from padel_app.services.notification_service import (
-            process_invitation_batches,
-            respond_to_notification,
-        )
-        from padel_app.models.notification_event import NotificationEvent
-
-        with app.app_context():
-            ids = self._seed_pending_invite(suffix="idem")
-            late = datetime.utcnow() + timedelta(days=3)
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                for _ in range(3):
-                    assert respond_to_notification(
-                        ids["event_id"], "no", ids["candidate_user_id"], now=late,
-                    ) == {"action": "expired"}
-                process_invitation_batches(now=late)
-
-            assert NotificationEvent.query.filter_by(
-                lesson_instance_id=ids["instance_id"]
-            ).count() == 1
             self._assert_retired(ids)

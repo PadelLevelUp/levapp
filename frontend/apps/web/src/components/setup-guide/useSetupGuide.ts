@@ -5,7 +5,7 @@
  * shared `setupGuideState`. Every guide write goes through `PATCH /api/auth/me` and then refreshes
  * the session (rule 6: `refreshUser`), so Settings and every surface read the new state.
  */
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { UpdateMePayload } from "@levelup/api/src/resources/auth";
 import {
   deviceStepState,
@@ -32,6 +32,12 @@ export interface SetupGuide {
    * denied the browser answers without a prompt, so this is also "Já mudei, verificar".
    */
   subscribe: () => Promise<boolean>;
+  /**
+   * Rule 8 (the owner, 10 Dec 2026): the schedule step 3 saved in this run of the guide, which
+   * "Estou sempre disponível" deletes first (calendar.student-blockers rule 24 gives its places back).
+   */
+  savedInGuide?: string | null;
+  rememberSaved?: (scheduleId: string | null) => void;
 }
 
 /**
@@ -69,6 +75,8 @@ export function useSetupGuide({ always = false }: { always?: boolean } = {}): Se
     blockersForbidden,
   });
 
+  const [savedInGuide, rememberSaved] = useState<string | null>(null);
+
   const write = useCallback(
     async (payload: UpdateMePayload) => {
       await updateMe(payload);
@@ -83,5 +91,7 @@ export function useSetupGuide({ always = false }: { always?: boolean } = {}): Se
     incompleteCoaches: profileBlock?.type === "profile_incomplete" ? profileBlock.data.coaches : [],
     write,
     subscribe: push.subscribe,
+    savedInGuide,
+    rememberSaved,
   };
 }

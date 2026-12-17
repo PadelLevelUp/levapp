@@ -18,10 +18,29 @@ from padel_app.tests.test_notification_reminder_flow import (
 
 
 def _send(instance_id, now):
-    from padel_app.services.notification_service import send_class_reminders
+    from padel_app.models import LessonInstance
+    from padel_app.models.notification_config import NotificationConfig
+    from padel_app.services.engine_entry import coach_asks_attendance
+    from padel_app.tests.seed_helpers import _on_engine
+    from padel_app.models.lesson_instances import LessonInstance as LI
+    from padel_app.services.lesson_service import primary_coach
 
+    from padel_app.models.presences import Presence
+    inst = db.session.get(LI, instance_id)
+    for pr in Presence.query.filter_by(lesson_instance_id=instance_id).all():
+        pr.confirmed = False; pr.response = "none"; pr.responded_at = None
+    db.session.commit()
+    coach = primary_coach(inst)
+    if NotificationConfig.query.filter_by(coach_id=coach.id).first() is None:
+        db.session.add(NotificationConfig(coach_id=coach.id, auto_notify_enabled=True))
+        db.session.commit()
+    from padel_app.models import EngineSession
+    if db.session.get(EngineSession, instance_id) is None:
+        # PAD-944 3b: on the engine
+        _on_engine(inst, coach.id)
     with patch(PATCHES[0]), patch(PATCHES[1]):
-        return send_class_reminders(instance_id, now=now)
+        out = coach_asks_attendance(inst, {}, now)
+        return out
 
 
 @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-24")
@@ -29,7 +48,7 @@ def test_each_reminder_is_one_attempt_row_and_the_message_mirrors_it(app):
     from padel_app.models import Message, ReminderAttempt
 
     ids = _seed_coach_and_student(app)
-    instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=48)
+    instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=96)
     # Two reminders, one hour apart.
     _config_with_repeat(app, ids["coach_id"], count=2, hours=1)
     with app.app_context():
@@ -59,7 +78,7 @@ def test_answering_marks_the_attempt_and_the_message(app):
     from padel_app.services.notification_service import respond_to_reminder
 
     ids = _seed_coach_and_student(app)
-    instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=48)
+    instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=96)
     with app.app_context():
         _send(instance_id, now=datetime.utcnow())
         with patch(PATCHES[0]), patch(PATCHES[1]):
@@ -78,7 +97,7 @@ def test_expiring_marks_the_attempt_superseded_and_expired(app):
     from padel_app.services.notification_service import _expire_stale_reminders
 
     ids = _seed_coach_and_student(app)
-    instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=48)
+    instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=96)
     with app.app_context():
         _send(instance_id, now=datetime.utcnow())
         with patch(PATCHES[0]), patch(PATCHES[1]):
@@ -92,10 +111,11 @@ def test_expiring_marks_the_attempt_superseded_and_expired(app):
 @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-24")
 def test_the_table_not_the_metadata_decides_what_is_pending(app):
     from padel_app.models import Message, ReminderAttempt
-    from padel_app.services.notification_service import _pending_reminder_message
+    from padel_app.services import reminder_attempt_service as attempts
+    _pending_reminder_message = lambda cu, su, iid: attempts.latest_pending_message(iid, ids["student_id"])
 
     ids = _seed_coach_and_student(app)
-    instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=48)
+    instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=96)
     with app.app_context():
         _send(instance_id, now=datetime.utcnow())
         pending = _pending_reminder_message(ids["coach_user_id"], ids["student_user_id"], instance_id)
@@ -116,7 +136,7 @@ def test_the_reminder_count_reads_the_table(app):
     from padel_app.models import Message, ReminderAttempt
 
     ids = _seed_coach_and_student(app)
-    instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=48)
+    instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=96)
     with app.app_context():
         _send(instance_id, now=datetime.utcnow())
         # A stray reminder MESSAGE with no row must not count against the limit,

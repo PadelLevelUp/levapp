@@ -221,7 +221,7 @@ describe("the iOS card for a new-engine request (semi-auto-approval N5)", () => 
     expect(staleResult).not.toHaveBeenCalled();
 
     // The conversation's card, from the message's metadata (N4): "Sim" only, no window button.
-    const convo = await renderNative(wrap(<ReplacementApprovalCard bundle={message(14)} queueAsOf={null} />));
+    const convo = await renderNative(wrap(<ReplacementApprovalCard bundle={message(14)} />));
     expect(text(convo.byTestId("approval-yes"))).toBe(pt("notificationsUi.replacementApproval.engine.yes"));
     expect(convo.queryByTestId("approval-dismiss")).toBeNull();
     expect(text(convo.byTestId("approval-group"))).toBe(text(card.byTestId("approval-group")));

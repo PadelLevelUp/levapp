@@ -233,6 +233,22 @@ def refusal(effects, student) -> "fx.Refused | None":
     return next((e for e in effects if isinstance(e, fx.Refused) and e.student == str(student)), None)
 
 
+SAME_DAY_CLASS = "same_day_class"
+
+
+def student_refusal_code(instance, refused) -> str:
+    """classes.join-requests NJ6 (the owner, 10 Dec 2026: "tell the student the real reason"): the engine
+    answers a student the coach's same-day setting keeps out of the pool as ``ineligible``; their own
+    waiting-list join and their Yes to a waiting-list offer name it ``same_day_class`` instead, pointing
+    them to the coach. Any other refusal keeps the engine's code. Read-only: the rule does not change."""
+    if refused.reason != "ineligible":
+        return refused.reason
+    from padel_app.services.engine_store import TableStore
+
+    reasons = TableStore(clock=utcnow_naive).pool_exclusions(str(instance.id)).get(str(refused.student), [])
+    return SAME_DAY_CLASS if any(r.get("code") == SAME_DAY_CLASS for r in reasons) else refused.reason
+
+
 def refuse(code: str, refused=None, **extra):
     """A ``409 {code, message, ...}`` the clients branch on (classes.join-requests rule 15, NJ1)."""
     from flask import abort, jsonify, make_response
@@ -487,7 +503,7 @@ def student_joins_waiting_list(player, instance, side: str | None, now: datetime
                                                      is_active=True).first()
             if entry is not None:
                 return entry, False
-        refuse(refused.reason, refused)
+        refuse(student_refusal_code(instance, refused), refused)
     entry = WaitingListEntry.query.filter_by(lesson_instance_id=instance.id, player_id=player.id,
                                              is_active=True).first()
     return entry, True
@@ -724,7 +740,8 @@ def sorry_joins_waiting_list(instance, player, config, now: datetime | None = No
     if refused is not None and refused.reason == "already_on_list":
         return {"action": "added_to_waiting_list", "alreadyWaiting": True}
     if refused is not None:
-        return {"action": "refused", "code": refused.reason}      # NB7: already_enrolled, ineligible
+        # NB7: already_enrolled, ineligible; NJ6: same_day_class
+        return {"action": "refused", "code": student_refusal_code(instance, refused)}
     return {"action": "added_to_waiting_list"}
 
 
@@ -793,15 +810,43 @@ def open_sides(instance) -> list[str]:
     return sorted(TO_APP_SIDE[v] for v in sides)
 
 
-def coach_invites(instance, player_ids, now: datetime | None = None) -> tuple[list[int], dict[int, str]]:
+def side_ask(instance, coach_id: int, player_ids) -> list[dict]:
+    """classes.instance-enrollment rule 16 (PAD-965): of the students a coach is about to add to this
+    new-engine session, those whose sides (their side with this coach: ``both`` is both) contain no open
+    side while the session has one, as ``{playerId, playerSides, openSides}``. ``[]`` for an occurrence that
+    is not a new-engine session yet, and when the session has no open place at all. A student with no side
+    is not asked (the engine leaves them unplaced)."""
+    from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
+    from padel_app.services.engine_switch import new_engine_ids
+
+    ids = [int(p) for p in player_ids]
+    if not ids or getattr(instance, "id", None) is None or not new_engine_ids([instance.id]):
+        return []
+    opened = open_sides(instance)
+    if not opened:
+        return []
+    links = {cp.player_id: cp.side for cp in Association_CoachPlayer.query.filter(
+        Association_CoachPlayer.coach_id == coach_id, Association_CoachPlayer.player_id.in_(ids)).all()}
+    asked = []
+    for pid in ids:
+        sides = {"left": ["left"], "right": ["right"], "both": ["left", "right"]}.get(links.get(pid), [])
+        if sides and not set(sides) & set(opened):
+            asked.append({"playerId": pid, "playerSides": sides, "openSides": opened})
+    return asked
+
+
+def coach_invites(instance, player_ids, now: datetime | None = None, *,
+                  across_sides=()) -> tuple[list[int], dict[int, str]]:
     """notifications.manual NM1 (engine-answers rule 15): the coach's invitation by hand on a new-engine
     session, one ``CoachInvites`` for the students the route let through. Returns the students invited
     (``Invited`` or ``Reopened``) and the engine's refusals by student (``no_open_spot``,
-    ``already_in_class``, ``same_hour``, ``already_invited``)."""
+    ``already_in_class``, ``same_hour``, ``already_invited``). ``across_sides``: the students the coach
+    confirmed across sides (NM5), passed to the engine as they are among ``player_ids``."""
     students = tuple(str(p) for p in player_ids)
     if not students:
         return [], {}
-    effects = handle(instance, rq.CoachInvites(students), now)
+    across = frozenset(str(p) for p in across_sides) & frozenset(students)
+    effects = handle(instance, rq.CoachInvites(students, across), now)
     session = str(instance.id)
     sent = sorted({int(e.student) for e in effects
                    if isinstance(e, (fx.Invited, fx.Reopened)) and e.session == session and e.student in students})

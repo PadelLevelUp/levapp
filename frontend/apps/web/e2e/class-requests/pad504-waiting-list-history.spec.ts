@@ -35,7 +35,20 @@ test("PAD-504: a waiting-list place is in the student's request history and can 
   test.setTimeout(180_000);
   const coachAuth = await bearer(request, COACH_USERNAME, COACH_PASSWORD);
   const studentAuth = await bearer(request, STUDENT_USERNAME, STUDENT_PASSWORD);
-  const day = isoDaysAhead(4);
+  // PAD-944: a day the student has no class of their own. On the new engine a student with a class
+  // that day is outside the session's pool, so their own waiting-list join is refused `ineligible`
+  // (the coach's no-same-day-class rule). Whether that should apply to a student's own join is an open
+  // owner question, so this spec asserts nothing about it and keeps clear of such a day.
+  let day = "";
+  for (let n = 4; n <= 14 && !day; n++) {
+    const candidate = isoDaysAhead(n);
+    const own = await request.get(`${API_ROOT}/app/calendar?from=${candidate}T00:00:00&to=${candidate}T23:59:59`, {
+      headers: studentAuth,
+    });
+    expect(own.ok(), `student calendar: ${own.status()}`).toBeTruthy();
+    if (((await own.json()) as unknown[]).length === 0) day = candidate;
+  }
+  expect(day, "a day in the next two weeks without a class of the student's").not.toBe("");
 
   const configRes = await request.get(`${API_ROOT}/app/notify/config`, { headers: coachAuth });
   const savedVisible = Boolean((await configRes.json()).openSpotsVisible);

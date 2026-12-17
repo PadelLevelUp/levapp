@@ -90,32 +90,18 @@ MAKEUP_GROUPS = [
 
 
 def _in_makeup_wave(app, build):
-    """Seed a coach whose first invitation group is "has make-ups", let `build` write
-    the student's record, open a vacancy, and answer whether the engine puts the
-    student in that first wave."""
-    from padel_app.models.lesson_instances import LessonInstance
-    from padel_app.models.notification_config import NotificationConfig
-    from padel_app.models.vacancy import Vacancy
-    from padel_app.services.notification_service import _get_eligible_students_for_group
+    """Seed a coach, let `build` write the student's record, and answer whether the engine counts the student
+    as owed a make-up: what its "has make-ups" group rule reads (PAD-944 wave 3b: the old engine's wave
+    builder is gone; the engine reads the same counts through its store)."""
+    from padel_app.services.engine_store import TableStore
 
     ids = _seed(app)
     with app.app_context():
         student = _add_student(ids["coach_id"], "student", ids["level_ids"]["5"])
         build(ids, student)
-        config = NotificationConfig.query.filter_by(coach_id=ids["coach_id"]).first()
-        config.invitation_groups = MAKEUP_GROUPS
-        db.session.add(Vacancy(lesson_instance_id=ids["instance_id"], coach_id=ids["coach_id"],
-                               status="open", level_id=ids["level_ids"]["5"]))
         db.session.commit()
-
-        config = NotificationConfig.query.filter_by(coach_id=ids["coach_id"]).first()
-        instance = LessonInstance.query.get(ids["instance_id"])
-        vacancy = Vacancy.query.filter_by(lesson_instance_id=instance.id).first()
-        wave = _get_eligible_students_for_group(vacancy, instance, ids["coach_id"], config, 1)
-        everyone = _get_eligible_students_for_group(vacancy, instance, ids["coach_id"], config, 2)
-        # The student is always invitable in the open wave — what changes is the priority.
-        assert student in {cp.player_id for cp in everyone}
-        return student in {cp.player_id for cp in wave}
+        facts = TableStore()._students(ids["coach_id"], [], {}, extra=[student])[str(student)]
+        return facts.makeups_owed > 0
 
 
 def test_a_corrected_absence_does_not_put_a_student_in_the_makeup_wave(app):

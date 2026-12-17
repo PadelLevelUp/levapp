@@ -66,7 +66,6 @@ export const ROLE_BACKLOG: readonly RoleBacklogEntry[] = [
   { file: "pw:dashboard/student-dashboard-kpi.spec.ts", max: 1, reason: "1 en role name, e.g. 'invites'" },
   { file: "pw:messaging/messageable-roster.spec.ts", max: 1, reason: "1 en role name, e.g. 'new conversation'" },
   { file: "pw:notification-engine/standing-waitlist-expired.spec.ts", max: 1, reason: "1 en role name, e.g. 'standing waiting list'" },
-  { file: "pw:player-management/delete-player.spec.ts", max: 1, reason: "1 en role name, e.g. 'delete player'" },
   { file: "pw:schedule-calendar/class-management.spec.ts", max: 1, reason: "1 en role name, e.g. 'delete class'" },
   { file: "pw:schedule-calendar/daily-schedule.spec.ts", max: 1, reason: "1 en role name, e.g. 'next week'" },
   { file: "pw:schedule-calendar/guest-list-dedupe.spec.ts", max: 1, reason: "1 en role name, e.g. 'invited (\\d+)'" },

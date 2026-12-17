@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { PlayerRemovalImpact } from "@levelup/types";
 import { playersApi } from "@levelup/api";
-import { ScrollView, View } from "react-native";
+import { ScrollView, View, type ScrollViewInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { lightTheme, nicknameShown, standingEndLabel, type InfoEditSession } from "@levelup/config";
@@ -107,7 +107,7 @@ export default function PlayerDetailScreen() {
   const [isEditing, setIsEditing] = React.useState(false);
   // players.profile rule 8 (PAD-834): Block 1 edits on its own; null in read mode.
   const [infoSession, setInfoSession] = React.useState<InfoEditSession | null>(null);
-  const scrollRef = React.useRef<ScrollView>(null);
+  const scrollRef = React.useRef<ScrollViewInstance>(null);
   const infoBlockY = React.useRef(0);
   const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
   // players.remove rule 7 (PAD-274): the confirmation shows what the removal takes.

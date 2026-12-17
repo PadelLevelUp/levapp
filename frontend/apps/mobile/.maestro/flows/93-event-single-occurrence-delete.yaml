@@ -29,6 +29,22 @@ onFlowComplete:
 
 # ── Coach opens the seeded Monday's occurrence and deletes only that one ──
 - runFlow: ../subflows/login-coach.yaml
+# The tap below is scoped to Dia's pinned day header (`calendar-day-header-*`, DayList), which only the Day view
+# has: the Week view's day sheet carries no such id. The calendar reopens in the view last stored on the device,
+# so select Dia here instead of relying on an earlier flow (48, 67) to have left it (Android "changed" shard,
+# #1204, 11 Dec 2026: this flow opened in Week view and failed there; it passes after 48/67 in the full suite).
+- tapOn:
+    id: "tab-calendar"
+- extendedWaitUntil:
+    visible:
+      id: "screen-calendar"
+    timeout: 15000
+- tapOn:
+    id: "calendar-view-day"
+- extendedWaitUntil:
+    visible:
+      id: "calendar-next-week"
+    timeout: 10000
 - runFlow: ../subflows/goto-seeded-monday.yaml
 - extendedWaitUntil:
     visible:
@@ -50,8 +66,10 @@ onFlowComplete:
     visible:
       id: "class-scope-single"
     timeout: 10000
-- tapOn:
-    id: "class-scope-single"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "class-scope-single"
 - extendedWaitUntil:
     visible:
       id: "screen-calendar"

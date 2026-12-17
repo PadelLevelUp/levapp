@@ -7,6 +7,10 @@
 # spots are made visible for the join (waiting-list rule 14) and restored on completion.
 # Asserted by id (PAD-320). Flow
 # number 269 is from 0910-SessionB's wave-14 block (unconfirmed).
+# Since #1177 the seed coach is on the new engine with restrictions.noSameDayClass on, and e2e-student has the
+# seeded Monday academy class: on a Friday (today + 3) the class below falls on that Monday and the student's waiting-list
+# join is refused (same_day_class). The flow pins the restriction off and puts the saved restrictions back
+# on completion, as the web twin (#1192). A top-level noSameDayClass key does nothing.
 appId: com.padellevelup.app
 onFlowComplete:
   - evalScript: "${output.cleanup && output.cleanup()}"
@@ -24,7 +28,10 @@ onFlowComplete:
 # One open spot: capacity 2 with Student Two enrolled; the signed-in student and the filler are invited.
 - evalScript: "${output.made = json(http.post(output.api + '/api/app/add_class', { headers: output.auth, body: JSON.stringify({ name: 'E2E Lost Spot iOS', classType: 'academy', maxPlayers: 2, levelId: output.student.levelId, date: output.day, startTime: '17:00', endTime: '18:00', playerIds: [output.two.playerId], isRecurring: false, notificationsEnabled: true }) }).body)}"
 - evalScript: "${output.wasVisible = !!json(http.get(output.api + '/api/app/notify/config', { headers: output.auth }).body).openSpotsVisible}"
-- evalScript: "${output.cleanup = function () { http.post(output.api + '/api/app/notify/config', { headers: output.auth, body: JSON.stringify({ openSpotsVisible: output.wasVisible }) }); http.post(output.api + '/api/app/remove_class', { headers: output.auth, body: JSON.stringify({ event: { model: output.made.model || 'Lesson', originalId: output.made.originalId, date: output.day }, scope: 'single' }) }); }}"
+- evalScript: "${output.cleanup = function () { http.post(output.api + '/api/app/notify/config', { headers: output.auth, body: JSON.stringify({ openSpotsVisible: output.wasVisible }) }); if (output.savedRestrictions) { http.post(output.api + '/api/app/notify/config', { headers: output.auth, body: JSON.stringify({ restrictions: output.savedRestrictions }) }); } http.post(output.api + '/api/app/remove_class', { headers: output.auth, body: JSON.stringify({ event: { model: output.made.model || 'Lesson', originalId: output.made.originalId, date: output.day }, scope: 'single' }) }); }}"
+- evalScript: "${output.savedRestrictions = json(http.get(output.api + '/api/app/notify/config', { headers: output.auth }).body).restrictions}"
+- evalScript: "${output.sameDayOff = (function () { var r = JSON.parse(JSON.stringify(output.savedRestrictions || {})); r.noSameDayClass = { enabled: false }; var c = json(http.post(output.api + '/api/app/notify/config', { headers: output.auth, body: JSON.stringify({ restrictions: r }) }).body); return !!(c.restrictions && c.restrictions.noSameDayClass && c.restrictions.noSameDayClass.enabled === false); })()}"
+- assertTrue: "${output.sameDayOff === true}"
 - evalScript: "${output.visible = json(http.post(output.api + '/api/app/notify/config', { headers: output.auth, body: JSON.stringify({ openSpotsVisible: true }) }).body).openSpotsVisible}"
 - assertTrue: "${output.visible === true}"
 - evalScript: "${output.sent = json(http.post(output.api + '/api/app/notify/manual', { headers: output.auth, body: JSON.stringify({ model: output.made.model || 'Lesson', originalId: output.made.originalId, date: output.day, playerIds: [output.filler.playerId, output.student.playerId] }) }).body).sent}"
@@ -35,15 +42,17 @@ onFlowComplete:
 # The coach records the filler's yes: the class is full.
 - evalScript: "${output.answered = http.post(output.api + '/api/app/notify/coach_respond', { headers: output.auth, body: JSON.stringify({ notificationEventId: output.fillerInvite.id, action: 'yes' }) }).ok}"
 - assertTrue: "${output.answered === true}"
-# How the student's invitation ended decides the next step (rule 15a). With PAD-609 the fill
-# itself retired it as spot_filled; before it, the invitation is still live and the student's own
-# late yes is refused as spot_filled. Read from the server, so each world asserts its own outcome.
+# PAD-944: the seed's coach is on the new engine, where rule 15a is replaced by engine-answers rule 4
+# (invitations rule 15a's header): the fill withdraws no invitation (engine-planning rule 10, "Never
+# revoked"), so the student's is still `open`; their late yes is answered `sorry`, and the waiting-list
+# offer is its own message, sent by the engine's next run (invitations NB2, NB4). As the web mirror
+# (e2e/notification-engine/invite-lost-spot-waiting-list.spec.ts).
 - evalScript: "${output.after = json(http.post(output.api + '/api/app/class_instance?model=' + (output.made.model || 'Lesson') + '&id=' + output.made.originalId + '&date=' + output.day, { headers: output.auth, body: '{}' }).body)}"
 - evalScript: "${output.studentInvite = output.after.invitations.filter(function (i) { return i.playerId === String(output.student.playerId); })[0]}"
-- assertTrue: "${output.studentInvite != null && (output.studentInvite.status === 'expired' || output.studentInvite.status === 'sent')}"
-- evalScript: "${output.studentTok = output.studentInvite.status === 'sent' ? json(http.post(output.api + '/api/auth/login', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'e2e-student', password: 'E2eStudent123!' }) }).body).accessToken : null}"
-- evalScript: "${output.late = output.studentInvite.status === 'sent' ? json(http.post(output.api + '/api/app/notify/respond', { headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + output.studentTok }, body: JSON.stringify({ notificationEventId: output.studentInvite.id, action: 'yes' }) }).body).action : 'spot_filled (retired by the fill)'}"
-- assertTrue: "${String(output.late).indexOf('spot_filled') === 0}"
+- assertTrue: "${output.studentInvite != null && output.studentInvite.status === 'open'}"
+- evalScript: "${output.studentTok = json(http.post(output.api + '/api/auth/login', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'e2e-student', password: 'E2eStudent123!' }) }).body).accessToken}"
+- evalScript: "${output.late = json(http.post(output.api + '/api/app/notify/respond', { headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + output.studentTok }, body: JSON.stringify({ invitationId: output.studentInvite.invitationId, action: 'yes' }) }).body).action}"
+- assertTrue: "${output.late === 'sorry'}"
 
 - runFlow: ../subflows/login-student.yaml
 - tapOn:
@@ -55,20 +64,43 @@ onFlowComplete:
 - tapOn:
     id: "conversation-item-.*"
     index: 0
-# ── rule 15a: the lost spot offers the waiting list; joining shows the on-list state ──
+# ── the sorry's waiting-list offer: the engine's next run sends it (the Android lane's backend runs the
+# scheduler, a run a minute), so reopen the thread until it is there ──
+- repeat:
+    times: 8
+    while:
+      notVisible:
+        id: "message-waiting-list-yes"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "message-waiting-list-yes"
+          direction: DOWN
+          timeout: 10000
+          optional: true
+      - runFlow:
+          when:
+            notVisible:
+              id: "message-waiting-list-yes"
+          commands:
+            - back
+            - tapOn:
+                id: "conversation-item-.*"
+                index: 0
+# Centred: on iOS the Yes counted as visible at y 774-802, under the composer, so the tap focused the message box
+# and nothing was sent (11 Dec 2026).
 - scrollUntilVisible:
     element:
-      id: "invite-join-waiting-list"
+      id: "message-waiting-list-yes"
     direction: DOWN
-    timeout: 30000
+    timeout: 10000
+    centerElement: true
 - tapOn:
-    id: "invite-join-waiting-list"
+    id: "message-waiting-list-yes"
 - extendedWaitUntil:
-    visible:
-      id: "invite-on-waiting-list"
+    notVisible:
+      id: "message-waiting-list-yes"
     timeout: 15000
-- assertNotVisible:
-    id: "invite-join-waiting-list"
 # ── the coach's class holds them as the student's own request (waiting-list rule 14) ──
 # Read through the class the flow made (Lesson + date resolves its instance): the class_instance
 # payload carries no originalId, so the earlier LessonInstance query sent id=undefined (a 500).

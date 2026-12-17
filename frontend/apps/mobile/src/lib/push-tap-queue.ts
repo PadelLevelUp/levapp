@@ -11,14 +11,20 @@
  * whatever component drives it (the cold-start path re-mounted it dozens of
  * times). Only the latest tap is kept — the user acted on that one.
  */
+import { holdPushAnswer, type PushAnswer } from "./push/push-answer-hold";
+
 const seen = new Set<string>();
 let pending: unknown = null;
+// notifications.push-actions rule 11 (PAD-936): a button's answer travels with its tap and is released
+// with it, to a signed-in app only.
+let pendingAnswer: PushAnswer | null = null;
 const listeners = new Set<() => void>();
 
-export function offerPushTap(id: string, target: unknown): void {
+export function offerPushTap(id: string, target: unknown, answer?: PushAnswer): void {
   if (seen.has(id)) return;
   seen.add(id);
   pending = target;
+  pendingAnswer = answer ?? null;
   listeners.forEach((listener) => listener());
 }
 
@@ -30,9 +36,13 @@ export function takeReadyPushTap(state: {
 }): unknown {
   if (!state.navigatorReady || !state.pastLaunchGate || state.authLoading) return null;
   const target = pending;
+  const answer = pendingAnswer;
   pending = null;
-  // A tap that launched a signed-out app is dropped; login runs as normal.
-  return state.signedIn ? target : null;
+  pendingAnswer = null;
+  // A tap that launched a signed-out app is dropped, with its answer; login runs as normal.
+  if (!state.signedIn) return null;
+  if (answer && target) holdPushAnswer(answer);
+  return target;
 }
 
 /** Called when a tap is offered, so a mounted router re-checks readiness. */
@@ -46,4 +56,5 @@ export function subscribePushTaps(listener: () => void): () => void {
 export function resetPushTapsForTest(): void {
   seen.clear();
   pending = null;
+  pendingAnswer = null;
 }

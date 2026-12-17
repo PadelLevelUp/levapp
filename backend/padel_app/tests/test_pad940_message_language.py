@@ -220,10 +220,7 @@ def test_automatic_push_words_follow_the_recipients_language(app, monkeypatch, p
     from padel_app.invitation_engine.snapshot import SpotType
     from padel_app.services.engine_outbox import send_effect
     from padel_app.services.engine_store import dispatch
-    from padel_app.services.notification_service import _ensure_vacancy_for_player
-    from padel_app.services.replacement_approval_service import create_approval_prompts
     from padel_app.tests import test_pad919_engine_simulation as sim
-    from padel_app.tests.test_semi_auto_approval import _mark_absent, _seed_world
 
     with app.app_context():
         # the new engine's no-candidate alert
@@ -233,15 +230,6 @@ def test_automatic_push_words_follow_the_recipients_language(app, monkeypatch, p
             store.apply([fx.CoachAlert(a, NOW, reason="no_candidate", spot_type=SpotType("R", 1), spots=1)])
         dispatch(send_effect, now=NOW)
         assert pushes[-1] == no_candidate
-
-        # the old engine's approval prompt
-        world = _seed_world(f"pad940{language}", enrolled=2, n_candidates=1, max_players=2)
-        _coach_language(world["coach"].id, language)
-        _, alice = world["enrolled"][0]
-        _mark_absent(world["instance"], alice)
-        freed = _ensure_vacancy_for_player(world["instance"], world["coach"].id, alice.id)
-        create_approval_prompts([freed], world["instance"], world["coach"].id, world["config"])
-        assert pushes[-1] == approval
 
 
 @pytest.mark.criterion("MESSAGING-PUSH-NOTIFICATIONS-43")

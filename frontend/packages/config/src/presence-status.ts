@@ -139,3 +139,21 @@ export function presenceMarkTone(mark: PresenceMark): StateTone {
       return "negative";
   }
 }
+
+/** attendance.validation rules 24 and 24a: the validate view's banner. */
+export interface ValidateBanner {
+  tone: "undecided" | "ready";
+  key: string;
+  params?: { count: number };
+}
+
+/**
+ * The banner over a class's validate view, the same on web and iOS: "N jogadores por decidir" (rule 24) while
+ * any player is undecided; "Todos responderam — pronta a confirmar." (rule 24a, the orchestrator's word of 11 Dec
+ * 2026) only while the class is not validated yet; nothing in an already-validated class's edit view.
+ */
+export function validateBanner(remaining: number, isValidated: boolean): ValidateBanner | null {
+  if (remaining > 0) return { tone: "undecided", key: "presences.validate.awaiting", params: { count: remaining } };
+  if (isValidated) return null;
+  return { tone: "ready", key: "presences.validate.readyBanner" };
+}

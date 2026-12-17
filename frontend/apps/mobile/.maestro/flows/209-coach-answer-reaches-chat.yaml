@@ -61,12 +61,17 @@ onFlowComplete:
     timeout: 20000
 
 # ── the chat: the bubble says the coach answered, and offers nothing ──
+# PAD-944: the seed's coach is on the new engine, so the bubble is the new engine's (invitations NB2,
+# NB4): one set of ids on both shells, `invite-state-<invitationId>-answered` and no
+# `invite-respond-yes/no-<invitationId>`; `invite-recorded-by-coach` stays for old-engine bubbles only
+# (NB4). "By the coach" is the answered pill's words (NB2, rule 9); no id carries it, so the flow reads
+# the answered state, as the web mirror (coach-answer-reaches-chat.spec.ts) does by id.
 - openLink: "levelup://conversation/${output.convId}"
 - extendedWaitUntil:
     visible:
-      id: "invite-recorded-by-coach"
+      id: "invite-state-[0-9]+-answered"
     timeout: 30000
 - assertNotVisible:
-    id: "message-respond-yes"
+    id: "invite-respond-yes-.*"
 - assertNotVisible:
-    id: "message-respond-no"
+    id: "invite-respond-no-.*"

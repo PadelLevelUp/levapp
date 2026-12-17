@@ -49,6 +49,7 @@ from datetime import datetime, timedelta
 from typing import Callable, Iterable, Iterator, Mapping
 
 from padel_app.invitation_engine import effects as fx
+from padel_app.invitation_engine.constants import KIND_SORRY
 from padel_app.invitation_engine.settings import EngineSettings
 from padel_app.invitation_engine.store import UnitConflict
 from padel_app.invitation_engine.snapshot import (
@@ -135,9 +136,30 @@ def _parse_naive(value) -> "datetime | None":
         return None
 
 
+#: calendar.student-blockers rule 24 (the owner, 10 Dec 2026): the students whose return gives back a place
+#: a deleted block took. Their return's coach notice and a "sorry" to them are logged, never sent.
+_QUIET_RETURNS: "contextvars.ContextVar[frozenset[str]]" = contextvars.ContextVar("quiet_returns", default=frozenset())
+
+
+@contextlib.contextmanager
+def quiet_return(student) -> Iterator[None]:
+    """While ``student``'s place is given back silently (rule 24): their return's ``Placed`` and a
+    ``Message(sorry)`` to them are written already dispatched, so nobody is told; every other effect of the
+    unit (another student's invitation) goes out as ever."""
+    token = _QUIET_RETURNS.set(_QUIET_RETURNS.get() | {str(student)})
+    try:
+        yield
+    finally:
+        _QUIET_RETURNS.reset(token)
+
+
 def _in_outbox(e: fx.Effect) -> bool:
     """An effect whose ``engine_effects`` row waits for ``dispatch``: one that reaches a person, and a
-    return's placement, whose coach is told (rule 16)."""
+    return's placement, whose coach is told (rule 16); not a quiet return's own (``quiet_return``)."""
+    if getattr(e, "student", None) in _QUIET_RETURNS.get() and (
+            (isinstance(e, fx.Placed) and e.how in RETURNS)
+            or (isinstance(e, fx.Message) and e.kind == KIND_SORRY)):
+        return False
     return isinstance(e, OUTBOX) or (isinstance(e, fx.Placed) and e.how in RETURNS)
 
 
@@ -247,10 +269,12 @@ def _written_as_coming(presence) -> bool:
     return bool(presence.confirmed) and presence.response == "confirmed"
 
 
-def _spend_standing_credit(iid: int, pid: int) -> None:
+def _spend_standing_credit(iid: int, pid: int, at: datetime) -> None:
     """Engine-store rule 11 (waiting-list rules 15, 15a): the student is placed from a row a standing
-    entry fanned out, so that entry spends one credit; the last one closes it and its class rows. Flushes
-    only: it runs inside the store's unit (``_deactivate_standing_entry`` commits per row)."""
+    entry fanned out, so that entry spends one credit; the last one closes it and its class rows, and
+    closes the student's other open offers it paid for (waiting-list rule 15b on the new engine,
+    ``_close_spent_offers``). Flushes only: it runs inside the store's unit (``_deactivate_standing_entry``
+    commits per row)."""
     from padel_app.models.standing_waiting_list_entry import StandingWaitingListEntry
     from padel_app.models.waiting_list_entry import WaitingListEntry
 
@@ -261,8 +285,45 @@ def _spend_standing_credit(iid: int, pid: int) -> None:
     entry.credits_used = (entry.credits_used or 0) + 1
     if entry.credits_total is not None and entry.credits_used >= entry.credits_total:
         entry.is_active = False
+        reached = []
         for linked in WaitingListEntry.query.filter_by(standing_entry_id=entry.id, is_active=True).all():
             linked.is_active = False
+            if linked.lesson_instance_id != iid:
+                reached.append(linked.lesson_instance_id)
+        _close_spent_offers(pid, reached, at)
+
+
+CREDITS_SPENT = "credits_spent"
+
+
+def _close_spent_offers(pid: int, instance_ids: list[int], at: datetime) -> None:
+    """notifications.waiting-list-owner-rules rule 2 (PAD-669; the owner, 10 Dec 2026: "build the last-credit
+    rule before the first credit entry"): the standing entry's last credit went, so the student's open
+    invitations its rows paid for close: those the students'-list tier sent to ``instance_ids`` (read by the
+    tier's source in the coach's current order, since a tier's place is the coach's to set). An invitation
+    by the coach's hand, from the coach's list or from the coach's groups stays open. Closed as the coach's
+    withdraw closes one (not a No, it no longer counts), ``closed_reason`` "credits_spent". Its bubble gets the
+    state ``credits_spent`` with ``response`` "credits_spent": today's clients map the state, and builds 35-36
+    the response, to PAD-725's "Já usaste os créditos da lista de espera"; builds 37-40 show it closed with no
+    line (``withdrawn`` would read "O treinador retirou este convite" there). The coach's class view reads it
+    ``withdrawn`` (``engine_readers.invitee_outcome``). Nothing is sent."""
+    from padel_app.models import EngineInvitation
+
+    if not instance_ids:
+        return
+    rows = EngineInvitation.query.filter(EngineInvitation.player_id == pid,
+                                         EngineInvitation.lesson_instance_id.in_(instance_ids),
+                                         EngineInvitation.answer.is_(None),
+                                         EngineInvitation.closed_at.is_(None)).all()
+    for row in rows:
+        if row.manual:
+            continue
+        tiers = settings_for(str(row.lesson_instance_id)).tiers
+        if row.tier is None or not 0 <= row.tier < len(tiers) or tiers[row.tier].source != "students_list":
+            continue
+        row.closed_at, row.closed_reason = at, CREDITS_SPENT
+        _refresh_bubbles(row, CREDITS_SPENT, response=CREDITS_SPENT)
+        _tell_open_class(row, "withdrawn")                       # the coach's view: "Convite retirado"
 
 
 def _end_of(inst) -> datetime:
@@ -407,15 +468,19 @@ class TableStore:
                 self._coach_sides(sid)
             yield
 
-    @staticmethod
-    def _coach_sides(iid: int) -> None:
+    def _coach_sides(self, iid: int) -> None:
         """Rule 9: a going presence whose side for the session (the coach's, PAD-551) is set and is not the
-        side the engine holds takes it, so a ``CoachSetsSide`` that failed after its commit heals here."""
+        side the engine holds takes it, so a ``CoachSetsSide`` that failed after its commit heals here. It is
+        recorded as the engine's firm ``SideAssigned`` (STORE-86, PAD-965): the effect row, ``assigned_side``
+        and ``side_moved_at`` as ``apply`` writes them, so every coach side change is in the effect log; the
+        call's own engine step then sees the side already held and adds nothing."""
         from padel_app.models.presences import Presence
 
-        for p in Presence.query.filter_by(lesson_instance_id=iid).all():
-            if _going(p) and p.side in ("left", "right") and p.assigned_side != p.side:
-                p.assigned_side = p.side
+        healed = [fx.SideAssigned(str(iid), self.clock(), str(p.player_id), SIDE_FROM_APP[p.side], firm=True)
+                  for p in Presence.query.filter_by(lesson_instance_id=iid).order_by(Presence.player_id).all()
+                  if _going(p) and p.side in ("left", "right") and p.assigned_side != p.side]
+        if healed:
+            self.apply(healed)
 
     # --- reading -------------------------------------------------------------------------
 
@@ -682,6 +747,9 @@ class TableStore:
             students.update(self._students(coach_id, [], {}, extra=missing))
         level = self._level(ladder_index_map(coach_id), inst.effective_level_id)
 
+        capped = self._capped_today(coach_id, gates.daily_cap,
+                                    {st.id for st in pool} | {w.student for w in waiting if w.list == "coach"})
+
         def spot(side, at_level=None) -> SpotType:
             # Engine-store rule 12: a spot type stored with no level (before rule 4's effective level)
             # reads as the session's level, so the fix reopens, re-alerts and re-asks nothing.
@@ -710,7 +778,8 @@ class TableStore:
             attendance_requested={s: tuple(v) for s, v in attempts.items()},
             attendance_asks=counted,
             blocked=frozenset(blocked),
-            postponed=self._capped_today(coach_id, gates.daily_cap, {st.id for st in pool}),
+            # notifications.waiting-list-owner-rules rule 1 (PAD-669): the cap also holds the coach's list.
+            postponed=capped, capped=capped,
             asks_since=es.asks_since,                                                   # rule 23
             coach_present=frozenset(str(p.player_id) for p in presences if p.status == "present"),   # rule 24
         )
@@ -1260,7 +1329,7 @@ class TableStore:
             self._guard_same_hour(e)
             if e.how not in ("regular", *RETURNS):
                 # Rule 15: a return spends no credit; the credit went when the student was first placed.
-                _spend_standing_credit(iid, int(e.student))
+                _spend_standing_credit(iid, int(e.student), e.at)
             inst = db.session.get(LessonInstance, iid)
             presence = ls.enrol(int(e.student), inst, ENROLMENT_SOURCE[e.how], confirmed=e.how != "regular",
                                 new_engine=True)

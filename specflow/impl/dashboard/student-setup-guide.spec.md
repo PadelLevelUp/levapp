@@ -188,7 +188,10 @@ behaviour, the spec holds. The design holds on look.
    - "Guardar e continuar" (`setup-unavailability-save`), which saves the selected preset as a
      schedule (rule 10) and moves on;
    - "Estou sempre disponível" (`setup-always-available`), which sends `PATCH /api/auth/me
-     {alwaysAvailable: true}` and moves on.
+     {alwaysAvailable: true}` and moves on. When step 3 saved a schedule in this run of the guide (the
+     guide remembers its id until the guide closes), it first deletes that schedule
+     (`DELETE /api/app/availability_schedules/<id>`), whose marks `calendar.student-blockers` rule 24 then
+     gives back; an older schedule or block is not touched. The owner, 10 Dec 2026: "Yes, change the rule: deleting a block undoes its marks where the place is still free, the orphaned marks are repaired, and 'sempre disponível' removes a block saved just before".
 
    If the student has a guide-made schedule (rows with a `scheduleId`), the newest one is shown
    selected, with "Editar".
@@ -553,6 +556,18 @@ test: `frontend/apps/web/src/components/availability/ScheduleEditor.test.tsx` �
 test: `frontend/apps/mobile/src/features/availability/schedule-editor.test.tsx` › `save is disabled until a day has a period, and Editar opens the schedule's rows only`
 test: `backend/padel_app/tests/test_pad839_student_setup_guide.py` › `test_put_replaces_a_schedules_rows`
 test: `backend/padel_app/tests/test_pad839_student_setup_guide.py` › `test_delete_removes_every_row_of_a_schedule`
+
+#### DASHBOARD-STUDENT-SETUP-GUIDE-32: Web: "Estou sempre disponível" deletes the schedule this run of the guide saved (rule 8)
+- **Given** the web guide's step 3, where the student saved a preset ("Guardar e continuar") and came back to step 3; and a student whose only schedule was saved before the guide opened
+- **When** each presses "Estou sempre disponível"
+- **Then** the first's saved schedule is deleted (`DELETE /availability_schedules/<id>`) before `PATCH /api/auth/me {alwaysAvailable: true}`; the second's schedule is not deleted and the PATCH is sent
+test: `frontend/apps/web/src/components/setup-guide/StepUnavailability.test.tsx` › `[DASHBOARD-STUDENT-SETUP-GUIDE-32] always available deletes the schedule this guide saved, and only that one`
+
+#### DASHBOARD-STUDENT-SETUP-GUIDE-33: iOS: "Estou sempre disponível" deletes the schedule this run of the guide saved (rule 8)
+- **Given** the iOS guide's step 3, where the student saved a preset and came back; and a student whose only schedule was saved before the guide opened
+- **When** each presses "Estou sempre disponível"
+- **Then** the first's saved schedule is deleted before `updateMe({alwaysAvailable: true})`; the second's is not
+test: `frontend/apps/mobile/src/features/setup-guide/step-unavailability.test.tsx` › `[DASHBOARD-STUDENT-SETUP-GUIDE-33] always available deletes the schedule this guide saved, and only that one`
 
 #### DASHBOARD-STUDENT-SETUP-GUIDE-15: Step 3 is done by a current block or by "Estou sempre disponível" (rules 3.3, 8)
 - **Given** a student with no blocker; a student whose only blocker is deleted on the Disponibilidade tab; and a student whose only blocker is a one-off dated yesterday

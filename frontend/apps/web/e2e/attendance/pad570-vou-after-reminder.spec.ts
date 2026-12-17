@@ -101,6 +101,14 @@ test("US-PAD-570: 'Vou' only once asked; after 'Não vou' the free spot offers '
     const event = (await dayEvents(request, coachAuth, day)).find((e) => e.title === STUDENT_NAME);
     expect(event, "the accepted class is on the coach's day").toBeTruthy();
     const target = { model: event!.model, originalId: String(event!.originalId), date: day };
+    // PAD-944: the accepted request is a one-place class; the coach makes it two places, so a spot is free
+    // after "Não vou". On the new engine a one-place class offers no "Afinal vou" (its side quota is 0);
+    // whether it should is an open owner question, so this spec asserts nothing about one place.
+    const widened = await request.post(`${API_ROOT}/app/edit_class`, {
+      headers: coachAuth,
+      data: { event: { model: event!.model, originalId: event!.originalId, date: day }, scope: "single", updates: { maxPlayers: 2 } },
+    });
+    expect(widened.ok(), `edit_class: ${widened.status()} ${await widened.text()}`).toBeTruthy();
 
     // ── Rule 27, before the ask: only "Não vou", everywhere ──
     await loginAsStudent(page);

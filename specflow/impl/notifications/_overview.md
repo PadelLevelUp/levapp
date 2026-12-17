@@ -12,6 +12,7 @@ The notifications domain.
 - `notifications.semi-auto-approval` — draft
 - `notifications.manual` — implemented
 - `notifications.waiting-list` — implemented
+- `notifications.waiting-list-owner-rules` — draft (PAD-669: the owner's five waiting-list rules against the new engine; stops for review)
 - `notifications.activity` — implemented
 - `notifications.toggle-class` — implemented
 - `notifications.class-reminders-manual` — implemented
@@ -21,6 +22,8 @@ The notifications domain.
 - `notifications.request-alerts` — implemented (PAD-232): push + email for club join, claim and coach-approval requests, per-user opt-out
 - `notifications.notification-sound` — implementing (PAD-680): a sound for a new message or system
   notification while the app is open, web and iOS, with one per-user switch
+- `notifications.push-actions` — draft (PAD-936): answer buttons on the push itself (iOS, Android, web
+  push), the same answers as the bubble, stale answers refused; stops for review
 - `notifications.invite-simulation` — implemented — read-only dry run of the engine for a hypothetical
   vacancy, stage-tagged so it can explain who is invited and why; feeds `settings.tutorials`
 - The redesigned engine (PAD-899, plan `docs/plans/invitation-engine-redesign.md`), all draft until

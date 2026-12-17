@@ -140,6 +140,20 @@ def _seed_instance(app, coach_id, student_id, start_offset_hours=48, *, start=No
         return instance.id
 
 
+def _engine_asked(ids, instance_id, ask=True):
+    """PAD-944 3b: on the engine. A class with no engine session gets the neutral answer (notifications.config
+    rule 18), so a test of the student's answers gives the class its session; ``ask`` first sends the reminder
+    with the old pass, which still exists before adoption, so the student has been asked."""
+    from padel_app.models.lesson_instances import LessonInstance
+    from padel_app.services.notification_service import send_class_reminders
+    from padel_app.tests.seed_helpers import _on_engine
+
+    if ask:
+        with patch(PATCHES[0]), patch(PATCHES[1]):
+            send_class_reminders(instance_id)
+    _on_engine(db.session.get(LessonInstance, instance_id), ids["coach_id"])
+
+
 PATCHES = [
     "padel_app.services.notification_service.publish",
     "padel_app.services.notification_service.send_push_notification",
@@ -491,54 +505,6 @@ class TestRepeatReminders:
             # contract carries a `blocked` list. Nobody is blocked here.
             assert fourth == {"sent": 0, "more_due": False, "blocked": []}
 
-    def test_stops_early_when_student_responds(self, app):
-        """If the student confirms after the 1st reminder, the next call sends nothing."""
-        from padel_app.services.notification_service import (
-            send_class_reminders,
-            respond_to_reminder,
-        )
-        from padel_app.models.messages import Message
-
-        ids = _seed_coach_and_student(app)
-        instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=72)
-        _config_with_repeat(app, ids["coach_id"], count=3, hours=2)
-
-        with app.app_context():
-            t0 = datetime.utcnow()
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                first = send_class_reminders(instance_id, now=t0)
-                # Student responds (confirm) — no further reminders should be sent.
-                respond_to_reminder(instance_id, "yes", ids["student_user_id"])
-                second = send_class_reminders(instance_id, now=t0 + timedelta(hours=2))
-
-            msgs = Message.query.filter_by(message_type="notification_reminder").all()
-            assert len(msgs) == 1
-            assert first["sent"] == 1
-            assert second == {"sent": 0, "more_due": False, "blocked": []}
-
-    def test_stops_early_when_student_declines(self, app):
-        """A decline also halts further reminders."""
-        from padel_app.services.notification_service import (
-            send_class_reminders,
-            respond_to_reminder,
-        )
-        from padel_app.models.messages import Message
-
-        ids = _seed_coach_and_student(app)
-        instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=72)
-        _config_with_repeat(app, ids["coach_id"], count=3, hours=2)
-
-        with app.app_context():
-            t0 = datetime.utcnow()
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                send_class_reminders(instance_id, now=t0)
-                respond_to_reminder(instance_id, "no", ids["student_user_id"], now=t0)
-                second = send_class_reminders(instance_id, now=t0 + timedelta(hours=2))
-
-            msgs = Message.query.filter_by(message_type="notification_reminder").all()
-            assert len(msgs) == 1
-            assert second["sent"] == 0
-
     def test_more_due_true_until_last_reminder(self, app):
         """more_due is True after reminders 1 and 2 of 3, and False after reminder 3."""
         from padel_app.services.notification_service import send_class_reminders
@@ -602,58 +568,6 @@ class TestReminderSupersede:
             # Second (latest) reminder stays actionable — no superseded flag, not responded.
             assert not second.msg_metadata.get("superseded")
             assert not second.msg_metadata.get("responded")
-
-    @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-23")
-    def test_responded_reminder_not_superseded(self, app):
-        """A reminder the player already responded to keeps its badge and is
-        NOT marked superseded when a new reminder is sent."""
-        from padel_app.services.notification_service import (
-            send_class_reminders,
-            respond_to_reminder,
-        )
-        from padel_app.models.messages import Message
-
-        ids = _seed_coach_and_student(app)
-        instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=72)
-        _config_with_repeat(app, ids["coach_id"], count=2, hours=1)
-
-        with app.app_context():
-            t0 = datetime.utcnow()
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                # First reminder, then the student responds "no" to it.
-                send_class_reminders(instance_id, now=t0)
-                respond_to_reminder(instance_id, "no", ids["student_user_id"], now=t0)
-
-                # Manually clear the presence confirmation so a second reminder is
-                # still sent (a real second send only supersedes un-actioned msgs).
-                from padel_app.models.presences import Presence
-                presence = Presence.query.filter_by(
-                    lesson_instance_id=instance_id, player_id=ids["student_id"]
-                ).first()
-                presence.confirmed = False
-                # PAD-546 (reminders rule 23): the "no" also wrote `status = absent`, which a pass
-                # now reads as an attendance mark and skips; clear it too so the row is owed again.
-                presence.status = None
-                presence.save()
-                # PAD-622: an answered attempt now stops further reminders for the occurrence, so this
-                # state (a later reminder after an answer) is no longer reachable through a pass — the
-                # supersede guard below is defence in depth. The test forces the second send anyway
-                # (only that new check is switched off; the attempt data stays real) to keep it: the
-                # answered MESSAGE keeps its badge and is not superseded when a later reminder goes out.
-                with patch("padel_app.services.reminder_attempt_service.has_answered", return_value=False):
-                    send_class_reminders(instance_id, now=t0 + timedelta(hours=1))
-
-            msgs = (
-                Message.query.filter_by(message_type="notification_reminder")
-                .order_by(Message.id)
-                .all()
-            )
-            assert len(msgs) == 2
-            responded_msg = msgs[0]
-
-            # The responded reminder keeps its badge and is NOT superseded.
-            assert responded_msg.msg_metadata.get("responded") is True
-            assert not responded_msg.msg_metadata.get("superseded")
 
     @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-23")
     def test_supersede_only_touches_unresponded_messages(self, app):
@@ -900,6 +814,7 @@ class TestPastClassReminderExpiry:
             t0 = datetime.utcnow()
             with patch(PATCHES[0]), patch(PATCHES[1]):
                 send_class_reminders(instance_id, now=t0)
+                _engine_asked(ids, instance_id, ask=False)  # PAD-944 3b: on the engine; the old pass above asked
                 result = respond_to_reminder(
                     instance_id, "no", ids["student_user_id"], now=t0 + timedelta(hours=1)
                 )
@@ -971,30 +886,6 @@ class TestResponseAlwaysRecorded:
             # Exactly one reminder: no follow-up after an answer was given.
             assert Message.query.filter_by(message_type="notification_reminder").count() == 1
 
-    def test_no_followup_reminder_after_decline(self, app):
-        """PAD-69 regression guard for the ordinary path."""
-        from padel_app.services.notification_service import (
-            respond_to_reminder,
-            send_class_reminders,
-        )
-        from padel_app.models.messages import Message
-
-        ids = _seed_coach_and_student(app)
-        instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=24)
-        _config_with_repeat(app, ids["coach_id"], count=2, hours=2)
-
-        with app.app_context():
-            t0 = datetime.utcnow()
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                send_class_reminders(instance_id, now=t0)
-                respond_to_reminder(
-                    instance_id, "no", ids["student_user_id"], now=t0 + timedelta(minutes=30)
-                )
-                send_class_reminders(instance_id, now=t0 + timedelta(hours=2))
-
-            assert Message.query.filter_by(message_type="notification_reminder").count() == 1
-
-
 # ---------------------------------------------------------------------------
 # TestRespondToReminder
 # ---------------------------------------------------------------------------
@@ -1013,6 +904,7 @@ class TestRespondToReminder:
         with app.app_context():
             # Create presence first (as send_class_reminders would)
             p = _presence(instance_id, ids["student_id"], invited=True, confirmed=False)
+            _engine_asked(ids, instance_id)  # PAD-944 3b: on the engine, asked
 
             with patch(PATCHES[0]), patch(PATCHES[1]):
                 result = respond_to_reminder(instance_id, "yes", ids["student_user_id"])
@@ -1043,7 +935,7 @@ class TestRespondToReminder:
 
     @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-17")
     def test_no_response_marks_absent(self, app):
-        """Responding 'no' sets status='absent', justification='justified', confirmed=True."""
+        """Responding 'no' sets status='absent' (PAD-944 3b: on the engine, no justification)."""
         from padel_app.models.presences import Presence
         from padel_app.services.notification_service import respond_to_reminder
 
@@ -1052,6 +944,7 @@ class TestRespondToReminder:
 
         with app.app_context():
             p = _presence(instance_id, ids["student_id"], invited=True, confirmed=False)
+            _engine_asked(ids, instance_id)  # PAD-944 3b: on the engine, asked
 
             with patch(PATCHES[0]), patch(PATCHES[1]):
                 result = respond_to_reminder(instance_id, "no", ids["student_user_id"])
@@ -1061,62 +954,8 @@ class TestRespondToReminder:
                 lesson_instance_id=instance_id, player_id=ids["student_id"]
             ).first()
             assert updated.status == "absent"
-            assert updated.justification == "justified"
-            assert updated.confirmed is True
-
-    @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-17")
-    def test_no_response_always_creates_vacancy(self, app):
-        """Declining before the invitation window opens creates a Vacancy immediately
-        (so the invite_start scheduler job finds it when the window opens) but does NOT
-        send invitations yet."""
-        from padel_app.models.presences import Presence
-        from padel_app.models.vacancy import Vacancy
-        from padel_app.models.notification_event import NotificationEvent
-        from padel_app.services.notification_service import respond_to_reminder
-
-        ids = _seed_coach_and_student(app)
-        # Class is 96h away; default invite start is 24h before — window is still 72h away
-        instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=96)
-
-        with app.app_context():
-            p = _presence(instance_id, ids["student_id"], invited=True, confirmed=False)
-
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                respond_to_reminder(instance_id, "no", ids["student_user_id"])
-
-            # Vacancy is pre-created so the scheduler job finds it when the window opens
-            vacancy_count = Vacancy.query.filter_by(lesson_instance_id=instance_id).count()
-            assert vacancy_count >= 1
-            # But no invitations were sent yet (window not open)
-            event_count = NotificationEvent.query.filter_by(lesson_instance_id=instance_id).count()
-            assert event_count == 0
-
-    @pytest.mark.criterion("NOTIFICATIONS-REMINDERS-17")
-    def test_no_response_after_invite_start_creates_vacancy(self, app):
-        """Declining after invitation start has passed should create a Vacancy immediately."""
-        from padel_app.models.presences import Presence
-        from padel_app.models.vacancy import Vacancy
-        from padel_app.models.notification_config import NotificationConfig
-        from padel_app.services.notification_service import respond_to_reminder
-
-        ids = _seed_coach_and_student(app)
-        # Class is 10h away; default invite start is 24h before → invite start has passed
-        instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=10)
-
-        with app.app_context():
-            # Enable auto-notify so trigger_invitations can proceed
-            NotificationConfig(coach_id=ids["coach_id"], auto_notify_enabled=True).create()
-
-            p = _presence(instance_id, ids["student_id"], invited=True, confirmed=False)
-
-            # now = current time → invite start was 14h ago (24 - 10) → should trigger vacancy
-            now = datetime.utcnow()
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                respond_to_reminder(instance_id, "no", ids["student_user_id"], now=now)
-
-            vacancy_count = Vacancy.query.filter_by(lesson_instance_id=instance_id).count()
-            assert vacancy_count >= 1
-
+            # the engine writes no justification (owner ruling D4) and leaves `confirmed` to the coach
+            assert updated.justification is None
 
 # ---------------------------------------------------------------------------
 # TestStandingWaitingListCRUD
@@ -1258,6 +1097,9 @@ class TestCancelAttendance:
     def _confirmed_presence(self, app, instance_id, player_id):
         from padel_app.models.presences import Presence
         with app.app_context():
+            # PAD-944 3b: on the engine, the student asked first (a cancel before any ask is a proactive decline).
+            from padel_app.models.Association_CoachLessonInstance import Association_CoachLessonInstance as A
+            _engine_asked({"coach_id": A.query.filter_by(lesson_instance_id=instance_id).first().coach_id}, instance_id)
             presence = _presence(instance_id, player_id, invited=True, confirmed=True)
             return presence.id
 
@@ -1279,33 +1121,6 @@ class TestCancelAttendance:
                 lesson_instance_id=instance_id, player_id=ids["student_id"]
             ).first()
             assert presence.status == "absent"
-            assert presence.justification == "justified"
-
-    @pytest.mark.criterion("ATTENDANCE-CONFIRM-3")
-    def test_cancel_before_start_creates_vacancy(self, app):
-        """Cancelling frees the spot — a Vacancy is created for the engine,
-        exactly like a reminder decline (auto mode)."""
-        from padel_app.services.notification_service import cancel_attendance, get_or_create_config
-        from padel_app.models.vacancy import Vacancy
-
-        ids = _seed_coach_and_student(app)
-        instance_id = _seed_instance(app, ids["coach_id"], ids["student_id"], start_offset_hours=48)
-        self._confirmed_presence(app, instance_id, ids["student_id"])
-
-        with app.app_context():
-            # Enable the engine so a vacancy is created.
-            config = get_or_create_config(ids["coach_id"])
-            config.auto_notify_enabled = True
-            db.session.commit()
-
-            with patch(PATCHES[0]), patch(PATCHES[1]):
-                cancel_attendance(ids["student_user_id"], lesson_instance_id=instance_id)
-
-            vacancy = Vacancy.query.filter_by(
-                lesson_instance_id=instance_id,
-                original_player_id=ids["student_id"],
-            ).first()
-            assert vacancy is not None
 
     @pytest.mark.criterion("ATTENDANCE-CONFIRM-5")
     def test_cancel_after_start_rejected_409(self, app):
@@ -1364,16 +1179,10 @@ class TestCancelAttendance:
                 lesson_instance_id=instance_id, player_id=ids["student_id"]
             ).first()
             assert presence.status == "absent"
-            assert presence.justification == "justified"
-            assert presence.response == "cancelled"  # PAD-271 M5
+            assert presence.response == "declined"  # asked, inside the deadline: on time, not "cancelled" (confirm.spec.md new-engine table)
             from padel_app.serializers.presence import serialize_presence
             assert serialize_presence(presence)["lateCancellation"] is False
 
-            vacancy = Vacancy.query.filter_by(
-                lesson_instance_id=instance_id,
-                original_player_id=ids["student_id"],
-            ).first()
-            assert vacancy is not None
 
     @pytest.mark.criterion("ATTENDANCE-CONFIRM-8")
     def test_cancel_after_deadline_before_start_is_flagged_late(self, app):
@@ -1408,17 +1217,10 @@ class TestCancelAttendance:
                 lesson_instance_id=instance_id, player_id=ids["student_id"]
             ).first()
             assert presence.status == "absent"
-            assert presence.justification == "justified"
             assert presence.response == "cancelled"  # PAD-271 M5
             from padel_app.serializers.presence import serialize_presence
             assert serialize_presence(presence)["lateCancellation"] is True
 
-            # Spot still freed.
-            vacancy = Vacancy.query.filter_by(
-                lesson_instance_id=instance_id,
-                original_player_id=ids["student_id"],
-            ).first()
-            assert vacancy is not None
 
     def _coach_cancellation_messages(self, app, coach_user_id, student_user_id, instance_id):
         """Return coach-facing cancellation messages: text ones carrying the

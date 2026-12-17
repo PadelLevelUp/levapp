@@ -1,4 +1,4 @@
-"""The two Postgres shards are cut by recorded time (2026-12-09, delivery.backend-ci-lanes rule 2).
+"""The Postgres shards (three since 2026-12-09) are cut by recorded time (2026-12-09, delivery.backend-ci-lanes rule 2).
 
 With no durations file pytest-split cut the suite by count: 3164 tests each, and group 2 ran about
 13 minutes longer than group 1 (52-58 min against 36-44 on 8-9 Dec). `backend/.test_durations` is
@@ -23,9 +23,19 @@ SCRIPT = ROOT / "backend" / "scripts" / "merge_shard_durations.py"
 OUTSIDE = (ROOT / "frontend" / "apps" / "web" / "e2e" / "scripts", ROOT / "infra" / "k8s" / "tests")
 
 
+JOB_NAME = "name: pytest (postgres, real migrations, group ${{ matrix.group }}/3)"
+
+
+def _groups() -> list:
+    import yaml
+
+    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["postgres"]
+    return job["strategy"]["matrix"]["group"]
+
+
 def _lane_command() -> str:
     text = WORKFLOW.read_text()
-    job = text.split("name: pytest (postgres, real migrations, group ${{ matrix.group }}/2)", 1)[1]
+    job = text.split(JOB_NAME, 1)[1]
     job = job.split("\n  shards:", 1)[0]
     lines = [ln for ln in job.splitlines() if "python -m pytest" in ln and not ln.lstrip().startswith("#")]
     assert len(lines) == 1, f"expected one pytest command in the Postgres job, found {len(lines)}"
@@ -61,10 +71,13 @@ def test_the_lane_reads_that_file_and_keeps_what_it_measured():
     # pytest-split's default is .test_durations in the working directory.
     assert re.search(r"^defaults:\n\s+run:\n\s+working-directory: backend$", text, re.MULTILINE)
     command = _lane_command()
-    assert "--splits 2" in command
+    groups = _groups()
+    assert groups == list(range(1, len(groups) + 1)) and len(groups) == 3, groups
+    # pytest-split cuts the suite into --splits parts: one per matrix group, or a part runs nowhere.
+    assert f"--splits {len(groups)} " in command
     assert "--durations-path" not in command
     assert "--store-durations" in command
-    job = text.split("name: pytest (postgres, real migrations, group ${{ matrix.group }}/2)", 1)[1]
+    job = text.split(JOB_NAME, 1)[1]
     upload = job.split("name: shard-durations-${{ matrix.group }}", 1)[1].split("- ", 1)[0]
     assert "path: backend/.test_durations" in upload
     # A dot file: upload-artifact leaves it out without this.

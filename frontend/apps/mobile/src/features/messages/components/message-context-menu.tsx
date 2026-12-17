@@ -5,8 +5,11 @@ import { useAndroidBack } from "@/lib/android-back";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Dimensions, Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
+import { dialogEntering, dialogExiting } from "@/lib/dialog-motion";
+import type { Message } from "@levelup/types";
 import { Text } from "@/components/ui/text";
+import { useWhatsappHandoff } from "@/features/messages/whatsapp-handoff";
 import { cn } from "@/lib/utils";
 
 // Mirrors web's MessageActionMenu.tsx quickReactions.
@@ -31,6 +34,12 @@ type Props = {
   onDelete?: () => void;
   onReport: () => void;
   onReaction: (emoji: string) => void;
+  /**
+   * messaging.whatsapp-handoff rule 8 (PAD-972): the pressed message; the menu offers "Enviar por WhatsApp"
+   * when the conversation's handoff says it carries the action. Read here, in the screen's tree: the menu's
+   * own content renders through a Portal, outside the provider.
+   */
+  message?: Message;
 };
 
 /**
@@ -51,7 +60,16 @@ export function MessageContextMenu({
   onDelete,
   onReport,
   onReaction,
+  message,
 }: Props) {
+  const handoff = useWhatsappHandoff();
+  const onWhatsApp =
+    message && handoff?.offered(message)
+      ? () => {
+          onClose();
+          handoff.send(message);
+        }
+      : undefined;
   // Android back closes the menu (mobile.android-runtime rule 3); it is mounted only while open.
   useAndroidBack(true, onClose);
   const { t } = useTranslation();
@@ -94,6 +112,18 @@ export function MessageContextMenu({
             icon: "copy-outline" as const,
             destructive: false,
             onPress: onCopy,
+          },
+        ]
+      : []),
+    ...(onWhatsApp
+      ? [
+          {
+            key: "whatsapp",
+            testID: "message-whatsapp",
+            label: t("messages.whatsapp.action"),
+            icon: "logo-whatsapp" as const,
+            destructive: false,
+            onPress: onWhatsApp,
           },
         ]
       : []),
@@ -142,8 +172,8 @@ export function MessageContextMenu({
         className="z-50 bg-black/10"
       />
       <Animated.View
-        entering={FadeIn.duration(120)}
-        exiting={FadeOut.duration(120)}
+        entering={dialogEntering()}
+        exiting={dialogExiting()}
         style={{ position: "absolute", top, left, width: MENU_WIDTH, zIndex: 51 }}
       >
         <View

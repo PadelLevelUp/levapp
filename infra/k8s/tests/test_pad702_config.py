@@ -30,18 +30,40 @@ ENV_CALLS = {"os.getenv", "getenv", "os.environ.get", "environ.get", "env.get"}
 
 # --- the code's keys ---------------------------------------------------------------------------
 
+def env_aliases(tree) -> tuple:
+    """Names this module gives os, os.getenv and os.environ: ``import os as _os``, ``from os import getenv as g``."""
+    calls, environs = set(ENV_CALLS), {"os.environ", "environ"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name == "os" and a.asname:
+                    calls |= {f"{a.asname}.getenv", f"{a.asname}.environ.get"}
+                    environs.add(f"{a.asname}.environ")
+        elif isinstance(node, ast.ImportFrom) and node.module == "os":
+            for a in node.names:
+                if a.name == "getenv" and a.asname:
+                    calls.add(a.asname)
+                elif a.name == "environ" and a.asname:
+                    calls.add(f"{a.asname}.get")
+                    environs.add(a.asname)
+    return calls, environs
+
+
 def keys_read(source: str) -> set:
-    """String keys passed to os.getenv / environ.get / env.get / os.environ[...] / config.py's read()."""
+    """String keys passed to os.getenv / environ.get / env.get / os.environ[...] / config.py's read(),
+    also through an aliased import of os."""
     found = set()
-    for node in ast.walk(ast.parse(source)):
+    tree = ast.parse(source)
+    env_calls, env_maps = env_aliases(tree)
+    for node in ast.walk(tree):
         if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant):
             name = ast.unparse(node.func)
-            if (name in ENV_CALLS or name == "read") and isinstance(node.args[0].value, str):
+            if (name in env_calls or name == "read") and isinstance(node.args[0].value, str):
                 found.add(node.args[0].value)
-        if isinstance(node, ast.Subscript) and ast.unparse(node.value) in ("os.environ", "environ") \
+        if isinstance(node, ast.Subscript) and ast.unparse(node.value) in env_maps \
                 and isinstance(node.slice, ast.Constant):
             found.add(node.slice.value)
-    return {k for k in found if re.fullmatch(r"[A-Z][A-Z0-9_]+", k)}
+    return {k for k in found if isinstance(k, str) and re.fullmatch(r"[A-Z][A-Z0-9_]+", k)}
 
 
 @functools.lru_cache(maxsize=1)
@@ -118,6 +140,18 @@ def test_the_guard_sees_a_new_key():
     assert "PAD702_CANARY" in keys_read('import os\nx = os.getenv("PAD702_CANARY", "1")\n')
     assert "PAD702_CANARY" in keys_read('import os\nx = os.environ["PAD702_CANARY"]\n')
     assert "PAD702_CANARY" in keys_read('def f(env):\n    return env.get("PAD702_CANARY")\n')
+    # Through an aliased import of os, however it is spelled.
+    for source in (
+        'import os as _os\nx = _os.getenv("PAD702_CANARY")\n',
+        'import os as _os\nx = _os.environ.get("PAD702_CANARY")\n',
+        'import os as _os\nx = _os.environ["PAD702_CANARY"]\n',
+        'from os import getenv as g\nx = g("PAD702_CANARY")\n',
+        'from os import environ as E\nx = E["PAD702_CANARY"]\n',
+        'from os import environ as E\nx = E.get("PAD702_CANARY")\n',
+        'from os import getenv\nx = getenv("PAD702_CANARY")\n',
+        'from os import environ\nx = environ["PAD702_CANARY"]\n',
+    ):
+        assert "PAD702_CANARY" in keys_read(source), source
     # The scan of the real tree finds keys read each of those ways.
     assert {"FLASK_ENV", "CORS_ALLOWED_ORIGINS", "SSE_MAX_STREAMS"} <= backend_keys()
 

@@ -3,7 +3,7 @@ constants:
   ENGINE_RUN_EVERY: "1 minute"
   ENGINE_FULL_RUN_EVERY: "15 minutes"
   ENGINE_T_FLOOR: "1 minute"
-  SIDE_QUOTA: "capacity / 2"
+  SIDE_QUOTA: "ceil(capacity / 2)"
   LOWER_TIER_PER_SPOT: 1
   METHOD_B_PART: "3 × (n − 1) − i parts for tier i (0-based) of n tiers with candidates; n = 1 takes the whole useful time"
   KIND_SORRY: "sorry"
@@ -27,7 +27,7 @@ suite.
 - `ENGINE_T_FLOOR`: the smallest value a timing setting may take (`between_rounds`, `between_groups`,
   ruling D-E6). Today's floor is 15 minutes (`MIN_INACTIVE_MINUTES`,
   `backend/padel_app/models/notification_config.py:382`).
-- `SIDE_QUOTA`: side's quota per value (D19). Not a setting.
+- `SIDE_QUOTA`: side's quota per value (D19), the half rounded up (odd capacities, the owner 10 Dec 2026). Not a setting.
 - `LOWER_TIER_PER_SPOT`: what a tier that is not the type's ideal tier sends per covered spot (D17).
 - `METHOD_B_PART`: Method B's split (coordinator ruling, 2026-11-11). At each send, the tier at rank r
   among the n tiers taking part gets parts[r] over sum(parts[r:]) of the useful time left (engine-settings

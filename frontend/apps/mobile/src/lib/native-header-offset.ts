@@ -1,4 +1,4 @@
-import { useHeaderHeight } from "@react-navigation/elements";
+import { useHeaderHeight } from "expo-router/react-navigation";
 
 // Kept out of keyboard-avoiding.ts: @react-navigation/elements brings image assets with it, and
 // the keyboard policy is imported by unit tests that should not load them.

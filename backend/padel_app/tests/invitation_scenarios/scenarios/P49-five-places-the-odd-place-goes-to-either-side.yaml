@@ -1,0 +1,35 @@
+id: P49
+title: five places, the odd place goes to whichever side takes it first
+source: {section: "Odd capacities (the owner, 10 Dec 2026: the odd place counts for either side)", lines: [1, 1]}
+what_it_tests: a class of 5 with 2 left and 3 right regulars, one of whom says No, invites both sides; after a right-sider takes it, the right holds 3 and the class is full
+tags: [sides]
+derived_from: [D19]
+corrections: []
+notes: >
+  Capacity 5, quota 3 a side: once the right regular's No leaves 2 and 2 going, the free place is either (must 0, 0; either 1). It is no
+  side's in particular (the lead's reading 1 of the owner's sentence, 10 Dec 2026).
+
+class:
+  level: 3
+  capacity: 5
+  start: 2026-11-03 10:30
+
+roster:
+  regulars: {L: 2, R: 3}
+students:
+  - {id: SL, level: 3, side: L}
+  - {id: SR, level: 3, side: R}
+
+timeline:
+  - at: 2026-11-02 10:00
+    events: [{regular_no: R-3}]
+    expect:
+      absences: [{who: R-3, kind: justified}]
+      invitations: [{who: SL, side_named: null}, {who: SR, side_named: null}]
+  - at: 2026-11-02 10:10
+    events: [{accepts: SR}]
+    expect:
+      placed: [{who: SR, side: R, how: invitation}]
+      missing: {total: 0}
+final:
+  roster: {L: 2, R: 3}

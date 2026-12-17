@@ -5,14 +5,12 @@ import { addDays, format } from "date-fns";
 import { AlertTriangle, CheckCircle2, Loader2, Search } from "lucide-react";
 import { useDebouncedText } from "@/hooks/useDebouncedText";
 import { PlayerSearchFeedback } from "@/components/players/PlayerSearchFeedback";
-import { classDayParts, describeEngineExplain, isEngineExplain, describeGate, describePriority, describeRules, describeSendStatus, describeSideReasoning, describeSideRoster, describeVerdict, engineLeftOut, engineSideKey, engineSideSlug, engineTierGroups, engineTierLabel, engineVerdictLines, formatClubTime, lisbonNow, resolveText, sortGates, waitingListAskedFirst } from "@levelup/config";
+import { classDayParts, describeEngineExplain, describeGate, engineLeftOut, engineSideKey, engineSideSlug, engineTierGroups, engineTierLabel, engineVerdictLines, formatClubTime, lisbonNow, resolveText, sortGates } from "@levelup/config";
 import type { EngineExplain, EngineSpotType, EngineVerdict } from "@levelup/types";
 
 import type {
   CalendarEvent,
-  InviteExplain,
   InviteSimulation,
-  InviteSimulationCandidate,
   InviteSimulationRequest,
   Player,
 } from "@/types";
@@ -24,7 +22,6 @@ import {
   simulateInvites,
 } from "@/api/notificationEngine";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
@@ -261,7 +258,7 @@ export function UnderstandInvitesTutorial() {
                 </Alert>
               )}
               {simulation && request && (
-                <SimulationResults simulation={simulation} request={request} players={players ?? []} />
+                <NewEngineResults simulation={simulation} request={request} players={players ?? []} />
               )}
             </section>
           )}
@@ -274,135 +271,6 @@ export function UnderstandInvitesTutorial() {
 // ---------------------------------------------------------------------------
 // Results
 // ---------------------------------------------------------------------------
-
-function SimulationResults({
-  simulation,
-  request,
-  players,
-}: {
-  simulation: InviteSimulation;
-  request: InviteSimulationRequest;
-  players: Player[];
-}) {
-  const { t } = useTranslation();
-  // PAD-920 (settings.tutorials NT1–NT4): a new-engine session reads the dry run's per-type queues.
-  if (simulation.engine === "new") {
-    return <NewEngineResults simulation={simulation} request={request} players={players} />;
-  }
-  const gates = sortGates(simulation.gates);
-  const blocked = gates.filter((g) => g.blocked);
-  const sideKey = simulation.spot.side ?? "none";
-  const sideReason = describeSideReasoning(simulation.spot);
-  const sideRoster = describeSideRoster(simulation.spot);
-  const spotParams = {
-    side: t(`tutorials.sides.${sideKey}`),
-    level: simulation.spot.levelCode ?? "",
-    source: t(`tutorials.levelSource.${simulation.spot.levelSource}`),
-  };
-
-  return (
-    <div className="space-y-4" data-testid="tutorial-results">
-      <p className="text-xs text-muted-foreground" data-testid="tutorial-evaluated-at">
-        {t("tutorials.understandInvites.evaluatedAt", {
-          time: formatClubTime(simulation.evaluatedAt),
-        })}
-      </p>
-
-      {/* Gates — blocked first (rule 4.1) */}
-      {blocked.length > 0 ? (
-        <Alert variant="destructive" data-testid="tutorial-gates-blocked">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>{t("tutorials.understandInvites.blockedTitle")}</AlertTitle>
-          <AlertDescription>
-            <ul className="list-disc pl-4 space-y-0.5">
-              {blocked.map((gate) => (
-                <li key={gate.code} data-testid={`tutorial-gate-${gate.code}`}>
-                  {resolveText(t, describeGate(gate))}
-                </li>
-              ))}
-            </ul>
-          </AlertDescription>
-        </Alert>
-      ) : (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="tutorial-gates-clear">
-          <CheckCircle2 className="w-4 h-4 text-primary" />
-          {t("tutorials.understandInvites.clearTitle")}
-        </p>
-      )}
-
-      {simulation.approvalRequired && (
-        <Alert data-testid="tutorial-approval">
-          <AlertDescription>{t("tutorials.understandInvites.approvalRequired")}</AlertDescription>
-        </Alert>
-      )}
-
-      {waitingListAskedFirst(simulation).length > 0 && (
-        // PAD-446 (settings.tutorials rule 4.3): the waiting list is asked first, never placed.
-        <Alert data-testid="tutorial-waiting-list">
-          <AlertDescription>
-            {t("tutorials.understandInvites.waitingList")}
-            <ol className="mt-1 list-decimal pl-5">
-              {waitingListAskedFirst(simulation).map((entry) => (
-                <li key={entry.playerId} data-testid={`tutorial-waiting-list-${entry.playerId}`}>
-                  {entry.displayName ?? entry.name ?? ""}
-                  {entry.standing ? ` ${t("tutorials.understandInvites.waitingListStanding")}` : ""}
-                </li>
-              ))}
-            </ol>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <p className="text-sm" data-testid="tutorial-spot">
-        {simulation.spot.levelCode
-          ? t("tutorials.understandInvites.spot", spotParams)
-          : t("tutorials.understandInvites.spotNoLevel", spotParams)}
-      </p>
-      {/* PAD-566 (rule 4.4): why that side — the engine's own counts, never recomputed here. Mirrored on iOS. */}
-      <p className="text-xs text-muted-foreground" data-testid="tutorial-spot-side-reason">
-        {resolveText(t, sideReason)}
-      </p>
-      {/* PAD-825 (rule 4.4): the roster the projection above is built from. Mirrored on iOS. */}
-      {sideRoster && (
-        <p className="text-xs text-muted-foreground" data-testid="tutorial-spot-side-roster">
-          {resolveText(t, sideRoster)}
-        </p>
-      )}
-
-      <div className="space-y-3">
-        {simulation.rounds.map((round) => (
-          <Card key={round.number} data-testid={`tutorial-round-${round.number}`}>
-            <CardHeader className="py-3">
-              <CardTitle className="text-sm">
-                {t("tutorials.understandInvites.roundTitle", { number: round.number })}
-              </CardTitle>
-              <CardDescription>
-                {describeRules(round.rules)
-                  .map((text) => resolveText(t, text))
-                  .join(" · ")}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="py-2">
-              {round.candidates.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t("tutorials.rounds.empty")}</p>
-              ) : (
-                <ol className="space-y-1.5">
-                  {round.candidates.map((candidate) => (
-                    <CandidateRow key={candidate.playerId} candidate={candidate} />
-                  ))}
-                </ol>
-              )}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      <Separator />
-
-      <Lookup request={request} />
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // New engine (PAD-920, settings.tutorials NT1–NT4)
@@ -556,48 +424,6 @@ function SpotTypeBlock({ type }: { type: EngineSpotType }) {
   );
 }
 
-function sendStatusVariant(status: InviteSimulationCandidate["sendStatus"]) {
-  if (status === "first_batch") return "default" as const;
-  if (status === "daily_quota") return "destructive" as const;
-  return "secondary" as const;
-}
-
-function CandidateRow({ candidate }: { candidate: InviteSimulationCandidate }) {
-  const { t } = useTranslation();
-  return (
-    <li
-      className="flex flex-wrap items-center gap-2 text-sm"
-      data-testid={`tutorial-candidate-${candidate.playerId}`}
-    >
-      <span className="w-7 text-muted-foreground tabular-nums">
-        {t("tutorials.understandInvites.rank", { rank: candidate.rank })}
-      </span>
-      {/* Not `tutorial-candidate-*`: tests count rows by that prefix. */}
-      <span className="font-medium" data-testid="tutorial-name">
-        {candidate.displayName ?? candidate.name}
-      </span>
-      {candidate.levelCode && <Badge variant="outline">{candidate.levelCode}</Badge>}
-      {candidate.side && (
-        <span className="text-xs text-muted-foreground">
-          {t(`tutorials.sides.${candidate.side}`)}
-        </span>
-      )}
-      {candidate.priority.map((p) => (
-        <span key={p.id} className="text-xs text-muted-foreground">
-          {resolveText(t, describePriority(p))}
-        </span>
-      ))}
-      <Badge
-        variant={sendStatusVariant(candidate.sendStatus)}
-        data-testid={`tutorial-send-status-${candidate.sendStatus}`}
-        className="ml-auto"
-      >
-        {t(describeSendStatus(candidate.sendStatus).key)}
-      </Badge>
-    </li>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // "Why isn't … invited?" (rule 5)
 // ---------------------------------------------------------------------------
@@ -606,7 +432,7 @@ function Lookup({ request }: { request: InviteSimulationRequest }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<{ id: string; name: string; displayName?: string }[] | null>(null);
-  const [verdict, setVerdict] = useState<InviteExplain | EngineExplain | null>(null);
+  const [verdict, setVerdict] = useState<EngineExplain | null>(null);
   // The name of the result the coach picked: refilling the input with it must
   // not re-run the search and reopen the dropdown over the verdict.
   const [selectedName, setSelectedName] = useState<string | null>(null);
@@ -654,9 +480,8 @@ function Lookup({ request }: { request: InviteSimulationRequest }) {
       .catch(() => setVerdict(null));
   };
 
-  // settings.tutorials NT5: a new-engine answer is one entry per spot type; the old one a single stage.
-  const engineLines = verdict && isEngineExplain(verdict) ? describeEngineExplain(verdict) : null;
-  const text = verdict && !isEngineExplain(verdict) ? describeVerdict(verdict) : null;
+  // settings.tutorials NT5: the answer is one entry per spot type.
+  const engineLines = verdict ? describeEngineExplain(verdict) : null;
 
   return (
     <div className="space-y-2" data-testid="tutorial-lookup">
@@ -709,7 +534,7 @@ function Lookup({ request }: { request: InviteSimulationRequest }) {
             <p className="text-muted-foreground">{t("tutorials.engine.other")}</p>
           )}
           {engineLines.map((entry, index) => {
-            const slug = isEngineExplain(verdict) ? verdict.spotTypes[index] : null;
+            const slug = verdict.spotTypes[index] ?? null;
             return (
               <div
                 key={index}
@@ -736,25 +561,6 @@ function Lookup({ request }: { request: InviteSimulationRequest }) {
               </div>
             );
           })}
-        </div>
-      )}
-      {verdict && text && !isEngineExplain(verdict) && (
-        <div className="rounded-lg border border-border p-3 text-sm" data-testid="tutorial-verdict">
-          <p>
-            <span className="font-medium">
-              {t("tutorials.understandInvites.notInvited", { name: verdict.displayName ?? verdict.name ?? "" })}
-            </span>{" "}
-            <span data-testid={`tutorial-verdict-stage-${verdict.stage}`}>
-              {resolveText(t, text.headline)}
-            </span>
-          </p>
-          {text.reasons.length > 0 && (
-            <ul className="mt-1 list-disc pl-5 text-muted-foreground">
-              {text.reasons.map((reason, index) => (
-                <li key={`${reason.key}-${index}`}>{resolveText(t, reason)}</li>
-              ))}
-            </ul>
-          )}
         </div>
       )}
     </div>

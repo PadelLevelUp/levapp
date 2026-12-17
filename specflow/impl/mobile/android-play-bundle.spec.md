@@ -95,7 +95,7 @@ Firebase file ever committed. A bundle that is not fit for Play says so in its n
 ### Acceptance Criteria
 
 #### MOBILE-ANDROID-PLAY-BUNDLE-1: Release signing reads the environment
-- **Given** the Expo SDK 54 template's `app/build.gradle`
+- **Given** the Expo SDK 58 template's `app/build.gradle`
 - **When** `applyReleaseSigning` runs on it
 - **Then** a `release` signing config reads the four `LEVAPP_UPLOAD_*` variables, the `release`
   build type picks `signingConfigs.release` only when `LEVAPP_UPLOAD_STORE_FILE` is set, the only

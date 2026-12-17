@@ -158,6 +158,9 @@ def serialize_conversation(
         ),
 
         "unreadCount": unread_count,
+        # messaging.whatsapp-handoff criterion 20 (PAD-972): `participantId` is only the first other
+        # participant, so the clients need to know a group as such. Older builds ignore it.
+        "isGroup": bool(conversation.is_group),
     }
 
 def serialize_conversation_detail(
@@ -194,6 +197,10 @@ def serialize_conversation_detail(
     deleted = deleted_class_message_ids(messages)
     # attendance.confirm rule 32: the reminders' comeBack, read once per page.
     come_backs = reminder_come_backs(messages, user_id)
+    # messaging.whatsapp-handoff rule 9: the openings, for a coach of the student only (None otherwise).
+    from padel_app.services.whatsapp_handoff import whatsapp_opens_for
+
+    whatsapp_opens = whatsapp_opens_for(viewer, conversation, messages)
 
     return {
         **serialize_conversation(conversation, user_id),
@@ -203,7 +210,7 @@ def serialize_conversation_detail(
         ),
         "messages": [
             serialize_message(m, last_read_at, class_deleted=m.id in deleted, viewer_id=user_id,
-                              come_backs=come_backs)
+                              come_backs=come_backs, whatsapp_opens=whatsapp_opens)
             for m in messages
         ],
         "hasMore": has_more,

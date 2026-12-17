@@ -21,7 +21,7 @@ import { loginAsStudent } from "../helpers/auth";
 import { openMessages } from "../helpers/navigation";
 import { API_APP, API_AUTH } from "../helpers/api";
 import { ui } from "../helpers/i18n";
-import { cleanupReminderTestClasses } from "../helpers/reminder-test-class";
+import { dayEvents, removeClassesOnDay } from "../helpers/cleanup";
 
 const API_BASE = API_APP;
 const AUTH_BASE = API_AUTH;
@@ -35,36 +35,86 @@ async function coachApiToken(request: APIRequestContext): Promise<string> {
   return (json.accessToken ?? json.access_token) as string;
 }
 
-// B-131: each test here seeds a fresh "E2E Auto-Reminder Test" class via the
-// debug endpoint; nothing removed it. Sweep whatever this file created.
+// Each test makes its own offer class (seedOffer); remove them, with the waiting-list rows they hold.
 test.afterAll(async ({ playwright }) => {
   const request = await playwright.request.newContext();
   try {
-    const coachToken = await coachApiToken(request);
-    await cleanupReminderTestClasses(request, coachToken);
+    const auth = { Authorization: `Bearer ${await coachApiToken(request)}` };
+    for (const day of offerDays) await removeClassesOnDay(request, auth, day, (e) => e.title.startsWith(OFFER_CLASS));
   } finally {
     await request.dispose();
   }
 });
 
 /**
- * A fresh future instance plus a `waiting_list_offer` on it for e2e-student.
+ * A fresh full class e2e-student is not in, plus a `waiting_list_offer` on it for e2e-student.
  *
- * A dedicated instance keeps the test hermetic — other notification specs
- * mutate the seeded class's attendance. `secondsUntilReminderFires` is large so
- * the scheduled reminder job never fires mid-test and adds a second bubble.
+ * PAD-944: on the new engine a Yes to the offer joins the session's students' list through the engine
+ * (invitations NB2, NB7), which refuses a student already in the class (`already_enrolled`) or outside
+ * the session's pool (a class that day: `ineligible`). The debug reminder class enrols e2e-student, so
+ * the spec makes its own one-place class, held by E2E Student Two, on a day e2e-student has no class.
+ * The coach's single-occurrence edit materialises it, so the offer has an instance.
  */
+const OFFER_CLASS = "E2E PAD-124 Offer Class";
+const offerDays = new Set<string>();
+/** Each test's class two hours apart and with its own title: both may fall on one day, Student Two holds
+ * both, and both stay until afterAll. */
+let offerHour = 17;
+
+function isoDaysAhead(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 async function seedOffer(request: APIRequestContext, token: string): Promise<number> {
-  const debugRes = await request.post(`${API_BASE}/notify/debug/schedule_reminder_test`, {
-    headers: { Authorization: `Bearer ${token}` },
-    data: { secondsUntilReminderFires: 3600 },
+  const auth = { Authorization: `Bearer ${token}` };
+  const studentToken = (await (await request.post(`${AUTH_BASE}/login`, {
+    data: { username: "e2e-student", password: "E2eStudent123!" },
+  })).json()) as { accessToken?: string; access_token?: string };
+  const studentAuth = { Authorization: `Bearer ${studentToken.accessToken ?? studentToken.access_token}` };
+  let day = "";
+  for (let n = 3; n <= 14 && !day; n++) {
+    const candidate = isoDaysAhead(n);
+    const own = await request.get(`${API_BASE}/calendar?from=${candidate}T00:00:00&to=${candidate}T23:59:59`, {
+      headers: studentAuth,
+    });
+    expect(own.ok()).toBe(true);
+    if (((await own.json()) as unknown[]).length === 0) day = candidate;
+  }
+  expect(day, "a day in the next two weeks without a class of the student's").not.toBe("");
+  offerDays.add(day);
+  const hour = offerHour;
+  offerHour += 2;
+  const title = `${OFFER_CLASS} ${hour}h`;
+
+  const roster = (await (await request.get(`${API_BASE}/coach_players`, { headers: auth })).json()) as Array<{
+    playerId: number; name: string; levelId: number | null;
+  }>;
+  const student = roster.find((p) => p.name === "E2E Student");
+  const studentTwo = roster.find((p) => p.name === "E2E Student Two");
+  expect(student && studentTwo, "the seeded students are on the roster").toBeTruthy();
+  const added = await request.post(`${API_BASE}/add_class`, {
+    headers: auth,
+    data: {
+      name: title, classType: "academy", date: day, startTime: `${hour}:00`, endTime: `${hour + 1}:00`, isRecurring: false,
+      notificationsEnabled: true, maxPlayers: 1, levelId: student!.levelId, playerIds: [studentTwo!.playerId],
+    },
   });
-  expect(debugRes.ok()).toBe(true);
-  const { instanceId } = (await debugRes.json()) as { instanceId: number };
-  expect(typeof instanceId).toBe("number");
+  expect(added.ok(), `add_class: ${added.status()} ${await added.text()}`).toBe(true);
+  const event = (await dayEvents(request, auth, day)).find((e) => e.title === title);
+  expect(event, "the offer class is on the coach's day").toBeTruthy();
+  const edited = await request.post(`${API_BASE}/edit_class`, {
+    headers: auth,
+    data: { event: { model: event!.model, originalId: event!.originalId, date: day }, scope: "single", updates: { maxPlayers: 1 } },
+  });
+  expect(edited.ok(), `edit_class: ${edited.status()} ${await edited.text()}`).toBe(true);
+  const made = (await dayEvents(request, auth, day)).find((e) => e.title === title);
+  expect(made?.model, "the offer class is materialised").toBe("LessonInstance");
+  const instanceId = Number(made!.originalId);
 
   const offerRes = await request.post(`${API_BASE}/notify/debug/offer_waiting_list`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: auth,
     data: { lessonInstanceId: instanceId, username: "e2e-student" },
   });
   expect(offerRes.ok()).toBe(true);

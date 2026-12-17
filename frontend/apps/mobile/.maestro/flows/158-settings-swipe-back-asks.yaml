@@ -48,8 +48,10 @@ appId: com.padellevelup.app
     timeout: 10000
 # (While the dialog is open it is the only element exposed to accessibility; that Settings stayed is
 # asserted after Keep editing.)
-- tapOn:
-    id: "settings-unsaved-keep"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "settings-unsaved-keep"
 - extendedWaitUntil:
     notVisible:
       id: "settings-unsaved-dialog"
@@ -64,8 +66,10 @@ appId: com.padellevelup.app
     visible:
       id: "settings-unsaved-dialog"
     timeout: 10000
-- tapOn:
-    id: "settings-unsaved-discard"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "settings-unsaved-discard"
 - extendedWaitUntil:
     notVisible:
       id: "screen-settings"
