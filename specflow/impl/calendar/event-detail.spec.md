@@ -480,18 +480,19 @@ approval.**
       the same occurrence was a direct join. **Derived and cleared:** `joinedByRequest` is `presence.placed_how ==
       "direct"`. A coach's removal deletes the presence (`lesson_service.unenrol`), so a later place starts a
       new row. The one place given on a kept row by someone else is `lesson_service.enrol`'s return (PAD-316:
-      the coach adds back a student whose row had given the place up); that return clears `placed_how`, so the
-      engine then reads the seat as a fill (`engine_store._placement`: `fill` → `invitation`), which it treats
-      as it treats `direct` (`invitation_engine/messages.py` `ASKED` holds both). An engine placement on a kept
+      the coach adds back a student whose row had given the place up); that return clears a `direct` `placed_how`,
+      so the engine then reads the seat as a fill (`engine_store._placement`: `fill` → `invitation`), which it
+      treats as it treats `direct` (`invitation_engine/messages.py` `ASKED` holds both). Any other `placed_how`
+      stays, so ND1's invitee outcome (`engine_readers.invitee_outcome`) reads a return as it did. An engine placement on a kept
       row (a return) writes its own `placed_how` already. A student viewer's payload never carries the key
       (`classes.detail-visibility`). (Since PAD-944, #1179, every session is on the new engine.)
     - **How long.** For that occurrence, as long as that place lasts, after the class too; nothing carries to
       the series or to another occurrence.
     - **The mark.** On rule 22's grouped row, web `ParticipantGroups` and iOS `ParticipantGroups`, a
       `joinedByRequest` row shows, before the side chip, a small mark reading "Pediu para entrar" / "Asked
-      to join" (proposed; key `calendar.participants.joinedByRequest`, the app's own "Pedir para entrar"
+      to join" (key `calendar.participants.joinedByRequest`, the app's own "Pedir para entrar"
       wording), whose tooltip (web `title`, iOS `accessibilityLabel`) reads "Entrou por pedido próprio,
-      aceite automaticamente." / "Joined by their own request, accepted automatically." (proposed; key
+      aceite automaticamente." / "Joined by their own request, accepted automatically." (key
       `calendar.participants.joinedByRequestHint`). Test id `participant-joined-by-request`. The row model
       of the shared `groupParticipants` (`@levelup/config`) carries it as `joinedByRequest`, so neither
       shell reads the presence itself. The marking rows of "Editar presenças" and the pop-up are unchanged.
@@ -950,14 +951,14 @@ test: `frontend/packages/config/src/participant-groups.test.ts` › `[CALENDAR-E
 
 ### Open questions
 - **(PAD-976) Which places count as "joined by their own request"** — options: (a) only an automatic
-  acceptance; (b) also a request the coach accepted by hand. Pick (a), by agent engine-bugs-m1, for the owner:
+  acceptance; (b) also a request the coach accepted by hand. Decided (a): the owner, 17 Dec 2026, "Build 976 as the draft has it." Picked by agent engine-bugs-m1:
   the mark exists to tell the coach of a place they did not give; a hand accept is the coach's own act, already
   in their request list and chat, as a coach's add is. It is also what the data supports without a new column:
   a hand accept leaves `placed_how` empty and the old engine's automatic accept set `decided_by_coach_id`, so
   neither is told apart today. Changes CALENDAR-EVENT-DETAIL-58's B.
-- **(PAD-976) How long the mark lasts** — pick: that occurrence's place, as long as it lasts (the lead's
+- **(PAD-976) How long the mark lasts** — decided by the owner with the draft, 17 Dec 2026: that occurrence's place, as long as it lasts (the lead's
   assumption); never the series.
-- **(PAD-976) The mark's words** (proposed, for the owner): "Pediu para entrar" / "Asked to join", from the
+- **(PAD-976) The mark's words** — decided by the owner with the draft, 17 Dec 2026: "Pediu para entrar" / "Asked to join", from the
   app's "Pedir para entrar".
 - **(PAD-976, the owner's own question, not this spec)** Should a student the coach removed from a series still
   be able to join one of its classes by themselves? Blocking it would run against the owner's 6 Dec decision
