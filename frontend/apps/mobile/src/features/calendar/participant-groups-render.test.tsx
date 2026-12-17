@@ -127,10 +127,10 @@ describe("PAD-660: the coach's nickname in the sheet", () => {
 
 /**
  * PAD-976 (`calendar.event-detail` rule 32): the row of a student who let themselves in carries a mark.
- * Expected failure (`it.fails`) until the code lands; remove `.fails` in that change.
+ *
  */
 describe("ParticipantGroups (rule 32)", () => {
-  it.fails("[CALENDAR-EVENT-DETAIL-59] a self-joined row shows the mark", async () => {
+  it("[CALENDAR-EVENT-DETAIL-59] a self-joined row shows the mark", async () => {
     const participants = [player(1, "Zé"), player(2, "Ana")];
     const presences = [
       { playerId: 1, status: null, validated: false, confirmed: true },

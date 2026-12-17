@@ -125,10 +125,10 @@ describe("ParticipantGroups (rule 22)", () => {
 
 /**
  * PAD-976 (`calendar.event-detail` rule 32): the row of a student who let themselves in carries a mark.
- * Expected failure (`it.fails`) until the code lands; remove `.fails` in that change.
+ *
  */
 describe("ParticipantGroups (rule 32)", () => {
-  it.fails("[CALENDAR-EVENT-DETAIL-59] a self-joined row shows the mark", () => {
+  it("[CALENDAR-EVENT-DETAIL-59] a self-joined row shows the mark", () => {
     const marked = presences.map((p) => (p.playerId === "1" ? { ...p, joinedByRequest: true } : p));
     render(
       <ParticipantGroups

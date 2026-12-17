@@ -200,6 +200,10 @@ def enrol(player_id, instance, source, *, invited=True, confirmed=False, validat
         # be the same over-reach as `confirmed` meaning "coming".
         presence.confirmed = confirmed
         presence.placed_at = utcnow_naive()            # a new seat (rule 24 reads it)
+        # PAD-976 (calendar.event-detail rule 32): a direct join's mark is that stay's; a place given back on
+        # the kept row is not the student's own request. An engine placement writes its own `placed_how` after.
+        if presence.placed_how == "direct":
+            presence.placed_how = None
 
     if created and player_id in _COUNTED_AS_COMING.get():
         # PAD-489 (rule 22): the class was created after its reminder time, so there was no

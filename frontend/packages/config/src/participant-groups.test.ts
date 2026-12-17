@@ -356,11 +356,10 @@ describe("a one-sided player placed on the other side (PAD-819, instance-enrollm
 
 /**
  * PAD-976 (`calendar.event-detail` rule 32): a place the student took by their own request, accepted
- * automatically, is marked for the coach. Expected failures (`it.fails`) until the code lands; remove
- * `.fails` in that change.
+ * automatically, is marked for the coach.
  */
 describe("joinedByRequest (rule 32)", () => {
-  it.fails("[CALENDAR-EVENT-DETAIL-59] the row model carries joinedByRequest", () => {
+  it("[CALENDAR-EVENT-DETAIL-59] the row model carries joinedByRequest", () => {
     const input = build([
       [1, "Ana", "coming", "left"],
       [2, "Bia", "coming", "right"],
@@ -371,7 +370,7 @@ describe("joinedByRequest (rule 32)", () => {
     expect(marks).toEqual({ "1": true, "2": false });
   });
 
-  it.fails("[CALENDAR-EVENT-DETAIL-59] the mark's two keys exist in pt and en", async () => {
+  it("[CALENDAR-EVENT-DETAIL-59] the mark's two keys exist in pt and en", async () => {
     const fs = await import("node:fs");
     const path = await import("node:path");
     const { fileURLToPath } = await import("node:url");

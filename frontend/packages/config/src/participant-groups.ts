@@ -89,6 +89,8 @@ type PresenceLike = NonNullable<Parameters<typeof attendanceStateOf>[0]> & {
   sideOverride?: boolean;
   /** PAD-672 slice 3: a `both` player's side once the class is full. */
   assignedSide?: "left" | "right" | null;
+  /** PAD-976 (rule 32): the coach's payload only; the place is the student's own request, accepted automatically. */
+  joinedByRequest?: boolean;
 };
 type RosterLike = {
   playerId?: string | number | null;
@@ -108,6 +110,8 @@ export type ParticipantRowModel<P extends ParticipantLike, Pr extends PresenceLi
   side: Side | null;
   /** PAD-672 slice 3: set only while `side` is `both` and the class is full. */
   assignedSide: "left" | "right" | null;
+  /** PAD-976 (rule 32): the student let themselves in (a direct join); both shells mark the row. */
+  joinedByRequest: boolean;
   level: R["level"] | null;
   /** `attendance.presence` rule 9's stored value, kept for `data-state`. */
   state: AttendanceState;
@@ -181,6 +185,7 @@ export function groupParticipants<P extends ParticipantLike, Pr extends Presence
       realName,
       side,
       assignedSide: assignedSideOf(side, presence?.assignedSide),
+      joinedByRequest: presence?.joinedByRequest === true,
       level: roster?.level ?? null,
       state,
       player,

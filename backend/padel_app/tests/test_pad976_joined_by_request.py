@@ -1,7 +1,4 @@
-"""PAD-976: a coach sees who let themselves in (calendar.event-detail rule 32).
-
-Expected failures until the code lands: each test is ``xfail(strict=True)``, so it flips to a pass (and the
-strict mark then fails the run) the moment the behaviour exists; remove the mark in that change."""
+"""PAD-976: a coach sees who let themselves in (calendar.event-detail rule 32)."""
 import pytest
 
 from padel_app.sql_db import db
@@ -64,7 +61,6 @@ def _read(app, client, user, session):
 
 
 @pytest.mark.criterion("CALENDAR-EVENT-DETAIL-58")
-@pytest.mark.xfail(strict=True, reason="PAD-976: the presence payload has no joinedByRequest yet")
 def test_only_a_direct_join_marks_the_presence_for_the_coach(app, client, monkeypatch):
     from padel_app.invitation_engine import effects as fx
 
@@ -96,7 +92,6 @@ def test_only_a_direct_join_marks_the_presence_for_the_coach(app, client, monkey
 
 
 @pytest.mark.criterion("CALENDAR-EVENT-DETAIL-58")
-@pytest.mark.xfail(strict=True, reason="PAD-976: the presence payload has no joinedByRequest yet")
 def test_the_coachs_add_back_clears_the_mark(app, client, monkeypatch):
     from padel_app.models.lesson_instances import LessonInstance
     from padel_app.models.presences import Presence
