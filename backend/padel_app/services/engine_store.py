@@ -309,15 +309,19 @@ def _never_asked(session: str, player_id: int, inst) -> bool:
     """Rule 27, decided by the orchestrator on 17 Dec 2026 under the owner's rule: no attendance request will
     reach the student for the occurrence, so there is nothing to wait for. The coach's request timing is
     ``none``, the session does not ask (rule 18: the coach's automatic notifications or the class's own off),
-    or the student blocks all notifications (engine-timeline rule 2)."""
+    or the student blocks all notifications (engine-timeline rule 2), or one of the student's own availability
+    blocks covers the class: the delivery backstop drops that request's message (the same predicate)."""
     from padel_app.models.players import Player
+    from padel_app.services.student_availability_service import instance_window_is_blocked_for_user
 
     if settings_for(session).attendance_request.type == "none":
         return True
     if not TableStore._asks_now(TableStore().coach_of(session), inst):
         return True
-    player = db.session.get(Player, player_id)
-    return bool(getattr(getattr(player, "user", None), "notif_block_all", False))
+    user = getattr(db.session.get(Player, player_id), "user", None)
+    if user is None:
+        return False
+    return bool(user.notif_block_all) or instance_window_is_blocked_for_user(user.id, inst)
 
 
 def _written_as_coming(presence) -> bool:

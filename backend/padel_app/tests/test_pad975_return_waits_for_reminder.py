@@ -211,7 +211,8 @@ def test_the_boundary_counts_real_hours_in_summer_time(far, monkeypatch, utc_at,
 
 
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-92")
-@pytest.mark.parametrize("case", ["timing_none", "coach_auto_off", "class_reminders_off", "student_blocks_all"])
+@pytest.mark.parametrize("case", ["timing_none", "coach_auto_off", "class_reminders_off", "student_blocks_all",
+                                  "student_block_covers"])
 def test_a_return_no_reminder_will_follow_is_confirmed(far, case):
     from padel_app.models.players import Player
 
@@ -223,6 +224,12 @@ def test_a_return_no_reminder_will_follow_is_confirmed(far, case):
         _instance(session).notifications_enabled = False
     if case == "student_blocks_all":
         db.session.get(Player, int(regular)).user.notif_block_all = True
+    if case == "student_block_covers":     # the delivery backstop would drop its reminder (the lead's check M-20296)
+        from padel_app.models import CalendarBlock
+
+        db.session.add(CalendarBlock(user_id=db.session.get(Player, int(regular)).user_id, type="unavailable",
+                                     start_datetime=start - timedelta(hours=1), end_datetime=start + timedelta(hours=2),
+                                     blocks_auto_invitations=True, title="Fora"))
     db.session.commit()
 
     assert _yes(session, regular, NOW + timedelta(minutes=5)) == {"action": "confirmed"}
@@ -377,42 +384,3 @@ def test_a_given_back_place_is_asked_by_the_real_run_and_its_yes_writes_coming(f
     db.session.expire_all()
     assert _coming(session, regular)
 
-
-def test_a_return_the_students_own_block_still_covers(far, monkeypatch):
-    """The lead's check (M-20296): "Afinal vou" on a class the student's own availability block still covers,
-    more than 24 hours ahead and before the reminder. The engine's attendance request at the slot is recorded
-    (a sent attempt), but the delivery backstop for a covered class drops its message, so no reminder reaches
-    the student; "Vou" opens only on the class itself. Pinned as the branch behaves; the case is the lead's
-    question (M-20297)."""
-    from padel_app.models import CalendarBlock, Message, ReminderAttempt
-    from padel_app.models.players import Player
-    from padel_app.services.engine_runner import run_tick
-    from padel_app.services.notification_service import respond_to_reminder, student_may_confirm
-    from padel_app.tests.helpers import pin_clock
-
-    start = NOW + timedelta(days=3)
-    store, session, (regular, *_), _ = far(start)
-    user_id = db.session.get(Player, int(regular)).user_id
-    _no(session, regular, NOW)
-    db.session.add(CalendarBlock(user_id=user_id, type="unavailable", start_datetime=start - timedelta(hours=1),
-                                 end_datetime=start + timedelta(hours=2), blocks_auto_invitations=True, title="Fora"))
-    db.session.commit()
-
-    assert respond_to_reminder(int(session), "yes", user_id, now=NOW + timedelta(minutes=5)) == {
-        "action": "confirmed", "awaitingReminder": True}
-    db.session.expire_all()
-    assert _unanswered(session, regular)
-
-    slot = start - timedelta(hours=24)
-    for t in (slot - timedelta(minutes=1), slot + timedelta(minutes=1)):
-        pin_clock(monkeypatch, t)
-        run_tick(t)
-    db.session.expire_all()
-    assert ReminderAttempt.query.filter(ReminderAttempt.lesson_instance_id == int(session),
-                                        ReminderAttempt.player_id == int(regular),
-                                        ReminderAttempt.sent_at.isnot(None)).count() == 1
-    assert [m for m in Message.query.filter_by(message_type="notification_reminder").all()
-            if (m.msg_metadata or {}).get("lessonInstanceId") == int(session)] == [], "the backstop drops it"
-    assert _unanswered(session, regular)
-    assert student_may_confirm(_presence(session, regular), _instance(session), None,
-                               now=slot + timedelta(minutes=2)) is True
