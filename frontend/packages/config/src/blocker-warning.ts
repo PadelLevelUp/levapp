@@ -34,12 +34,27 @@ export function classesToMarkOf(answer: { classesToMark?: unknown } | null | und
   return list.filter(isClassToMark).slice().sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
 }
 
-export type SaveWarning = { ask: false } | { ask: true; count: number; classes: ClassToMark[] };
+/**
+ * What kind of save is asked about (rule 27): a block the student adds, or a change to one they have (the blocker
+ * `PUT`, the calendar's block sheet, the drag, "Prolongar", the editor on a saved schedule). A change is not
+ * "adding", and its list holds only what it newly covers (rule 20), so it has its own sentence.
+ */
+export type SaveKind = "new" | "change";
+
+export type SaveWarning = { ask: false } | { ask: true; count: number; classes: ClassToMark[]; kind: SaveKind };
 
 /** What comes before the save (rule 27): nothing, or the warning with the count and every class. */
-export function warningOfPreview(answer: { classesToMark?: unknown } | null | undefined): SaveWarning {
+export function warningOfPreview(
+  answer: { classesToMark?: unknown } | null | undefined,
+  kind: SaveKind = "new"
+): SaveWarning {
   const classes = classesToMarkOf(answer);
-  return classes.length === 0 ? { ask: false } : { ask: true, count: classes.length, classes };
+  return classes.length === 0 ? { ask: false } : { ask: true, count: classes.length, classes, kind };
+}
+
+/** The warning's sentence key (pluralised by `count`): `body` for a new block, `bodyChange` for a change. */
+export function warningBodyKey(warning: { kind: SaveKind }): string {
+  return warning.kind === "change" ? "availability.warning.bodyChange" : "availability.warning.body";
 }
 
 /** The parts of one warning line (`availability.warning.item`): weekday, date, start time and the class's title. */
@@ -58,9 +73,10 @@ export type GuardedSave<T> = { saved: true; result: T } | { saved: false };
 export async function saveAfterWarning<T>(
   preview: () => Promise<{ classesToMark?: unknown } | null | undefined>,
   ask: (warning: Extract<SaveWarning, { ask: true }>) => Promise<boolean>,
-  save: () => Promise<T>
+  save: () => Promise<T>,
+  kind: SaveKind = "new"
 ): Promise<GuardedSave<T>> {
-  const warning = warningOfPreview(await preview());
+  const warning = warningOfPreview(await preview(), kind);
   if (warning.ask && !(await ask(warning))) return { saved: false };
   return { saved: true, result: await save() };
 }

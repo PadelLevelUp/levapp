@@ -4,7 +4,7 @@
  * classes; any other block moves at once, with no preview read. Resolves false on "Não": nothing was sent, and the
  * card, which never moved (the drop is not optimistic), stays where it was.
  */
-import type { GuardedSave } from "@levelup/config";
+import type { GuardedSave, SaveKind } from "@levelup/config";
 import { previewRescheduleBlock, rescheduleCalendarBlock } from "@/api/calendar";
 
 export type BlockMove = { occDate: string; newDate: string; newStartTime: string; newEndTime: string; scope: "single" | "future" };
@@ -12,7 +12,11 @@ export type BlockMove = { occDate: string; newDate: string; newStartTime: string
 export async function rescheduleBlock(
   event: { originalId: unknown; blocksAutoInvitations?: boolean },
   body: BlockMove,
-  guard: <T>(preview: () => Promise<{ classesToMark?: unknown } | null | undefined>, save: () => Promise<T>) => Promise<GuardedSave<T>>
+  guard: <T>(
+    preview: () => Promise<{ classesToMark?: unknown } | null | undefined>,
+    save: () => Promise<T>,
+    options?: { kind?: SaveKind }
+  ) => Promise<GuardedSave<T>>
 ): Promise<boolean> {
   const id = event.originalId as number;
   const move = () => rescheduleCalendarBlock(id, body);
@@ -20,5 +24,5 @@ export async function rescheduleBlock(
     await move();
     return true;
   }
-  return (await guard(() => previewRescheduleBlock(id, body), move)).saved;
+  return (await guard(() => previewRescheduleBlock(id, body), move, { kind: "change" })).saved;
 }

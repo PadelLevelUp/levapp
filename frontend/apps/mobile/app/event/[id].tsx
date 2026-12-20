@@ -172,7 +172,7 @@ export default function EventDetailScreen() {
         (await editEvent.mutateAsync({ blockId: originalId, data: body })) as { markedClasses?: unknown };
       if (block?.blocksAutoInvitations === true) {
         // Rule 27: only the student's own blocker is previewed; "Não" sends nothing and leaves the form as it was.
-        const guarded = await warning.guard(() => calendarApi.previewCalendarBlock(originalId, body), send);
+        const guarded = await warning.guard(() => calendarApi.previewCalendarBlock(originalId, body), send, { kind: "change" });
         if (!guarded.saved) return;
         updated = guarded.result;
       } else {

@@ -70,7 +70,12 @@ export function StepUnavailability({
    * cover; the hook re-reads the calendar and dashboard after every save. Resolves false on "Não" (nothing sent).
    */
   const saveSchedule = async (scheduleId: string, data: ScheduleInput) =>
-    (await warning.guard(() => previewSchedule(scheduleId, data), () => save.mutateAsync({ scheduleId, data }))).saved;
+    (
+      await warning.guard(() => previewSchedule(scheduleId, data), () => save.mutateAsync({ scheduleId, data }), {
+        // "Prolongar" and the editor on the saved schedule change it; a preset or a new schedule adds one.
+        kind: saved?.scheduleId === scheduleId ? "change" : "new",
+      })
+    ).saved;
 
   const write = async (scheduleId: string, schedule: Schedule, endDate: string) => {
     setFailed(false);

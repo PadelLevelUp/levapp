@@ -10,8 +10,10 @@ import { useTranslation } from "react-i18next";
 import {
   BLOCK_MARK_SELF_UNDO_MINUTES,
   saveAfterWarning,
+  warningBodyKey,
   warningLineParts,
   type GuardedSave,
+  type SaveKind,
   type SaveWarning,
 } from "@levelup/config";
 import {
@@ -29,7 +31,12 @@ type Asking = Extract<SaveWarning, { ask: true }>;
 
 export function useBlockerSaveWarning(): {
   /** Preview, ask when the save would mark classes, then save; `{saved: false}` when the student said no. */
-  guard: <T>(preview: () => Promise<{ classesToMark?: unknown } | null | undefined>, save: () => Promise<T>) => Promise<GuardedSave<T>>;
+  guard: <T>(
+    preview: () => Promise<{ classesToMark?: unknown } | null | undefined>,
+    save: () => Promise<T>,
+    /** "change" for a save of a block the student already has: its own sentence (rule 27). */
+    options?: { kind?: SaveKind }
+  ) => Promise<GuardedSave<T>>;
   dialog: ReactNode;
 } {
   const { t, i18n } = useTranslation();
@@ -50,8 +57,11 @@ export function useBlockerSaveWarning(): {
   );
 
   const guard = useCallback(
-    <T,>(preview: () => Promise<{ classesToMark?: unknown } | null | undefined>, save: () => Promise<T>) =>
-      saveAfterWarning(preview, ask, save),
+    <T,>(
+      preview: () => Promise<{ classesToMark?: unknown } | null | undefined>,
+      save: () => Promise<T>,
+      options?: { kind?: SaveKind }
+    ) => saveAfterWarning(preview, ask, save, options?.kind ?? "new"),
     [ask]
   );
 
@@ -67,7 +77,9 @@ export function useBlockerSaveWarning(): {
       <AlertDialogContent data-testid="blocker-warning-dialog">
         <AlertDialogHeader>
           <AlertDialogTitle>{t("availability.warning.title")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("availability.warning.body", { count: asking?.count ?? 0 })}</AlertDialogDescription>
+          <AlertDialogDescription data-testid="blocker-warning-body">
+            {t(warningBodyKey(asking ?? { kind: "new" }), { count: asking?.count ?? 0 })}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <ul className="max-h-60 space-y-1 overflow-y-auto text-sm" data-testid="blocker-warning-list">
           {(asking?.classes ?? []).map((c, index) => (

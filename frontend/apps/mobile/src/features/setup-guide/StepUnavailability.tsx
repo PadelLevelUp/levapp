@@ -74,7 +74,8 @@ export function StepUnavailability({ guide, onDone, onLeave }: { guide: SetupGui
         () => availabilityApi.previewSchedule(scheduleId, data),
         () => save.mutateAsync({ scheduleId, data }),
         // While the editor (a native Modal) is open, the warning draws inside it, not behind it.
-        { portalHost: editor ? SCHEDULE_EDITOR_PORTAL_HOST : undefined }
+        // "Prolongar" and the editor on the saved schedule change it; a preset or a new schedule adds one.
+        { portalHost: editor ? SCHEDULE_EDITOR_PORTAL_HOST : undefined, kind: saved?.scheduleId === scheduleId ? "change" : "new" }
       )
     ).saved;
 

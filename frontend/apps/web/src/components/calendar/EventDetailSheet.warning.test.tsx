@@ -54,6 +54,8 @@ describe("the calendar warns before a blocker edit or drag marks classes (rule 2
     fireEvent.click(await screen.findByTestId("event-detail-save"));
     const dialog = await screen.findByTestId("blocker-warning-dialog");
     expect(within(dialog).getAllByTestId(/^blocker-warning-item-/)).toHaveLength(1);
+    // An edit is a change, not "adding": its own sentence.
+    expect(within(dialog).getByTestId("blocker-warning-body").textContent).toBe("availability.warning.bodyChange:1");
     expect(calendarApi.previewCalendarBlock).toHaveBeenCalledWith(5, expect.objectContaining({ date: "2026-12-02" }));
     fireEvent.click(within(dialog).getByTestId("blocker-warning-cancel"));
     await waitFor(() => expect(screen.queryByTestId("blocker-warning-dialog")).toBeNull());
@@ -69,6 +71,7 @@ describe("the calendar warns before a blocker edit or drag marks classes (rule 2
     });
     expect(await rescheduleBlock({ originalId: 5, blocksAutoInvitations: true }, move, no as never)).toBe(false);
     expect(calendarApi.previewRescheduleBlock).toHaveBeenCalledWith(5, move);
+    expect(no).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), { kind: "change" });
     expect(calendarApi.rescheduleCalendarBlock).not.toHaveBeenCalled();
   });
 

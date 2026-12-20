@@ -129,7 +129,8 @@ export default function AvailabilityScreen() {
           editing
             ? updateBlocker.mutateAsync({ id: editing.id, data: payload })
             : createBlocker.mutateAsync(payload),
-        { portalHost: BLOCKER_SHEET_PORTAL_HOST } // the sheet is a native Modal: the warning draws inside it
+        // The sheet is a native Modal: the warning draws inside it. An edit is a change, with its own sentence.
+        { portalHost: BLOCKER_SHEET_PORTAL_HOST, kind: editing ? "change" : "new" }
       );
       // "Não": nothing was sent; the sheet stays open with what the student entered, and nothing is said.
       if (!guarded.saved) return;

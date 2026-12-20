@@ -118,7 +118,8 @@ export default function AvailabilityPage() {
       setSaving(true);
       const guarded = await warning.guard(
         () => previewBlocker(payload, editing?.id),
-        () => (editing ? updateBlocker(editing.id, payload) : createBlocker(payload))
+        () => (editing ? updateBlocker(editing.id, payload) : createBlocker(payload)),
+        { kind: editing ? "change" : "new" }
       );
       // "Não": nothing was sent; the sheet stays open with what the student entered.
       if (!guarded.saved) return;

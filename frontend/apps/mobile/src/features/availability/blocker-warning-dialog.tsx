@@ -11,8 +11,10 @@ import { ScrollView } from "react-native";
 import {
   BLOCK_MARK_SELF_UNDO_MINUTES,
   saveAfterWarning,
+  warningBodyKey,
   warningLineParts,
   type GuardedSave,
+  type SaveKind,
   type SaveWarning,
 } from "@levelup/config";
 import {
@@ -39,7 +41,7 @@ export function useBlockerSaveWarning(): {
      * The PortalHost of the native Modal the form sits in (the block sheet, the schedule editor): a portal dialog
      * draws behind a native Modal on iOS otherwise (rn-code: native-modal-sheet-traps-ios). Omitted: the root host.
      */
-    options?: { portalHost?: string }
+    options?: { portalHost?: string; kind?: SaveKind }
   ) => Promise<GuardedSave<T>>;
   dialog: React.ReactNode;
 } {
@@ -65,10 +67,10 @@ export function useBlockerSaveWarning(): {
     <T,>(
       preview: () => Promise<{ classesToMark?: unknown } | null | undefined>,
       save: () => Promise<T>,
-      options?: { portalHost?: string }
+      options?: { portalHost?: string; kind?: SaveKind }
     ) => {
       setHost(options?.portalHost);
-      return saveAfterWarning(preview, ask, save);
+      return saveAfterWarning(preview, ask, save, options?.kind ?? "new");
     },
     [ask]
   );
@@ -85,7 +87,9 @@ export function useBlockerSaveWarning(): {
       <AlertDialogContent testID="blocker-warning-dialog" portalHost={host}>
         <AlertDialogHeader>
           <AlertDialogTitle>{t("availability.warning.title")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("availability.warning.body", { count: asking?.count ?? 0 })}</AlertDialogDescription>
+          <AlertDialogDescription testID="blocker-warning-body">
+            {t(warningBodyKey(asking ?? { kind: "new" }), { count: asking?.count ?? 0 })}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <ScrollView style={{ maxHeight: 240 }} testID="blocker-warning-list">
           {(asking?.classes ?? []).map((c, index) => (

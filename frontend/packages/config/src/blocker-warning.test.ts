@@ -6,6 +6,7 @@ import {
   BLOCK_MARK_SELF_UNDO_MINUTES,
   classesToMarkOf,
   saveAfterWarning,
+  warningBodyKey,
   warningLineParts,
   warningOfPreview,
 } from "./blocker-warning";
@@ -29,13 +30,18 @@ describe("calendar.student-blockers rule 27: the warning before a block save", (
     expect(warningOfPreview({ classesToMark: "nope" })).toEqual({ ask: false });
 
     const one = cls("2026-12-18", "19:00");
-    expect(warningOfPreview({ classesToMark: [one] })).toEqual({ ask: true, count: 1, classes: [one] });
+    expect(warningOfPreview({ classesToMark: [one] })).toEqual({ ask: true, count: 1, classes: [one], kind: "new" });
 
     const a = cls("2026-12-18", "19:00", "Quinta");
     const b = cls("2026-12-16", "09:00", "Terça");
     const c = cls("2026-12-16", "18:00", "Terça tarde");
     const warning = warningOfPreview({ classesToMark: [a, b, c, { model: "Other" }] });
-    expect(warning).toEqual({ ask: true, count: 3, classes: [b, c, a] });
+    expect(warning).toEqual({ ask: true, count: 3, classes: [b, c, a], kind: "new" });
+
+    // A new block says "adding"; a change to one the student has (an edit, a drag, Prolongar) has its own sentence.
+    expect(warningBodyKey({ kind: "new" })).toBe("availability.warning.body");
+    expect(warningOfPreview({ classesToMark: [a] }, "change")).toEqual({ ask: true, count: 1, classes: [a], kind: "change" });
+    expect(warningBodyKey({ kind: "change" })).toBe("availability.warning.bodyChange");
     expect(classesToMarkOf({ classesToMark: [a, b] }).map((x) => x.title)).toEqual(["Terça", "Quinta"]);
 
     const parts = warningLineParts(a, "pt-PT");
@@ -46,11 +52,16 @@ describe("calendar.student-blockers rule 27: the warning before a block save", (
 
     for (const lang of ["pt", "en"]) {
       const warningKeys = JSON.parse(readFileSync(resolve(locales, lang, "availability.json"), "utf8")).availability.warning;
-      for (const key of ["title", "body_zero", "body_one", "body_other", "item", "confirm", "cancel", "later"]) {
+      for (const key of ["title", "body_zero", "body_one", "body_other", "bodyChange_zero", "bodyChange_one", "bodyChange_other", "item", "confirm", "cancel", "later"]) {
         expect(typeof warningKeys[key], `${lang} availability.warning.${key}`).toBe("string");
       }
       expect(warningKeys.later).toContain("{{minutes}}");
       expect(warningKeys.body_other).toContain("{{count}}");
+      expect(warningKeys.bodyChange_other).toContain("{{count}}");
+      // The orchestrator, 20 Dec 2026: the neutral "passas a", never "ficas marcado".
+      for (const key of ["body_one", "body_other", "bodyChange_one", "bodyChange_other"]) {
+        expect(warningKeys[key]).not.toContain("ficas marcado");
+      }
     }
     expect(BLOCK_MARK_SELF_UNDO_MINUTES).toBe(10);
   });
@@ -65,11 +76,12 @@ describe("calendar.student-blockers rule 27: the warning before a block save", (
 
     const two = { classesToMark: [cls("2026-12-18", "19:00"), cls("2026-12-17", "19:00")] };
     expect(await saveAfterWarning(async () => two, ask, save)).toEqual({ saved: false });
-    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ ask: true, count: 2 }));
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ ask: true, count: 2, kind: "new" }));
     expect(save).toHaveBeenCalledTimes(1);
 
     ask.mockResolvedValueOnce(true);
-    expect(await saveAfterWarning(async () => two, ask, save)).toEqual({ saved: true, result: "saved" });
+    expect(await saveAfterWarning(async () => two, ask, save, "change")).toEqual({ saved: true, result: "saved" });
+    expect(ask).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "change" }));
     expect(save).toHaveBeenCalledTimes(2);
 
     await expect(saveAfterWarning(async () => Promise.reject(new Error("offline")), ask, save)).rejects.toThrow("offline");

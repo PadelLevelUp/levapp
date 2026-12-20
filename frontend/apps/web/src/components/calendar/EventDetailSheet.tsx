@@ -143,7 +143,9 @@ export function EventDetailSheet({ event, open, onClose, onSaved, onDeleted }: E
       };
       const id = event.originalId;
       if (block?.blocksAutoInvitations === true) {
-        const guarded = await warning.guard(() => previewCalendarBlock(id, body), () => editCalendarBlock(id, body));
+        const guarded = await warning.guard(() => previewCalendarBlock(id, body), () => editCalendarBlock(id, body), {
+          kind: "change",
+        });
         // "Não": nothing was sent; the sheet stays in edit mode with the student's changes.
         if (!guarded.saved) return;
         updated = guarded.result;

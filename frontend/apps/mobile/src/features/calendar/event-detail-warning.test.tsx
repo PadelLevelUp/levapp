@@ -74,6 +74,10 @@ describe("the calendar's block screen warns before marking classes (rule 27)", (
     expect(calendar.preview).toHaveBeenCalledTimes(1);
     expect(n.queryByTestId("blocker-warning-dialog")).not.toBeNull();
     expect(n.queryByTestId("blocker-warning-item-0")).not.toBeNull();
+    // An edit is a change, not "adding": its own sentence (rule 27).
+    expect(JSON.stringify((n.queryByTestId("blocker-warning-body") as { props: { children?: unknown } }).props.children)).toContain(
+      "availability.warning.bodyChange:1"
+    );
     expect(calendar.edit).not.toHaveBeenCalled();
     await n.press("blocker-warning-cancel");
     await n.flush();
