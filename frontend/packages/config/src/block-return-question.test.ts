@@ -36,4 +36,11 @@ describe("blockReturnBubble", () => {
     expect(blockReturnBubble("text", { blockReturn: { state: "open", classes } }, NOW)).toEqual({ kind: "none" });
     expect(blockReturnBubble(TYPE, null, NOW)).toEqual({ kind: "none" });
   });
+
+  it("[CALENDAR-STUDENT-BLOCKERS-54] a failed give-back reads failed", () => {
+    const b = blockReturnBubble(TYPE, {
+      blockReturn: { state: "answered", answer: "yes", classes: [{ ...classes[0], outcome: "failed" }] },
+    }, NOW);
+    expect(b.kind === "answered" && b.lines.map((l) => l.key)).toEqual(["messages.blockReturn.outcomeFailed"]);
+  });
 });

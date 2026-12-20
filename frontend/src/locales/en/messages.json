@@ -201,7 +201,8 @@
       "notBack": "Not added back",
       "pending": "In progress…",
       "expired": "Expired: the classes have started.",
-      "failed": "Could not answer. Try again."
+      "failed": "Could not answer. Try again.",
+      "outcomeFailed": "Failed — add them by hand"
     }
   }
 }

@@ -18,7 +18,7 @@ questions, decided by the orchestrator on 20 Dec 2026).
 One function serves both callers: the routes that delete, shorten or move a block (one student, after their
 commit) and the repair of marks already orphaned (every student, dry run by default; ``flask blockers
 repair-marks``). Each row is ``{presenceId, lessonInstanceId, start, action}``; ``action`` is ``restored``,
-``asked``, ``kept_covered`` or ``skipped_<why>``; a mark inside the grace is ``restored`` or
+``asked``, ``declined_by_coach``, ``kept_covered`` or ``skipped_<why>``; a mark inside the grace is ``restored`` or
 ``kept_full`` (in a dry run, ``restored`` is what an apply would do).
 
 Public API
@@ -38,7 +38,7 @@ from padel_app.utils.dates import utc_to_wall_naive, utcnow_naive
 log = logging.getLogger(__name__)
 
 RESTORED, KEPT_FULL, KEPT_COVERED, SKIPPED_OLD_ENGINE = "restored", "kept_full", "kept_covered", "skipped_old_engine"
-ASKED = "asked"
+ASKED, DECLINED_BY_COACH = "asked", "declined_by_coach"
 
 #: const:BLOCK_MARK_GRACE (rule 28; decided by the orchestrator on 20 Dec 2026): a mark younger than this
 #: comes back silently, as before rule 28 (the setup guide's "Estou sempre disponível", a delete and re-save).
@@ -116,9 +116,12 @@ def _run(rows, now: datetime, dry_run: bool) -> list[dict]:
     from padel_app.services import block_return_question as question
 
     out, to_ask = [], {}
+    declined = question.declined_presence_ids() if rows else set()
     for presence, instance, user_id in rows:
         action = _decide(presence, instance, user_id, now)
-        if action in (RESTORED, KEPT_FULL) and gives_back_silently(presence, now):
+        if action in (RESTORED, KEPT_FULL) and presence.id in declined:
+            action = DECLINED_BY_COACH          # rule 28: the coach answered No about it; never asked again
+        elif action in (RESTORED, KEPT_FULL) and gives_back_silently(presence, now):
             if action == RESTORED and not dry_run:
                 try:
                     action = _give_back(presence, instance, now)

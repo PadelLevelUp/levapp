@@ -10,7 +10,7 @@ import { lisbonNowMs, wallClockISOMs } from "./club-date";
 
 export const BLOCK_RETURN_MESSAGE_TYPE = "block_return_question";
 
-export type BlockReturnOutcome = "restored" | "kept_full" | "not_needed";
+export type BlockReturnOutcome = "restored" | "kept_full" | "not_needed" | "failed";
 
 export interface BlockReturnClass {
   lessonInstanceId: number;
@@ -52,6 +52,7 @@ const OUTCOME_KEY: Record<BlockReturnOutcome, string> = {
   restored: "messages.blockReturn.restored",
   kept_full: "messages.blockReturn.keptFull",
   not_needed: "messages.blockReturn.notNeeded",
+  failed: "messages.blockReturn.outcomeFailed",
 };
 
 /** Whether the class's wall-clock start (the club's time, Lisbon) is at or before `now`. */

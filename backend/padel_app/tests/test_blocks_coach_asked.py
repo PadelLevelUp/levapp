@@ -369,3 +369,54 @@ def test_an_answer_after_every_class_started_changes_nothing(world, app, io, pus
         body = question.answer(q["id"], world.coach_user, True, now=datetime(2026, 12, 2, 19, 30))
     assert body["state"] == "expired"
     assert _mark(app, ana, a)
+
+
+@pytest.mark.criterion("CALENDAR-STUDENT-BLOCKERS-53")
+def test_a_class_answered_no_is_never_asked_again(world, app, io, pushes):
+    from padel_app.services.blocker_undo_service import repair_orphan_block_marks
+
+    ana = world.players["ana"]
+    a = _class(world, "ana", datetime(2026, 12, 2, 19, 0), "A")
+    b = _class(world, "ana", datetime(2026, 12, 3, 19, 0), "B")
+    full = _class(world, "ana", datetime(2026, 12, 4, 19, 0), "Cheia")
+    first = world.call("post", BLOCKERS, body=world.block("2026-12-01", "08:00", "23:00", days=[3, 4], until="2026-12-05"))
+    second = world.call("post", BLOCKERS, body=world.block("2026-12-04", "08:00", "23:00"))
+    _age(app, ana, a, b, full)
+    world.call("delete", f"{BLOCKERS}/{first.get_json()['id']}", body={})
+    world.call("delete", f"{BLOCKERS}/{second.get_json()['id']}", body={})
+    by_classes = {tuple(q["classes"]): q["id"] for q in _questions(app)}
+    assert set(by_classes) == {(a, b), (full,)}
+    assert _answer(world, by_classes[(a, b)], "no").status_code == 200
+    _fill(app, full)
+    assert _answer(world, by_classes[(full,)], "yes").get_json()["classes"][0]["outcome"] == "kept_full"
+
+    # The student's next block change over the same classes: the No classes are not asked about again.
+    again = world.call("post", BLOCKERS, body=world.block("2026-12-01", "08:00", "23:00", days=[3, 4, 5], until="2026-12-05"))
+    assert again.status_code == 201
+    world.call("delete", f"{BLOCKERS}/{again.get_json()['id']}", body={})
+    new = [q for q in _questions(app) if q["id"] not in by_classes.values()]
+    assert [q["classes"] for q in new] == [[full]], "only the kept_full class is asked about again"
+
+    with app.app_context():
+        dry = {r["lessonInstanceId"]: r["action"] for r in repair_orphan_block_marks(dry_run=True, now=NOW)}
+    assert dry[a] == dry[b] == "declined_by_coach"
+    before = len(_questions(app))
+    applied = app.test_cli_runner().invoke(args=["blockers", "repair-marks", "--apply"])
+    assert applied.exit_code == 0
+    assert len(_questions(app)) == before, "the open question already lists the full class; the No classes are never listed"
+    assert _mark(app, ana, a) and _mark(app, ana, b)
+
+
+@pytest.mark.criterion("CALENDAR-STUDENT-BLOCKERS-54")
+def test_a_failed_give_back_reads_failed(world, app, io, pushes):
+    ana = world.players["ana"]
+    a = _class(world, "ana", datetime(2026, 12, 2, 19, 0), "A")
+    created = world.call("post", BLOCKERS, body=world.block("2026-12-02", "08:00", "23:00"))
+    _age(app, ana, a)
+    world.call("delete", f"{BLOCKERS}/{created.get_json()['id']}", body={})
+    [q] = _questions(app)
+    with mock.patch("padel_app.services.blocker_undo_service._give_back", side_effect=RuntimeError("boom")):
+        res = _answer(world, q["id"], "yes")
+    assert res.status_code == 200
+    assert res.get_json()["classes"][0]["outcome"] == "failed"
+    assert _mark(app, ana, a)

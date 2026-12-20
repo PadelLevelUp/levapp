@@ -201,7 +201,8 @@
       "notBack": "Não voltou",
       "pending": "A tratar…",
       "expired": "Expirado: as aulas já começaram.",
-      "failed": "Não foi possível responder. Tenta outra vez."
+      "failed": "Não foi possível responder. Tenta outra vez.",
+      "outcomeFailed": "Não foi possível — adiciona à mão"
     }
   }
 }

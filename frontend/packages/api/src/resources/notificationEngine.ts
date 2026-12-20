@@ -462,7 +462,7 @@ export interface BlockReturnAnswerResult {
   messageId: number;
   state: "open" | "answered" | "expired";
   answer: "yes" | "no" | null;
-  classes: { lessonInstanceId: number; start: string; outcome: "restored" | "kept_full" | "not_needed" | null }[];
+  classes: { lessonInstanceId: number; start: string; outcome: "restored" | "kept_full" | "not_needed" | "failed" | null }[];
   duplicate: boolean;
 }
 

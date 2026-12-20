@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 
 MESSAGE_TYPE = "block_return_question"
 OPEN, ANSWERED, EXPIRED = "open", "answered", "expired"
-RESTORED, KEPT_FULL, NOT_NEEDED = "restored", "kept_full", "not_needed"
+RESTORED, KEPT_FULL, NOT_NEEDED, FAILED = "restored", "kept_full", "not_needed", "failed"
 PUSH_TITLE = {"pt": "Voltar às aulas?", "en": "Back to classes?"}
 
 
@@ -61,6 +61,19 @@ def open_question_presence_ids(conversation_id: int) -> set[int]:
     for msg in Message.query.filter_by(conversation_id=conversation_id, message_type=MESSAGE_TYPE).all():
         meta = _meta(msg)
         if meta.get("state") == OPEN:
+            ids.update(int(c["presenceId"]) for c in meta.get("classes") or [])
+    return ids
+
+
+def declined_presence_ids() -> set[int]:
+    """The presence ids a coach answered No about (rule 28: never asked again for that student). The No is
+    remembered by the answered question itself: its message keeps the listed presence ids."""
+    from padel_app.models import Message
+
+    ids: set[int] = set()
+    for msg in Message.query.filter_by(message_type=MESSAGE_TYPE).all():
+        meta = _meta(msg)
+        if meta.get("state") == ANSWERED and meta.get("answer") == "no":
             ids.update(int(c["presenceId"]) for c in meta.get("classes") or [])
     return ids
 
@@ -175,7 +188,7 @@ def _settle_class(entry: dict, now: datetime) -> str:
     except Exception:  # noqa: BLE001 — one class's failure leaves the others to run
         db.session.rollback()
         log.exception("rule 28: giving back presence %s (class %s) failed; its mark stays", presence.id, instance.id)
-        return KEPT_FULL
+        return FAILED
 
 
 def _all_started(meta: dict, now: datetime) -> bool:
