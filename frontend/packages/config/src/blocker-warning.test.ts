@@ -46,7 +46,7 @@ describe("calendar.student-blockers rule 27: the warning before a block save", (
 
     for (const lang of ["pt", "en"]) {
       const warningKeys = JSON.parse(readFileSync(resolve(locales, lang, "availability.json"), "utf8")).availability.warning;
-      for (const key of ["title", "body_one", "body_other", "item", "confirm", "cancel", "later"]) {
+      for (const key of ["title", "body_zero", "body_one", "body_other", "item", "confirm", "cancel", "later"]) {
         expect(typeof warningKeys[key], `${lang} availability.warning.${key}`).toBe("string");
       }
       expect(warningKeys.later).toContain("{{minutes}}");

@@ -91,6 +91,7 @@
     "warning": {
       "title": "You will leave these classes",
       "body_one": "By adding this unavailability you will be marked Not going for {{count}} class. Is that what you want?",
+      "body_zero": "By adding this unavailability you will be marked Not going for {{count}} classes. Is that what you want?",
       "body_other": "By adding this unavailability you will be marked Not going for {{count}} classes. Is that what you want?",
       "item": "{{weekday}} {{date}} · {{time}} · {{title}}",
       "later": "If you delete this unavailability later, after {{minutes}} minutes, your coach decides whether you return to these classes.",
