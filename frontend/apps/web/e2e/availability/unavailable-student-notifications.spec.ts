@@ -184,7 +184,9 @@ test("PAD-107: notifying a class in the blocked window is refused", async ({
 }) => {
   await loginAsCoach(page);
   await openCalendar(page);
-  await goToNextWeek(page);
+  // The class sits on the first Monday after today. The week view starts on Sunday, so on a Sunday that Monday is
+  // tomorrow, in the week already shown; any other day it is in the next one.
+  if (new Date().getDay() !== 0) await goToNextWeek(page);
 
   await page.getByText("PAD-107 Blocked Class").first().click();
 
