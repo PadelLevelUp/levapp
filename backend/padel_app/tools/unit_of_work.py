@@ -58,6 +58,38 @@ def unit_of_work():
         _state.depth = 0
 
 
+@contextmanager
+def dry_run():
+    """Run write code as a unit of work runs it (the mixin flushes, nothing commits), then roll it all back.
+
+    calendar.student-blockers rule 27: a save route's preview runs the save's own code to build the rows it
+    would write, reads what they cover, and leaves the database as it was. A commit attempted inside raises
+    (``_refuse_commit_in_dry_run``) instead of making the preview durable."""
+    if active():
+        raise RuntimeError("dry_run() cannot run inside a unit of work")
+    _state.depth, _state.dry = 1, True
+    try:
+        yield
+    finally:
+        _state.depth, _state.dry = 0, False
+        db.session.rollback()
+
+
+def in_dry_run() -> bool:
+    return getattr(_state, "dry", False)
+
+
+def _refuse_commit_in_dry_run(session):
+    if in_dry_run():
+        raise RuntimeError("a dry run tried to commit")
+
+
+from sqlalchemy import event as _event  # noqa: E402
+from sqlalchemy.orm import Session as _Session  # noqa: E402
+
+_event.listen(_Session, "before_commit", _refuse_commit_in_dry_run)
+
+
 def transactional(fn):
     """Run ``fn`` inside a unit of work."""
 

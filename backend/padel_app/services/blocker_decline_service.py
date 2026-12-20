@@ -176,17 +176,12 @@ def mark_saved(user, before, after):
     as they were (``before``, snapshots; none for a new block) and return those occurrences as the save's
     ``markedClasses``, ordered by start. Call it once the block is committed: an occurrence that fails is
     logged with its ``(model, originalId, date)`` and left, and never unsaves the block."""
-    from padel_app.services.blocker_covered_service import covered_for_blocks, newly_covered
-
     # The block is committed already: nothing here may fail the save (the client would retry and duplicate
     # it). Reading what it covers is guarded like each occurrence's decline: a failure is logged and the save
     # answers its ordinary success with no marked class.
     try:
         player = Player.query.filter_by(user_id=user.id).first()
-        if player is None or not after:
-            return []
-        covered = covered_for_blocks(user, after)
-        newly = newly_covered(covered, covered_for_blocks(user, before) if before else [])
+        newly = classes_to_mark(user, before, after)
     except Exception:
         db.session.rollback()
         logging.getLogger(__name__).exception("PAD-772: reading the classes a saved block covers failed; the block stays saved")
@@ -203,6 +198,17 @@ def mark_saved(user, before, after):
         if outcome == "declined":
             marked.append({**item, "lessonInstanceId": value})
     return marked
+
+
+def classes_to_mark(user, before, after):
+    """Rules 19-20, 27: what a save writing ``after`` over ``before`` marks, read only, ordered by start. The save
+    (``mark_saved``) and its preview (``blocker_preview_service``) both read it here."""
+    from padel_app.services.blocker_covered_service import covered_for_blocks, newly_covered
+
+    if not after or Player.query.filter_by(user_id=user.id).first() is None:
+        return []
+    covered = covered_for_blocks(user, after)
+    return newly_covered(covered, covered_for_blocks(user, before) if before else [])
 
 
 def decline_covered(user, occurrences):
