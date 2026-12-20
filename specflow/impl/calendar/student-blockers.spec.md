@@ -360,8 +360,13 @@ him a text every day for something he decided." Rules 19–26 state the correcte
       indisponibilidade, ficas marcado como Não vai em {count} aula(s). É isso que queres?" / "By adding this
       unavailability you will be marked Not going for {count} class(es). Is that what you want?", then every
       class, one line each: weekday and date, start time, the class's title, in a list that scrolls when it is
-      long (picked by agent engine-bugs-m1, see Open questions). Keys `availability.warning.title`,
-      `availability.warning.body_one` / `_other`, `availability.warning.confirm`, `availability.warning.cancel`
+      long (decided by the orchestrator on 20 Dec 2026, see Open questions), and under the list one more line, "Se apagares esta
+      indisponibilidade mais tarde, depois de {minutes} minutos, é o treinador que decide se voltas a estas aulas."
+      / "If you delete this unavailability later, after {minutes} minutes, your coach decides whether you return
+      to these classes." (key `availability.warning.later`, {minutes} from the shared constant of the other half's
+      rule 28: a mark younger than that comes back by itself, an older one asks the coach; decided by the orchestrator on 20 Dec 2026). Keys `availability.warning.title`,
+      `availability.warning.body_one` / `_other`, `availability.warning.confirm`, `availability.warning.cancel`,
+      `availability.warning.later`
       (proposed words, the owner's own sentence).
     - **"Sim, guardar"** (`blocker-warning-confirm`) sends the save as it is today; what follows is rule 21.
       **"Não"** (`blocker-warning-cancel`, and closing the dialog) sends nothing: the form stays open with what
@@ -369,9 +374,9 @@ him a text every day for something he decided." Rules 19–26 state the correcte
       is written (decided from the owner's question: "No" is not adding the blocker).
     - **The list and the save can differ.** The save does not take the list: it marks what it covers when it
       runs (rule 19), and rule 21's toast says that count, so a class that changed between the two in those
-      seconds is reported, never hidden (picked by agent engine-bugs-m1).
+      seconds is reported, never hidden (decided by the orchestrator on 20 Dec 2026).
     - **A preview that fails** (no network, 5xx) saves nothing and shows the form's ordinary "could not save"
-      error; a preview refusal shows the save's own refusal (picked by agent engine-bugs-m1).
+      error; a preview refusal shows the save's own refusal (decided by the orchestrator on 20 Dec 2026).
     - **Not a save:** "Estou sempre disponível" (`dashboard.student-setup-guide` rule 8) and every delete ask
       nothing here.
 
@@ -646,7 +651,7 @@ test: `backend/padel_app/tests/test_blocks_save_warning.py` › `test_an_edit_pr
 - **Given** a preview answer with no `classesToMark` key, an empty list, one class and three classes out of order
 - **When** the shared helper decides what comes before the save
 - **Then** no key and an empty list give "save now"; one and three classes give the warning with that count and every class, ordered by start, each with its weekday, date, start time and title
-- **And** the warning's keys exist in pt and en (`availability.warning.title`, `.body_one`, `.body_other`, `.confirm`, `.cancel`)
+- **And** the warning's keys exist in pt and en (`availability.warning.title`, `.body_one`, `.body_other`, `.confirm`, `.cancel`, `.later`), and `.later` names the shared minutes constant
 test: `frontend/packages/config/src/blocker-warning.test.ts` › `[CALENDAR-STUDENT-BLOCKERS-40] a preview gives the warning or no question`
 
 #### CALENDAR-STUDENT-BLOCKERS-41: The block sheet warns, "Não" writes nothing, "Sim" saves (rule 27, web and iOS)
@@ -739,20 +744,26 @@ test: `frontend/apps/web/src/components/calendar/EventDetailSheet.warning.test.t
   dates and asks to confirm; no warning when the save marks nothing; the same on every form that saves or widens a
   block, the setup guide included; a released iOS build without the warning saves and marks as today, and the
   server never refuses an unconfirmed save (rule 25).
-- **A long list** — options: every class in a scrolling list; the first N and "e mais M". Picked by agent
-  engine-bugs-m1: every class, because the owner's sentence is "these classes" and a student checking a three-month
+- **A long list** — options: every class in a scrolling list; the first N and "e mais M". DECIDED by the orchestrator
+  on 20 Dec 2026 (agent engine-bugs-m1's pick): every class, because the owner's sentence is "these classes" and a student checking a three-month
   block needs to find the one class they meant to keep.
 - **The list and the save differ** — options: the save marks what it covers then and the toast says so; the save
-  takes the list and marks only that; the save refuses on a difference and the client asks again. Picked by agent
-  engine-bugs-m1: the first, because the other two leave a covered class unmarked or add a retry loop for a race of
+  takes the list and marks only that; the save refuses on a difference and the client asks again. DECIDED by the
+  orchestrator on 20 Dec 2026 (agent engine-bugs-m1's pick): the first, because the other two leave a covered class unmarked or add a retry loop for a race of
   seconds.
-- **The after-save toast** — picked by agent engine-bugs-m1: kept where it is (rule 21); not added to the setup
+- **The after-save toast** — DECIDED by the orchestrator on 20 Dec 2026 (agent engine-bugs-m1's pick): kept where it is (rule 21); not added to the setup
   guide, whose `PUT` answers a bare list that released iOS builds read, and whose student has just seen the list.
 - **What the warning says about taking the block away later** (the other half of the owner's change, the coach is
-  asked before places are given back): OPEN, for the orchestrator. Options: (a) say nothing; (b) one more line,
-  "Se apagares esta indisponibilidade mais tarde, o treinador decide se voltas a estas aulas.", worded to that
-  half's rule once it is decided. Agent engine-bugs-m1 would pick (b) if that half lands in the same promotion,
-  else (a).
+  asked before places are given back): DECIDED by the orchestrator on 20 Dec 2026: (b), one more line, because both
+  halves go to prod together. Worded to be true under that half's rule 28 (a mark younger than its minutes comes back
+  by itself, an older one asks the coach): "Se apagares esta indisponibilidade mais tarde, depois de {minutes}
+  minutos, é o treinador que decide se voltas a estas aulas." (rule 27).
+- **What "Não" does, the preview routes, the old `[]` routes, the 92-day horizon, a widening edit, "Estou sempre
+  disponível" and a failed preview** — DECIDED by the orchestrator on 20 Dec 2026 as rule 27 and rule 25 say (agent
+  engine-bugs-m1's picks): "Não" is not adding the blocker; one preview per save route sharing the save's own code
+  keeps the list and the save from drifting; the old routes keep answering `[]` so the PAD-772 question never wakes
+  in an old build; the warning lists only what the save marks, so it shares the horizon and rule 20; nothing that is
+  not a save asks; a failed preview saves nothing, so no class is declined unseen.
 
 ### Open questions (PAD-772; the owner could not answer during this run, so each is decided with its reason)
 - **DECIDED (The owner, 10 Dec 2026: "Yes, change the rule: deleting a block undoes its marks where the place is still free, the orphaned marks are repaired, and 'sempre disponível' removes a block saved just before". Built as rule 24, amended.) Was OPEN, for the owner (9 Dec 2026, class-edit night): should deleting or shortening a block undo the marks it
