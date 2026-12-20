@@ -191,7 +191,7 @@ behaviour, the spec holds. The design holds on look.
      {alwaysAvailable: true}` and moves on. When step 3 saved a schedule in this run of the guide (the
      guide remembers its id until the guide closes), it first deletes that schedule
      (`DELETE /api/app/availability_schedules/<id>`), whose marks `calendar.student-blockers` rule 24 then
-     gives back; an older schedule or block is not touched. The owner, 10 Dec 2026: "Yes, change the rule: deleting a block undoes its marks where the place is still free, the orphaned marks are repaired, and 'sempre disponível' removes a block saved just before".
+     puts to the coach (its rule 28, the owner's words of 20 Dec 2026); an older schedule or block is not touched. The owner, 10 Dec 2026: "Yes, change the rule: deleting a block undoes its marks where the place is still free, the orphaned marks are repaired, and 'sempre disponível' removes a block saved just before".
 
    If the student has a guide-made schedule (rows with a `scheduleId`), the newest one is shown
    selected, with "Editar".
