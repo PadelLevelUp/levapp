@@ -236,12 +236,23 @@ def test_a_return_no_reminder_will_follow_is_confirmed(far, case):
     assert _coming(session, regular)
 
 
+def _coach_says_yes(at):
+    """The coach's Yes on every open question about block marks (calendar.student-blockers rule 28)."""
+    from padel_app.models import Message
+    from padel_app.services import block_return_question as question
+
+    for msg in Message.query.filter_by(message_type=question.MESSAGE_TYPE).all():
+        meta = msg.msg_metadata["blockReturn"]
+        if meta["state"] == question.OPEN:
+            question.answer(msg.id, meta["coachUserId"], True, now=at)
+
+
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-93")
 def test_a_blocks_give_back_follows_the_same_rule(far):
-    """Every block save or delete gives back what no block covers any more through ``give_back_uncovered``
-    (calendar.student-blockers rule 24, ``after_block_change``); the repair command runs the same give-back for
-    marks a deleted block left before. Neither tells the coach of the return (the engine's other effects in the
-    unit, such as an invitation for another open place, go out as ever)."""
+    """A block that no longer covers a marked class puts it to the coach (calendar.student-blockers rules 24, 28;
+    ``give_back_uncovered``), and so does the repair command for marks a deleted block left before; the coach's
+    Yes gives the place back by this rule, at the Yes's instant. The return tells nobody (the engine's other
+    effects in the unit, such as an invitation for another open place, go out as ever)."""
     from padel_app.models import Player
     from padel_app.models.presences import DECLINE_SOURCE_AVAILABILITY_BLOCK
     from padel_app.services.blocker_undo_service import give_back_uncovered, repair_orphan_block_marks
@@ -257,23 +268,25 @@ def test_a_blocks_give_back_follows_the_same_rule(far):
     marked(hours, regular)
     before = len(_to_student(days, regular))
 
-    at = NOW + timedelta(minutes=5)
+    at = NOW + timedelta(hours=1)      # past the grace (BLOCK_MARK_GRACE): the coach is asked
     give_back_uncovered(db.session.get(Player, int(regular)).user_id, now=at)
+    _coach_says_yes(at)
     db.session.expire_all()
     assert _unanswered(days, regular)
     assert _presence(days, regular).decline_source is None
     assert _coming(hours, regular)
-    assert _coach_notices(days) == [] and _coach_notices(hours) == [], "silent: the coach is not told (rule 24)"
-    assert len(_to_student(days, regular)) == before, "silent: nothing reaches the student"
+    assert _coach_notices(days) == [] and _coach_notices(hours) == [], "the return sends the coach no notice"
+    assert len(_to_student(days, regular)) == before, "nothing reaches the student"
 
     marked(repaired, regular)
     before = len(_to_student(repaired, regular))
     rows = repair_orphan_block_marks(dry_run=False, now=at)
-    assert [r["action"] for r in rows if r["lessonInstanceId"] == int(repaired)] == ["restored"]
+    assert [r["action"] for r in rows if r["lessonInstanceId"] == int(repaired)] == ["asked"]
+    _coach_says_yes(at)
     db.session.expire_all()
     assert _unanswered(repaired, regular)
-    assert _coach_notices(repaired) == [], "silent: the coach is not told (rule 24)"
-    assert len(_to_student(repaired, regular)) == before, "silent: nothing reaches the student"
+    assert _coach_notices(repaired) == [], "the return sends the coach no notice"
+    assert len(_to_student(repaired, regular)) == before, "nothing reaches the student"
 
 
 @pytest.mark.criterion("NOTIFICATIONS-ENGINE-STORE-88")
@@ -331,7 +344,7 @@ def test_the_waiting_return_gets_the_real_reminder_and_answers_it(far, monkeypat
 def test_a_given_back_place_is_asked_by_the_real_run_and_its_yes_writes_coming(far, monkeypatch):
     """The repair of the block marks rests on this: a place a deleted block gives back more than 24 hours ahead
     waits unanswered, and the normal schedule later asks the student and their Yes writes "Vão". Through the real
-    routes (the block's save marks the class, rule 19; its delete gives the place back, rule 24), the real run
+    routes (the block's save marks the class, rule 19; its delete asks the coach and the Yes gives the place back, rules 24, 28), the real run
     (``engine_runner.run_tick``) and the answer route."""
     from flask_jwt_extended import create_access_token
 
@@ -356,12 +369,15 @@ def test_a_given_back_place_is_asked_by_the_real_run_and_its_yes_writes_coming(f
     p = _presence(session, regular)
     assert p.attendance_state == "not_coming" and p.decline_source == DECLINE_SOURCE_AVAILABILITY_BLOCK
 
-    pin_clock(monkeypatch, NOW + timedelta(minutes=5))
+    pin_clock(monkeypatch, NOW + timedelta(hours=1))   # past the grace: the delete asks the coach
     deleted = client.delete(f"/api/app/availability_blockers/{saved.get_json()['id']}", headers=auth, json={})
     assert deleted.status_code == 204, deleted.get_data(as_text=True)
     db.session.expire_all()
+    assert _presence(session, regular).decline_source == DECLINE_SOURCE_AVAILABILITY_BLOCK, "kept until the Yes"
+    _coach_says_yes(NOW + timedelta(hours=1))
+    db.session.expire_all()
     assert _unanswered(session, regular), "given back more than 24 hours ahead: waiting for the reminder"
-    assert _coach_notices(session) == [], "silent (rule 24)"
+    assert _coach_notices(session) == [], "the return sends the coach no notice"
 
     slot = start - timedelta(hours=24)
     pin_clock(monkeypatch, slot - timedelta(minutes=1))
