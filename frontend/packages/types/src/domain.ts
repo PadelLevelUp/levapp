@@ -554,6 +554,12 @@ export interface MarkedClass {
   end: string;
 }
 
+/**
+ * calendar.student-blockers rule 27: one class a block save would mark "Não vai", as a save route's preview answers
+ * it (`classesToMark`). The same shape as `MarkedClass`, without the instance id (nothing is written yet).
+ */
+export type ClassToMark = Omit<MarkedClass, "lessonInstanceId">;
+
 export interface CoachRequestsQuery {
   section?: CoachRequestsSection;
   page?: number;

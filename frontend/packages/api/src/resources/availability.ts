@@ -1,4 +1,4 @@
-import type { MarkedClass } from "@levelup/types";
+import type { ClassToMark, MarkedClass } from "@levelup/types";
 import { getApi } from "../client";
 
 // PAD-28: Student availability blockers. A blocker suppresses AUTOMATIC class
@@ -83,4 +83,19 @@ export async function putSchedule(
 /** Remove every row of the schedule `scheduleId`. */
 export async function deleteSchedule(scheduleId: string): Promise<void> {
   await getApi().delete(`/app/availability_schedules/${encodeURIComponent(scheduleId)}`);
+}
+
+/** calendar.student-blockers rule 27: what a save route's preview answers (it writes nothing). */
+export type SavePreview = { classesToMark?: ClassToMark[] };
+
+/** The preview of `createBlocker` (no `id`) or `updateBlocker(id, …)`. */
+export async function previewBlocker(data: BlockerInput, id?: number): Promise<SavePreview> {
+  const res = await getApi().post("/app/availability_blockers/preview", id == null ? data : { ...data, id });
+  return res.data;
+}
+
+/** The preview of `putSchedule(scheduleId, …)`. */
+export async function previewSchedule(scheduleId: string, data: ScheduleInput): Promise<SavePreview> {
+  const res = await getApi().post(`/app/availability_schedules/${encodeURIComponent(scheduleId)}/preview`, data);
+  return res.data;
 }
