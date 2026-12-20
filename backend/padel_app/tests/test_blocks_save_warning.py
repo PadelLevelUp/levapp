@@ -177,3 +177,20 @@ def test_an_edit_previews_only_what_it_newly_covers(world, app, io):
         res = world.call("post", url, who="coach", body=world.block("2026-12-02", "08:00", "21:00"))
         save = world.call("post", BLOCKERS, who="coach", body=world.block("2026-12-02", "08:00", "21:00"))
         assert res.status_code == 403 == save.status_code
+
+
+@pytest.mark.criterion("CALENDAR-STUDENT-BLOCKERS-43")
+def test_the_calendar_feed_says_which_block_is_a_blocker(world, app, io):
+    """The web drag reads a preview only for a student's own blocker: the feed's block event carries the flag."""
+    from padel_app.models import CalendarBlock
+
+    blocker = world.call("post", BLOCKERS, body=world.block("2026-12-02", "08:00", "09:00")).get_json()["id"]
+    with app.app_context():
+        personal = CalendarBlock(user_id=world.users["ana"], type="personal", title="Dentista", start_datetime=datetime(2026, 12, 3, 8),
+                                 end_datetime=datetime(2026, 12, 3, 9), is_recurring=False)
+        db.session.add(personal)
+        db.session.commit()
+        personal_id = personal.id
+    feed = world.call("get", "/api/app/calendar?from=2026-12-01T00:00:00&to=2026-12-07T23:59:59").get_json()
+    flags = {e["originalId"]: e.get("blocksAutoInvitations") for e in feed if e.get("type") == "block"}
+    assert flags == {blocker: True, personal_id: False}

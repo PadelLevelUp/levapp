@@ -881,6 +881,8 @@ export interface CalendarEvent {
   color?: string;
   classType?: ClassType;
   blockType?: CalendarBlockType;
+  /** calendar.student-blockers rule 27: the block is a student's availability blocker (the flag rule 19 reads). */
+  blocksAutoInvitations?: boolean;
   status?: ClassInstanceStatus;
   /** Spots taken: enrolled minus declined. Includes players who have not answered. */
   participantCount?: number;
