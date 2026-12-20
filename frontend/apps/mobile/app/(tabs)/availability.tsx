@@ -4,7 +4,7 @@ import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams } from "expo-router";
 import { lightTheme, type BlockerDraftInput } from "@levelup/config";
-import type { AvailabilityBlocker } from "@levelup/api/src/resources/availability";
+import { previewBlocker, type AvailabilityBlocker } from "@levelup/api/src/resources/availability";
 import { useAvailabilityBlockers } from "@levelup/hooks";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
@@ -27,6 +27,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/ui/text";
 import { BlockerSheet } from "@/features/availability/BlockerSheet";
+import { BLOCKER_SHEET_PORTAL_HOST } from "@/features/availability/portal-hosts";
+import { useBlockerSaveWarning } from "@/features/availability/blocker-warning-dialog";
 import { useBlockerSaveFollowUp } from "@/features/availability/use-blocker-save-follow-up";
 import {
   useBlockersListStale,
@@ -75,6 +77,8 @@ export default function AvailabilityScreen() {
   const deleteBlocker = useDeleteBlocker();
   // PAD-772 (calendar.student-blockers rule 21): the count line after a save that marked classes.
   const afterSave = useBlockerSaveFollowUp();
+  // Rule 27: the warning before a save that would mark classes.
+  const warning = useBlockerSaveWarning();
   const listStale = useBlockersListStale();
   // client.pull-to-refresh rule 1: a pull reads the blocks again, as on the app's other lists; it is what
   // the stale-list line below (common.refreshFailedBody) asks the student to do.
@@ -119,9 +123,17 @@ export default function AvailabilityScreen() {
     let answer: { markedClasses?: unknown };
     const wasEditing = editing !== null;
     try {
-      answer = editing
-        ? await updateBlocker.mutateAsync({ id: editing.id, data: payload })
-        : await createBlocker.mutateAsync(payload);
+      const guarded = await warning.guard(
+        () => previewBlocker(payload, editing?.id),
+        () =>
+          editing
+            ? updateBlocker.mutateAsync({ id: editing.id, data: payload })
+            : createBlocker.mutateAsync(payload),
+        { portalHost: BLOCKER_SHEET_PORTAL_HOST } // the sheet is a native Modal: the warning draws inside it
+      );
+      // "Não": nothing was sent; the sheet stays open with what the student entered, and nothing is said.
+      if (!guarded.saved) return;
+      answer = guarded.result;
       closeSheet();
       sayDone(t(wasEditing ? "availability.updatedToast" : "availability.addedToast"));
     } catch {
@@ -281,6 +293,8 @@ export default function AvailabilityScreen() {
             "propose another time" picker on that request. */}
         <ClassRequestsSection proposeFor={proposeFor} />
       </ScrollView>
+
+      {warning.dialog}
 
       <BlockerSheet
         open={sheetOpen}

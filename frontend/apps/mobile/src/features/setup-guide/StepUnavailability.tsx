@@ -34,7 +34,9 @@ import { Pressable, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import * as availabilityApi from "@levelup/api/src/resources/availability";
+import { useBlockerSaveWarning } from "@/features/availability/blocker-warning-dialog";
 import { ScheduleEditor } from "@/features/availability/ScheduleEditor";
+import { SCHEDULE_EDITOR_PORTAL_HOST } from "@/features/availability/portal-hosts";
 import { LeaveButton } from "./steps";
 import type { SetupGuide } from "./useSetupGuide";
 
@@ -59,20 +61,30 @@ export function StepUnavailability({ guide, onDone, onLeave }: { guide: SetupGui
   const [busy, setBusy] = React.useState(false);
   const end = saved ? scheduleEnd(saved.rows) : null;
 
+  const warning = useBlockerSaveWarning();
+
   /**
-   * One schedule save (calendar.student-blockers rules 19, 21, 26): only the PUT. The server marks the classes
-   * the rows newly cover; the hook re-reads the calendar and dashboard after every save, and nothing is asked.
+   * One schedule save (calendar.student-blockers rules 19, 21, 26, 27): the preview first; when the rows would mark
+   * classes the warning asks, and only "Sim, guardar" sends the PUT. The server marks the classes the rows newly
+   * cover; the hook re-reads the calendar and dashboard after every save. Resolves false on "Não" (nothing sent).
    */
-  const saveSchedule = (scheduleId: string, data: availabilityApi.ScheduleInput) => save.mutateAsync({ scheduleId, data });
+  const saveSchedule = async (scheduleId: string, data: availabilityApi.ScheduleInput) =>
+    (
+      await warning.guard(
+        () => availabilityApi.previewSchedule(scheduleId, data),
+        () => save.mutateAsync({ scheduleId, data }),
+        // While the editor (a native Modal) is open, the warning draws inside it, not behind it.
+        { portalHost: editor ? SCHEDULE_EDITOR_PORTAL_HOST : undefined }
+      )
+    ).saved;
 
   const write = async (scheduleId: string, schedule: Schedule, endDate: string) => {
     setFailed(false);
     try {
-      await saveSchedule(scheduleId, {
+      return await saveSchedule(scheduleId, {
         title: schedule.name,
         blockers: scheduleToBlockerInputs(schedule, { startDate: today, endDate }),
       });
-      return true;
     } catch {
       setFailed(true);
       return false;
@@ -272,6 +284,8 @@ export function StepUnavailability({ guide, onDone, onLeave }: { guide: SetupGui
         <Text>{t("setupGuide.unavailability.alwaysAvailable")}</Text>
       </Button>
       <LeaveButton onLeave={onLeave} label={t("setupGuide.step.later")} />
+
+      {warning.dialog}
 
       {editor ? (
         <ScheduleEditor

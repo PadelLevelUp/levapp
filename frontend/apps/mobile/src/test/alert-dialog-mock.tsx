@@ -18,8 +18,10 @@ const pass = ({ children, testID }: P) => createElement(View, { testID }, childr
 export function AlertDialog({ open, onOpenChange, children }: { open: boolean; onOpenChange: (o: boolean) => void; children?: ReactNode }) {
   return createElement(Ctx.Provider, { value: { open, onOpenChange } }, children);
 }
-export function AlertDialogContent({ children }: P) {
-  return useContext(Ctx).open ? createElement(View, { testID: "alert-dialog-content" }, children) : null;
+export function AlertDialogContent({ children, testID, portalHost }: P & { portalHost?: string }) {
+  // A caller's own testID wins, as on the real content; the default keeps the older tests' lookup. The portal host
+  // is kept on the view so a test can check where the dialog would draw.
+  return useContext(Ctx).open ? createElement(View, { testID: testID ?? "alert-dialog-content", portalHost } as never, children) : null;
 }
 export const AlertDialogHeader = pass;
 export const AlertDialogFooter = pass;
