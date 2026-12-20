@@ -349,8 +349,25 @@ him a text every day for something he decided." Rules 19–26 state the correcte
     - **The repair of orphaned marks** (`flask blockers repair-marks --apply`, rule 24) sends the same
       questions, one per coach and student, and gives nothing back itself; a run on prod stays the owner's
       go (A5, Open questions of 20 Dec 2026).
-    - Where the question lives, its push, what a released iOS build shows, expiry, a second removal and the
-      other open cases: Open questions (20 Dec 2026). Their criteria follow their answers.
+    - **Where it lives** (*decided by the orchestrator on 20 Dec 2026*): the coach's Assistant conversation,
+      as a `block_return_question` message, so the student never reads the question nor its No (A3).
+    - **A mark younger than const:BLOCK_MARK_GRACE** (*decided by the orchestrator on 20 Dec 2026*, matching the
+      owner's "right away" of 18 Dec): it is given back silently at once, as rule 24 did before this rule (the
+      setup guide's "Estou sempre disponível" right after a preset, a delete and re-save). The mark's instant
+      is its `respondedAt` (rule 23).
+    - **Released iOS builds** (*decided by the orchestrator on 20 Dec 2026*, no flag): the question's text ends
+      with "Responde na app atualizada ou em levapp.app." / "Answer in the updated app or on levapp.app.", so
+      a build that draws it as plain text still tells the coach where to answer.
+    - **The push** (*decided by the orchestrator on 20 Dec 2026*): one per question to the coach, title "Voltar às
+      aulas?" / "Back to classes?", body the question's first line, opening the message.
+    - **Expiry** (*decided by the orchestrator on 20 Dec 2026*): no timer. A listed class that has started is
+      `not_needed` at the Yes; once every listed class has started, an answer changes nothing and the question
+      shows expired.
+    - **What the coach sees.** Both shells draw the question with "Sim" / "Não" while it is open; answered, the
+      outcome of each class ("Voltou", "Sem lugar", "Já não precisa"; a No: "Não voltou"); expired, no buttons.
+      The decision is one shared helper in `@levelup/config`. The answer is
+      `POST /api/app/block_return_questions/{messageId}/answer` with `{answer: "yes" | "no"}`, the coach's own
+      question only (403 otherwise).
 
 ### Acceptance Criteria
 
@@ -543,6 +560,42 @@ test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_no_changes_
 - **Then** neither writes, returns or sends anything, and each answers the first answer's outcome
 test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_a_second_answer_changes_nothing`
 
+#### CALENDAR-STUDENT-BLOCKERS-47: A mark younger than the grace comes back silently at once; an older one is asked about (rule 28)
+- **Given** a student's block that marked two classes with free places, one mark made less than const:BLOCK_MARK_GRACE ago and one made earlier
+- **When** the student deletes the block
+- **Then** the young mark's class is going again with no message or push to anyone; the older mark stays and is listed in the coach's question
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_a_young_mark_comes_back_silently_and_an_old_one_is_asked`
+
+#### CALENDAR-STUDENT-BLOCKERS-48: The question is the coach's alone, names no block, ends with where to answer, and pushes once (rule 28)
+- **Given** a student the coach calls by a nickname, whose block (with a title) marked two classes more than const:BLOCK_MARK_GRACE ago
+- **When** the student deletes the block
+- **Then** one `block_return_question` message is in the coach's Assistant conversation, naming the student by the nickname, listing both classes and ending with "Responde na app atualizada ou em levapp.app."; it never contains the block's title or times; nothing is added to the coach–student conversation; one push reaches the coach with title "Voltar às aulas?"; another coach's Yes on it is refused with 403
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_the_question_is_the_coachs_alone_and_names_no_block`
+
+#### CALENDAR-STUDENT-BLOCKERS-49: Once every listed class has started, an answer changes nothing (rule 28)
+- **Given** a question whose listed classes have all started
+- **When** the coach answers Yes
+- **Then** no presence changes and the question reads expired
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_an_answer_after_every_class_started_changes_nothing`
+
+#### CALENDAR-STUDENT-BLOCKERS-50: One shared helper decides what the question's bubble shows (rule 28)
+- **Given** a question's metadata open, answered Yes with each outcome, answered No, expired, and open with every class started
+- **When** the helper reads it
+- **Then** open shows Sim/Não; answered shows each class's outcome (or "Não voltou" for a No) and no buttons; expired, and open with every class started, show no buttons
+test: `frontend/packages/config/src/block-return-question.test.ts` › `[CALENDAR-STUDENT-BLOCKERS-50] the bubble's state from the question's metadata`
+
+#### CALENDAR-STUDENT-BLOCKERS-51: Web draws the question with Sim/Não, answers it, and then shows the outcome (rule 28)
+- **Given** an open `block_return_question` in the coach's Assistant conversation
+- **When** the coach taps "Sim"
+- **Then** the answer route is called with `yes` and the bubble shows each class's outcome with no buttons
+test: `frontend/apps/web/src/components/messages/MessageBubble.blockReturn.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-51] Sim answers and the outcome replaces the buttons`
+
+#### CALENDAR-STUDENT-BLOCKERS-52: iOS draws the question with Sim/Não, answers it, and then shows the outcome (rule 28)
+- **Given** an open `block_return_question` in the coach's Assistant conversation
+- **When** the coach taps "Sim"
+- **Then** the answer route is called with `yes` and the bubble shows each class's outcome with no buttons
+test: `frontend/apps/mobile/src/features/messages/components/message-bubble.block-return.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-52] Sim answers and the outcome replaces the buttons`
+
 #### CALENDAR-STUDENT-BLOCKERS-23: What follows a save's answer is one shared decision, and it is never a question (rule 21)
 - **Given** a save answer with no `markedClasses` key (an old server), with an empty list, with one class and with two classes
 - **When** the shared helper decides what follows the save
@@ -700,11 +753,15 @@ test: `frontend/apps/mobile/src/features/availability/availability-action-toasts
 - No per-user app build is stored: `update_nudge_service.old_build` reads the User-Agent per request; `X-LevApp-Capabilities` (`utils/client_capabilities.py`) is per request too.
 - The promise P-CALENDAR-4 still says "removing the block keeps the marks", stale since 10 Dec.
 
-### Waves (rule 28; phase 2, only on the lead's word after the open cases are answered)
-1. Backend: CALENDAR-STUDENT-BLOCKERS-35 to 37 and 44 to 46, and NOTIFICATIONS-ENGINE-STORE-93 as amended. `blocker_undo_service.py` (asks instead of giving back; the Yes runs today's `_give_back`), the seven route calls, the answer route, `cli.py`, the message and its push.
-2. Shared packages and both shells together: the question's bubble with Yes/No and its answered state (criteria after the open cases), PT/EN locales.
+### Waves (rule 28)
+1. Backend: CALENDAR-STUDENT-BLOCKERS-35 to 37, 44 to 49, and NOTIFICATIONS-ENGINE-STORE-93 as amended. `blocker_undo_service.py` (asks instead of giving back; the Yes runs today's `_give_back`), the seven route calls, the answer route, `cli.py`, the message and its push.
+2. Shared packages and both shells together: CALENDAR-STUDENT-BLOCKERS-50 to 52, PT/EN locales.
 
-### Open questions (rule 28, 20 Dec 2026; for the orchestrator through the lead)
+### Open questions (rule 28, 20 Dec 2026; all decided by the orchestrator on 20 Dec 2026, M-20511, with the picks below)
+- **DECIDED** where the question lives: (a), the coach's Assistant conversation, because the shared conversation would show the student the No (A3).
+- **DECIDED** released iOS builds: the closing line, no flag, because the owner's change should not wait for a store build and the coach can still answer on web.
+- **DECIDED** a mark younger than const:BLOCK_MARK_GRACE comes back silently, older marks ask, because it matches the owner's "right away" of 18 Dec and the coach cannot have acted on a mark that young.
+- **DECIDED** every other pick below stands as written, A5 included. The record of the picks as proposed:
 - **Where the question lives (A4).** The coach–student conversation is read by both, so the student would see "should he be added again?" and its answer, against A3 ("the student is not told"). Options: (a) the coach's Assistant conversation, where the approval card lives, coach-only; (b) the coach–student conversation with a per-viewer serializer hiding buttons and outcome from the student; (c) the coach–student conversation as is, the student sees it. Pick: (a).
 - **Released iOS coach builds.** They draw the text with no buttons, so under A2 the marks stay until the coach updates or answers on web. Pick: the text ends with a line that a store build can read ("Responde na app atualizada ou na web") and the coach can always re-add by hand; no per-build gate (no build is stored per user).
 - **Expiry.** Pick: no job; a listed class that has started is `not_needed` at Yes; once every listed class has started the bubble shows "Expirado" with no buttons, and an answer then changes nothing.

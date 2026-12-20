@@ -2,6 +2,7 @@
 constants:
   BLOCKER_COVERED_HORIZON_DAYS: 92
   BLOCKER_DECLINE_MAX_ENTRIES: 200
+  BLOCK_MARK_GRACE: 10 minutes
 ---
 
 # calendar constants
@@ -14,3 +15,6 @@ constants:
 - `BLOCKER_DECLINE_MAX_ENTRIES`: the most classes one legacy `decline_covered` call may list
   (`calendar.student-blockers` rule 25). A save's own marks are bounded by the horizon, not by this; a
   longer list is a client bug, refused with 400.
+- `BLOCK_MARK_GRACE`: a block's mark younger than this, when the block stops covering its class, is given back
+  silently at once instead of being put to the coach (`calendar.student-blockers` rule 28; decided by the
+  orchestrator on 20 Dec 2026, matching the owner's "right away" of 18 Dec).
