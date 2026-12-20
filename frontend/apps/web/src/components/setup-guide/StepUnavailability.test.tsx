@@ -9,6 +9,8 @@ vi.mock("react-i18next", () => ({
 vi.mock("@levelup/api/src/resources/availability", () => ({
   listBlockers: vi.fn(),
   putSchedule: vi.fn().mockResolvedValue([]),
+  // calendar.student-blockers rule 27: the preview answers no class here, so nothing is asked before the PUT.
+  previewSchedule: vi.fn().mockResolvedValue({ classesToMark: [] }),
   deleteSchedule: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -144,8 +146,10 @@ describe("saved schedule card text", () => {
     await user.click(screen.getByTestId("setup-unavailability-save"));
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
 
-    // Only the PUT is made: no read before it, no question, and the guide moved on after it succeeded.
+    // The preview, then only the PUT: no question after it, and the guide moved on after it succeeded.
+    expect(availabilityApi.previewSchedule).toHaveBeenCalledTimes(1);
     expect(availabilityApi.putSchedule).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("blocker-warning-dialog")).toBeNull();
     expect(Object.keys(availabilityApi)).not.toContain("readScheduleCoveredClasses");
     expect(screen.queryByTestId("blocker-covered-dialog")).toBeNull();
     expect(vi.mocked(availabilityApi.putSchedule).mock.invocationCallOrder[0]).toBeLessThan(onDone.mock.invocationCallOrder[0]);

@@ -17,6 +17,8 @@ const api = vi.hoisted(() => ({
   createBlocker: vi.fn(),
   updateBlocker: vi.fn(),
   deleteBlocker: vi.fn(),
+  // calendar.student-blockers rule 27: the preview answers no class here, so nothing is asked before the save.
+  previewBlocker: vi.fn(async () => ({ classesToMark: [] })),
 }));
 vi.mock("@/api/availability", () => api);
 
