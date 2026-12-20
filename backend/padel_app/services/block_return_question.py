@@ -116,7 +116,7 @@ def ask_coaches(user_id: int, rows, now: datetime) -> list[int]:
                          "title": i.title, "outcome": None} for p, i in pairs],
         }}
         msg = Message(text=_text(name, [i for _, i in pairs], locale), sender_id=sender_id,
-                      conversation_id=conv.id, message_type=MESSAGE_TYPE, msg_metadata=meta)
+                      conversation_id=conv.id, message_type="block_return_question", msg_metadata=meta)
         db.session.add(msg)
         db.session.commit()
         _announce(msg, conv.id, coach.user_id, locale, created=True)

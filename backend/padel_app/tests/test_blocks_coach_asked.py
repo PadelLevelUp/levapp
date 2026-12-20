@@ -337,6 +337,9 @@ def test_the_question_is_the_coachs_alone_and_names_no_block(world, app, io, pus
     before = _messages(app)
     world.call("delete", f"{BLOCKERS}/{created.get_json()['id']}", body={})
 
+    from padel_app.services import block_return_question as question
+
+    assert question.MESSAGE_TYPE == QUESTION, "the writer stores the literal (messaging.messages rule 6's guard)"
     [q] = _questions(app)
     with app.app_context():
         conv, _ = get_or_create_assistant_conversation(world.coach_user)
