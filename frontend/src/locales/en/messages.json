@@ -191,6 +191,17 @@
     },
     "engineAlert": {
       "openClass": "Open class"
+    },
+    "blockReturn": {
+      "yes": "Yes",
+      "no": "No",
+      "restored": "Back in",
+      "keptFull": "No place",
+      "notNeeded": "No longer needed",
+      "notBack": "Not added back",
+      "pending": "In progress…",
+      "expired": "Expired: the classes have started.",
+      "failed": "Could not answer. Try again."
     }
   }
 }

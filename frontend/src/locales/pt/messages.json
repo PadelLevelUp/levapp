@@ -191,6 +191,17 @@
     },
     "engineAlert": {
       "openClass": "Abrir aula"
+    },
+    "blockReturn": {
+      "yes": "Sim",
+      "no": "Não",
+      "restored": "Voltou",
+      "keptFull": "Sem lugar",
+      "notNeeded": "Já não precisa",
+      "notBack": "Não voltou",
+      "pending": "A tratar…",
+      "expired": "Expirado: as aulas já começaram.",
+      "failed": "Não foi possível responder. Tenta outra vez."
     }
   }
 }

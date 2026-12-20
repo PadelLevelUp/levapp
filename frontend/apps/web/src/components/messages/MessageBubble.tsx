@@ -7,6 +7,7 @@ import type { EngineApprovalMeta } from '@levelup/types';
 import { MessageActionMenu } from './MessageActionMenu';
 import { ReportMessageDialog } from './ReportMessageDialog';
 import { ReplacementApprovalCard } from '@/components/notifications/ReplacementApprovalCard';
+import { BlockReturnQuestion } from './BlockReturnQuestion';
 import { respondToNotification, respondToReminder, cancelAttendance, respondToWaitingList, isStaleAnswer, type PushAnswerOptions } from '@/api/notificationEngine';
 import { usePushAction } from '@/lib/usePushAction';
 import { reminderAnswerOutcome, reminderRecordedState } from './reminder-answer';
@@ -646,6 +647,9 @@ export function MessageBubble({
             <ReplacementApprovalCard bundle={message.metadata as EngineApprovalMeta} readOnly={isMine} />
           </div>
         )}
+
+        {/* calendar.student-blockers rule 28: the coach's Yes/No on a student's block marks (Assistant conversation). */}
+        {message.messageType === "block_return_question" && !isMine && <BlockReturnQuestion message={message} />}
 
         {/* Reminder response area */}
         {isReminder && !isMine && (() => {
