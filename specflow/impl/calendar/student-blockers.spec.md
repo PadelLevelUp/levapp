@@ -274,7 +274,8 @@ him a text every day for something he decided." Rules 19–26 state the correcte
     - **The repair of marks already orphaned** is the same function over every student
       (`blocker_undo_service.repair_orphan_block_marks`), dry run by default, through `flask blockers
       repair-marks` (`--apply` to write). Each row: presence id, class id, start, action (`asked` where
-      `restored` was, `kept_full`, `kept_covered`, `skipped_<why>`); `--apply` sends rule 28's questions,
+      `restored` was, `declined_by_coach` for a mark the coach already answered No about (rule 28),
+      `kept_full`, `kept_covered`, `skipped_<why>`); `--apply` sends rule 28's questions,
       one per coach and student, and gives nothing back itself. No migration and nothing on deploy: a run on prod is
       the owner's go.
     - **"Estou sempre disponível"** in the setup guide (`dashboard.student-setup-guide` rule 8) first deletes
@@ -339,11 +340,17 @@ him a text every day for something he decided." Rules 19–26 state the correcte
       not started, not cancelled, no stored block covering it) and whose place is free is given back by the
       engine's own return (`Returns` / `RegularReturns`), under the session's lock, and lands as
       `notifications.engine-store` rule 27 says for a return at the Yes's instant (`coming`, or unanswered
-      and asked by the reminder). Each listed class ends as one of `restored`, `kept_full` or `not_needed`
-      (no longer qualifying). No message reaches the student; the class view refreshes as for any return.
+      and asked by the reminder). Each listed class ends as one of `restored`, `kept_full`, `not_needed`
+      (no longer qualifying) or `failed` (the return raised; the mark stays, and the coach reads that it
+      failed, never "Sem lugar"). A class that ended `kept_full` or `failed` may be asked about again on a
+      later act of rule 24. No message reaches the student; the class view refreshes as for any return.
       The question then shows answered, with what happened to each class.
     - **No** (*decided by the orchestrator on 20 Dec 2026*): nothing changes and the student is not told. The
-      question shows answered.
+      question shows answered. A class the coach answered No about is never asked about again for that
+      student (*decided by the orchestrator on 20 Dec 2026*): neither the student's next block change nor a
+      second `repair-marks --apply` lists it, and the repair's rows give it the action `declined_by_coach`. The
+      coach adds the student by hand if they change their mind. The No is remembered by the answered question
+      itself: its message keeps the listed presence ids, so no column is added.
     - **An answer is given once.** A second Yes or No, from another device or a repeated tap, changes nothing
       and answers what the first answer did.
     - **The repair of orphaned marks** (`flask blockers repair-marks --apply`, rule 24) sends the same
@@ -596,6 +603,19 @@ test: `frontend/apps/web/src/components/messages/MessageBubble.blockReturn.test.
 - **Then** the answer route is called with `yes` and the bubble shows each class's outcome with no buttons
 test: `frontend/apps/mobile/src/features/messages/components/message-bubble.block-return.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-52] Sim answers and the outcome replaces the buttons`
 
+#### CALENDAR-STUDENT-BLOCKERS-53: A class the coach answered No about is never asked about again for that student (rule 28)
+- **Given** a question about two classes the coach answered No to, and a third class of the same student the coach answered Yes to that ended `kept_full`
+- **When** the student saves and deletes another block over the three classes, and `repair-marks` runs as a dry run and then `--apply`
+- **Then** neither act lists the two No classes in a new question; the repair's rows give them `declined_by_coach`; the `kept_full` class is asked about again
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_a_class_answered_no_is_never_asked_again`
+
+#### CALENDAR-STUDENT-BLOCKERS-54: A give-back that fails reads failed to the coach, not "Sem lugar" (rule 28)
+- **Given** a question about one class with a free place
+- **When** the coach answers Yes and the engine's return raises
+- **Then** the class keeps its mark and its outcome is `failed`; the shared helper reads it as `messages.blockReturn.outcomeFailed`
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_a_failed_give_back_reads_failed`
+test: `frontend/packages/config/src/block-return-question.test.ts` › `[CALENDAR-STUDENT-BLOCKERS-54] a failed give-back reads failed`
+
 #### CALENDAR-STUDENT-BLOCKERS-23: What follows a save's answer is one shared decision, and it is never a question (rule 21)
 - **Given** a save answer with no `markedClasses` key (an old server), with an empty list, with one class and with two classes
 - **When** the shared helper decides what follows the save
@@ -754,7 +774,7 @@ test: `frontend/apps/mobile/src/features/availability/availability-action-toasts
 - The promise P-CALENDAR-4 still says "removing the block keeps the marks", stale since 10 Dec.
 
 ### Waves (rule 28)
-1. Backend: CALENDAR-STUDENT-BLOCKERS-35 to 37, 44 to 49, and NOTIFICATIONS-ENGINE-STORE-93 as amended. `blocker_undo_service.py` (asks instead of giving back; the Yes runs today's `_give_back`), the seven route calls, the answer route, `cli.py`, the message and its push.
+1. Backend: CALENDAR-STUDENT-BLOCKERS-35 to 37, 44 to 49, 53, 54, and NOTIFICATIONS-ENGINE-STORE-93 as amended. `blocker_undo_service.py` (asks instead of giving back; the Yes runs today's `_give_back`), the seven route calls, the answer route, `cli.py`, the message and its push.
 2. Shared packages and both shells together: CALENDAR-STUDENT-BLOCKERS-50 to 52, PT/EN locales.
 
 ### Open questions (rule 28, 20 Dec 2026; all decided by the orchestrator on 20 Dec 2026, M-20511, with the picks below)
