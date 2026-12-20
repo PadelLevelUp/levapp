@@ -357,16 +357,22 @@ him a text every day for something he decided." Rules 19–26 state the correcte
       on 20 Dec 2026).
     - **The warning** (`blocker-warning-dialog`, one shared decision in `@levelup/config` so the shells cannot
       drift): the title "Vais sair destas aulas" / "You will leave these classes", the line "Ao adicionares esta
-      indisponibilidade, ficas marcado como Não vai em {count} aula(s). É isso que queres?" / "By adding this
-      unavailability you will be marked Not going for {count} class(es). Is that what you want?", then every
+      indisponibilidade, passas a Não vai em {count} aula(s). É isso que queres?" / "By adding this
+      unavailability you will be marked Not going for {count} class(es). Is that what you want?" (the neutral
+      "passas a", decided by the orchestrator on 20 Dec 2026), or, for a save that changes a block the student
+      already has (the blocker `PUT`, the calendar's block sheet, the drag, "Prolongar", and the editor on a saved
+      schedule), "Ao guardares esta alteração, passas a Não vai em mais {count} aula(s). É isso que queres?" /
+      "By saving this change you will be marked Not going for {count} more class(es). Is that what you want?"
+      (key `availability.warning.bodyChange`; decided by the orchestrator on 20 Dec 2026: an edit or a move is not
+      "adding", and the list holds only what it newly covers, rule 20), then every
       class, one line each: weekday and date, start time, the class's title, in a list that scrolls when it is
       long (decided by the orchestrator on 20 Dec 2026, see Open questions), and under the list one more line, "Se apagares esta
       indisponibilidade mais tarde, depois de {minutes} minutos, é o treinador que decide se voltas a estas aulas."
       / "If you delete this unavailability later, after {minutes} minutes, your coach decides whether you return
       to these classes." (key `availability.warning.later`, {minutes} from the shared constant of the other half's
       rule 28: a mark younger than that comes back by itself, an older one asks the coach; decided by the orchestrator on 20 Dec 2026). Keys `availability.warning.title`,
-      `availability.warning.body_one` / `_other`, `availability.warning.confirm`, `availability.warning.cancel`,
-      `availability.warning.later`
+      `availability.warning.body_one` / `_other`, `availability.warning.bodyChange_one` / `_other`,
+      `availability.warning.confirm`, `availability.warning.cancel`, `availability.warning.later`
       (proposed words, the owner's own sentence).
     - **"Sim, guardar"** (`blocker-warning-confirm`) sends the save as it is today; what follows is rule 21.
       **"Não"** (`blocker-warning-cancel`, and closing the dialog) sends nothing: the form stays open with what
@@ -651,7 +657,8 @@ test: `backend/padel_app/tests/test_blocks_save_warning.py` › `test_an_edit_pr
 - **Given** a preview answer with no `classesToMark` key, an empty list, one class and three classes out of order
 - **When** the shared helper decides what comes before the save
 - **Then** no key and an empty list give "save now"; one and three classes give the warning with that count and every class, ordered by start, each with its weekday, date, start time and title
-- **And** the warning's keys exist in pt and en (`availability.warning.title`, `.body_one`, `.body_other`, `.confirm`, `.cancel`, `.later`), and `.later` names the shared minutes constant
+- **And** a save of a new block takes the `body` sentence and a save that changes an existing block takes `bodyChange`
+- **And** the warning's keys exist in pt and en (`availability.warning.title`, `.body_one`, `.body_other`, `.bodyChange_one`, `.bodyChange_other`, `.confirm`, `.cancel`, `.later`), `.later` names the shared minutes constant, and neither pt sentence says "ficas marcado"
 test: `frontend/packages/config/src/blocker-warning.test.ts` › `[CALENDAR-STUDENT-BLOCKERS-40] a preview gives the warning or no question`
 
 #### CALENDAR-STUDENT-BLOCKERS-41: The block sheet warns, "Não" writes nothing, "Sim" saves (rule 27, web and iOS)
@@ -671,7 +678,7 @@ test: `frontend/apps/web/src/components/setup-guide/StepUnavailability.warning.t
 #### CALENDAR-STUDENT-BLOCKERS-43: The calendar's block sheet and the web drag warn the same way (rule 27)
 - **Given** a student's blocker on their calendar (web `EventDetailSheet`, iOS `app/event/[id].tsx`, the web drag), the previews stubbed to answer one class
 - **When** the student saves an edit from the sheet, and on web drags the block onto the class, answering "Não" each time
-- **Then** the warning shows the class; no `PUT calendar_block` and no `reschedule_block` request is sent; the sheet keeps the edit and the dragged block is drawn back at its old place
+- **Then** the warning shows the class with the `bodyChange` sentence; no `PUT calendar_block` and no `reschedule_block` request is sent; the sheet keeps the edit and the dragged block is drawn back at its old place
 - **And** a coach's own block saves and drags with no preview read and no warning
 test: `frontend/apps/web/src/components/calendar/EventDetailSheet.warning.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-43] the calendar block sheet and the drag warn before marking` (+ `frontend/apps/mobile/src/features/calendar/event-detail-warning.test.tsx` › same name)
 
