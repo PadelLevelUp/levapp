@@ -3771,3 +3771,22 @@ def snooze_needs_you_item_route(item_id):
 
     until = snooze_item(coach_id=coach.id, item_id=item_id)
     return jsonify({"itemId": item_id, "snoozedUntil": until.isoformat()})
+
+
+@bp.post("/block_return_questions/<int:message_id>/answer")
+@jwt_required()
+def answer_block_return_question(message_id):
+    """calendar.student-blockers rule 28 (the owner's words of 20 Dec 2026): the coach's Yes or No on the question
+    about a student's block marks. Body ``{answer: "yes" | "no"}``; the coach's own question only (403)."""
+    from padel_app.services.block_return_question import QuestionRefused, answer
+
+    user = current_user()
+    if not getattr(user, "coach", None):
+        abort(403)
+    value = (request.get_json(silent=True) or {}).get("answer")
+    if value not in ("yes", "no"):
+        abort(400, "answer must be yes or no")
+    try:
+        return jsonify(answer(message_id, user.id, value == "yes"))
+    except QuestionRefused as exc:
+        return jsonify({"error": exc.code}), exc.status

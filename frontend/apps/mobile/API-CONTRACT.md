@@ -124,6 +124,8 @@ Exercises / training (all JWT):
 ### `/api/app/notify` — Notification engine (all JWT)
 
 Coach-only: `GET/POST /config`, `POST /toggle_class {model?, originalId*}`, `POST /manual {originalId*, playerIds*, model?, date?}`, `POST /send_reminders`, `GET /groups?originalId*`, `GET /activity`, `GET /waiting_list/<instance_id>`, `POST /coach_respond {notificationEventId*, action*: "yes"|"no"}`, `POST /approval/respond {bundleId*, action*: "yes_now"|"dismiss"}` (PAD-944 wave 5 step 3: `yes_at_window` is gone; an old bundle answers every spot "stale"), `GET/POST /standing_waiting_list`, `DELETE /standing_waiting_list/<entry_id>`.
+
+Coach-only, outside `/notify` (calendar.student-blockers rule 28): `POST /api/app/block_return_questions/<messageId>/answer {answer*: "yes"|"no"}` → `{messageId, state: "open"|"answered"|"expired", answer, classes: [{lessonInstanceId, start, outcome: "restored"|"kept_full"|"not_needed"|null}], duplicate}`; 403 for another coach's question. The question is a `block_return_question` message in the coach's Assistant conversation, `metadata.blockReturn`.
 Any role: `POST /respond {notificationEventId*, action*}`, `POST /respond_reminder {lessonInstanceId*, action*}`, `POST /cancel_attendance {lessonInstanceId*}` (409 if past deadline; a second one on a row already `not_coming` answers `{action: "declined", proactive: false, duplicate: true}` and changes nothing, attendance.confirm rule 31), `POST /respond_waiting_list {lessonInstanceId*, action*}`, `POST /process_rounds`.
 
 ### `/api/notifications` — Push subscriptions (Web Push)

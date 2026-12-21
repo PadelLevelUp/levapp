@@ -512,8 +512,8 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
 27. **A return waits for the reminder unless the class is close, the reminder has gone out, or none will
     come (PAD-975; the owner's decision of 17 Dec 2026: "Its b, but if they click afinal vou within 24h
     they're considered confirmed.").** When the store applies a `Placed` with `how` `regular_returns` or
-    `returns` (rules 14 and 15: "Afinal vou" on every screen, and the silent give-back of
-    `calendar.student-blockers` rule 24, which `flask blockers repair-marks` also runs), the return
+    `returns` (rules 14 and 15: "Afinal vou" on every screen, and the give-back of `calendar.student-blockers`
+    rule 24 on the coach's Yes, rule 28 there, at the Yes's instant), the return
     **confirms at once** when any of these holds at the placement's time:
     - the class starts in less than const:RETURN_CONFIRMS_WITHIN (real hours to the class's real start, as
       engine-timeline rule 9 measures). At exactly const:RETURN_CONFIRMS_WITHIN it does not;
@@ -543,7 +543,7 @@ messages (PAD-916; swap plan §5). The engine decides; the store makes each deci
       vacancy closes and no new invitation goes for it, as for any return;
     - the attendance-request schedule asks them at its next slot (`messages.due`: they were placed before
       it), and their Yes or No there is the ordinary answer;
-    - the coach is told as rule 16 says (a silent give-back stays silent);
+    - the coach is told as rule 16 says (a give-back on the coach's Yes sends the coach no notice);
     - the answer route answers `{"action": "confirmed", "awaitingReminder": true}`
       (`attendance.confirm` rule 28). Additive: a build that does not read it keeps its `confirmed`
       handling and re-reads the class.
@@ -1322,15 +1322,16 @@ test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `te
 - **Then** in each case the row reads `coming`
 test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_a_return_no_reminder_will_follow_is_confirmed`
 
-#### NOTIFICATIONS-ENGINE-STORE-93: A block's give-back follows the same rule, silently (rule 27; student-blockers rule 24)
+#### NOTIFICATIONS-ENGINE-STORE-93: A block's give-back on the coach's Yes follows the same rule (rule 27; student-blockers rules 24, 28)
 - **Given** a student whose availability block declined their class three days away, and another class of
   theirs 12 hours away declined by the same block
-- **When** the student deletes the block, and in a second case the repair command (`repair_orphan_block_marks`,
-  `flask blockers repair-marks --apply`) gives back a mark with no covering block
+- **When** the student deletes the block and the coach answers Yes to the question it sends, and in a second
+  case the repair command (`flask blockers repair-marks --apply`) asks about a mark with no covering block and
+  the coach answers Yes
 - **Then** the class three days away reads `planned` (unanswered), the one 12 hours away `coming`, and the
-  repaired class three days away `planned`; no message reaches the coach or the student
-- **And** through the real routes and run: a block saved over a class three days away marks it, its delete gives
-  the place back `planned`, the run (`engine_runner.run_tick`) at the first slot sends the student the attendance
+  repaired class three days away `planned`; no message reaches the student
+- **And** through the real routes and run: a block saved over a class three days away marks it, its delete asks
+  the coach, the coach's Yes gives the place back `planned`, the run (`engine_runner.run_tick`) at the first slot sends the student the attendance
   request (a `notification_reminder` in their conversation), and their Yes through `respond_reminder` writes them
   `coming` (the repair of orphaned marks rests on this)
 test: `backend/padel_app/tests/test_pad975_return_waits_for_reminder.py` › `test_a_blocks_give_back_follows_the_same_rule` (+1 more)
