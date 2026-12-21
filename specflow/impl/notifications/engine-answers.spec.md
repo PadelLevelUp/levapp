@@ -177,7 +177,10 @@ Stated as observable records; storage is the engine package's (PAD-902).
       `Absence(student, "none")`; the student leaves the session's waiting lists (`WaitingListLeft`, as
       `_placed`); rule 10 closes their other open invitations at the same hour. The placement is the
       student's answer: they count as confirmed (`notifications.engine-store` rules 6, 14, 15) and are
-      **not asked again** for the session.
+      **not asked again** for the session, when `notifications.engine-store` rule 27 says the return
+      confirms at once (less than 24 hours before, the reminder gone out, or none to come); otherwise the
+      store writes them unanswered and the attendance-request schedule asks them like any unanswered going
+      student.
     - **Without one:** a regular gets the sorry `Message` (as today); anyone else gets no effect. Either
       way nothing is placed, and the app answers `spot_filled` (`notifications.engine-store` rule 15).
     - **Open invitations for that place stay open** (`notifications.engine-planning` rule 10, D4: no fill

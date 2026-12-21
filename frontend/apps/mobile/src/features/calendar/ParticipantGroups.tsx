@@ -79,6 +79,20 @@ export function ParticipantGroups({ participants, presences, roster, onOpen }: P
                     {row.name}
                   </Text>
                 </Pressable>
+                {row.joinedByRequest ? (
+                  // PAD-976 (rule 32): the student let themselves in; the coach did not give this place.
+                  <View
+                    testID="participant-joined-by-request"
+                    accessible
+                    accessibilityLabel={t("calendar.participants.joinedByRequestHint")}
+                    className="items-center justify-center rounded-md"
+                    style={{ height: 22, paddingHorizontal: 6, backgroundColor: "#E8F1FF" }}
+                  >
+                    <Text className="text-[11px] font-semibold" style={{ color: "#1355DC" }} numberOfLines={1}>
+                      {t("calendar.participants.joinedByRequest")}
+                    </Text>
+                  </View>
+                ) : null}
                 {row.side ? (
                   <View
                     testID="participant-side"

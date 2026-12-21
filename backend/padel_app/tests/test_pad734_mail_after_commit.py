@@ -53,6 +53,10 @@ def silent_smtp(app, monkeypatch):
     monkeypatch.setattr(state, "use_tls", False)
     monkeypatch.setattr(state, "suppress", False)  # Flask-Mail suppresses under TESTING by default
     monkeypatch.setitem(app.config, "MAIL_TIMEOUT", 0.5)
+    # smtplib asks the machine for its own name before it reads the banner. On a machine with no
+    # resolvable hostname that lookup alone takes seconds, and the test would time the machine, not
+    # MAIL_TIMEOUT.
+    monkeypatch.setattr(socket, "getfqdn", lambda *args: "test-host.invalid")
     monkeypatch.setattr(email_tools, "debug_endpoints_enabled", lambda: False)
     monkeypatch.setattr(email_tools, "_sender", lambda: "noreply@levapp.app")
     monkeypatch.setattr(email_tools, "allowed_recipients", lambda recipients: list(recipients))

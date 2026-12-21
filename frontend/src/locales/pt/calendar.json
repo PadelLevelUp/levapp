@@ -282,6 +282,7 @@
       "confirmAttendanceDone": "Confirmado — até lá.",
       "notYetAsked": "Ainda não podes confirmar: espera pelo lembrete do teu treinador. Se não puderes ir, avisa já.",
       "alreadyMarked": "O teu treinador já registou a tua presença nesta aula.",
+      "backAwaitingReminder": "Voltaste à aula. Confirmas quando receberes o lembrete.",
       "declinedFinalHint": "Respondeste que não vais. Se mudares de ideias, fala com o teu treinador.",
       "comeBack": "Afinal vou",
       "spotTaken": "A tua vaga já foi ocupada",
@@ -731,7 +732,9 @@
       "fullProfile": "Ver perfil completo",
       "close": "Fechar",
       "openProfile": "Ver perfil de {{name}}",
-      "popupLabel": "Perfil do jogador"
+      "popupLabel": "Perfil do jogador",
+      "joinedByRequest": "Pediu para entrar",
+      "joinedByRequestHint": "Entrou por pedido próprio, aceite automaticamente."
     },
     "sidePick": {
       "title": "Em que lado queres jogar nesta aula?",

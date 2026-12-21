@@ -312,7 +312,7 @@ approval.**
     Each row: a 26 px initials avatar (`#E8F1FF` on `#1355DC`), the name (14 px, 600, one line
     with an ellipsis) and, on the right, a side chip "Amb" / "Dir" / "Esq" ("Both" / "Right" /
     "Left") whose tooltip (web `title`) reads "Ambos os lados" / "Lado direito" / "Lado
-    esquerdo". No level, no state word, no arrow. Rows sit in one bordered container per group
+    esquerdo". No level, no state word, no arrow; rule 32's mark is the one addition. Rows sit in one bordered container per group
     (radius 12 px, 1 px `border-subtle` separators, no per-row card and no shadow); web rows are
     34 px high, mobile and web-at-phone-width rows at least 44 px. Test ids: the group
     `participant-group` with `data-group`; the row `participant-row-<playerId>` carrying the row's
@@ -465,6 +465,37 @@ approval.**
     leaving the page) ends that class's opening. Before (prod until this change): the sheet kept the
     last class it loaded across a close and drew it until the next class's detail arrived, or for
     good if that load failed, so an edit, an invitation or a validation could land on the wrong class.
+
+32. **The coach sees who let themselves in (PAD-976; numbering self-assigned).** A case of 13 Dec 2026: a
+    coach removed a student from a series; days later the student asked to join one occurrence from the app,
+    the coach's automatic acceptance (`classes.join-requests` rule 21, on the new engine the engine's direct
+    join, NJ1) placed them at once, and the coach found them under "Vão" like any other student and read it
+    as a removal that failed. So a place the student took by their own request, accepted automatically, is
+    marked for the coach:
+    - **Payload.** On the coach's class payload (`POST /app/class_instance`, `presences[]`) each presence
+      carries `joinedByRequest`: `true` while the student's place in that occurrence is the one an automatic
+      acceptance of their own request gave (on the new engine, the engine's `Placed` with how `direct`),
+      `false` otherwise. A place given later by anyone else (the coach's add, the coach's accept by hand, an
+      invitation's yes, automatic entry from a waiting list, a return) is `false`, even when an earlier stay in
+      the same occurrence was a direct join. **Derived and cleared:** `joinedByRequest` is `presence.placed_how ==
+      "direct"`. A coach's removal deletes the presence (`lesson_service.unenrol`), so a later place starts a
+      new row. The one place given on a kept row by someone else is `lesson_service.enrol`'s return (PAD-316:
+      the coach adds back a student whose row had given the place up); that return clears a `direct` `placed_how`,
+      so the engine then reads the seat as a fill (`engine_store._placement`: `fill` → `invitation`), which it
+      treats as it treats `direct` (`invitation_engine/messages.py` `ASKED` holds both). Any other `placed_how`
+      stays, so ND1's invitee outcome (`engine_readers.invitee_outcome`) reads a return as it did. An engine placement on a kept
+      row (a return) writes its own `placed_how` already. A student viewer's payload never carries the key
+      (`classes.detail-visibility`). (Since PAD-944, #1179, every session is on the new engine.)
+    - **How long.** For that occurrence, as long as that place lasts, after the class too; nothing carries to
+      the series or to another occurrence.
+    - **The mark.** On rule 22's grouped row, web `ParticipantGroups` and iOS `ParticipantGroups`, a
+      `joinedByRequest` row shows, before the side chip, a small mark reading "Pediu para entrar" / "Asked
+      to join" (key `calendar.participants.joinedByRequest`, the app's own "Pedir para entrar"
+      wording), whose tooltip (web `title`, iOS `accessibilityLabel`) reads "Entrou por pedido próprio,
+      aceite automaticamente." / "Joined by their own request, accepted automatically." (key
+      `calendar.participants.joinedByRequestHint`). Test id `participant-joined-by-request`. The row model
+      of the shared `groupParticipants` (`@levelup/config`) carries it as `joinedByRequest`, so neither
+      shell reads the presence itself. The marking rows of "Editar presenças" and the pop-up are unchanged.
 
 ### Acceptance Criteria
 
@@ -865,12 +896,73 @@ test: `frontend/packages/config/src/capacity.test.ts` › `[CALENDAR-EVENT-DETAI
 - **And** when B's detail answers 2 s late, the sheet shows nothing of A while B loads
 test: `frontend/apps/web/e2e/schedule-calendar/pad967-sheet-shows-clicked-class.spec.ts` › `[CALENDAR-EVENT-DETAIL-57]`
 
+#### CALENDAR-EVENT-DETAIL-58: A coach's class payload says which place a student took by their own automatic request (rule 32, PAD-976)
+- **Given** a new-engine class with direct join on, and four students: A asks to join and is placed at once; B asks with
+  direct join off and the coach accepts by hand; C says yes to an invitation; D is on the class's roster
+- **When** the coach reads the class
+- **Then** A's presence has `joinedByRequest` `true`, and B's, C's and D's `false`
+- **And** a student reading the class as A gets no `joinedByRequest` key
+- **And** when A gives the place up and the coach adds them back on the kept row (`enrol`'s return), A's presence has
+  `joinedByRequest` `false` and `placed_how` empty; when the coach removes A and adds them again, the same
+test: `backend/padel_app/tests/test_pad976_joined_by_request.py` › `test_only_a_direct_join_marks_the_presence_for_the_coach` (+ `test_the_coachs_add_back_clears_the_mark`)
+
+#### CALENDAR-EVENT-DETAIL-59: Both shells mark the row of a student who let themselves in (rule 32, PAD-976)
+- **Given** a coach's class with two going students, one whose presence has `joinedByRequest` `true`
+- **When** the grouped list renders, on web and on iOS
+- **Then** only that student's row holds `participant-joined-by-request`, reading `calendar.participants.joinedByRequest`
+  with `calendar.participants.joinedByRequestHint` as its tooltip or accessibility label, and its side chip stays
+- **And** `groupParticipants` gives that row `joinedByRequest: true` and every other row `false`, and both keys exist in pt and en
+test: `frontend/packages/config/src/participant-groups.test.ts` › `[CALENDAR-EVENT-DETAIL-59] the row model carries joinedByRequest`, `frontend/apps/web/src/components/calendar/ParticipantGroups.test.tsx` › `[CALENDAR-EVENT-DETAIL-59] a self-joined row shows the mark`, `frontend/apps/mobile/src/features/calendar/participant-groups-render.test.tsx` › `[CALENDAR-EVENT-DETAIL-59] a self-joined row shows the mark`
+
 ### Waves
 1. 45 — the shared helper (`@levelup/config`).
 2. 43, 46 — web.
 3. 44 — iOS, with a look on the simulator at the largest text size. Web and iOS are one PR, on top of rule 27's.
 
+### Today (PAD-976, read 16 Dec 2026 at `origin/staging` f5769daf1 by engine-bugs-m1, a Sonnet survey checked against the code)
+- A direct join is `class_join_request_service._join_new_engine`: `handle(instance, DirectJoin(...))`, then on a
+  `Placed` it writes the request `accepted` with `decided_by_coach_id` empty and calls only
+  `_publish_join_request_decided` (socket `join_request_decided` to coach and student). `_notify_coach_of_request`
+  (message, `join_request_created`, web and Expo push) runs only on the waiting path below it.
+- The engine's `Placed` is applied in `engine_store` (`ls.enrol(..., ENROLMENT_SOURCE[e.how])`, then
+  `presence.placed_how, placed_at = e.how, e.at`); `direct` enrols as `fill`. `placed_how` is never cleared: no
+  other write outside the regular seat (`add_session`) sets it. A coach's removal deletes the row
+  (`lesson_service.unenrol`, called from the class edit's `remove_player_ids`); `enrol`'s PAD-316 return keeps the
+  row and resets `placed_at` but not `placed_how`, so a student who joined directly, gave the place up and was
+  added back by the coach still reads `direct` today.
+  `presence_changed` is published only for how `invitation`.
+- A coach's hand accept (`_decide_join_request`) enrols through `_add_player_to_instance` (`fill`), sets
+  `decided_by_coach_id`, and runs `engine_entry.coach_added` (a `SideAssigned`, no `Placed`), so `placed_how`
+  stays empty. The old engine's automatic accept (`_accept_automatically`, removed with it by #1179) was this
+  same path.
+- The coach's participant rows: `serializers/lesson.py` `serialize_class_instance` → `serialize_presences`
+  (`serializers/presence.py`), keys `id … assignedSide, sideEditable`: nothing about how the place was taken.
+  A student viewer gets only their own presence. `joinRequests` lists only `pending` requests.
+- Rendering: `@levelup/config` `participant-groups.ts` `groupParticipants` (row model with the raw `presence`),
+  web `components/calendar/ParticipantGroups.tsx`, iOS `src/features/calendar/ParticipantGroups.tsx`; the
+  only per-row mark is the side chip `participant-side`. Pinned by `participant-groups.test.ts`,
+  `ParticipantGroups.test.tsx`, `participant-groups-render.test.tsx`.
+- Whether the open class sheet refreshes on `join_request_decided`: not read in the code.
+
+### Waves (PAD-976)
+1. CALENDAR-EVENT-DETAIL-58 — backend: the presence serializer, coach viewer only.
+2. CALENDAR-EVENT-DETAIL-59 — `@levelup/config` `groupParticipants`, the two keys in pt and en, then web and iOS
+   `ParticipantGroups` in the same PR.
+
 ### Open questions
+- **(PAD-976) Which places count as "joined by their own request"** — options: (a) only an automatic
+  acceptance; (b) also a request the coach accepted by hand. Decided (a): the owner, 17 Dec 2026, "Build 976 as the draft has it." Picked by agent engine-bugs-m1:
+  the mark exists to tell the coach of a place they did not give; a hand accept is the coach's own act, already
+  in their request list and chat, as a coach's add is. It is also what the data supports without a new column:
+  a hand accept leaves `placed_how` empty and the old engine's automatic accept set `decided_by_coach_id`, so
+  neither is told apart today. Changes CALENDAR-EVENT-DETAIL-58's B.
+- **(PAD-976) How long the mark lasts** — decided by the owner with the draft, 17 Dec 2026: that occurrence's place, as long as it lasts (the lead's
+  assumption); never the series.
+- **(PAD-976) The mark's words** — decided by the owner with the draft, 17 Dec 2026: "Pediu para entrar" / "Asked to join", from the
+  app's "Pedir para entrar".
+- **(PAD-976, the owner's own question, not this spec)** Should a student the coach removed from a series still
+  be able to join one of its classes by themselves? Blocking it would run against the owner's 6 Dec decision
+  (#1183); rule 32 only shows it.
 - Rule 28 (UI idea 6) — decisions by the stream lead under the owner's yes to the sketch (chat, 2026-11-25, "yes 1, 3, 6, 7, 8, 10, 12";
   the owner was told of both the same day and can reverse them): the sketch showed only the start time and put `X/Y` on the
   facts line; the rule shows the whole range, as today, and gives the capacity its own line because rule 27's bar and the

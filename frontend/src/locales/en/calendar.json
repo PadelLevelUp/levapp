@@ -282,6 +282,7 @@
       "confirmAttendanceDone": "Confirmed — see you there.",
       "notYetAsked": "You can't confirm yet: wait for your coach's reminder. If you can't make it, say so now.",
       "alreadyMarked": "Your coach has already recorded your attendance for this class.",
+      "backAwaitingReminder": "You're back in the class. You'll confirm when the reminder comes.",
       "declinedFinalHint": "You said you're not coming. If you change your mind, talk to your coach.",
       "comeBack": "I can come after all",
       "spotTaken": "Your spot has been taken",
@@ -731,7 +732,9 @@
       "fullProfile": "View full profile",
       "close": "Close",
       "openProfile": "View {{name}}'s profile",
-      "popupLabel": "Player profile"
+      "popupLabel": "Player profile",
+      "joinedByRequest": "Asked to join",
+      "joinedByRequestHint": "Joined by their own request, accepted automatically."
     },
     "sidePick": {
       "title": "Which side do you want to play in this class?",
