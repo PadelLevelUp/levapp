@@ -23,7 +23,7 @@ vi.mock("@levelup/api/src/resources/auth", async (orig) => {
 });
 vi.mock("@levelup/api/src/resources/availability", async (orig) => {
   const f = await import("@/test/setup-guide-fixtures");
-  return { ...(await orig<object>()), listBlockers: f.api.listBlockers, putSchedule: f.api.putSchedule, deleteSchedule: f.api.deleteSchedule };
+  return { ...(await orig<object>()), listBlockers: f.api.listBlockers, putSchedule: f.api.putSchedule, previewSchedule: f.api.previewSchedule, deleteSchedule: f.api.deleteSchedule };
 });
 vi.mock("@levelup/api/src/resources/dashboard", async (orig) => {
   const f = await import("@/test/setup-guide-fixtures");

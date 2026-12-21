@@ -554,6 +554,12 @@ export interface MarkedClass {
   end: string;
 }
 
+/**
+ * calendar.student-blockers rule 27: one class a block save would mark "Não vai", as a save route's preview answers
+ * it (`classesToMark`). The same shape as `MarkedClass`, without the instance id (nothing is written yet).
+ */
+export type ClassToMark = Omit<MarkedClass, "lessonInstanceId">;
+
 export interface CoachRequestsQuery {
   section?: CoachRequestsSection;
   page?: number;
@@ -875,6 +881,8 @@ export interface CalendarEvent {
   color?: string;
   classType?: ClassType;
   blockType?: CalendarBlockType;
+  /** calendar.student-blockers rule 27: the block is a student's availability blocker (the flag rule 19 reads). */
+  blocksAutoInvitations?: boolean;
   status?: ClassInstanceStatus;
   /** Spots taken: enrolled minus declined. Includes players who have not answered. */
   participantCount?: number;

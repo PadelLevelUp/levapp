@@ -18,7 +18,13 @@ vi.mock("react-i18next", async (importOriginal) => ({
   }),
 }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
-const calendarApi = vi.hoisted(() => ({ getCalendarBlock: vi.fn(), editCalendarBlock: vi.fn(), deleteCalendarBlock: vi.fn() }));
+const calendarApi = vi.hoisted(() => ({
+  getCalendarBlock: vi.fn(),
+  editCalendarBlock: vi.fn(),
+  deleteCalendarBlock: vi.fn(),
+  // calendar.student-blockers rule 27: the preview answers no class here, so nothing is asked before the save.
+  previewCalendarBlock: vi.fn(async () => ({ classesToMark: [] })),
+}));
 vi.mock("@/api/calendar", () => calendarApi);
 
 import { EventDetailSheet } from "./EventDetailSheet";
@@ -46,7 +52,8 @@ describe("a blocker edited from the calendar's block sheet (PAD-772)", () => {
   it("[CALENDAR-STUDENT-BLOCKERS-28] a blocker edited from the calendar says how many were marked", async () => {
     await editAndSave(blocker, { markedClasses: [wed], coveredClasses: [] });
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: "availability.covered.marked:1" }));
-    expect(screen.queryByTestId("blocker-covered-dialog")).toBeNull(); // nothing is asked
+    expect(screen.queryByTestId("blocker-covered-dialog")).toBeNull(); // nothing is asked after the save
+    expect(screen.queryByTestId("blocker-warning-dialog")).toBeNull();
     expect(calendarApi.editCalendarBlock).toHaveBeenCalledTimes(1);
   });
 

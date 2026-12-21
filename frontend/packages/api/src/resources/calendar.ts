@@ -37,6 +37,21 @@ export async function rescheduleCalendarBlock(
   await getApi().post(`/app/reschedule_block/${blockId}`, data);
 }
 
+/** calendar.student-blockers rule 27: the preview of `editCalendarBlock` (writes nothing). */
+export async function previewCalendarBlock(blockId: number, data: any): Promise<{ classesToMark?: unknown }> {
+  const res = await getApi().post(`/app/calendar_block/${blockId}/preview`, data);
+  return res.data;
+}
+
+/** calendar.student-blockers rule 27: the preview of `rescheduleCalendarBlock` (writes nothing). */
+export async function previewRescheduleBlock(
+  blockId: number,
+  data: { occDate: string; newDate: string; newStartTime: string; newEndTime: string; scope: 'single' | 'future' }
+): Promise<{ classesToMark?: unknown }> {
+  const res = await getApi().post(`/app/reschedule_block/${blockId}/preview`, data);
+  return res.data;
+}
+
 export async function getCalendarEvents(
   from: string,
   to: string

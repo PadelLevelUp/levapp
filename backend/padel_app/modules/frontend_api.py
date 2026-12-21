@@ -1961,6 +1961,17 @@ def put_calendar_block(block_id):
     return jsonify(body)
 
 
+@bp.post("/calendar_block/<int:block_id>/preview")
+@jwt_required()
+def preview_calendar_block(block_id):
+    """calendar.student-blockers rule 27: what the `PUT` would mark now, written nowhere."""
+    from padel_app.services.blocker_preview_service import preview_calendar_block as preview
+
+    user = current_user()
+    data = request.get_json() or {}
+    return jsonify({"classesToMark": preview(user, block_id, data, is_student=current_player() is not None)})
+
+
 @bp.delete("/calendar_block/<int:block_id>")
 @jwt_required()
 def delete_calendar_block(block_id):
@@ -1995,6 +2006,17 @@ def reschedule_block(block_id):
     if marks:
         _rule24_give_back(user)  # rule 24: what the move no longer covers
     return "", 204
+
+
+@bp.post("/reschedule_block/<int:block_id>/preview")
+@jwt_required()
+def preview_reschedule_block(block_id):
+    """calendar.student-blockers rule 27: what the drag would mark now, written nowhere."""
+    from padel_app.services.blocker_preview_service import preview_reschedule
+
+    user = current_user()
+    data = request.get_json() or {}
+    return jsonify({"classesToMark": preview_reschedule(user, block_id, data, is_student=current_player() is not None)})
 
 
 # -------------------------------------------------------------------
@@ -2052,6 +2074,24 @@ def create_availability_blocker():
     return jsonify(body), 201
 
 
+@bp.post("/availability_blockers/preview")
+@jwt_required()
+def preview_availability_blocker():
+    """calendar.student-blockers rule 27: what the `POST` (or, with `id`, the `PUT`) would mark now, written nowhere."""
+    from padel_app.services.blocker_preview_service import preview_create, preview_update
+
+    user = _require_student()
+    data = request.get_json() or {}
+    block_id = data.get("id")
+    if block_id is None:
+        return jsonify({"classesToMark": preview_create(user, data)})
+    try:
+        block_id = int(block_id)
+    except (TypeError, ValueError):
+        abort(400, "id must be a block id")
+    return jsonify({"classesToMark": preview_update(user, block_id, data)})
+
+
 @bp.put("/availability_blockers/<int:block_id>")
 @jwt_required()
 def update_availability_blocker(block_id):
@@ -2105,6 +2145,19 @@ def put_availability_schedule(schedule_id):
     mark_saved(user, before, rows)  # rules 19-20: what the new rows newly cover; the answer stays a bare list
     _rule24_give_back(user)  # rule 24: what the new rows no longer cover
     return jsonify([serialize_calendar_block(b) for b in rows])
+
+
+@bp.post("/availability_schedules/<schedule_id>/preview")
+@jwt_required()
+def preview_availability_schedule(schedule_id):
+    """calendar.student-blockers rule 27: what the schedule `PUT` would mark now, written nowhere."""
+    from padel_app.services.blocker_preview_service import preview_schedule
+
+    user = _require_student()
+    try:
+        return jsonify({"classesToMark": preview_schedule(user, schedule_id, request.get_json(silent=True) or {})})
+    except ScheduleError as exc:
+        return _schedule_refusal(exc)
 
 
 @bp.post("/availability_schedules/<schedule_id>/covered_classes")

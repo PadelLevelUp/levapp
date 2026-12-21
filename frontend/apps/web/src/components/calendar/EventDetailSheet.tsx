@@ -26,7 +26,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { getCalendarBlock, editCalendarBlock, deleteCalendarBlock } from '@/api/calendar';
+import { getCalendarBlock, editCalendarBlock, deleteCalendarBlock, previewCalendarBlock } from '@/api/calendar';
+import { useBlockerSaveWarning } from '@/components/availability/BlockerWarningDialog';
 import { useBlockerSaveFollowUp } from '@/components/availability/useBlockerSaveFollowUp';
 import { ClassScopeDialog } from './ClassScopeDialog';
 import type { ApplyScope } from './ClassScopeDialog';
@@ -64,6 +65,8 @@ export function EventDetailSheet({ event, open, onClose, onSaved, onDeleted }: E
   const { toast } = useToast();
   // PAD-772 (calendar.student-blockers rules 19-21): a student's own blocker says how many classes it marked.
   const afterSave = useBlockerSaveFollowUp();
+  // calendar.student-blockers rule 27: an edit of a student's own blocker warns before it marks classes.
+  const warning = useBlockerSaveWarning();
   const [block, setBlock] = useState<any>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -127,7 +130,7 @@ export function EventDetailSheet({ event, open, onClose, onSaved, onDeleted }: E
     setSaving(true);
     let updated: Awaited<ReturnType<typeof editCalendarBlock>>;
     try {
-      updated = await editCalendarBlock(event.originalId, {
+      const body = {
         type: draft.type,
         title: draft.title || null,
         description: draft.description || null,
@@ -137,7 +140,18 @@ export function EventDetailSheet({ event, open, onClose, onSaved, onDeleted }: E
         isRecurring: draft.isRecurring,
         recurrenceRule: draft.isRecurring ? { frequency: 'weekly', daysOfWeek: draft.selectedDays } : null,
         endDate: draft.isRecurring ? draft.endDate || null : null,
-      });
+      };
+      const id = event.originalId;
+      if (block?.blocksAutoInvitations === true) {
+        const guarded = await warning.guard(() => previewCalendarBlock(id, body), () => editCalendarBlock(id, body), {
+          kind: "change",
+        });
+        // "Não": nothing was sent; the sheet stays in edit mode with the student's changes.
+        if (!guarded.saved) return;
+        updated = guarded.result;
+      } else {
+        updated = await editCalendarBlock(id, body);
+      }
       setBlock(updated);
       setIsEditing(false);
       setDraft(null);
@@ -210,6 +224,7 @@ export function EventDetailSheet({ event, open, onClose, onSaved, onDeleted }: E
 
   return (
     <>
+    {warning.dialog}
     {/* A personal event is not a class: the scope dialog takes the
         event-worded copy, not `calendar.scope`'s "Delete class". */}
     <ClassScopeDialog

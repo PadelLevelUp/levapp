@@ -111,7 +111,10 @@ the orchestrator, M-9669): "Nothing should be asked about. That's the point of t
 student decided to block a time where he was enrolled on classes, we say he won't go, but not send
 him a text every day for something he decided." Rules 19–26 state the corrected behaviour.
 
-19. **Saving a block marks the classes it covers "Não vai", at once, with no question.** Every save
+19. **Saving a block marks the classes it covers "Não vai", at once, once the student has said yes to rule
+    27's warning.** (The owner's words of 20 Dec 2026 replace "with no question", his 26 Nov answer: a client
+    of rule 27 asks before it sends the save; the save itself still marks, and a released build that does not
+    ask yet saves and marks as before, rule 25.) Every save
     that writes a student's availability blocker (`blocks_auto_invitations` true) marks the
     student's **covered occurrences** in the same request: `POST /api/app/availability_blockers`,
     `PUT /api/app/availability_blockers/{id}`, `PUT /api/app/calendar_block/{id}` when the row is the
@@ -173,7 +176,8 @@ him a text every day for something he decided." Rules 19–26 state the correcte
     again by an edit that leaves it covered; only a widening or a move onto a new class marks.
     Intended consequence: an edit that first shrinks the block off such a class and a later edit that
     widens it back over the class marks it again, because the second edit newly covers it.
-21. **What the student sees: one line, never a question.** The answer of
+21. **What the student sees after the save: one line, never a second question.** (The question comes before
+    the save, rule 27; nothing after the save asks anything.) The answer of
     `POST`/`PUT /api/app/availability_blockers` and of `PUT /api/app/calendar_block/{id}` on a
     student's blocker carries `markedClasses`: the occurrences this save marked, each with `model`,
     `originalId`, `date`, `lessonInstanceId`, `title`, `start`, `end`, ordered by start. It also
@@ -304,6 +308,11 @@ him a text every day for something he decided." Rules 19–26 state the correcte
       (`attendance.confirm` rule 31): it answers `{"action": "declined", "proactive": false,
       "duplicate": true}` and writes, sends and clears nothing, so the mark's `declineSource`, the
       single coach notice and the absence of any student message all survive the tap.
+    - **A released iOS build without rule 27's warning** (every store build until the first one that carries
+      it) saves with no question, and the save marks as rule 19 says, exactly as today: the server never
+      refuses or holds back a save because no warning was shown (decided by the orchestrator on 20 Dec 2026).
+      The legacy reads above keep answering `[]`; rule 27's warning reads its own new routes, so a build with
+      the PAD-772 question still never asks it.
     A build older than PAD-772 saves as before and its classes are marked by the server all the same.
     No capability header is needed: every answer key is additive or unchanged.
 26. **The block form says it before the save, as a statement.** Because nothing is asked, every
@@ -375,6 +384,60 @@ him a text every day for something he decided." Rules 19–26 state the correcte
       The decision is one shared helper in `@levelup/config`. The answer is
       `POST /api/app/block_return_questions/{messageId}/answer` with `{answer: "yes" | "no"}`, the coach's own
       question only (403 otherwise).
+
+27. **Before a save that will mark classes, the student is warned and asked (the owner's words of 20 Dec 2026).**
+    The owner: "add a warning to the student saying: by adding this blocker you'll be removed from these classes
+    is that what you want?" It reverses his 26 Nov 2026 "no question at all" (Open questions). Numbering
+    self-assigned.
+    - **Which forms.** Every form that saves or widens a student's availability blocker (decided by the
+      orchestrator on 20 Dec 2026): the setup guide's step 3 "Guardar e continuar" and its schedule editor's
+      save (`dashboard.student-setup-guide` rules 8–10), the block sheet (`blocker-sheet`, create and edit),
+      the calendar's block sheet on a student's blocker (`blocksAutoInvitations` true, rule 26's test), and the
+      web calendar's drag of a student's blocker. Web and iOS (iOS has no block drag).
+    - **What is read first.** Before the save request, the form sends the same body to the save route's
+      preview, which validates it exactly as the save does (the same refusals, status and body), writes nothing
+      (no block row, no presence, no engine request, no message) and answers
+      `{classesToMark: [{model, originalId, date, title, start, end}]}`: the occurrences the save would mark
+      now, by rule 19 for a new block and rule 20 for an edit, a schedule or a move (only what is newly
+      covered), ordered by start. The previews are
+      `POST /api/app/availability_blockers/preview` (the `POST` body, plus `id` for the `PUT`),
+      `POST /api/app/availability_schedules/{id}/preview` (the schedule `PUT` body),
+      `POST /api/app/calendar_block/{id}/preview` (the `PUT` body; any block that is not the asking
+      student's own blocker answers `{classesToMark: []}`) and `POST /api/app/reschedule_block/{id}/preview`
+      (the drag's body). The rows each preview reads are built by the same code its save writes with, so the
+      two cannot drift; only the writing is left out.
+    - **No class, no question.** An empty `classesToMark` saves at once, as today (decided by the orchestrator
+      on 20 Dec 2026).
+    - **The warning** (`blocker-warning-dialog`, one shared decision in `@levelup/config` so the shells cannot
+      drift): the title "Vais sair destas aulas" / "You will leave these classes", the line "Ao adicionares esta
+      indisponibilidade, passas a Não vai em {count} aula(s). É isso que queres?" / "By adding this
+      unavailability you will be marked Not going for {count} class(es). Is that what you want?" (the neutral
+      "passas a", decided by the orchestrator on 20 Dec 2026), or, for a save that changes a block the student
+      already has (the blocker `PUT`, the calendar's block sheet, the drag, "Prolongar", and the editor on a saved
+      schedule), "Ao guardares esta alteração, passas a Não vai em mais {count} aula(s). É isso que queres?" /
+      "By saving this change you will be marked Not going for {count} more class(es). Is that what you want?"
+      (key `availability.warning.bodyChange`; decided by the orchestrator on 20 Dec 2026: an edit or a move is not
+      "adding", and the list holds only what it newly covers, rule 20), then every
+      class, one line each: weekday and date, start time, the class's title, in a list that scrolls when it is
+      long (decided by the orchestrator on 20 Dec 2026, see Open questions), and under the list one more line, "Se apagares esta
+      indisponibilidade mais tarde, depois de {minutes} minutos, é o treinador que decide se voltas a estas aulas."
+      / "If you delete this unavailability later, after {minutes} minutes, your coach decides whether you return
+      to these classes." (key `availability.warning.later`, {minutes} from the shared constant of the other half's
+      rule 28: a mark younger than that comes back by itself, an older one asks the coach; decided by the orchestrator on 20 Dec 2026). Keys `availability.warning.title`,
+      `availability.warning.body_one` / `_other`, `availability.warning.bodyChange_one` / `_other`,
+      `availability.warning.confirm`, `availability.warning.cancel`, `availability.warning.later`
+      (proposed words, the owner's own sentence).
+    - **"Sim, guardar"** (`blocker-warning-confirm`) sends the save as it is today; what follows is rule 21.
+      **"Não"** (`blocker-warning-cancel`, and closing the dialog) sends nothing: the form stays open with what
+      the student entered, the setup guide stays on step 3, and a dragged block returns to where it was. Nothing
+      is written (decided from the owner's question: "No" is not adding the blocker).
+    - **The list and the save can differ.** The save does not take the list: it marks what it covers when it
+      runs (rule 19), and rule 21's toast says that count, so a class that changed between the two in those
+      seconds is reported, never hidden (decided by the orchestrator on 20 Dec 2026).
+    - **A preview that fails** (no network, 5xx) saves nothing and shows the form's ordinary "could not save"
+      error; a preview refusal shows the save's own refusal (decided by the orchestrator on 20 Dec 2026).
+    - **Not a save:** "Estou sempre disponível" (`dashboard.student-setup-guide` rule 8) and every delete ask
+      nothing here.
 
 ### Acceptance Criteria
 
@@ -624,28 +687,28 @@ test: `frontend/packages/config/src/block-return-question.test.ts` › `[CALENDA
 test: `frontend/packages/config/src/blocker-covered.test.ts` › `[CALENDAR-STUDENT-BLOCKERS-23] a save answer gives a count line or nothing, never a question`
 
 #### CALENDAR-STUDENT-BLOCKERS-24: Web saves, says how many classes were marked, and asks nothing (rules 19, 21)
-- **Given** the web Disponibilidade tab with the API stubbed so the save answers two marked classes
+- **Given** the web Disponibilidade tab with the API stubbed so the preview answers no class (rule 27) and the save answers two marked classes
 - **When** the student saves a block from `blocker-sheet`
 - **Then** no dialog opens (`blocker-covered-dialog` is gone), the toast says 2 classes were marked "Não vai", no write other than the save is made, and the calendar and dashboard queries are invalidated
 - **And** a save answering no marked classes shows only the ordinary save
 test: `frontend/apps/web/src/pages/AvailabilityPage.marked.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-24] a save over classes says how many were marked and asks nothing`
 
 #### CALENDAR-STUDENT-BLOCKERS-25: iOS saves, says how many classes were marked, and asks nothing (rules 19, 21)
-- **Given** the iOS availability tab with the API mocked the same way
+- **Given** the iOS availability tab with the API mocked the same way (the preview answering no class)
 - **When** the student saves a block
 - **Then** the same as CALENDAR-STUDENT-BLOCKERS-24: no dialog, the count toast, no write other than the save, and the calendar and dashboard queries are invalidated
 test: `frontend/apps/mobile/src/features/availability/blocker-covered.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-25] a save over classes says how many were marked and asks nothing`
 
 #### CALENDAR-STUDENT-BLOCKERS-26: The setup guide's schedule save asks nothing and moves on (rules 18, 19, 21)
 - **Given** the setup guide's schedule step on web and on iOS, the student enrolled in a class the schedule covers
-- **When** the student saves the schedule
-- **Then** only the `PUT` is made (no `covered_classes` read), no dialog appears, the guide moves on once the `PUT` succeeded, and the calendar and dashboard queries are invalidated
+- **When** the student saves the schedule and says yes to rule 27's warning
+- **Then** only the preview and the `PUT` are made (no `covered_classes` read), no dialog appears after the save, the guide moves on once the `PUT` succeeded, and the calendar and dashboard queries are invalidated
 test: `frontend/apps/web/src/components/setup-guide/StepUnavailability.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-26] a schedule over a class saves and moves on without asking` (+ `frontend/apps/mobile/src/features/setup-guide/step-unavailability.test.tsx` › same name)
 
 #### CALENDAR-STUDENT-BLOCKERS-28: Editing a blocker from the calendar's block sheet marks and says so the same way (rules 19–21)
 - **Given** a student's availability blocker opened from their calendar (web `EventDetailSheet`, iOS `app/event/[id].tsx`), and a coach's own `personal` block
 - **When** the student widens the blocker over a class they are in and saves through `PUT /api/app/calendar_block/{id}`, and the coach saves their block the same way
-- **Then** the class is `not_coming` with the block source, the student's answer carries `markedClasses` with it and `coveredClasses: []`, and web and iOS show the count toast with no dialog
+- **Then** the class is `not_coming` with the block source, the student's answer carries `markedClasses` with it and `coveredClasses: []`, and web and iOS show the count toast with no dialog after the save (rule 27's warning comes before it)
 - **And** the coach's answer carries neither key and nothing of the coach's is marked
 test: `backend/padel_app/tests/test_pad772_blocker_covers_classes.py` › `test_a_calendar_block_edit_of_a_blocker_marks_newly_covered_classes` (+ `frontend/apps/web/src/components/calendar/EventDetailSheet.covered.test.tsx` and `frontend/apps/mobile/src/features/calendar/event-detail-covered.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-28] a blocker edited from the calendar says how many were marked`)
 
@@ -696,6 +759,49 @@ test: `frontend/apps/mobile/src/features/availability/availability-action-toasts
 test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a save whose reload works shows the save's toast alone`
 test: `frontend/apps/mobile/src/features/availability/availability-action-toasts.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-34] a failed first load still shows the error state`
 
+#### CALENDAR-STUDENT-BLOCKERS-38: Each preview answers what its save then marks, and writes nothing (rule 27)
+- **Given** a student on a weekly class and a one-off class, the clock pinned, and for each preview route (blocker create, blocker edit, schedule, calendar block, drag) a body that covers both classes
+- **When** the student calls the preview, then the save with the same body
+- **Then** the preview answers `classesToMark` with exactly the occurrences the save's `markedClasses` (or, for the schedule and the drag, the presences now `not_coming`) then lists, ordered by start, without `lessonInstanceId`
+- **And** after the preview alone nothing was written: no block row, no presence or engine change, no instance materialised, no message
+- **And** a body the save refuses is refused by the preview with the same status and body
+test: `backend/padel_app/tests/test_blocks_save_warning.py` › `test_each_preview_answers_what_its_save_marks_and_writes_nothing` (+ `test_a_preview_refuses_what_its_save_refuses`)
+
+#### CALENDAR-STUDENT-BLOCKERS-39: An edit or a move previews only what it newly covers; another's block previews nothing (rules 20, 27)
+- **Given** a student's block already covering one of their classes, a coach's own `personal` block, and a non-student user
+- **When** the student previews an edit and a drag that widen the block over a second class, the coach previews an edit of their block through `calendar_block/{id}/preview`, and the non-student calls the blocker and schedule previews
+- **Then** the student's previews list the second class only; the coach's answers `{classesToMark: []}`; the non-student gets 403 as the save routes give
+test: `backend/padel_app/tests/test_blocks_save_warning.py` › `test_an_edit_previews_only_what_it_newly_covers`
+
+#### CALENDAR-STUDENT-BLOCKERS-40: One shared decision turns a preview into the warning or into no question (rule 27)
+- **Given** a preview answer with no `classesToMark` key, an empty list, one class and three classes out of order
+- **When** the shared helper decides what comes before the save
+- **Then** no key and an empty list give "save now"; one and three classes give the warning with that count and every class, ordered by start, each with its weekday, date, start time and title
+- **And** a save of a new block takes the `body` sentence and a save that changes an existing block takes `bodyChange`
+- **And** the warning's keys exist in pt and en (`availability.warning.title`, `.body_one`, `.body_other`, `.bodyChange_one`, `.bodyChange_other`, `.confirm`, `.cancel`, `.later`), `.later` names the shared minutes constant, and neither pt sentence says "ficas marcado"
+test: `frontend/packages/config/src/blocker-warning.test.ts` › `[CALENDAR-STUDENT-BLOCKERS-40] a preview gives the warning or no question`
+
+#### CALENDAR-STUDENT-BLOCKERS-41: The block sheet warns, "Não" writes nothing, "Sim" saves (rule 27, web and iOS)
+- **Given** the Disponibilidade tab on web and on iOS, with the API stubbed so the preview answers two classes
+- **When** the student saves from `blocker-sheet`, answers "Não", then saves again and answers "Sim, guardar"
+- **Then** `blocker-warning-dialog` lists both classes with the count; after "Não" no save request was sent and the sheet is open with what was entered; after "Sim, guardar" exactly one save is sent and rule 21's toast follows
+- **And** a preview that fails sends no save and shows the ordinary "could not save" error
+test: `frontend/apps/web/src/pages/AvailabilityPage.warning.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-41] the block sheet warns before a save that marks classes` (+ `frontend/apps/mobile/src/features/availability/blocker-warning.test.tsx` › same name)
+
+#### CALENDAR-STUDENT-BLOCKERS-42: The setup guide warns before its schedule save (rule 27, web and iOS)
+- **Given** the setup guide's step 3 on web and on iOS, a preset selected, and the schedule preview stubbed to answer three classes
+- **When** the student presses "Guardar e continuar" and answers "Não", then presses it again and answers "Sim, guardar"; and separately saves from the schedule editor
+- **Then** after "Não" no `PUT` was sent and the guide is still on step 3; after "Sim, guardar" the `PUT` is sent and the guide moves on; the editor's save warns the same way
+- **And** with the preview answering no class the `PUT` is sent at once and no dialog appears
+test: `frontend/apps/web/src/components/setup-guide/StepUnavailability.warning.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-42] the setup guide warns before a schedule that marks classes` (+ `frontend/apps/mobile/src/features/setup-guide/step-unavailability-warning.test.tsx` › same name)
+
+#### CALENDAR-STUDENT-BLOCKERS-43: The calendar's block sheet and the web drag warn the same way (rule 27)
+- **Given** a student's blocker on their calendar (web `EventDetailSheet`, iOS `app/event/[id].tsx`, the web drag), the previews stubbed to answer one class
+- **When** the student saves an edit from the sheet, and on web drags the block onto the class, answering "Não" each time
+- **Then** the warning shows the class with the `bodyChange` sentence; no `PUT calendar_block` and no `reschedule_block` request is sent; the sheet keeps the edit and the dragged block is drawn back at its old place
+- **And** a coach's own block saves and drags with no preview read and no warning
+test: `frontend/apps/web/src/components/calendar/EventDetailSheet.warning.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-43] the calendar block sheet and the drag warn before marking` (+ `frontend/apps/mobile/src/features/calendar/event-detail-warning.test.tsx` › same name)
+
 ### Not this spec (PAD-772)
 - `POST /api/app/add_event` (the calendar's "add event" sheet, web `AddEventSheet`, iOS `app/event/new.tsx`): it creates only `personal`, `break`, `holiday` and `off_work` blocks and never sets `blocks_auto_invitations` (`add_event_service`), so what it saves is not an availability block; a student's blocker is created only on the availability tab, the setup guide, or edited from the calendar's block sheet.
 - Marking occurrences that appear after the save (a new enrolment, a class created later, or anything beyond the horizon): they are not marked, and they get no text while the block covers them (rules 4, 11) — see Open questions.
@@ -720,6 +826,29 @@ test: `frontend/apps/mobile/src/features/availability/availability-action-toasts
 - What reaches a student today for a class inside a block, marked or not: nothing class-slot. The delivery backstop `_send_system_message` refuses `notification_invite`, `notification_reminder` and `waiting_list_offer` for an instance a blocker of the recipient overlaps (`system_messages.py:40-44, 111-125`). The old engine's reminder pass also leaves blocked students out before sending (`reminder_skips` → `blocked_players_for_instance`, `notification_service.py:3243-3271`, used at 3294). The new engine's attendance request is a `notification_reminder` sent through that same backstop (`engine_outbox.py:118-128, 201-231`), though its planner `messages.due` does not read blocks (`invitation_engine/messages.py:43-67`).
 - What reaches a student for a declined presence, whatever the block: no reminder on the old engine (`answered_for_reminders` 3222-3235 and the `status` mark in `reminder_skips`, used at 3319 and 3294); no attendance request on the new engine (a regular's No puts them in `absent`, a placed student's `Cancel` takes them out of `going`, `engine_store.py:138-144, 354-355`; `messages.due` asks only going students not in `absent`, `messages.py:53`; `coach_ask` names them `not_coming`).
 
+### Today (the owner's change of 20 Dec 2026; read at `origin/staging` e2cf5c061 by engine-bugs-m1, the web and iOS screens by a Sonnet survey re-read at its key lines)
+- Every save marks at once (`blocker_decline_service.mark_saved`); the save routes are `frontend_api.py`
+  `create_availability_blocker`, `update_availability_blocker`, `put_calendar_block`, `put_availability_schedule`
+  and `reschedule_block`. Their services write and commit as they go (`student_availability_service`
+  `create_student_blocker` / `update_student_blocker` via `calendar_service.add_event_service` /
+  `edit_event_service` and `.save()`; `put_student_schedule` commits; `reschedule_block_service` saves, clones and
+  splits), so a preview cannot be a save rolled back: it needs each route's rows built without writing.
+  `parse_schedule` already does that for a schedule; `covered_for_blocks` (`blocker_covered_service`) already
+  takes unsaved rows; `newly_covered` gives rule 20's difference.
+- Before a save every form shows only rule 26's fixed line; after it, the tab and the calendar's block sheet show
+  rule 21's toast (`@levelup/config` `followUpOfSave`), the setup guide shows nothing and moves on
+  (`packages/hooks/src/queries.ts` `useSaveSchedule`), the drag answers 204.
+- The PAD-772 question existed once and was removed (web `components/availability/BlockerCoveredDialog.tsx`,
+  removed in 33bf72465; iOS `features/availability/blocker-covered-dialog.tsx`); its look can be taken back.
+  Its reads stay for old builds and answer `[]` (rule 25).
+
+### Waves (the owner's change of 20 Dec 2026)
+1. Backend — CALENDAR-STUDENT-BLOCKERS-38, -39: one row builder per save route shared by the save and its preview;
+   the four preview routes.
+2. Shared packages — CALENDAR-STUDENT-BLOCKERS-40: `@levelup/config` `blocker-warning.ts`, `@levelup/api` preview
+   calls, the pt and en keys.
+3. Web and iOS together — CALENDAR-STUDENT-BLOCKERS-41, -42, -43, and -24, -25, -26, -28 as amended.
+
 ### Waves (rule 24 amended, the owner 10 Dec 2026)
 1. Backend — CALENDAR-STUDENT-BLOCKERS-35, -36, -37, -22 as amended: `services/blocker_undo_service.py` (one undo function, the
    repair over every student), the delete and edit routes of rules 19-20 (`modules/frontend_api.py`) call it after their
@@ -733,6 +862,35 @@ test: `frontend/apps/mobile/src/features/availability/availability-action-toasts
 1. Backend — ATTENDANCE-CONFIRM-44 first (the no-op repeat decline), then CALENDAR-STUDENT-BLOCKERS-17, -18, -19, -21, -22, -27, -28 (backend test), -29, -30, -31, ATTENDANCE-CONFIRM-43 (all green here; -20 stays green): `cancel_attendance` returns early on a `not_coming`, unvalidated presence; `reschedule_block_service` hands back the rows it moved and cloned; the horizon from the later of today and the original row's first occurrence; a marking step shared by the five save routes (covered set → `newly_covered` diff → rule 22 per occurrence, after the block's commit), `markedClasses` and `coveredClasses: []` on the blocker answers, the schedule read answering `[]`, `decline_covered` kept. `frontend/apps/mobile/API-CONTRACT.md` updated (new key, the read and the mark marked legacy). PAD-772 tests: `test_create_answers_the_covered_occurrences_and_marks_nothing` and `test_the_horizon_cuts_…` change into -17's tests (now asserting marks); `test_an_edit_and_a_schedule_save_answer_only_newly_covered_classes` changes into -18's; `test_a_calendar_block_edit_of_a_blocker_answers_covered_classes` changes into -28's; `test_yes_declines_through_the_ordinary_path_without_a_student_message` changes (the save instead of the post) and is renamed for -19; `test_the_mark_rechecks_each_entry_and_skips_what_fails` and `test_one_mark_call_asks_about_at_most_two_hundred_classes` stay (-20); `test_a_repeated_yes_declines_once_and_a_refusal_rolls_back_only_its_entry` changes into -27's (saves racing); `test_a_new_engine_session_is_marked_by_the_engine` changes (triggered by the save); `test_a_marked_class_is_not_reminded_and_survives_the_block_delete` and `test_on_the_new_engine_the_block_reason_goes_with_the_answer_that_follows` change only their setup (marked by a save), and -22 gains the new-engine attendance-request test; `test_only_a_block_decline_drops_the_student_acknowledgement` changes its trigger and becomes `test_only_a_block_save_drops_the_student_acknowledgement` (ATTENDANCE-CONFIRM-43); `test_pad772_decline_source_storage.py` and `test_pad772_migration.py` stay. New: -29's and -30's tests.
 2. Shared packages — CALENDAR-STUDENT-BLOCKERS-23 (green here): `@levelup/config` `blocker-covered.ts` becomes the count-line decision (no question outcome), `@levelup/api` types (`markedClasses`; `declineCoveredClasses` and the schedule read removed from the client, the endpoints stay on the server), `@levelup/types`. `blocker-covered.test.ts` changes; `availability.test.ts` drops the two removed calls.
 3. Web and iOS together — CALENDAR-STUDENT-BLOCKERS-24, -25, -26, -28 (client tests), -32: remove `BlockerCoveredDialog` (web) and `blocker-covered-dialog.tsx` (iOS) from the tab, the calendar's block sheet and the setup guide; show the count toast; invalidate calendar and dashboard after a save that marked and after every schedule save (web's drag already re-reads; iOS has no block drag); the static `blocker-covered-notice` line on every blocker form; PT/EN `availability.covered.marked_*` and `availability.covered.notice` keys, dialog keys removed. `BlockerCoveredDialog.test.tsx` goes (replaced by `AvailabilityPage.marked.test.tsx`); `blocker-covered.test.tsx` (iOS), both `StepUnavailability` tests and both `EventDetailSheet`/`event-detail-covered` tests change; ATTENDANCE-CONFIRM-42's row tests stay.
+
+### Open questions (the owner's change of 20 Dec 2026, rule 27)
+- **DECIDED by the owner, 20 Dec 2026:** a warning before a block declines the student's own classes, "by adding
+  this blocker you'll be removed from these classes is that what you want?". It reverses "no question at all"
+  (26 Nov 2026, below).
+- **Decided by the orchestrator on 20 Dec 2026** (the owner can overturn each): the warning names the count and the
+  dates and asks to confirm; no warning when the save marks nothing; the same on every form that saves or widens a
+  block, the setup guide included; a released iOS build without the warning saves and marks as today, and the
+  server never refuses an unconfirmed save (rule 25).
+- **A long list** — options: every class in a scrolling list; the first N and "e mais M". DECIDED by the orchestrator
+  on 20 Dec 2026 (agent engine-bugs-m1's pick): every class, because the owner's sentence is "these classes" and a student checking a three-month
+  block needs to find the one class they meant to keep.
+- **The list and the save differ** — options: the save marks what it covers then and the toast says so; the save
+  takes the list and marks only that; the save refuses on a difference and the client asks again. DECIDED by the
+  orchestrator on 20 Dec 2026 (agent engine-bugs-m1's pick): the first, because the other two leave a covered class unmarked or add a retry loop for a race of
+  seconds.
+- **The after-save toast** — DECIDED by the orchestrator on 20 Dec 2026 (agent engine-bugs-m1's pick): kept where it is (rule 21); not added to the setup
+  guide, whose `PUT` answers a bare list that released iOS builds read, and whose student has just seen the list.
+- **What the warning says about taking the block away later** (the other half of the owner's change, the coach is
+  asked before places are given back): DECIDED by the orchestrator on 20 Dec 2026: (b), one more line, because both
+  halves go to prod together. Worded to be true under that half's rule 28 (a mark younger than its minutes comes back
+  by itself, an older one asks the coach): "Se apagares esta indisponibilidade mais tarde, depois de {minutes}
+  minutos, é o treinador que decide se voltas a estas aulas." (rule 27).
+- **What "Não" does, the preview routes, the old `[]` routes, the 92-day horizon, a widening edit, "Estou sempre
+  disponível" and a failed preview** — DECIDED by the orchestrator on 20 Dec 2026 as rule 27 and rule 25 say (agent
+  engine-bugs-m1's picks): "Não" is not adding the blocker; one preview per save route sharing the save's own code
+  keeps the list and the save from drifting; the old routes keep answering `[]` so the PAD-772 question never wakes
+  in an old build; the warning lists only what the save marks, so it shares the horizon and rule 20; nothing that is
+  not a save asks; a failed preview saves nothing, so no class is declined unseen.
 
 ### Open questions (PAD-772; the owner could not answer during this run, so each is decided with its reason)
 - **DECIDED (The owner, 10 Dec 2026: "Yes, change the rule: deleting a block undoes its marks where the place is still free, the orphaned marks are repaired, and 'sempre disponível' removes a block saved just before". Built as rule 24, amended.) Was OPEN, for the owner (9 Dec 2026, class-edit night): should deleting or shortening a block undo the marks it
@@ -748,7 +906,7 @@ test: `frontend/apps/mobile/src/features/availability/availability-action-toasts
   (a) keep rule 24 as decided; the student uses "Afinal vou" per class; (b) undo on delete or shorten, only where the
   place is still free, as described, plus the repair command; (c) (b) for the setup guide only ("sempre disponível"
   removes the block it just saved, with its marks), rule 24 unchanged elsewhere.
-- **Answered by the owner (26 Nov 2026, relayed by the orchestrator, M-9669): no question at all.** The earlier pick "ask them when they save" is withdrawn: saving the block marks the covered classes "Não vai" (rule 19), the student gets no message and no reminder or attendance request for them (rule 23), removing or shortening the block keeps the marks (rule 24), and the coach's notice stays one chat notice per class on the old engine and none on the new engine besides the row's "indisponível" line (rule 23; owner: "good"). The decisions below were taken by the lead under that correction while the owner was away; each is reversible by the owner.
+- **Answered by the owner (26 Nov 2026, relayed by the orchestrator, M-9669): no question at all.** **Reversed by the owner on 20 Dec 2026 (rule 27).** The earlier pick "ask them when they save" is withdrawn: saving the block marks the covered classes "Não vai" (rule 19), the student gets no message and no reminder or attendance request for them (rule 23), removing or shortening the block keeps the marks (rule 24), and the coach's notice stays one chat notice per class on the old engine and none on the new engine besides the row's "indisponível" line (rule 23; owner: "good"). The decisions below were taken by the lead under that correction while the owner was away; each is reversible by the owner.
 - **Occurrences that appear later inside an existing block** (a recurring class's occurrences beyond the horizon, an occurrence materialised later, a class the student is enrolled into after the save) — options: (a) mark only what the save covers, and rely on the existing send-time suppression for the rest; (b) mark later occurrences when they become known (at materialisation, at the reminder pass or engine tick, or at enrolment); (c) a periodic job that re-marks every block's covered set. Decision: **(a)**, because the owner's ask is that the student is not texted for what they decided, and that already holds for every occurrence a block covers, marked or not, on both engines: the backstop of rule 11 refuses every reminder, attendance request, invitation and waiting-list offer for it (`system_messages.py:111-125`; the new engine's request goes through it, `engine_outbox.py:118-128`). (b) and (c) add a writer for a case the default block does not reach: the sheet's default end is three months, the horizon itself (rule 16), so only a block with a longer chosen end or none (`calendar.blocks` D83) leaves classes past the horizon unmarked, and occurrences inside the horizon that have no instance row yet are materialised and marked at save. A class the coach adds the student to after the save is the coach's deliberate decision taken over rule 9's warning; marking it at once would undo it. Trade-off: the coach sees such an occurrence as planned until the student or coach marks it. Option (b) at the reminder pass is the next step if the owner wants those marked too.
 - **The horizon** — decision: keep `const:BLOCKER_COVERED_HORIZON_DAYS` (92), because the server now expands the block itself and an endless block must not mark (and materialise) without bound; 92 days is the three months the sheet gives a block with no end date (rule 16), so a sheet-made block is marked whole. Counted from the later of today and the row's first occurrence (review): counting from a stored start months old would mark nothing on an edit; a split row keeps its original's horizon so moving one occurrence never reaches further than the block did.
 - **The cap** — decision: keep `const:BLOCKER_DECLINE_MAX_ENTRIES` (200) on the legacy `decline_covered` call only (rule 25), where it still guards a client-sent list; a save's own marks are bounded by the horizon instead and have no cap, because refusing or truncating a save over many classes would leave some marked and some not for no reason the student can see.

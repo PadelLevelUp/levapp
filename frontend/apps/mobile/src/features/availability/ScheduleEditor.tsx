@@ -45,6 +45,8 @@ import {
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Modal, Platform, Pressable, ScrollView, View, type ViewStyle } from "react-native";
+import { PortalHost } from "@rn-primitives/portal";
+import { SCHEDULE_EDITOR_PORTAL_HOST } from "./portal-hosts";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 
@@ -479,6 +481,8 @@ export function ScheduleEditor({
           ) : null}
         </View>
       </ScrollView>
+      {/* calendar.student-blockers rule 27: the warning before this editor's save draws here, above the Modal. */}
+      <PortalHost name={SCHEDULE_EDITOR_PORTAL_HOST} />
     </Modal>
   );
 }

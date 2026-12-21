@@ -186,7 +186,8 @@ behaviour, the spec holds. The design holds on look.
    - "Editar" on the selected preset or saved schedule;
    - "+ Criar o meu horário";
    - "Guardar e continuar" (`setup-unavailability-save`), which saves the selected preset as a
-     schedule (rule 10) and moves on;
+     schedule (rule 10) and moves on; when the schedule would mark classes, `calendar.student-blockers`
+     rule 27's warning comes first, and its "Não" leaves the guide on step 3 with nothing saved;
    - "Estou sempre disponível" (`setup-always-available`), which sends `PATCH /api/auth/me
      {alwaysAvailable: true}` and moves on. When step 3 saved a schedule in this run of the guide (the
      guide remembers its id until the guide closes), it first deletes that schedule

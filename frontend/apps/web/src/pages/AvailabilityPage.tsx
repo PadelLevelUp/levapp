@@ -4,6 +4,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { ClassRequestsSection } from "@/components/class-requests/ClassRequestsSection";
 import { BlockerSheet } from "@/components/availability/BlockerSheet";
 import { useBlockerSaveFollowUp } from "@/components/availability/useBlockerSaveFollowUp";
+import { useBlockerSaveWarning } from "@/components/availability/BlockerWarningDialog";
 import {
   Card,
   CardContent,
@@ -30,6 +31,7 @@ import {
   createBlocker,
   updateBlocker,
   deleteBlocker,
+  previewBlocker,
   type AvailabilityBlocker,
   type BlockerInput,
 } from "@/api/availability";
@@ -39,6 +41,8 @@ export default function AvailabilityPage() {
   const { t } = useTranslation();
   // PAD-772 (calendar.student-blockers rule 21): the count line after a save that marked classes.
   const afterSave = useBlockerSaveFollowUp();
+  // calendar.student-blockers rule 27: the warning before a save that would mark classes.
+  const warning = useBlockerSaveWarning();
 
   const describeBlocker = (b: AvailabilityBlocker): string => {
     const time = `${b.startTime ?? ""}–${b.endTime ?? ""}`;
@@ -112,14 +116,15 @@ export default function AvailabilityPage() {
     let answer: { markedClasses?: unknown };
     try {
       setSaving(true);
-      let done: string;
-      if (editing) {
-        answer = await updateBlocker(editing.id, payload);
-        done = t("availability.updatedToast");
-      } else {
-        answer = await createBlocker(payload);
-        done = t("availability.addedToast");
-      }
+      const guarded = await warning.guard(
+        () => previewBlocker(payload, editing?.id),
+        () => (editing ? updateBlocker(editing.id, payload) : createBlocker(payload)),
+        { kind: editing ? "change" : "new" }
+      );
+      // "Não": nothing was sent; the sheet stays open with what the student entered.
+      if (!guarded.saved) return;
+      answer = guarded.result;
+      const done = editing ? t("availability.updatedToast") : t("availability.addedToast");
       setSheetOpen(false);
       setEditing(null);
       toastDone(done, await refresh({ quiet: true }));
@@ -249,6 +254,8 @@ export default function AvailabilityPage() {
         {/* PAD-104 / PAD-356: the student books a class in the coach's free time. */}
         <ClassRequestsSection />
       </div>
+
+      {warning.dialog}
 
       <BlockerSheet
         open={sheetOpen}
