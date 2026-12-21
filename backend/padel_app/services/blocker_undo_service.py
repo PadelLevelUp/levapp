@@ -10,10 +10,16 @@ vou" reads it (``student_come_back``, attendance.confirm rules 28, 32). The retu
 (``Returns`` / ``RegularReturns``), under ``engine_store.quiet_return``: nobody is told, and the presence's
 write publishes ``presence_changed`` so the coach's class view refreshes.
 
+Since rule 28 (the owner's words of 20 Dec 2026) a mark is no longer given back by the act: the coach is
+asked, Yes or No (``block_return_question``), and only the Yes gives back (``_give_back``, unchanged). A mark
+younger than ``BLOCK_MARK_GRACE`` still comes back silently at once (``gives_back_silently``; rule 28's Open
+questions, decided by the orchestrator on 20 Dec 2026).
+
 One function serves both callers: the routes that delete, shorten or move a block (one student, after their
 commit) and the repair of marks already orphaned (every student, dry run by default; ``flask blockers
 repair-marks``). Each row is ``{presenceId, lessonInstanceId, start, action}``; ``action`` is ``restored``,
-``kept_full``, ``kept_covered`` or ``skipped_old_engine`` (in a dry run, ``restored`` is what an apply would do).
+``asked``, ``declined_by_coach``, ``kept_covered`` or ``skipped_<why>``; a mark inside the grace is ``restored`` or
+``kept_full`` (in a dry run, ``restored`` is what an apply would do).
 
 Public API
 ----------
@@ -24,7 +30,7 @@ Public API
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from padel_app.sql_db import db
 from padel_app.utils.dates import utc_to_wall_naive, utcnow_naive
@@ -32,6 +38,17 @@ from padel_app.utils.dates import utc_to_wall_naive, utcnow_naive
 log = logging.getLogger(__name__)
 
 RESTORED, KEPT_FULL, KEPT_COVERED, SKIPPED_OLD_ENGINE = "restored", "kept_full", "kept_covered", "skipped_old_engine"
+ASKED, DECLINED_BY_COACH = "asked", "declined_by_coach"
+
+#: const:BLOCK_MARK_GRACE (rule 28; decided by the orchestrator on 20 Dec 2026): a mark younger than this
+#: comes back silently, as before rule 28 (the setup guide's "Estou sempre disponível", a delete and re-save).
+BLOCK_MARK_GRACE = timedelta(minutes=10)
+
+
+def gives_back_silently(presence, now: datetime) -> bool:
+    """Whether this mark skips the coach's question (rule 28's grace): marked less than BLOCK_MARK_GRACE ago."""
+    at = presence.responded_at
+    return at is not None and now - at < BLOCK_MARK_GRACE
 
 
 def _marks(now: datetime, player_ids=None):
@@ -94,18 +111,36 @@ def _give_back(presence, instance, now: datetime) -> str:
 
 
 def _run(rows, now: datetime, dry_run: bool) -> list[dict]:
-    out = []
+    """Rule 24's marks, read: a mark inside the grace is given back silently as before; every other mark
+    that rule 24 lists is put to its coach (rule 28), one question per student and coach."""
+    from padel_app.services import block_return_question as question
+
+    out, to_ask = [], {}
+    declined = question.declined_presence_ids() if rows else set()
     for presence, instance, user_id in rows:
         action = _decide(presence, instance, user_id, now)
-        if action == RESTORED and not dry_run:
-            try:
-                action = _give_back(presence, instance, now)
-            except Exception:  # noqa: BLE001 — one class's failure leaves the others to run
-                db.session.rollback()
-                log.exception("rule 24: giving back presence %s (class %s) failed; its mark stays",
-                              presence.id, instance.id)
-                action = "failed"
+        if action in (RESTORED, KEPT_FULL) and presence.id in declined:
+            action = DECLINED_BY_COACH          # rule 28: the coach answered No about it; never asked again
+        elif action in (RESTORED, KEPT_FULL) and gives_back_silently(presence, now):
+            if action == RESTORED and not dry_run:
+                try:
+                    action = _give_back(presence, instance, now)
+                except Exception:  # noqa: BLE001 — one class's failure leaves the others to run
+                    db.session.rollback()
+                    log.exception("rule 24: giving back presence %s (class %s) failed; its mark stays",
+                                  presence.id, instance.id)
+                    action = "failed"
+        elif action in (RESTORED, KEPT_FULL):
+            action = ASKED
+            to_ask.setdefault(user_id, []).append((presence, instance))
         out.append(_row(presence, instance, action))
+    if not dry_run:
+        for user_id, pairs in to_ask.items():
+            try:
+                question.ask_coaches(user_id, pairs, now)
+            except Exception:  # noqa: BLE001 — one student's failure leaves the others to run
+                db.session.rollback()
+                log.exception("rule 28: asking the coaches about user %s's marks failed; the marks stay", user_id)
     return out
 
 

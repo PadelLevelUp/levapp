@@ -39,6 +39,7 @@ import { lightImpact } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { useWhatsappOffered } from "@/features/messages/whatsapp-handoff";
 import { ReplacementApprovalCard } from "@/features/notifications/replacement-approval-card";
+import { BlockReturnQuestion } from "./block-return-question";
 import type { EngineAlertClassRoute } from "../engine-message";
 import { inviteState } from "../invite-state";
 import { reminderState } from "../reminder-state";
@@ -633,6 +634,9 @@ function MessageBubbleImpl({
             <ReplacementApprovalCard bundle={approvalBundle} readOnly={own} />
           </View>
         ) : null}
+
+        {/* calendar.student-blockers rule 28: the coach's Yes/No on a student's block marks (Assistant conversation). */}
+        {message.messageType === "block_return_question" && !own ? <BlockReturnQuestion message={message} /> : null}
 
         {/* Attendance-reminder response area (PAD-151), mirroring web's
             notification_reminder block. Own messages never get buttons — a

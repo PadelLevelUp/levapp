@@ -252,24 +252,19 @@ him a text every day for something he decided." Rules 19–26 state the correcte
       which sends neither the notice nor the student's reply for it. On both engines the coach sees the reason on the student's row as
       a detail line (`attendance.confirm` rule 30), the "indisponível" line.
     - **Since PAD-944 (spec wave), reading:** the old-engine bullets of this rule (the coach notice and push, the justified absence, the semi-automatic approval prompt per class, the reminder-pass skip) hold for no session. A block's decline sends no coach notice (`notifications.engine-store` rule 22), opens no old vacancy, and the absence is as the engine writes it (`notifications.engine-timeline` rule 5).
-24. **Deleting, shortening or moving a block gives back the places it took that are still free.** The owner, 10 Dec 2026: "Yes, change the rule: deleting a block undoes its marks where the place is still free, the orphaned marks are repaired, and 'sempre disponível' removes a block saved just before".
+24. **Deleting, shortening or moving a block asks the coach whether the places it took come back (rule 28).** Amended by the owner's words of 20 Dec 2026 (rule 28): the give-back is no longer silent and no longer at once. The owner, 10 Dec 2026: "Yes, change the rule: deleting a block undoes its marks where the place is still free, the orphaned marks are repaired, and 'sempre disponível' removes a block saved just before".
     (It replaces the 26 Nov rule "Deleting or shortening a block undoes nothing", M-9669.) The lead's
     readings of that sentence (10 Dec 2026, M-18264/M-18268), apart from the owner's words:
-    - **Which marks.** A class is undone when its presence was marked by a block (`decline_source`
+    - **Which marks.** A class is put to the coach (rule 28) when its presence was marked by a block (`decline_source`
       `availability_block`), is still `not_coming` and not validated by the coach, the class has not
       started and is not cancelled, and NO stored block of the student covers it any more (rule 5's
       overlap, the same covered set rule 19 marks). A mark there is no trace of which block made, so
       "its marks" is read this way. A row the student or coach changed since ("Afinal vou", a plain No, the
       coach's mark) has no such source and is never touched.
-    - **What undo does.** The student is back in as "Afinal vou" puts them back (`attendance.confirm`
-      rules 28, 32; the engine's `Returns` / `RegularReturns`, engine-answers rule 16), the place re-checked
-      under the session's lock. **Silent:** no message or push to the coach or the student, no "sorry".
-      The coach's class view refreshes live as for any return: the presence's write publishes
-      `presence_changed` (calendar.event-detail rule 24, `engine_store._confirm_presence`). Whether they
-      are back as `coming` or unanswered (`planned`, asked by the reminder) is `notifications.engine-store`
-      rule 27's, as for any return.
-    - **A place no longer free** (the class is full, or no place on a side the student plays): the mark
-      stays and nothing is sent; "Afinal vou" (the waiting list) is still theirs.
+    - **What the act does.** Nothing to the marks: each stays `not_coming` with its source, and the coach is
+      asked once (rule 28). Only the coach's Yes gives places back, as rule 28 says. The student's own
+      "Afinal vou" (`attendance.confirm` rule 28) stays open on every marked class meanwhile, and clears the
+      source.
     - **Which acts.** Every save or removal that leaves a marked class uncovered: deleting one block, a
       series' `all`, `future` or `single` scope, a whole schedule, and an edit that shortens or moves a
       block (rule 20's routes), after that act's commit.
@@ -278,11 +273,14 @@ him a text every day for something he decided." Rules 19–26 state the correcte
       without a session), and PAD-944 removes the old engine.
     - **The repair of marks already orphaned** is the same function over every student
       (`blocker_undo_service.repair_orphan_block_marks`), dry run by default, through `flask blockers
-      repair-marks` (`--apply` to write). Each row: presence id, class id, start, action (`restored`,
-      `kept_full`, `kept_covered`, `skipped_<why>`). No migration and nothing on deploy: a run on prod is
+      repair-marks` (`--apply` to write). Each row: presence id, class id, start, action (`asked` where
+      `restored` was, `declined_by_coach` for a mark the coach already answered No about (rule 28),
+      `kept_full`, `kept_covered`, `skipped_<why>`); `--apply` sends rule 28's questions,
+      one per coach and student, and gives nothing back itself. No migration and nothing on deploy: a run on prod is
       the owner's go.
     - **"Estou sempre disponível"** in the setup guide (`dashboard.student-setup-guide` rule 8) first deletes
-      the schedule step 3 saved in this run of the guide, which this rule then undoes; an older schedule
+      the schedule step 3 saved in this run of the guide, whose marks this rule then puts to the coach
+      (rule 28; whether a mark minutes old should ask at all is under Open questions); an older schedule
       or block is not touched.
 25. **Older builds are made harmless, not broken.** Web ships with the server; a released iOS build
     may still carry the PAD-772 question. For it:
@@ -322,6 +320,61 @@ him a text every day for something he decided." Rules 19–26 state the correcte
     type as `personal` on a student's blocker. The explanation of the Indisponibilidade card (rule 14,
     `availability.blockersCard.intro`) says the same in a sentence: the classes the student is enrolled in
     during a block are marked Não vai when it is saved.
+28. **The coach is asked, Yes or No, before a block's marks come back (the owner's words of 20 Dec 2026).**
+    The owner: "sending a message to the coach saying: this student removed a block that removed him from the
+    classes. Should he be added again? And a yes or no button." No ticket number yet. The picks below marked
+    *decided by the orchestrator on 20 Dec 2026* fill what the owner did not say; the owner may overturn them.
+    - **When.** After every act of rule 24 ("Which acts"), once that act has committed, the marks rule 24
+      lists ("Which marks") for the student are put to the coach. A class already listed in an open question
+      to the same coach is not listed again.
+    - **One question per student and coach** (*decided by the orchestrator on 20 Dec 2026*: one message
+      listing the classes, with one Yes/No, not one per class). A student with classes of two coaches gives
+      each coach one question listing only that coach's classes. It names the student as the coach sees
+      them (`coach_facing_text`, PAD-683) and lists each class by name, date and time; it never names the
+      block, its title, reason or times (P-CALENDAR-4, rule 8).
+    - **Until the coach answers** (*decided by the orchestrator on 20 Dec 2026*): the marks stay "Não vai"
+      and nothing else changes. Nothing is written to a presence, no seat is held, nothing reaches the
+      student.
+    - **Yes** (*decided by the orchestrator on 20 Dec 2026*): each listed class that still qualifies at the
+      moment of the Yes (rule 24's "Which marks" read again: still the block's `not_coming`, not validated,
+      not started, not cancelled, no stored block covering it) and whose place is free is given back by the
+      engine's own return (`Returns` / `RegularReturns`), under the session's lock, and lands as
+      `notifications.engine-store` rule 27 says for a return at the Yes's instant (`coming`, or unanswered
+      and asked by the reminder). Each listed class ends as one of `restored`, `kept_full`, `not_needed`
+      (no longer qualifying) or `failed` (the return raised; the mark stays, and the coach reads that it
+      failed, never "Sem lugar"). A class that ended `kept_full` or `failed` may be asked about again on a
+      later act of rule 24. No message reaches the student; the class view refreshes as for any return.
+      The question then shows answered, with what happened to each class.
+    - **No** (*decided by the orchestrator on 20 Dec 2026*): nothing changes and the student is not told. The
+      question shows answered. A class the coach answered No about is never asked about again for that
+      student (*decided by the orchestrator on 20 Dec 2026*): neither the student's next block change nor a
+      second `repair-marks --apply` lists it, and the repair's rows give it the action `declined_by_coach`. The
+      coach adds the student by hand if they change their mind. The No is remembered by the answered question
+      itself: its message keeps the listed presence ids, so no column is added.
+    - **An answer is given once.** A second Yes or No, from another device or a repeated tap, changes nothing
+      and answers what the first answer did.
+    - **The repair of orphaned marks** (`flask blockers repair-marks --apply`, rule 24) sends the same
+      questions, one per coach and student, and gives nothing back itself; a run on prod stays the owner's
+      go (A5, Open questions of 20 Dec 2026).
+    - **Where it lives** (*decided by the orchestrator on 20 Dec 2026*): the coach's Assistant conversation,
+      as a `block_return_question` message, so the student never reads the question nor its No (A3).
+    - **A mark younger than const:BLOCK_MARK_GRACE** (*decided by the orchestrator on 20 Dec 2026*, matching the
+      owner's "right away" of 18 Dec): it is given back silently at once, as rule 24 did before this rule (the
+      setup guide's "Estou sempre disponível" right after a preset, a delete and re-save). The mark's instant
+      is its `respondedAt` (rule 23).
+    - **Released iOS builds** (*decided by the orchestrator on 20 Dec 2026*, no flag): the question's text ends
+      with "Responde na app atualizada ou em levapp.app." / "Answer in the updated app or on levapp.app.", so
+      a build that draws it as plain text still tells the coach where to answer.
+    - **The push** (*decided by the orchestrator on 20 Dec 2026*): one per question to the coach, title "Voltar às
+      aulas?" / "Back to classes?", body the question's first line, opening the message.
+    - **Expiry** (*decided by the orchestrator on 20 Dec 2026*): no timer. A listed class that has started is
+      `not_needed` at the Yes; once every listed class has started, an answer changes nothing and the question
+      shows expired.
+    - **What the coach sees.** Both shells draw the question with "Sim" / "Não" while it is open; answered, the
+      outcome of each class ("Voltou", "Sem lugar", "Já não precisa"; a No: "Não voltou"); expired, no buttons.
+      The decision is one shared helper in `@levelup/config`. The answer is
+      `POST /api/app/block_return_questions/{messageId}/answer` with `{answer: "yes" | "no"}`, the coach's own
+      question only (403 otherwise).
 
 ### Acceptance Criteria
 
@@ -478,23 +531,90 @@ test: `backend/padel_app/tests/test_pad772_blocker_covers_classes.py` › `test_
 - **And** on a new-engine session "Afinal vou" clears `declineSource` too, and an ordinary decline after a mark writes none: the row is `not_coming` with no reason
 test: `backend/padel_app/tests/test_pad772_blocker_covers_classes.py` › `test_a_marked_class_is_not_reminded_and_survives_the_block_delete` (+ `test_on_the_new_engine_the_block_reason_goes_with_the_answer_that_follows`, `test_a_marked_class_gets_no_attendance_request_on_the_new_engine`)
 
-#### CALENDAR-STUDENT-BLOCKERS-35: Deleting a block gives back, silently, each marked place that is still free (rule 24)
-- **Given** a student's block that marked three new-engine classes: one with its place still free, one whose place another student has since taken, and one a second stored block of the student also covers; and a fourth class whose block mark the student has since replaced with a plain No
+#### CALENDAR-STUDENT-BLOCKERS-35: Deleting a block gives nothing back and asks the coach once about the marks no block covers any more (rules 24, 28)
+- **Given** a student's block that marked three new-engine classes of one coach: two no other block covers, and one a second stored block of the student also covers; a fourth class of a second coach marked by the same block; and a fifth class whose block mark the student has since replaced with a plain No
 - **When** the student deletes the block
-- **Then** the first class's presence is going again (`declineSource` cleared, not validated), with no message or push to the coach or the student, and one `presence_changed` for that class; the second and third keep their mark; the fourth is untouched
-test: `backend/padel_app/tests/test_rule24_block_delete_undoes_marks.py` › `test_deleting_a_block_gives_back_the_places_still_free`
+- **Then** every mark stays `not_coming` with its `declineSource`, no seat changes and nothing reaches the student; the first coach gets one question listing the two uncovered classes (not the covered one), the second coach one question listing the fourth class; the fifth is in neither; neither question names the block, its title or times
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_deleting_a_block_asks_each_coach_once_and_gives_nothing_back`
 
-#### CALENDAR-STUDENT-BLOCKERS-36: An edit that leaves a marked class uncovered gives its place back; a schedule delete and a series scope do too (rule 24)
-- **Given** a student's recurring block that marked two classes, and a schedule that marked one
+#### CALENDAR-STUDENT-BLOCKERS-36: An edit that leaves a marked class uncovered asks about it; a schedule delete and a series scope do too, and a class already asked about is not listed again (rules 24, 28)
+- **Given** a student's recurring block that marked two classes, and a schedule that marked one, all of one coach
 - **When** the student shortens the block so it no longer covers the later class, and then deletes the schedule
-- **Then** the later class is given back and the earlier one keeps its mark; the schedule's class is given back
-test: `backend/padel_app/tests/test_rule24_block_delete_undoes_marks.py` › `test_an_edit_or_a_schedule_delete_gives_back_what_is_no_longer_covered`
+- **Then** the shortening sends a question listing the later class only; the schedule delete sends a second question listing only the schedule's class (the later class, still in the open first question, is not listed again); every mark stays
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_an_edit_or_a_schedule_delete_asks_about_what_is_no_longer_covered`
 
-#### CALENDAR-STUDENT-BLOCKERS-37: The repair lists every orphaned mark in a dry run and gives back the same rows on apply (rule 24)
+#### CALENDAR-STUDENT-BLOCKERS-37: The repair lists every orphaned mark in a dry run and sends the questions on apply (rules 24, 28)
 - **Given** two students whose blocks were deleted before rule 24 changed, leaving block marks on future classes (one of them full now), and a third student whose block still covers their marked class
 - **When** `repair_orphan_block_marks` runs with `dry_run` true, then with `dry_run` false
-- **Then** the dry run returns one row per orphaned mark, `{presenceId, lessonInstanceId, start, action}`, with `restored` or `kept_full`, writes nothing and sends nothing; the apply gives back exactly the `restored` rows, silently; the third student's mark is in neither (still covered); `flask blockers repair-marks` prints the same rows and writes only with `--apply`
-test: `backend/padel_app/tests/test_rule24_block_delete_undoes_marks.py` › `test_the_repair_lists_then_gives_back_the_orphaned_marks`
+- **Then** the dry run returns one row per orphaned mark, `{presenceId, lessonInstanceId, start, action}`, with `asked`, writes nothing and sends nothing; the apply sends one question per coach and student listing exactly the `asked` rows and gives no place back; the third student's mark is in neither; `flask blockers repair-marks` prints the same rows and writes only with `--apply`
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_the_repair_lists_then_asks_about_the_orphaned_marks`
+
+#### CALENDAR-STUDENT-BLOCKERS-44: The coach's Yes gives back each listed class that still qualifies and has a free place, as any return lands (rule 28)
+- **Given** a question listing four classes of one coach: one three days away with its place free, one 12 hours away with its place free, one whose place another student has since taken, and one the student has since come back to with "Afinal vou"
+- **When** the coach answers Yes
+- **Then** the first reads `planned` (unanswered) and the second `coming` (`notifications.engine-store` rule 27 at the Yes's instant), each with `declineSource` cleared and one `presence_changed`; the third keeps its mark (`kept_full`); the fourth is untouched (`not_needed`); no message or push reaches the student; the question shows answered with each class's outcome
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_yes_gives_back_what_still_qualifies_and_says_what_did_not`
+
+#### CALENDAR-STUDENT-BLOCKERS-45: The coach's No changes nothing and tells nobody (rule 28)
+- **Given** a question listing two marked classes
+- **When** the coach answers No
+- **Then** both marks stay `not_coming` with their `declineSource`; nothing reaches the student; the question shows answered
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_no_changes_nothing_and_tells_nobody`
+
+#### CALENDAR-STUDENT-BLOCKERS-46: An answer is given once (rule 28)
+- **Given** a question the coach answered Yes
+- **When** a second Yes, and then a No, arrive for it (a repeated tap, another device)
+- **Then** neither writes, returns or sends anything, and each answers the first answer's outcome
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_a_second_answer_changes_nothing`
+
+#### CALENDAR-STUDENT-BLOCKERS-47: A mark younger than the grace comes back silently at once; an older one is asked about (rule 28)
+- **Given** a student's block that marked two classes with free places, one mark made less than const:BLOCK_MARK_GRACE ago and one made earlier
+- **When** the student deletes the block
+- **Then** the young mark's class is going again with no message or push to anyone; the older mark stays and is listed in the coach's question
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_a_young_mark_comes_back_silently_and_an_old_one_is_asked`
+
+#### CALENDAR-STUDENT-BLOCKERS-48: The question is the coach's alone, names no block, ends with where to answer, and pushes once (rule 28)
+- **Given** a student the coach calls by a nickname, whose block (with a title) marked two classes more than const:BLOCK_MARK_GRACE ago
+- **When** the student deletes the block
+- **Then** one `block_return_question` message is in the coach's Assistant conversation, naming the student by the nickname, listing both classes and ending with "Responde na app atualizada ou em levapp.app."; it never contains the block's title or times; nothing is added to the coach–student conversation; one push reaches the coach with title "Voltar às aulas?"; another coach's Yes on it is refused with 403
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_the_question_is_the_coachs_alone_and_names_no_block`
+
+#### CALENDAR-STUDENT-BLOCKERS-49: Once every listed class has started, an answer changes nothing (rule 28)
+- **Given** a question whose listed classes have all started
+- **When** the coach answers Yes
+- **Then** no presence changes and the question reads expired
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_an_answer_after_every_class_started_changes_nothing`
+
+#### CALENDAR-STUDENT-BLOCKERS-50: One shared helper decides what the question's bubble shows (rule 28)
+- **Given** a question's metadata open, answered Yes with each outcome, answered No, expired, and open with every class started
+- **When** the helper reads it
+- **Then** open shows Sim/Não; answered shows each class's outcome (or "Não voltou" for a No) and no buttons; expired, and open with every class started, show no buttons
+test: `frontend/packages/config/src/block-return-question.test.ts` › `[CALENDAR-STUDENT-BLOCKERS-50] the bubble's state from the question's metadata`
+
+#### CALENDAR-STUDENT-BLOCKERS-51: Web draws the question with Sim/Não, answers it, and then shows the outcome (rule 28)
+- **Given** an open `block_return_question` in the coach's Assistant conversation
+- **When** the coach taps "Sim"
+- **Then** the answer route is called with `yes` and the bubble shows each class's outcome with no buttons
+test: `frontend/apps/web/src/components/messages/MessageBubble.blockReturn.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-51] Sim answers and the outcome replaces the buttons`
+
+#### CALENDAR-STUDENT-BLOCKERS-52: iOS draws the question with Sim/Não, answers it, and then shows the outcome (rule 28)
+- **Given** an open `block_return_question` in the coach's Assistant conversation
+- **When** the coach taps "Sim"
+- **Then** the answer route is called with `yes` and the bubble shows each class's outcome with no buttons
+test: `frontend/apps/mobile/src/features/messages/components/message-bubble.block-return.test.tsx` › `[CALENDAR-STUDENT-BLOCKERS-52] Sim answers and the outcome replaces the buttons`
+
+#### CALENDAR-STUDENT-BLOCKERS-53: A class the coach answered No about is never asked about again for that student (rule 28)
+- **Given** a question about two classes the coach answered No to, and a third class of the same student the coach answered Yes to that ended `kept_full`
+- **When** the student saves and deletes another block over the three classes, and `repair-marks` runs as a dry run and then `--apply`
+- **Then** neither act lists the two No classes in a new question; the repair's rows give them `declined_by_coach`; the `kept_full` class is asked about again
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_a_class_answered_no_is_never_asked_again`
+
+#### CALENDAR-STUDENT-BLOCKERS-54: A give-back that fails reads failed to the coach, not "Sem lugar" (rule 28)
+- **Given** a question about one class with a free place
+- **When** the coach answers Yes and the engine's return raises
+- **Then** the class keeps its mark and its outcome is `failed`; the shared helper reads it as `messages.blockReturn.outcomeFailed`
+test: `backend/padel_app/tests/test_blocks_coach_asked.py` › `test_a_failed_give_back_reads_failed`
+test: `frontend/packages/config/src/block-return-question.test.ts` › `[CALENDAR-STUDENT-BLOCKERS-54] a failed give-back reads failed`
 
 #### CALENDAR-STUDENT-BLOCKERS-23: What follows a save's answer is one shared decision, and it is never a question (rule 21)
 - **Given** a save answer with no `markedClasses` key (an old server), with an empty list, with one class and with two classes
@@ -579,8 +699,8 @@ test: `frontend/apps/mobile/src/features/availability/availability-action-toasts
 ### Not this spec (PAD-772)
 - `POST /api/app/add_event` (the calendar's "add event" sheet, web `AddEventSheet`, iOS `app/event/new.tsx`): it creates only `personal`, `break`, `holiday` and `off_work` blocks and never sets `blocks_auto_invitations` (`add_event_service`), so what it saves is not an availability block; a student's blocker is created only on the availability tab, the setup guide, or edited from the calendar's block sheet.
 - Marking occurrences that appear after the save (a new enrolment, a class created later, or anything beyond the horizon): they are not marked, and they get no text while the block covers them (rules 4, 11) — see Open questions.
-- Deleting one block occurrence marks nothing: it only narrows the block (rule 24 then gives back that
-  occurrence's place if it was marked and is free).
+- Deleting one block occurrence marks nothing: it only narrows the block (rule 24 then asks the coach about
+  that occurrence's place if it was marked, rule 28).
 - A coach creating a block for a student: it does not exist (`add_event_service` is user-scoped and rule 2's routes refuse non-students).
 - The student acknowledgement a self-decline sends with no reminder ever sent (the ticket's second finding, old engine only): unchanged; see Open questions.
 
@@ -643,3 +763,33 @@ test: `frontend/apps/mobile/src/features/availability/availability-action-toasts
 - **Older builds** — decision: made harmless, not broken (rule 25): `coveredClasses` is always `[]` and the schedule read answers `[]`, so a build with the question never asks it; `decline_covered` stays so a stale call is a no-op, until no supported build calls it.
 - **The self-decline acknowledgement with no reminder sent** (the ticket's 17:42 message, old engine only) — options: send `reminder_declined` only when a reminder was sent, or leave it. Decision: leave it here; the new engine already sends nothing, and the owner's words did not cover it. Only rule 22's decline drops the acknowledgement. **Reversed for the new engine by PAD-959 (8 Dec 2026):** the owner's ticket asks for the coach's reply on every "Não vou", and its own case was a cancellation with no reminder sent; the new engine now sends it (`notifications.engine-store` rule 22, STORE-62; that spec's Open questions). Rule 22's decline still sends none (STORE-63).
 - **The setup guide's schedule** — decision: in scope (rule 19), because its rows are ordinary blocks (rule 18) and a student setting up a weekly schedule over classes they are already in is the ticket's own case.
+
+### Today (rule 28; read 20 Dec 2026 at `origin/staging` e2cf5c061; the chat survey by a Sonnet reader, checked against the code)
+- Rule 24's give-back is `services/blocker_undo_service.py` (`_marks`, `_decide`, `_give_back` under `engine_store.quiet_return`, `give_back_uncovered`, `repair_orphan_block_marks`, `after_block_change`). The routes call it through `_rule24_give_back` in `modules/frontend_api.py` at seven places: `put_calendar_block` (1960), `delete_calendar_block` (1977), `reschedule_block` (1996), `update_availability_blocker` (2065), `delete_availability_blocker` (2077), the schedule `PUT` (2106) and the schedule `DELETE` (2133). The deletes answer 204. `cli.py:406` runs the repair. Tests: `test_rule24_block_delete_undoes_marks.py`, and STORE-93 in `test_pad975_return_waits_for_reminder.py`.
+- A student is one `Player` (`players.user_id` unique) with several coaches; each class has one coach, so the marks split by coach.
+- A message has no per-viewer visibility: both members of a conversation read every message (`serializers/message.py`; only `countsUntil` and `comeBack` are per viewer).
+- Coach messages with buttons today: the join-request ask (`class_join_request_service._notify_coach_of_request`, `text` with `msg_metadata.joinRequest`, sent as the student in the coach–student conversation, state read live from its table; push "Pedido para entrar"); the class request (`class_request_service._tell_coach`, `msg_metadata.classRequest`); the semi-automatic approval card (`engine_outbox.send_approval_request`, `message_type` `replacement_approval` in the coach's Assistant conversation, state stored on the message by `engine_store._close_request_message`, `message_edited`). None is a generic Yes/No: each is bound to its own row and route.
+- Web (`MessageBubble.tsx`) and iOS (`message-bubble.tsx`) draw `content` first, then add blocks per `messageType` or metadata key; an unknown kind is a plain text bubble with no buttons (read at staging HEAD, not at a store build's commit).
+- No per-user app build is stored: `update_nudge_service.old_build` reads the User-Agent per request; `X-LevApp-Capabilities` (`utils/client_capabilities.py`) is per request too.
+- The promise P-CALENDAR-4 still says "removing the block keeps the marks", stale since 10 Dec.
+
+### Waves (rule 28)
+1. Backend: CALENDAR-STUDENT-BLOCKERS-35 to 37, 44 to 49, 53, 54, and NOTIFICATIONS-ENGINE-STORE-93 as amended. `blocker_undo_service.py` (asks instead of giving back; the Yes runs today's `_give_back`), the seven route calls, the answer route, `cli.py`, the message and its push.
+2. Shared packages and both shells together: CALENDAR-STUDENT-BLOCKERS-50 to 52, PT/EN locales.
+
+### Open questions (rule 28, 20 Dec 2026; all decided by the orchestrator on 20 Dec 2026, M-20511, with the picks below)
+- **DECIDED** where the question lives: (a), the coach's Assistant conversation, because the shared conversation would show the student the No (A3).
+- **DECIDED** released iOS builds: the closing line, no flag, because the owner's change should not wait for a store build and the coach can still answer on web.
+- **DECIDED** a mark younger than const:BLOCK_MARK_GRACE comes back silently, older marks ask, because it matches the owner's "right away" of 18 Dec and the coach cannot have acted on a mark that young.
+- **DECIDED** every other pick below stands as written, A5 included. The record of the picks as proposed:
+- **Where the question lives (A4).** The coach–student conversation is read by both, so the student would see "should he be added again?" and its answer, against A3 ("the student is not told"). Options: (a) the coach's Assistant conversation, where the approval card lives, coach-only; (b) the coach–student conversation with a per-viewer serializer hiding buttons and outcome from the student; (c) the coach–student conversation as is, the student sees it. Pick: (a).
+- **Released iOS coach builds.** They draw the text with no buttons, so under A2 the marks stay until the coach updates or answers on web. Pick: the text ends with a line that a store build can read ("Responde na app atualizada ou na web") and the coach can always re-add by hand; no per-build gate (no build is stored per user).
+- **Expiry.** Pick: no job; a listed class that has started is `not_needed` at Yes; once every listed class has started the bubble shows "Expirado" with no buttons, and an answer then changes nothing.
+- **Shorten and move, not only delete.** The owner said "removed a block". Pick: every act of rule 24 asks (one function, and a shortened block removes the class as surely).
+- **A mark minutes old** (the setup guide's "Estou sempre disponível" right after a preset; a delete and re-save). Options: (a) ask always; (b) a mark younger than a short grace (10 minutes) comes back silently as today. Pick: (b), because the coach cannot have acted on a mark that young.
+- **A block saved again over a listed class before the answer.** Pick: the Yes reads coverage again and the class is `not_needed`; no update to the open question.
+- **Storage.** Pick: the question's state on its message (`msg_metadata`, the approval card's pattern, `message_edited` on answer), no migration.
+- **Push.** Pick: one push to the coach per question, title "Voltar às aulas?" / "Back to classes?", body the question's first line through `coach_facing_text`, opening the message.
+- **What the student sees.** Pick: nothing new at delete or after Yes (the reminder asks, rule 27 of the engine store); the class's "Afinal vou" stays.
+- **Semi-automatic coaches.** Pick: the Yes is the coach's approval; no approval card follows.
+- **A5, the repair.** Pick: the same path (questions, no give-back), the run stays the owner's go; a coach then gets one question per student over marks up to 11 days old.

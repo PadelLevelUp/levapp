@@ -1,8 +1,8 @@
-"""calendar.student-blockers rule 24 as amended (the owner, 10 Dec 2026: "Yes, change the rule: deleting a block
-undoes its marks where the place is still free, the orphaned marks are repaired, and 'sempre disponível'
-removes a block saved just before"): deleting, shortening or moving a block gives back, silently, each block
-mark no stored block covers any more, where the place is still free; the repair does the same for marks a
-deleted block left before, dry run first.
+"""calendar.student-blockers rule 24 inside rule 28's grace (decided by the orchestrator on 20 Dec 2026): a block
+mark younger than BLOCK_MARK_GRACE that no stored block covers any more is given back silently at once, where the
+place is still free, as rule 24 did for every mark before the owner's words of 20 Dec 2026. The clock is pinned,
+so every mark here is made at the same instant as the act: inside the grace. Older marks ask the coach
+(test_blocks_coach_asked.py).
 
 The world is test_pad772's (the student "ana" and her coach; every class a new-engine session here).
 """
@@ -68,7 +68,7 @@ def _message_count(app):
         return Message.query.count()
 
 
-@pytest.mark.criterion("CALENDAR-STUDENT-BLOCKERS-35")
+@pytest.mark.criterion("CALENDAR-STUDENT-BLOCKERS-47")
 def test_deleting_a_block_gives_back_the_places_still_free(world, app, io):
     ana = world.players["ana"]
     free = _class(world, app, "ana", datetime(2026, 12, 2, 19, 0), "Livre")
@@ -104,7 +104,7 @@ def test_deleting_a_block_gives_back_the_places_still_free(world, app, io):
     assert any(c.args[0].id == free and c.args[1] == ana for c in live.call_args_list), "the coach's class view refreshes"
 
 
-@pytest.mark.criterion("CALENDAR-STUDENT-BLOCKERS-36")
+@pytest.mark.criterion("CALENDAR-STUDENT-BLOCKERS-47")
 def test_an_edit_or_a_schedule_delete_gives_back_what_is_no_longer_covered(world, app, io):
     ana = world.players["ana"]
     early = _class(world, app, "ana", datetime(2026, 12, 2, 19, 0), "Cedo")
@@ -126,7 +126,7 @@ def test_an_edit_or_a_schedule_delete_gives_back_what_is_no_longer_covered(world
     assert _going(app, ana, monday)
 
 
-@pytest.mark.criterion("CALENDAR-STUDENT-BLOCKERS-37")
+@pytest.mark.criterion("CALENDAR-STUDENT-BLOCKERS-47")
 def test_the_repair_lists_then_gives_back_the_orphaned_marks(world, app, io):
     from padel_app.models import CalendarBlock
     from padel_app.services.blocker_undo_service import repair_orphan_block_marks
@@ -151,11 +151,11 @@ def test_the_repair_lists_then_gives_back_the_orphaned_marks(world, app, io):
     assert _block_mark(app, ana, free), "a dry run writes nothing"
 
     out = app.test_cli_runner().invoke(args=["blockers", "repair-marks"])
-    assert out.exit_code == 0 and "dry run: 2 orphaned marks, 1 would be given back" in out.output
+    assert out.exit_code == 0 and "dry run: 2 orphaned marks, 0 would be asked about" in out.output
     assert _block_mark(app, ana, free)
 
     applied = app.test_cli_runner().invoke(args=["blockers", "repair-marks", "--apply"])
-    assert applied.exit_code == 0 and "applied: 2 orphaned marks, 1 given back" in applied.output
+    assert applied.exit_code == 0 and "applied: 2 orphaned marks, 0 asked about" in applied.output
     assert _going(app, ana, free)
     assert _block_mark(app, ana, full) and _block_mark(app, bia, bias)
     assert _message_count(app) == before_messages, "silent"

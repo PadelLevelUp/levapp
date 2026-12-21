@@ -456,3 +456,17 @@ export async function respondToEngineApproval(body: EngineApprovalRespondBody): 
   const res = await getApi().post("/app/notify/approval/respond", body);
   return res.data;
 }
+
+/** calendar.student-blockers rule 28: the coach's Yes or No on the question about a student's block marks. */
+export interface BlockReturnAnswerResult {
+  messageId: number;
+  state: "open" | "answered" | "expired";
+  answer: "yes" | "no" | null;
+  classes: { lessonInstanceId: number; start: string; outcome: "restored" | "kept_full" | "not_needed" | "failed" | null }[];
+  duplicate: boolean;
+}
+
+export async function answerBlockReturnQuestion(messageId: number, answer: "yes" | "no"): Promise<BlockReturnAnswerResult> {
+  const res = await getApi().post(`/app/block_return_questions/${messageId}/answer`, { answer });
+  return res.data;
+}
