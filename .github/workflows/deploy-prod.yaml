@@ -208,9 +208,9 @@ jobs:
           TAG="${{ inputs.rollback_to || github.sha }}"
           docker pull ${{ secrets.DOCKERHUB_USERNAME }}/levelup_backend:$TAG
           # PAD-590: a ceiling, not a reservation. The prod API idles at ~175 MB (64 threads); 512m
-          # (+256m swap) leaves it room under load while a runaway can no longer push Postgres and
-          # the staging stack into swap on the 975 MB VM. Postgres and issue-bot are capped on the
-          # VM with `docker update` (they are not recreated by a deploy); see the PAD-590 ticket.
+          # (+256m swap) leaves it room under load while a runaway can no longer push Postgres into
+          # swap. Postgres is not recreated by a deploy, and on 2026-12-09 it ran with no memory cap
+          # (`docker inspect`); staging and the issue bot left this VM with PAD-974.
           # PAD-229: published on 127.0.0.1 only; the host nginx is the only way in.
           # PAD-588 (delivery.zero-downtime-deploy rules 4-7): rollout.sh starts padelapp_next on the idle
           # loopback port of 5000,5002, waits for /api/app/healthz (readiness: DB reachable, schema not behind head;
@@ -351,7 +351,8 @@ jobs:
           {
             echo "BACKUP_BUCKET=${BACKUP_BUCKET:-gs://padel-levelup-2026-backups}"
             echo "BACKUP_RETENTION_DAYS=14"
-            echo "BACKUP_DATABASES=padel_app padel_app_staging"
+            # PAD-974: staging has its own machine and database; only production is backed up here.
+            echo "BACKUP_DATABASES=padel_app"
             # `[ -n … ] && echo` would be the last command of this group when the
             # webhook is unset: under `set -e` that killed the step (the same
             # shape as the crontab one-liner in B-090).
