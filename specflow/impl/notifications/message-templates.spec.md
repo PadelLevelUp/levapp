@@ -21,9 +21,14 @@ drained, the old engine is deleted and the replaced items go with it.
 
 | Item | For a new-engine session | Source |
 |---|---|---|
-| Rule 15 (no `spot_filled` message) | a fill retires nothing (D4); a Yes into a full session gets const:KIND_SORRY with the waiting-list offer (never another offer: the owner, 2026-11-12) | `notifications.engine-answers` rules 3, 4 |
-| Rule 16 (`{side}` only in `waiting_list_invite`) | any invitation names a side only when it is outside the student's subset | `notifications.engine-planning` rule 9 |
+| Rule 15 (no `spot_filled` message) | a fill retires nothing (D4); a Yes into a full session gets const:KIND_SORRY with the waiting-list offer (never another offer: the owner, 2026-11-12) | `notifications.engine-answers` rules 3, 4 — folded (PAD-944 spec wave) |
+| Rule 16 (`{side}` only in `waiting_list_invite`) | any invitation names a side only when it is outside the student's subset | `notifications.engine-planning` rule 9 — folded (PAD-944 spec wave) |
 | Criterion 14 | replaced with rule 15 | — |
+
+**Since PAD-944 wave 6 (the reading for the rows above):** the old engine's `spot_filled` retirement and its
+`waiting_list_invite` side wording are gone with the old engine (`notifications.config` rule 18). Rules 15 and 16
+hold for no session any more; `notifications.engine-answers` rules 3, 4 and `notifications.engine-planning`
+rule 9 are the ones that run. The old text stays as the record, owner wording included.
 
 Readings:
 - Rule 2: templates are needed for const:KIND_ADDED, const:KIND_SIDE_MOVED and the coach alert (const:ALERT_NO_CANDIDATE); const:KIND_WAITING_LIST_INVITE uses today's `waiting_list_invite`, and const:KIND_SORRY today's `waiting_list_offer` ("spot taken, join the list?", the same message), so a coach's own text for either carries over (`notifications.engine-answers` rule 11).

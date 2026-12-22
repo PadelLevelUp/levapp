@@ -398,10 +398,6 @@ export function RestrictionsSection({
         boundKey: "maxSimultaneous",
         unit: t(`${r}.students`),
       })}
-      {toggleRow("maxTotal", t(`${r}.maxTotal`), t(`${r}.maxTotalDescription`), {
-        boundKey: "maxTotal",
-        unit: t(`${r}.total`),
-      })}
       {toggleRow("maxInactiveTime", t(`${r}.maxInactiveTime`), t(`${r}.maxInactiveTimeDescription`), {
         boundKey: "maxInactiveTime",
         unit: t(`${r}.min`),

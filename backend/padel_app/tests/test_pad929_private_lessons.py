@@ -225,8 +225,12 @@ def test_a_private_join_needs_the_confirmation_from_a_declaring_client(app, clie
                                         coach_id=ids["coach_id"], offer={}, sent_at=utcnow_naive()))
         instance = db.session.get(LessonInstance, full["instance_id"])
         enrol(gave_up, instance, "coach")
+        db.session.commit()
+        from padel_app.services.engine_entry import coach_added, student_not_going
+
+        coach_added(instance, [gave_up])                       # placed through the engine, then gives it up
         presence = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=gave_up).first()
-        presence.status = "absent"
+        student_not_going(instance, presence)
         db.session.commit()
     for pid in (invited, gave_up):
         res = _post(client, "class-waiting-list", _student(app, ids, pid, caps="private-confirm"), full)

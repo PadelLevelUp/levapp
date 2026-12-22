@@ -16,7 +16,7 @@ Delete a class or specific occurrence. Supports deleting single or future occurr
 1. `DELETE /api/app/class/{lesson_id}` deletes the lesson and all instances (CASCADE)
 2. `DELETE /api/app/lesson_instance/{instance_id}` deletes a single instance
 3. Scope: `single` (cancel one occurrence — an exclusion on the lesson, `classes.recurrence` rule 7, once PAD-275's column exists; the PAD-65 split until then) or `future` (end series)
-4. Deleting cancels associated scheduler jobs
+4. *(Retired by PAD-944 wave 2b, `notifications.config` rule 18: no old-engine job is armed, moved or cancelled any more.)* Deleting cancels associated scheduler jobs
 5. A one-off class has exactly one occurrence, so "delete this class" and "delete this
    occurrence" are the same act. Removing a materialised `LessonInstance` whose parent has no
    `recurrence_rule` removes the parent `Lesson` with it (instance, presences and both reminder
@@ -116,8 +116,8 @@ Delete a class or specific occurrence. Supports deleting single or future occurr
 - **Given** a one-off class with two participants whose attendance the coach confirmed (which
   materialised its `LessonInstance`) and a calendar refetch since
 - **When** the coach deletes the class (`remove_class` with `model=LessonInstance`)
-- **Then** the response is 200 `deleted`, the `Lesson` and the instance are gone, both reminder
-  jobs are cancelled
+- **Then** the response is 200 `deleted`, the `Lesson` and the instance are gone (the cancelling of
+  both reminder jobs is retired with them by PAD-944 wave 2b)
 - **And** the next `GET /api/app/calendar` for that week does not contain the class
 
 #### CLASSES-DELETE-2: Deleting a materialised occurrence through the Lesson path removes it too

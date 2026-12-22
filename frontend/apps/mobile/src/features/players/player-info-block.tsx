@@ -13,8 +13,11 @@ import {
   infoDraftOf,
   infoEmailEditable,
   infoRequired,
+  tidyPhoneField,
+  splitStoredPhone,
   type InfoDraft,
   type InfoEditSession,
+  type PhoneFieldValue,
 } from "@levelup/config";
 import type { CoachLevel, CoachPlayer, PlayerSide } from "@levelup/types";
 import { SIDE_LABEL_KEYS } from "@levelup/types";
@@ -28,6 +31,7 @@ import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
 import { LevelLabel, levelOptionLabel } from "./LevelLabel";
 import { PlayerContactRows } from "./player-contact-rows";
+import { PhoneWithCountryField } from "./phone-with-country-field";
 
 const SIDES: PlayerSide[] = ["left", "right", "both"];
 
@@ -55,6 +59,12 @@ export function PlayerInfoBlock({
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = React.useState<InfoDraft>(() => infoDraftOf(player));
+  // messaging.whatsapp-handoff rule 5 (PAD-972): the phone has the country list; the draft's phone changes
+  // only when the coach edits it, so a stored number is not rewritten by saving another field.
+  const [phoneField, setPhoneField] = React.useState<PhoneFieldValue>(() => splitStoredPhone(player.phone));
+  // Criterion 21: an edited number that cannot be used is not saved; the field says so and the edit stays open.
+  const [phoneTouched, setPhoneTouched] = React.useState(false);
+  const [phoneInvalid, setPhoneInvalid] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const editing = session !== null;
   const hasLevels = levels.length > 0;
@@ -62,7 +72,12 @@ export function PlayerInfoBlock({
   const emailEditable = infoEmailEditable(player);
 
   React.useEffect(() => {
-    if (editing) setDraft(infoDraftOf(player));
+    if (editing) {
+      setDraft(infoDraftOf(player));
+      setPhoneField(splitStoredPhone(player.phone));
+      setPhoneTouched(false);
+      setPhoneInvalid(false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
@@ -70,6 +85,10 @@ export function PlayerInfoBlock({
   const canSave = editing && infoCanSave({ session, hasLevels, draft, saving });
 
   const handleSave = async () => {
+    if (phoneTouched && !tidyPhoneField(phoneField).ok) {
+      setPhoneInvalid(true);
+      return;
+    }
     const updates = infoChanges(player, draft);
     if (Object.keys(updates).length === 0) {
       onCancel();
@@ -138,13 +157,24 @@ export function PlayerInfoBlock({
             ) : null}
             <View className="gap-1">
               <Label>{t("players.phoneOptional")}</Label>
-              <Input
-                testID="player-info-phone-input"
-                accessibilityLabel={t("players.playerPhoneAria")}
-                keyboardType="phone-pad"
-                value={draft.phone}
-                onChangeText={(v) => set("phone", v)}
+              <PhoneWithCountryField
+                value={phoneField}
+                onChange={(next) => {
+                  setPhoneField(next);
+                  setPhoneTouched(true);
+                  setPhoneInvalid(false);
+                  const tidied = tidyPhoneField(next);
+                  if (tidied.ok) set("phone", tidied.phone);
+                }}
+                testID="player-info-phone"
+                numberTestID="player-info-phone-input"
+                numberAccessibilityLabel={t("players.playerPhoneAria")}
               />
+              {phoneInvalid ? (
+                <Text testID="player-info-phone-invalid" accessibilityRole="alert" className="text-xs text-destructive">
+                  {t("players.phoneInvalid")}
+                </Text>
+              ) : null}
             </View>
             <View className="gap-1">
               {fieldLabel("players.card.levelField", required.level)}

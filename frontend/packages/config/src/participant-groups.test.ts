@@ -353,3 +353,33 @@ describe("a one-sided player placed on the other side (PAD-819, instance-enrollm
     expect(row("right", "right", "left").assignedSide).toBe("right");
   });
 });
+
+/**
+ * PAD-976 (`calendar.event-detail` rule 32): a place the student took by their own request, accepted
+ * automatically, is marked for the coach.
+ */
+describe("joinedByRequest (rule 32)", () => {
+  it("[CALENDAR-EVENT-DETAIL-59] the row model carries joinedByRequest", () => {
+    const input = build([
+      [1, "Ana", "coming", "left"],
+      [2, "Bia", "coming", "right"],
+    ]);
+    const presences = [{ ...input.presences[0], joinedByRequest: true }, input.presences[1]];
+    const rows = groupParticipants({ ...input, presences }).flatMap((g) => g.rows);
+    const marks = Object.fromEntries(rows.map((r) => [r.playerId, (r as { joinedByRequest?: unknown }).joinedByRequest]));
+    expect(marks).toEqual({ "1": true, "2": false });
+  });
+
+  it("[CALENDAR-EVENT-DETAIL-59] the mark's two keys exist in pt and en", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const { fileURLToPath } = await import("node:url");
+    const locales = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../src/locales");
+    for (const lang of ["pt", "en"]) {
+      const calendar = JSON.parse(fs.readFileSync(path.join(locales, lang, "calendar.json"), "utf8"));
+      const participants = calendar.calendar?.participants ?? calendar.participants;
+      expect(typeof participants.joinedByRequest).toBe("string");
+      expect(typeof participants.joinedByRequestHint).toBe("string");
+    }
+  });
+});

@@ -92,7 +92,7 @@ def test_cancel_by_model_and_date_materialises_the_requested_class(app):
         presence = Presence.query.filter_by(
             lesson_instance_id=instances[0].id, player_id=ids["player_id"]
         ).one()
-        assert (presence.status, presence.justification) == ("absent", "justified")
+        assert (presence.status, presence.justification) == ("absent", None)   # the engine writes no justification (owner ruling D4)
         assert presence.enrolment_source == "roster"
     assert len(_cancellation_messages(app, ids)) == 1
 
@@ -186,7 +186,7 @@ def _recurring_roster_class(app, ids, first_day, *, roster):
 
 @pytest.mark.criterion("ATTENDANCE-CONFIRM-17")
 def test_cancel_ten_days_out_is_proactive_and_holds_invitations(app):
-    from padel_app.models import LessonInstance, NotificationEvent, Presence, Vacancy
+    from padel_app.models import LessonInstance, Presence
     from padel_app.services.notification_service import cancel_attendance, get_or_create_config
     from padel_app.tests.test_pad128_eligibility import _add_student
 
@@ -211,10 +211,11 @@ def test_cancel_ten_days_out_is_proactive_and_holds_invitations(app):
         assert mine.response == "proactive_decline" and mine.recorded_by == "student"  # PAD-271 M5
         from padel_app.serializers.presence import serialize_presence
         assert serialize_presence(mine)["lateCancellation"] is False
-        vacancy = Vacancy.query.filter_by(lesson_instance_id=instance.id, original_player_id=ids["player_id"]).one()
-        assert vacancy.status == "open"
-        assert vacancy.invite_not_before is not None
-        assert NotificationEvent.query.filter_by(lesson_instance_id=instance.id).count() == 0
+        # Held: the engine sends no invitation ten days out (its window has not opened; PAD-944 wave 3b: the old
+        # engine's vacancy with its invite_not_before is gone).
+        from padel_app.models import EngineInvitation
+
+        assert EngineInvitation.query.filter_by(lesson_instance_id=instance.id).count() == 0
 
 
 # ── criterion: off the roster → 403 and nothing created ──

@@ -221,3 +221,21 @@ describe("reminderBubbleComeBack - the reminder bubble's 'Afinal vou' (rule 32)"
     expect(reminderBubbleComeBack("waiting_list", { ...live, classInFuture: false })).toBeNull();
   });
 });
+
+describe("PAD-975: a return that waits for the reminder (attendance.confirm rule 28, engine-store rule 27)", () => {
+  it("[ATTENDANCE-CONFIRM-56] a return that waits for the reminder is told so, not confirmed", async () => {
+    expect(reminderAnswerOutcome({ action: "confirmed", awaitingReminder: true })).toEqual({
+      record: null,
+      messageKey: "calendar.detail.backAwaitingReminder",
+      tone: "success",
+    });
+    // The answer without the flag (a return that confirms at once, an ordinary yes) is unchanged.
+    expect(reminderAnswerOutcome({ action: "confirmed" })).toEqual({ record: "confirmed", messageKey: null, tone: null });
+    expect(reminderAnswerOutcome({ action: "confirmed", awaitingReminder: false }).record).toBe("confirmed");
+    // One shared source of copy for web and iOS (src/locales, imported statically by the iOS app).
+    const pt = (await import("../../../src/locales/pt/calendar.json")).default as { calendar: { detail: Record<string, string> } };
+    const en = (await import("../../../src/locales/en/calendar.json")).default as { calendar: { detail: Record<string, string> } };
+    expect(pt.calendar.detail.backAwaitingReminder).toMatch(/lembrete/);
+    expect(en.calendar.detail.backAwaitingReminder).toMatch(/reminder/);
+  });
+});

@@ -143,8 +143,8 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    next Save sends them again.
 8. `tiebreakers`: ordered ranking criteria (level, attendance, side, account status)
 9. `message_templates`: customizable text for invite, confirm, decline, reminder, etc.
-10. Updating timing configs reschedules all future scheduler jobs; the open spots of those classes follow a new invitation start too (`notifications.invitations` rule 11a, PAD-776)
-10a. **After a timing change, each job is the one the saved configuration implies (PAD-478, B-249).**
+10. *(The jobs half retired by PAD-944 wave 2b, rule 18; the open spots half is unchanged.)* Updating timing configs reschedules all future scheduler jobs; the open spots of those classes follow a new invitation start too (`notifications.invitations` rule 11a, PAD-776)
+10a. *(Retired with the old engine's per-class jobs by PAD-944 wave 2b, rule 18: nothing derives an old-engine job any more. Kept as the record of what the old engine did.)* **After a timing change, each job is the one the saved configuration implies (PAD-478, B-249).**
    For every future class of the coach, materialised or not, the reminder job and the
    invitation-start job are derived again from the saved configuration. One configuration
    decides a class's jobs, the one the send path honours: its **primary coach's**
@@ -166,8 +166,8 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    materialises and opens the place through every gate; the save itself still sends nothing. The class gets nothing from the save itself; rule 10f says how the coach can have it sent. A
    job already armed at exactly the implied time is left alone, even when that time has just
    passed, so it fires or expires inside its grace time. No job armed from a previous or an
-   intermediate value remains. The startup re-arm and the daily window pass use the same
-   derivation, and for them a past fire time always means no job and nothing sent — with the one
+   intermediate value remains. The startup re-arm uses the same
+   derivation, and for it a past fire time always means no job and nothing sent — with the one
    exception of invitations rule 1c's catch-up: a past invite-start time of an occurrence not yet
    materialised and still ahead arms the lesson-level start job two minutes out, so the first
    startup after PAD-661 opens every such class of every engine-on coach (the deploy burst). Both passes
@@ -175,7 +175,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    to the next. Deploying
    this rule sends nothing: the startup pass removes jobs the configuration no longer implies
    and never sends for a past time.
-10b. **A pending follow-up moves with the spacing and the count (PAD-478, B-250).** When a timing
+10b. *(Retired with the old engine's per-class jobs by PAD-944 wave 2b, rule 18: nothing derives an old-engine job any more. Kept as the record of what the old engine did.)* **A pending follow-up moves with the spacing and the count (PAD-478, B-250).** When a timing
    is saved, each pending follow-up job of the classes the coach is primary coach of is re-timed.
    A follow-up is one job per class, not per student: it moves to the newest reminder sent to any
    student who is still owed one, plus the saved `hoursBetweenReminders`, so that at that moment
@@ -194,19 +194,22 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    coach, including a class with no coach row of its own (coached through its lesson). Such a
    class used to get its first reminder and never a follow-up. Nothing is armed retroactively
    for a reminder that went out before this rule. Only a settings
-   change re-times; the startup and daily passes leave follow-ups where they are.
-10c. **A failed reschedule is reported, not swallowed (PAD-478).** The configuration is saved. The
+   change re-times; the startup pass leaves follow-ups where they are (the daily pass is retired, rule 18).
+10c. *(PAD-944 wave 2b, rule 18: the reschedule derives nothing and cannot fail, so `rescheduleFailed` is always false until the flag goes with wave 3a/3b; the startup pass below is retired.)* **A failed reschedule is reported, not swallowed (PAD-478).** The configuration is saved. The
    failure is logged with the coach, and the response carries `rescheduleFailed: true`. The form,
    on web and on iOS (PAD-776 part 3), then treats the save as saved, like any saved value (the tab is clean), and says on a line of its
    own that the reminders of classes already scheduled may still follow the previous timing; the
    line sits under the reminders heading and is visible with the section closed (the answer can
    arrive after the coach closed it), and goes when a later timing save re-arms them; a Save that
    does not carry the timing leaves it as it is. The
-   daily window pass derives the jobs of every active lesson inside its 60-day window again with
-   rule 10a's derivation, so for those a failed reschedule heals within a day. Follow-ups (rule
-   10b) are not part of that pass. Creating or editing a class is committed before its jobs are
+   startup pass derives the jobs of every active lesson inside its 60-day window again with
+   rule 10a's derivation, so for those a failed reschedule heals at the next boot (the daily window
+   pass that healed it within a day is retired, rule 18). Follow-ups (rule 10b) are not part of that
+   pass. Creating or editing a class is committed before its jobs are
    derived: a derivation that fails there is logged and the class still answers as saved; the
-   daily pass derives its jobs.
+   next startup pass derives its jobs (the daily pass is retired, rule 18).
+   **Since PAD-944 wave 5** the save answers no `rescheduleFailed` (wave 3b stopped setting it) and neither
+   client shows the "reminders could not be re-armed" line any more.
 10d. **The timing is held until the tab's Save (PAD-506, `settings.explicit-save`).** The reminders
    form shows each stepper tap and each edit of the time field at once and sends nothing; the
    timing goes in the engine's part of the tab's one Save, with any other engine field that
@@ -223,10 +226,9 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    rule 11a's re-timing of open spots and the notes and question of rules 10c and 10f follow an
    iOS save exactly as a web one. (Until PAD-776 part 3 iOS had no control for these fields, with
    no reason written for it: a coach could not set when invitations start from the phone.)
-10e. **Any sequence of saves gives the same jobs (PAD-478).** The jobs are determined by the last
+10e. *(Retired with the old engine's per-class jobs by PAD-944 wave 2b, rule 18: nothing derives an old-engine job any more. Kept as the record of what the old engine did.)* **Any sequence of saves gives the same jobs (PAD-478).** The jobs are determined by the last
    saved configuration alone, whatever sequence of saves led to it and in whatever order the
-   requests arrived. Every derivation of a class's jobs, by a save, the startup re-arm or the
-   daily pass, holds that class's primary coach's lock and reads the configuration again inside
+   requests arrived. Every derivation of a class's jobs, by a save or the startup re-arm, holds that class's primary coach's lock and reads the configuration again inside
    it, taking no value from its request and none from a row loaded earlier. So whichever
    derivation runs last arms what is saved at that moment. A derivation waits at most 30 seconds
    for the lock; a save that gives up is reported as in rule 10c. Limit: the lock is per process,
@@ -278,7 +280,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    (`notifications.reminders` rule 18), `pastDue.quietUntil` tells the form so before the coach
    confirms, and a class that starts before then is not listed. That armed pass is removed when a
    later save arms the class's ordinary reminder again. No, or a dismissed dialog, sends nothing.
-   Nothing here runs at startup or in the daily pass, and neither removes an armed pass. The
+   Nothing here runs at startup, and the startup pass does not remove an armed pass. The
    send takes at most 200 classes per request and answers with counts and with the classes it
    acted on; a class it skipped is counted, never named back. A listing that fails does not fail
    the save: the configuration is saved and the response says the check could not be made
@@ -286,6 +288,16 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    quiet hours afterwards (the pass itself does not look at quiet hours); and an armed pass
    that the scheduler could not run within six hours of its time is dropped (an ordinary
    reminder job: five minutes).
+   **Since PAD-944 wave 3a nothing is past due:** every class is the new engine's, whose attendance requests
+   are its own and are never sent late (owner's answer 4 of 8 Dec 2026, `notifications.engine-store` rule 23;
+   `notifications.reminders` REMINDERS-34). A timing save answers `pastDue: {reminders: [], quietUntil: null}`
+   and `POST /api/app/notify/past_due/send` keeps its checks (a list, at most `MAX_KEYS`) and answers
+   `{sent: 0, scheduledFor: null, classes: [], skipped: <the distinct keys sent>}`: the shapes App Store builds
+   35–39 read (builds 33–34 read neither; store-build survey, 10 Dec 2026). So the dialog is never asked.
+   **Since PAD-944 wave 5 (the lead's pick, for the owner to confirm: Open questions)** neither client has
+   the dialog, its send client or the `pastDueUnknown` line: the web card and the iOS engine card ask
+   nothing after a timing save, and `PAST_DUE_SEND_MAX` / `sendPastDueReminders` leave `@levelup/api`. The
+   server routes keep the shapes above for the App Store builds.
 11. `cancellation_deadline_hours` (default 24; on the wire `restrictions.cancellationDeadlineHours`): hours before class start after which a student cancellation is still allowed but flagged as a "late cancellation" (see attendance.confirm). Exposed and round-tripped through `GET|POST /api/app/notify/config`
 
 12. **Typed storage, stable wire shape (PAD-279, audit M21).** Every scalar setting lives in its own
@@ -320,9 +332,9 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    config's behaviour, not this setting's).
 
 14. **(PAD-433) One restrictions section, on both clients.** Web (`RestrictionsPanel`) and iOS
-   (Settings → Auto-Invite Engine → Restrictions) show the same ten controls over the same
+   (Settings → Auto-Invite Engine → Restrictions) show the same nine controls over the same
    `restrictions` object of `GET|POST /api/app/notify/config`: `maxSimultaneous` 1–20 step 1,
-   `maxTotal` 1–50 step 1, `maxInactiveTime` 15–1440 min step 15 (the server also clamps a saved
+   `maxInactiveTime` 15–1440 min step 15 (the server also clamps a saved
    value below 15 up to 15, PAD-495), `minTimeBeforeClass` 5–240 min
    step 5, `maxInvitesPerStudentPerDay` 1–10 step 1, the `quietHours`, `excludedPlayers`,
    `excludeUnpaidSubscription` and `noSameDayClass` toggles, and `cancellationDeadlineHours` 0–168 h step 1 (no toggle).
@@ -332,9 +344,13 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
    visible but its controls are disabled, as on web (`NotificationsEngineSection`'s `disabled`).
    **Words (PAD-450):** `maxSimultaneous` caps invitations, so it reads "Máximo de convites
    simultâneos / Quantos alunos são convidados ao mesmo tempo" (en "Max simultaneous invitations / How
-   many students are invited at the same time"), and `maxTotal` reads as rule 6c says. Quiet hours and
+   many students are invited at the same time"). Quiet hours and
    the minimum time before class keep "notificações / notify": `_check_restrictions` also gates the
    reminder armed for a student who joins late, so they cover more than invitations.
+   **`maxTotal` is not shown (PAD-944 wave 5; the lead's pick, for the owner to confirm: Open questions).**
+   The new engine never reads it (owner, swap decision 3, 2026-11-11: M is the only cap), so neither
+   client shows its row any more, and `RESTRICTION_BOUNDS` has no entry for it. The stored value and the
+   wire field stay (the server keeps reading and writing them; App Store builds 33–39 still show the row).
 14a. **Excluded players are named (B-168).** `GET /api/app/notify/config` adds a read-only
    `excludedPlayerNames` map `{playerId: name}` for every id in `restrictions.excludedPlayers.playerIds`
    that is still one of the coach's players and not a deleted account (`users.status != "disabled"`, as the
@@ -397,30 +413,26 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
     switched). **A coach whose configuration row is created from 20 Nov 2026 on starts on `new`,
     switched at the row's creation** (`engine_switched_at` that instant; owner, 2026-11-20: the old
     engine is retired). That holds for both paths that create a row: a new coach's row (rule 17) and
-    the row rule 1 creates for a coach who has none, except that rule 1 creates the row on `old` for a
-    coach who already has an occurrence that has not started (a coach from before this rule): only
-    the operator's switch adopts existing occurrences, so that coach waits on `old` for it. `new` is
-    never written without `engine_switched_at`. A coach whose row starts on `new` has no occurrence
-    that existed at the switch, so every occurrence of theirs is on the new engine as it is created,
-    and no old-engine job is armed for their classes. A coach who has no row when the operator switches them (`flask engine switch`)
-    is switched as any other: the row is created on `old` and the switch then adopts their
-    existing occurrences under this rule. A coach with no row reads as `old` until a row exists;
-    the column's stored default stays `old` (no migration). A session's coach is its class's primary coach (`lesson_service.primary_coach`, the
+    the row rule 1 creates for a coach who has none, a coach from before this rule with classes
+    included (PAD-944 wave 6): their not-started occurrences are adopted by the next adoption run
+    (`adopt_due`, below). `new` is never written without `engine_switched_at`. No old-engine job is armed
+    for any class. A coach who has no row when the operator switches them (`flask engine switch`) gets
+    the row on `new` and the adoption run at once. A coach with no row reads as `old` until a row exists; the
+    column's stored default is `new` since PAD-944 (migration `2fd357010352`). A session's coach is its class's primary coach (`lesson_service.primary_coach`, the
     coach the old engine runs it on), so a co-coached class whose primary coach is on `old` stays on
-    `old`. A session runs on the new engine when its coach is on `new` and, when the coach was
-    switched, its invitation window had not opened and the old engine had not started inviting for it:
-    an old vacancy of it filled, sent anything (`last_activity_at`), or held a semi-automatic approval
-    pending or approved (so an approval card already in the coach's chat is never orphaned). Adopting a
-    session closes its old vacancies that had not started. A session already
-    inviting at the switch finishes on the old engine until it starts (it drains). The switch is one
-    way: nothing moves a coach back to `old`, and a session never changes engine after it is
-    assigned. A session is assigned once, when its occurrence first exists (materialised, by the app's
-    path that creates it, which writes the new engine's session row for a new-engine session): an
-    occurrence that did not exist at the switch is on the new engine whatever its window, so a coach
-    whose window opens at creation (`first_invite` none) drains only the occurrences that already
-    existed. An occurrence that existed at the switch and was not adopted then is never re-evaluated:
-    it drains on `old`. An adoption that fails when the occurrence is created is logged and leaves it on
-    `old` until the adoption job (`adopt_due`) retries it. Every entry point that reaches an engine reads this
+    `old` until the next adoption run switches that coach. **No class waits on the old engine or drains (PAD-944 wave 6; the lead's
+    decision, 10 Dec 2026, the owner can reverse it).** The adoption run (`adopt_due`, the engine tick's
+    first step; `switch_coach` runs it for one coach) first switches every coach whose row is not on
+    `new` yet, at that instant, then adopts every not-started, non-cancelled occurrence of every coach on
+    `new` that has no engine session row, whenever it was created and whatever the old engine had done for
+    it (window open, an old vacancy that invited, a pending or approved semi-automatic approval). Adoption
+    ends the old engine's leftovers with no message: its open vacancies (a pending approval's included)
+    and its live invitations expire; a seat it filled stays a going presence, which the engine counts.
+    So after a run, every not-started, non-cancelled occurrence of a coach with a row has an engine session
+    row. The switch is one way: nothing moves a coach back to `old`, and a session never changes engine
+    after it is assigned. An occurrence created for a coach on `new` gets its row from the path that
+    creates it (materialised, by the app's path that creates it); an adoption that fails there is logged
+    and left to the next run. Every entry point that reaches an engine reads this
     rule: the new engine's `sessions()` lists only new-engine sessions, and the old tick only
     old-engine ones. Where another spec says "a coach on the new engine" or "a coach on the old
     engine", it means a session this rule assigns to that engine. Once every coach is drained, the old
@@ -428,24 +440,92 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
     - **Drained** is computed, never stored: a coach is drained when every not-started, non-cancelled
       occurrence of theirs has an engine session row and no old vacancy of theirs is open.
       `flask engine drain-state <coach>` reports the coach's engine, the old-engine sessions left and
-      the last one's start.
+      the last one's start. Since PAD-944 wave 6 every coach is drained after the adoption run; the
+      report stays as a read.
+    - **A class with no engine session gets the neutral answer (PAD-944 wave 3b; the lead, 10 Dec 2026).**
+      After wave 6 such a class has started, ended or been cancelled, or was created less than a run ago. No
+      entry point runs old-engine code for it or calls the engine without a session, and none answers a 500:
+      each answers what a class that has started gets today. Readers say no or none; writers refuse with
+      the existing "class has started" or "class closed" answer. Per entry point:
+      - `POST /notify/manual`: 409 `CLASS_STARTED`, as for a started class.
+      - `POST /notify/send_reminders`: `{"sent": 0, "blocked": []}`; nothing is sent.
+      - The coach's attendance sheet (`POST /class_instance/presences/confirm`): an absence it saves invites
+        nobody outside the engine; `notifiedPlayers` is `[]`, `invitationsQueued` false, and `approvalBundle`
+        only what the cleared-absence re-derivation gives (semi-auto-approval rule 12). With no engine session
+        there is no re-derivation: a semi-automatic coach's save that clears an absence answers 200 with
+        `approvalBundle` null, never the recompute's 409 after the presences were written (PAD-944 review).
+      - The semi-automatic suggestions of a class (`GET /notify/approval/instance/<id>`): `{"state": "none"}`
+        with its `semiAutomatic`; their recompute (`.../recompute`): 409 "The class is over".
+      - An approval message's answer (`POST /notify/approval/respond`) whose id is not the engine's request
+        (an old bundle): 404 when no such bundle exists, else every spot answers `stale` and nothing is
+        written or sent (on prod every old prompt was decided before 26 Oct 2026, so they read `stale`
+        today too).
+      - A student's join request (`POST /class-join-requests`) and the coach accepting one: `class_closed`, as
+        for a class that has started (classes.join-requests rule 14); a rejection is unchanged. The refused
+        accept leaves the request pending, not superseded: the class has not started and may still be adopted
+        (`admin.engine-health` rule 10's `unadopted`), and then the coach can accept it (PAD-944 review). A pending
+        request's side warning on such a class is none.
+      - The coach setting a student's side for the class (`classes.instance-enrollment` rule 13): on a class
+        that has ended, `OCCURRENCE_ENDED` as today; otherwise the side is written and nothing is re-counted
+        or withdrawn (no engine is told).
+      - Enrolling a student, the attendance sheet marking an absent student present again, clearing an
+        absence, and a class edit: the presence is written and nothing else; no old vacancy is opened, closed
+        or reconciled and no pending join request is moved. A coach's add to one occurrence still tells the
+        student (PAD-330), whatever the engine.
+      - The student's answer to an attendance request (`POST /notify/respond_reminder`): `{"action": "expired"}`
+        and the bubble settles, as for a class that is over; "may confirm" is false and "come back" none.
+      - The student cancelling their attendance: 409 "Class has already started", as today for a started
+        class.
+      - The student's answer to the sorry's waiting-list offer (`POST /notify/respond_waiting_list`):
+        `{"action": "expired"}` and the offer settles as expired, as for a class that is over. On a new-engine
+        session a "no" still settles the offer and answers `declined`.
+      - The coach putting a student on the class's waiting list for one occurrence: 409 `class_closed`, the
+        engine's own answer for a session that has started (invitations rule 20), so both agree. Taking a row
+        off the list is unchanged (the row is deactivated, on any class).
+      - A configuration save: no old pending approval is released, no old open spot re-timed and no old job
+        rescheduled; `rescheduleFailed` is never set. A coach on `new` is re-planned as before.
     - **The old engine never acts on a new-engine session** (one with an engine session row): its tick
       (`process_invitation_batches` and its helpers) and its jobs skip it at every entry.
+    - **The old engine's two global jobs are retired (PAD-944 wave 2a).** With every coach drained, no
+      process registers `process_batches` (the 2-minute `process_invitation_batches` tick) or the daily
+      `extend_schedule_window`. A process that becomes the one running the jobs (the lock holder, a
+      scheduler released after an E2E hold, or a process with no leadership) removes their stored ids,
+      and `extend_schedule_window_catchup`, before it resumes its scheduler, so no stored job is left
+      naming code that is gone; a missing id is not an error. The functions they called stay until
+      PAD-944 wave 3b, called by nothing on a schedule. Precondition for a deploy: no coach on `old`
+      (all six drained on prod, read 9 Dec 2026).
+    - **The old engine's per-class jobs are retired (PAD-944 wave 2b).** Nothing derives an old-engine
+      job any more: no startup pass re-derives every coach's jobs, a timing save re-derives nothing
+      (rules 10a-10e), and no class create, edit, split, cancel, delete, enrolment or season change arms,
+      moves or cancels one. The lesson-date jobs (`reminder_lesson_*`, `invite_start_lesson_*`, with their
+      follow-ups) and the late ask (`ask_*`) are gone with their code: a process that becomes the one
+      running the jobs removes every stored id with one of those prefixes before it resumes, by id, without
+      reading the rows. The one-shot families whose runners and arms waves 3a and 3b deleted, `pastdue_*`,
+      `invite_now_*`, `decline_next_*` and `approval_now_*`, are removed the same way (PAD-944 review). A
+      class's own `reminder_<id>` and `invite_start_<id>` are armed only by the E2E debug reminder route
+      (`schedule_instance_jobs`); a stored one would run the old reminder pass or invitations for a class with
+      no engine session, against the neutral answer above, so they are removed too unless
+      `E2E_DEBUG_ENDPOINTS` is on, which keeps the E2E specs that still arm them working (PAD-944 review). The cutover pass is gone with them (CONFIG-79, 85 and 88 are retired). Reading: a coach still
+      on `old`, or an occurrence no engine runs (Open questions), now gets no reminder either. Not live on
+      prod (all six coaches switched and drained, read 9 Dec 2026).
+    - **A row written without an engine is on `new` (PAD-944).** `notification_configs.engine_version`
+      defaults to `new`, in the model and in the database (migration `2fd357010352`), so a raw insert, an
+      import or a fixture never lands a coach on the retired engine. No existing row changes.
     - **A switched coach's calendar reads engines in one batch:** the store answers "which of these
       occurrences are new-engine" for many ids in one query, not one lookup per class.
     - **No old jobs for a new-engine session.** No old-engine job is armed for a new-engine session,
       before or after the coach is drained: `invite_start_*`, `decline_next_*`, `approval_now_*` and the
       old reminder jobs (`reminder_*`, `reminder_lesson_*`, `ask_*`, `past_due_*`), since the engine sends
-      the attendance requests for its sessions (`notifications.engine-timeline` rule 2). The startup
-      reschedule and `extend_schedule_window` skip them. At drain the coach's remaining old jobs are
-      removed.
+      the attendance requests for its sessions (`notifications.engine-timeline` rule 2). (Until PAD-944
+      wave 2b the startup reschedule skipped them and the cutover pass removed a drained coach's remaining
+      old jobs; both are gone, and boot removes the retired families.)
     - **Materialisation moves to the engine's tick.** A switched coach's recurring occurrences are
       materialised by `engine_tick`'s adoption pass (`adopt_due`), each by the earlier of its
       `first_invite_at` and its `attendance_request_at` (with `first_invite` none, within today's
       scheduling window), and adopted as it is created; the old lesson-level start jobs
       (`invite_start_lesson_*`) are not armed for a switched coach. Decision (S, owner away, PAD-921,
       2026-11-12; the owner can reverse it), from R's option (b): one owner, measurable on staging.
-    - **The run stays cheap (prod slowness, 25 Nov 2026).** The adoption pass and the cutover pass run
+    - **The run stays cheap (prod slowness, 25 Nov 2026).** *(The cutover pass named here is retired by PAD-944 wave 2b; what is said of the adoption pass holds.)* The adoption pass and the cutover pass run
       every minute, so their database work is bounded by a small number of queries per switched coach,
       independent of how many classes the coach has and of how many occurrences those classes already
       had: the pass reads a coach's classes with their primary coaches in one query and their
@@ -630,13 +710,13 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **When** GET `/api/app/notify/config`
 - **Then** a default config is created and returned
 
-#### NOTIFICATIONS-CONFIG-11: Update config
+#### NOTIFICATIONS-CONFIG-11: Update config — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** an existing config
 - **When** POST `/api/app/notify/config` with `{"autoNotifyEnabled": true, "reminderTiming": {"type": "hours_before", "value": 24}}`
 - **Then** the config is updated
 - **And** scheduler jobs are rescheduled based on new timing
 
-#### NOTIFICATIONS-CONFIG-12: A timing moved into the past leaves no job from the old timing (PAD-478)
+#### NOTIFICATIONS-CONFIG-12: A timing moved into the past leaves no job from the old timing (PAD-478) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** a class on Monday 18:00 (Lisbon), now Saturday 11:00, and a reminder "1 day before at 18:00", so `reminder_<id>` is armed for Sunday 18:00
 - **When** the coach saves "2 days before at 09:00", which for this class was two hours ago
 - **Then** no `reminder_<id>` job remains, and running whatever is armed sends the student nothing
@@ -644,15 +724,14 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 
 #### NOTIFICATIONS-CONFIG-13: A class's jobs come from its primary coach (PAD-478)
 - **Given** a class with coaches P (assigned first) and S, P's reminder "1 day before at 18:00" (future) and S's "2 days before at 09:00" (past)
-- **When** S saves their settings, or the startup pass walks every coach
+- **When** the class's jobs are derived as S (`schedule_instance_jobs`; since PAD-944 wave 2b neither a settings save nor a startup pass derives them)
 - **Then** `reminder_<id>` and `invite_start_<id>` are still armed at P's time, and `invite_start_<id>` carries P
 - **And** with the timings swapped, no job is armed at S's time
 - **And** the same holds when the occurrence's own coach is a substitute and the lesson's coach has the other timing
-- **And** an occurrence not materialised yet follows the lesson's first coach
 - **And** a class coached through its lesson, with two reminders, gets its follow-up armed at the lesson coach's spacing
 - **And** a co-coach's save creates no configuration row for a primary coach who has none
 
-#### NOTIFICATIONS-CONFIG-14: The coach is asked before past-due reminders are sent (PAD-478)
+#### NOTIFICATIONS-CONFIG-14: The coach is asked before past-due reminders are sent (PAD-478) — retired by PAD-944 wave 3a (nothing is past due on the new engine, rule 10f)
 - **Given** a class on Monday 18:00, now Saturday 11:00, one student who has not been reminded, and the coach saves "2 days before at 09:00"
 - **When** the save answers
 - **Then** `pastDue.reminders` lists that class with 1 student, and no reminder has been sent
@@ -662,9 +741,9 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **And** a class that is another coach's, or that is no longer past due, is skipped and reported
 - **And** a class cancelled or completed after it was listed is no longer listed, and a send that names it sends nothing
 - **And** inside quiet hours nothing is sent at once: `quietUntil` is given, one pass is armed for that instant, and it sends when it runs; a later save that moves the reminder into the future removes that pass
-- **And** the startup and daily passes send nothing and leave an armed pass in place
+- **And** the startup pass sends nothing and leaves an armed pass in place
 
-#### NOTIFICATIONS-CONFIG-15: The tab's Save asks, and only a yes sends (PAD-478, PAD-506)
+#### NOTIFICATIONS-CONFIG-15: The tab's Save asks, and only a yes sends (PAD-478, PAD-506) — retired by PAD-944 wave 3a (nothing is past due on the new engine, rule 10f)
 - **Given** the coach changes a reminder timing on the web, and nothing is asked while they edit
 - **When** they press the tab's Save and its answer lists `pastDue.reminders` "Academy B1", Monday 12 July, 18:00
 - **Then** a dialog names that class with its day and time and ends with the question; nothing has been sent
@@ -678,28 +757,28 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **And** a list of 450 classes is sent as three requests of 200, 200 and 50, and the coach is told once
 - **And** inside quiet hours the button says the time it will be sent at, not "now"
 
-#### NOTIFICATIONS-CONFIG-16: One failure does not cost the rest (PAD-478)
+#### NOTIFICATIONS-CONFIG-16: One failure does not cost the rest (PAD-478) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** two coaches with a class each, and a derivation that fails for the first coach
-- **When** the startup re-arm or the daily pass runs
+- **When** the startup re-arm runs
 - **Then** the second coach's class is armed, and the failure is logged with the first coach
 - **And** creating a class, or editing a series, whose derivation fails still answers as saved
 
-#### NOTIFICATIONS-CONFIG-17: An intermediate value leaves nothing behind (PAD-478)
+#### NOTIFICATIONS-CONFIG-17: An intermediate value leaves nothing behind (PAD-478) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** the same class and reminder
 - **When** the coach saves "2 days before at 18:00" and then "2 days before at 09:00"
 - **Then** no job remains at Saturday 18:00
 
-#### NOTIFICATIONS-CONFIG-18: The implied job is not removed when it is merely due (PAD-478)
+#### NOTIFICATIONS-CONFIG-18: The implied job is not removed when it is merely due (PAD-478) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** `reminder_<id>` armed for Sunday 18:00 and a restart 20 seconds after that instant
 - **When** the startup re-arm runs
 - **Then** the job is still armed for Sunday 18:00
 
-#### NOTIFICATIONS-CONFIG-19: The startup and daily passes send nothing (PAD-478)
+#### NOTIFICATIONS-CONFIG-19: The startup pass sends nothing (PAD-478) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** a class whose reminder time is already past and whose student was never reminded
-- **When** the startup re-arm and the daily window pass run
+- **When** the startup re-arm runs
 - **Then** no reminder is sent and no reminder job is armed for it
 
-#### NOTIFICATIONS-CONFIG-20: A pending follow-up moves with the spacing (PAD-478)
+#### NOTIFICATIONS-CONFIG-20: A pending follow-up moves with the spacing (PAD-478) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 - **Given** two reminders 2 hours apart, the first sent at 17:00 UTC, so a follow-up is armed for 19:00
 - **When** the coach raises the spacing to 6 hours at 18:00
 - **Then** the follow-up is re-timed to 23:00 and the second reminder is sent then
@@ -709,10 +788,10 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **And** with a second student reminded at 17:30, it is re-timed to 23:30 and both are sent then
 - **And** when the only student still owed one has had no reminder yet, it stays at 19:00
 - **And** two follow-ups of one class become one; quiet hours do not defer it
-- **And** the startup and daily passes leave it at 19:00
+- **And** the startup pass leaves it at 19:00
 
-#### NOTIFICATIONS-CONFIG-21: A failed reschedule is reported (PAD-478)
-- **Given** a scheduler whose job store cannot be reached
+#### NOTIFICATIONS-CONFIG-21: A failed reschedule is reported (PAD-478) — retired by PAD-944 wave 3b (its only tests drove the old engine's code, which is gone)
+- **Given** a scheduler whose job store cannot be reached (since PAD-944 wave 2b the reschedule derives nothing, so only a reschedule that raises reaches this)
 - **When** the coach saves a new `reminderTiming`
 - **Then** the response is 200 with the saved configuration and `rescheduleFailed: true`, and the failure is logged with the coach
 - **And** a save whose reschedule succeeded carries no `rescheduleFailed`
@@ -724,7 +803,6 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **And** closing and reopening the section still shows 29 and 09:30, unsent
 - **When** they press the tab's Save
 - **Then** one save is sent, with 29 and 09:30, and the tab is clean
-- **And** a response with `rescheduleFailed` also shows the line that says the timing is saved but scheduled reminders may still follow the previous one
 
 #### NOTIFICATIONS-CONFIG-23: iOS Settings carries the Reminders panel (rule 10d, PAD-776 part 3)
 - **Given** a coach on iOS Settings with the engine on and the invitation start "7 days before at 19:30"
@@ -734,7 +812,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **Then** one request is sent with `reminderTiming.invitationStart` `{type: "days_before_at_time", days: 2, time: "19:00"}`, and reopening Settings shows 2 days at 19:00
 - **And** with the engine off the panel's controls are disabled
 
-#### NOTIFICATIONS-CONFIG-24: iOS asks before anything past due is sent (rule 10f, PAD-776 part 3)
+#### NOTIFICATIONS-CONFIG-24: iOS asks before anything past due is sent (rule 10f, PAD-776 part 3) — retired by PAD-944 wave 5 (nothing is past due on the new engine; the clients ask nothing, rule 10f)
 - **Given** a coach on iOS whose timing Save answers `pastDue` with three classes
 - **When** the answer arrives
 - **Then** the dialog lists the three and asks; closing it sends nothing and the same classes are not asked about again during the visit
@@ -747,7 +825,7 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **When** A's reschedule runs after B's
 - **Then** the jobs are B's
 - **And** two derivations for one primary coach started on two threads run one after the other
-- **And** a derivation triggered by a co-coach, by the startup pass or by the daily pass holds the primary coach's lock
+- **And** a derivation triggered by a co-coach holds the primary coach's lock
 - **And** a configuration changed after the session loaded it is read again: the job is armed from the saved row
 - **And** a derivation that cannot get the lock within its bound is reported as `rescheduleFailed`
 
@@ -793,10 +871,10 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
 - **When** the engine checks the occurrence again
 - **Then** one more invitation may be sent: `expired` (and `queued`) invitations do not count against `maxTotal`
 
-#### NOTIFICATIONS-CONFIG-33: iOS shows the same ten restriction controls as web (PAD-433)
+#### NOTIFICATIONS-CONFIG-33: iOS shows the same nine restriction controls as web (PAD-433)
 - **Given** a coach on iOS Settings with restrictions `maxSimultaneous {enabled: true, value: 3}`, `maxTotal {enabled: true, value: 10}`, `quietHours {enabled: true}` and `cancellationDeadlineHours` 24
 - **When** they open the Restrictions section of the Auto-Invite Engine card
-- **Then** the ten controls of rule 14 are shown, in web's order, with "3", "10" and "24" as the values and the quiet-hours switch on
+- **Then** the nine controls of rule 14 are shown, in web's order, with "3" and "24" as the values and the quiet-hours switch on, and no `maxTotal` row on either client
 
 #### NOTIFICATIONS-CONFIG-34: A step clamps at the shared bounds (PAD-433)
 - **Given** `maxSimultaneous` at 20, `maxInactiveTime` at 15, and `cancellationDeadlineHours` at 0
@@ -893,23 +971,21 @@ test: `frontend/packages/config/src/same-day-default-note.test.ts` › `keeps th
 - **And** the simultaneous limit is worded as invitations, not notifications, in Portuguese and in English
 test: `frontend/apps/mobile/src/features/settings/restrictions-i18n.test.ts` › `pt` (+5 more)
 
-#### NOTIFICATIONS-CONFIG-49: A past-due check that cannot be made does not fail the save, and the coach is told (rule 10f)
+#### NOTIFICATIONS-CONFIG-49: A past-due check that cannot be made does not fail the save, and the coach is told (rule 10f) — retired by PAD-944 wave 3a (nothing is past due on the new engine, rule 10f)
 - **Given** a coach whose timing save would list past-due classes, and a listing that fails
 - **When** they save the timing
 - **Then** the save answers 200 with the saved timing, no `pastDue`, and `pastDueUnknown: true`; the failure is logged with the coach
 - **And** the card says the check could not be made and asks nothing, also with the reminders section closed, on web and iOS; the line goes after the next timing save whose answer lacks the flag
-test: `backend/padel_app/tests/test_pad478_ask_before_sending.py` › `test_a_listing_that_fails_does_not_turn_a_saved_config_into_an_error` (+3 more)
 
-#### NOTIFICATIONS-CONFIG-50: A switched coach's sessions that have not started inviting run on the new engine (rule 18)
+#### NOTIFICATIONS-CONFIG-50: A switched coach's sessions that have not started run on the new engine (rule 18)
 Given a coach on `old` with one session whose invitation window has opened and one whose has not, when
-the coach is switched to `new`, then the second runs on the new engine (listed by its `sessions()`, never
-by the old tick) and the first stays on the old engine until it starts.
-test: `backend/padel_app/tests/test_engine_switch.py` › `test_a_switched_coach_drains_old_sessions_and_starts_new_ones_on_the_new_engine`
+the coach is switched to `new`, then both run on the new engine (listed by its `sessions()`, never by the
+old tick): no session drains (PAD-944 wave 6).
+test: `backend/padel_app/tests/test_engine_switch.py` › `test_a_switched_coach_runs_every_not_started_session_on_the_new_engine`
 
-#### NOTIFICATIONS-CONFIG-51: A coach not switched never reaches the new engine (rule 18)
+#### NOTIFICATIONS-CONFIG-51: A coach not switched never reaches the new engine (rule 18) — retired by PAD-944 wave 6 (no class waits on the old engine or drains; rule 18, the lead's decision, the owner can reverse it)
 Given a coach on `old`, when a spot opens, an answer arrives or the tick runs, then only the old engine
 acts for the coach's sessions and the new engine's `sessions()` lists none of them.
-test: `backend/padel_app/tests/test_engine_switch.py` › `test_a_coach_not_switched_never_reaches_the_new_engine`
 
 #### NOTIFICATIONS-CONFIG-52: A new-engine coach's settings are the stored values, the traps mapped off (rule 19)
 Given a coach with `minTimeBeforeClass` off, `quietHours` off, `maxSimultaneous` 4 disabled and
@@ -964,11 +1040,10 @@ operation, when the store builds the coach's `EngineSettings`, then no `Settings
 each group is one tier carrying its rules as stored.
 test: `backend/padel_app/tests/test_engine_settings_mapping.py` › `test_every_stored_group_maps_an_unknown_rule_included`
 
-#### NOTIFICATIONS-CONFIG-61: A session the old engine already started stays on the old engine (rule 18)
+#### NOTIFICATIONS-CONFIG-61: A session the old engine already started stays on the old engine (rule 18) — retired by PAD-944 wave 6 (no class waits on the old engine or drains; rule 18, the lead's decision, the owner can reverse it)
 Given a coach on `old` with a session whose window has not opened but for which the coach pressed
 "invite now", when the coach is switched to `new`, then that session drains on the old engine and the
 new engine's `sessions()` never lists it.
-test: `backend/padel_app/tests/test_engine_switch.py` › `test_a_session_the_old_engine_already_started_stays_on_the_old_engine`
 
 #### NOTIFICATIONS-CONFIG-62: The reminder count and interval are the attendance request's max and every (rule 19)
 Given a coach with `reminder_count` 2 and `hours_between_reminders` 6, when the store builds the coach's
@@ -977,9 +1052,9 @@ test: `backend/padel_app/tests/test_engine_settings_mapping.py` › `test_remind
 
 #### NOTIFICATIONS-CONFIG-63: An occurrence that first exists after the switch runs on the new engine (rule 18)
 Given a coach whose invitation window opens at creation, with one materialised occurrence, when the
-coach is switched to `new` and a later occurrence of the same class is materialised, then the first
-drains on the old engine and the later one is on the new engine, with its session row written when it
-was materialised.
+coach is switched to `new` and a later occurrence of the same class is materialised, then both are on the
+new engine: the first adopted by the switch's run (PAD-944 wave 6), the later one with its session row
+written when it was materialised.
 test: `backend/padel_app/tests/test_engine_switch.py` › `test_an_occurrence_that_first_exists_after_the_switch_runs_on_the_new_engine`
 
 #### NOTIFICATIONS-CONFIG-64: A class with no level applies no level rule of the eligibility bar (rule 19)
@@ -999,11 +1074,10 @@ Given a class whose primary coach is on `old` and whose co-coach is on `new`, wh
 materialised, then it runs on the old engine.
 test: `backend/padel_app/tests/test_engine_switch.py` › `test_a_co_coached_class_follows_its_primary_coach`
 
-#### NOTIFICATIONS-CONFIG-67: A pending semi-automatic approval counts as started (rule 18)
+#### NOTIFICATIONS-CONFIG-67: A pending semi-automatic approval counts as started (rule 18) — retired by PAD-944 wave 6 (no class waits on the old engine or drains; rule 18, the lead's decision, the owner can reverse it)
 Given a coach on `old` with a session whose window has not opened and whose old vacancy has a pending
 approval, and another whose old vacancy has not started, when the coach is switched, then the first
 drains on `old` and the second is adopted with its unstarted vacancy closed.
-test: `backend/padel_app/tests/test_engine_switch.py` › `test_a_pending_approval_counts_as_started_and_adoption_closes_unstarted_vacancies`
 
 #### NOTIFICATIONS-CONFIG-68: An invitation start of none turns fill_never_held off (rule 19)
 Given a coach with invitation start `none` and one with `hours_before` 24, when the store builds each
@@ -1018,15 +1092,15 @@ test: `backend/padel_app/tests/test_engine_settings_mapping.py` › `test_the_en
 Given a coach on `new`, when they save a method outside the three, a minutes value of 0, `perTier` with `fixed`, or `perTier` longer than 2 + groups, then each answers 400 naming the key and nothing is saved; given a coach on `old`, when a group with `different_from_vacancy` is saved, then it answers 400 and the old groups stay.
 test: `backend/padel_app/tests/test_engine_settings_mapping.py` › `test_invalid_engine_values_and_an_old_coachs_other_side_rule_are_refused`
 
-#### NOTIFICATIONS-CONFIG-71: Web shows the new engine's controls to a coach on new only, from const:ENGINE_T_FLOOR (rule 20)
-Given web Settings for a coach on `new` and for a coach on `old`
-Then the first sees M, the timing method, the two steppers starting at 1 minute, the two toggles and the tiers editor with the two lists as fixed first tiers and the "Lado contrário" side option; changing each sends the `engine` keys, and they stay editable with `autoNotifyEnabled` off; the second sees today's screen with `maxInactiveTime` starting at 15
-test: `frontend/apps/web/src/components/settings/NotificationsEngineSection.newEngine.test.tsx` › `shows the new engine's controls to a coach on new only`
+#### NOTIFICATIONS-CONFIG-71: Web shows the new engine's controls, from const:ENGINE_T_FLOOR (rule 20)
+Given web Settings for a coach (every coach is on `new` since PAD-944 wave 6)
+Then they see M, the timing method, the two steppers starting at 1 minute, the two toggles and the tiers editor with the two lists as fixed first tiers and the "Lado contrário" side option; changing each sends the `engine` keys, and they stay editable with `autoNotifyEnabled` off; there is no old-engine screen (PAD-944 wave 5)
+test: `frontend/apps/web/src/components/settings/NotificationsEngineSection.newEngine.test.tsx` › `[NOTIFICATIONS-CONFIG-71] shows the new engine's controls`
 
 #### NOTIFICATIONS-CONFIG-72: iOS shows the same controls and the tiers editor (rule 20)
-Given iOS Settings → Auto-Invite Engine for a coach on `new` and for a coach on `old`
-Then the first sees the same controls as web, including the tiers editor (`tiers-editor`, rows `tier-row-<index>`, the two lists `tier-row-0` and `tier-row-1` fixed, `tier-add`, `tier-side-<index>`), saving the same keys and editable with `autoNotifyEnabled` off; the second sees today's screen
-test: `frontend/apps/mobile/src/features/settings/auto-invite-section.new-engine.test.tsx` › `shows the new engine's controls and the tiers editor to a coach on new only`
+Given iOS Settings → Auto-Invite Engine for a coach (every coach is on `new` since PAD-944 wave 6)
+Then they see the same controls as web, including the tiers editor (`tiers-editor`, rows `tier-row-<index>`, the two lists `tier-row-0` and `tier-row-1` fixed, `tier-add`, `tier-side-<index>`), saving the same keys and editable with `autoNotifyEnabled` off; there is no old-engine screen (PAD-944 wave 5)
+test: `frontend/apps/mobile/src/features/settings/auto-invite-section.new-engine.test.tsx` › `[NOTIFICATIONS-CONFIG-72] shows the new engine's controls and the tiers editor`
 
 #### NOTIFICATIONS-CONFIG-73: A student picks own, other or both side when the coach turned the side choice on (rule 20)
 Given a new-engine class whose coach has `waitingListSideChoice` on, on web and on iOS
@@ -1054,21 +1128,19 @@ for the left, both refused `side_full`, when each chooses to wait, then the firs
 test: `frontend/packages/config/src/waiting-list-side-choice.test.ts` › `after side_full the asked side becomes own or other`
 
 #### NOTIFICATIONS-CONFIG-77: A coach is drained when no future occurrence of theirs is old-engine (rule 18)
-Given a switched coach with one future occurrence still on the old engine and an open old vacancy, then
-`flask engine drain-state <coach>` reports engine `new`, one old-engine session left and its start; when
-that occurrence starts and the vacancy closes, then none left (drained); nothing about it is stored.
+Given a switched coach, then `flask engine drain-state <coach>` reports engine `new`, no old-engine
+session left and no open old vacancy (drained), since the switch's adoption run adopts every not-started
+occurrence (PAD-944 wave 6); nothing about it is stored.
 test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_a_coach_is_drained_when_no_future_occurrence_is_old_engine`
 
 #### NOTIFICATIONS-CONFIG-78: No old-engine job is armed for a new-engine session (rule 18)
-Given a switched coach with a new-engine occurrence, when the scheduler starts and `extend_schedule_window`
-runs, then no `invite_start_*`, `decline_next_*`, `approval_now_*`, `reminder_*`, `reminder_lesson_*`,
-`ask_*` or `past_due_*` job exists for it, while an old-engine occurrence of the same coach keeps its jobs.
+Given a switched coach with a new-engine occurrence, when the scheduler starts, then no `invite_start_*`, `decline_next_*`, `approval_now_*`, `reminder_*`, `reminder_lesson_*`,
+`ask_*` or `past_due_*` job exists for it.
 test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_no_old_engine_job_is_armed_for_a_new_engine_session`
 
-#### NOTIFICATIONS-CONFIG-79: At drain the coach's remaining old jobs are removed (rule 18)
+#### NOTIFICATIONS-CONFIG-79: At drain the coach's remaining old jobs are removed (rule 18) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 Given a switched coach whose last old-engine occurrence has just started, when the cutover pass runs, then
 every old-engine job of that coach is gone.
-test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_at_drain_the_coachs_old_jobs_are_removed`
 
 #### NOTIFICATIONS-CONFIG-80: The engine's tick materialises a switched coach's recurring occurrences (rule 18)
 Given a switched coach's weekly class with invitations starting 2 days before, when `engine_tick` runs 3
@@ -1078,9 +1150,8 @@ test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_the_tick_materi
 
 #### NOTIFICATIONS-CONFIG-81: The old engine's tick and jobs never act on a new-engine session (rule 18)
 Given an open old-engine vacancy on an occurrence that has an engine session row (left over from before the
-switch), when `process_invitation_batches` runs and an old start, decline or approval job fires for it,
-then nothing is sent, opened or closed for that occurrence, while an old-engine occurrence is processed as
-today.
+switch), when `process_invitation_batches` runs, then nothing is sent, opened or closed for that occurrence
+(the old start, decline and approval jobs are gone with their code, PAD-944 wave 3b).
 test: `backend/padel_app/tests/test_pad921_cutover.py` › `test_the_old_engine_never_acts_on_a_new_engine_session`
 
 #### NOTIFICATIONS-CONFIG-82: A switched coach's calendar reads the engines of its classes in one query (rule 18)
@@ -1095,23 +1166,21 @@ then the row is on `new` with `engine_switched_at` the moment it was written; an
 first class is created and its first occurrence materialised, the occurrence has an engine session
 row (`engine_for` is `new`) and no old-engine job (`invite_start_*`, `reminder_*`,
 `reminder_lesson_*`, `ask_*`, `past_due_*`) is armed for it. And when the operator switches a coach
-who has no row, that coach's occurrences that existed then are adopted as at any switch.
+who has no row, every not-started occurrence of theirs is adopted by the switch's run.
 test: `backend/padel_app/tests/test_new_coach_starts_on_the_new_engine.py` › `test_a_coach_created_now_is_on_the_new_engine_and_their_first_class_is_a_new_engine_session` (+2 more)
 
-#### NOTIFICATIONS-CONFIG-84: A coach from before, without a row, keeps their classes for the operator's switch (rule 18)
-Given a coach without a configuration row who has an occurrence that has not started and whose
-invitation window has not opened, when any caller first reads their configuration through rule 1, then
-the row is created on `old` with no `engine_switched_at`; and when the operator then switches the coach,
-that occurrence is adopted (an engine session row).
-test: `backend/padel_app/tests/test_new_coach_starts_on_the_new_engine.py` › `test_a_row_created_for_a_coach_with_classes_waits_on_old_for_the_switch`
+#### NOTIFICATIONS-CONFIG-84: A coach from before, without a row, starts on the new engine with their classes (rule 18)
+Given a coach without a configuration row who has an occurrence that has not started, when any caller
+first reads their configuration through rule 1, then the row is created on `new` with `engine_switched_at`
+that instant and nothing is adopted in that call; and the next adoption run adopts that occurrence (an
+engine session row) (PAD-944 wave 6).
+test: `backend/padel_app/tests/test_new_coach_starts_on_the_new_engine.py` › `test_a_row_created_for_a_coach_with_classes_starts_new_and_the_next_run_adopts_them`
 
 #### NOTIFICATIONS-CONFIG-85: The run's queries do not grow with a coach's classes or history (rule 18)
 Given switched coaches with weekly classes and past occurrences, drained, and a minute at which nothing
-becomes due, when `engine_tick`'s adoption pass (`adopt_due`) and cutover pass (`cutover_pass`) run, then
-they issue the same number of SQL statements with 10 classes per coach as with 40, and with 4 weeks of
-past occurrences as with 30. And with old-engine jobs still armed for an undrained coach, the cutover
-pass reads the scheduler's jobs once and issues the same number of statements whether or not more drained coaches
-with classes and history are switched; once that coach drains, their jobs are removed.
+becomes due, when `engine_tick`'s adoption pass (`adopt_due`) runs, then it issues the same number of SQL
+statements with 10 classes per coach as with 40, and with 4 weeks of past occurrences as with 30. (The
+cutover pass's half of this criterion is retired with the pass by PAD-944 wave 2b.)
 test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_the_runs_queries_do_not_grow_with_classes_or_history` (+1 more)
 
 #### NOTIFICATIONS-CONFIG-86: Every due occurrence is still materialised at its run (rule 18)
@@ -1130,11 +1199,98 @@ the second coach's occurrence is adopted, the cutover pass and the sessions' tic
 failure is logged.
 test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_one_coachs_failure_in_the_adoption_pass_does_not_stop_the_run`
 
-#### NOTIFICATIONS-CONFIG-88: A failure of the cutover pass's shared reads does not stop the run (rule 18)
+#### NOTIFICATIONS-CONFIG-88: A failure of the cutover pass's shared reads does not stop the run (rule 18) — retired by PAD-944 wave 2b (the old engine's per-class jobs are gone; `notifications.config` rule 18)
 Given a listed session and old-engine jobs still armed, when the cutover pass's lookup of the jobs'
 owners raises, then the failure is logged, the session's tick and the outbox still run, and the database
 session is usable afterwards.
-test: `backend/padel_app/tests/test_engine_tick_load.py` › `test_a_failure_of_the_cutover_passs_shared_reads_does_not_stop_the_run`
+
+#### NOTIFICATIONS-CONFIG-101: The old engine's global jobs are neither registered nor left in the job store (rule 18)
+Given a job store holding `process_batches`, `extend_schedule_window` and `extend_schedule_window_catchup`,
+stored by an earlier version whose functions no longer exist, when a process boots and becomes the one
+running the jobs, then none of the three ids is in the store, the job store logs no error about a job it
+could not restore, and the recurring jobs registered are the others only (`engine_tick`,
+`read_push_receipts` and the daily `prune_delivery_incidents`, `retention_sweep`, `finance_gcp_import`).
+test: `backend/padel_app/tests/test_pad944_old_global_jobs_retired.py` › `test_a_boot_that_runs_the_jobs_removes_the_old_global_jobs`
+
+
+#### NOTIFICATIONS-CONFIG-90: A configuration row written without an engine is on the new engine (rule 18)
+Given a `notification_configs` row inserted with no `engine_version` (a raw SQL insert naming only the coach),
+when it is read back, then its `engine_version` is `new`; and a `NotificationConfig` built in code without
+one is `new` too.
+test: `backend/padel_app/tests/test_pad944_engine_version_default.py` › `test_a_row_written_without_an_engine_is_on_the_new_engine`
+
+#### NOTIFICATIONS-CONFIG-92: The past-due routes answer nothing past due, in the shapes older builds read (rule 10f)
+- **Given** a coach on the new engine with a class whose reminder time under the saved timing is past
+- **When** they save a timing, and when they call `POST /api/app/notify/past_due/send` with two keys (one repeated)
+- **Then** the save answers `pastDue: {reminders: [], quietUntil: null}` and no `pastDueUnknown`; the send answers `{sent: 0, scheduledFor: null, classes: [], skipped: 2}`, sends nothing and arms nothing; a body that is not a list, or longer than `MAX_KEYS`, still answers `400`
+test: `backend/padel_app/tests/test_pad944_past_due_answers_nothing.py` › `test_the_past_due_routes_answer_nothing_in_todays_shapes` (+1 more)
+
+#### NOTIFICATIONS-CONFIG-93: A boot that runs the jobs removes the retired per-class job families (rule 18, PAD-944 wave 2b)
+Given a job store holding ids that start with `reminder_lesson_`, `invite_start_lesson_` (a follow-up's
+`_retry_<ts>` among them), `ask_`, `decline_next_`, `approval_now_`, `invite_now_` and `pastdue_`, each naming a
+function this version no longer has, beside a class's own `reminder_<id>` and `invite_start_<id>` and the live
+jobs; when a process becomes the one running the jobs, then every id with one of those prefixes, and with the
+E2E switch off a class's own two as well, is gone from the store before the scheduler resumes, the live jobs
+stay, and no ERROR is
+logged for a job it could not restore; a job-store client (the API under the worker split) removes nothing;
+the in-memory store is swept by id the same way.
+test: `backend/padel_app/tests/test_pad944_old_class_jobs_retired.py` › `test_a_boot_that_runs_the_jobs_removes_the_retired_class_jobs` (+2 more)
+
+#### NOTIFICATIONS-CONFIG-100: A class's own reminder and invitation-start jobs stay only for E2E (rule 18, PAD-944 review)
+Given a job store holding a class's own `reminder_<id>` (with a follow-up) and `invite_start_<id>` beside the
+live jobs, when a process becomes the one running the jobs with `E2E_DEBUG_ENDPOINTS` on, then those stay and
+the retired families still go; with it off (CONFIG-93) they go too.
+test: `backend/padel_app/tests/test_pad944_old_class_jobs_retired.py` › `test_with_the_e2e_switch_on_a_class_s_own_jobs_stay`
+
+#### NOTIFICATIONS-CONFIG-94: After the adoption run every not-started class of a coach with a row has an engine session (rule 18)
+Given a coach whose row is on `old` with not-started occurrences (one starting within its open window, one
+whose old vacancy invited, one with a pending semi-automatic approval and a live old invitation) and a
+cancelled and a past one, and a coach with such classes and no row whose row rule 1 then creates, when the
+adoption run (`adopt_due`) runs, then a direct query finds no not-started, non-cancelled occurrence without
+an engine session row, the first coach's row is on `new` switched at that run, and the old vacancies and
+the live old invitation are expired.
+test: `backend/padel_app/tests/test_pad944_every_class_has_a_session.py` › `test_after_the_adoption_run_every_class_of_a_coach_with_a_row_has_a_session` (+1 more)
+
+#### NOTIFICATIONS-CONFIG-95: A class with no engine session gets the neutral answer at every entry point (rule 18)
+Given a class that has not started but has no engine session row, when the coach asks to invite by hand,
+sends reminders, or saves an absence on the attendance sheet, then the manual invitation answers 409
+`CLASS_STARTED`, the reminders answer `{"sent": 0, "blocked": []}`, and the sheet saves with
+`notifiedPlayers` `[]` and `invitationsQueued` false; no old-engine vacancy, invitation or job is written
+and no engine session is created by the call.
+test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_the_coach_routes_give_the_neutral_answer`
+
+#### NOTIFICATIONS-CONFIG-96: Suggestions and old approval messages give the neutral answer for a class with no engine session (rule 18)
+Given a semi-automatic coach's class that has not started and has no engine session row, with an old
+approval bundle whose prompt is pending, when the coach reads the class's suggestions, recomputes them, and
+answers the old bundle "yes now", then the suggestions are `{"state": "none"}` with `semiAutomatic` true,
+the recompute answers 409, and the answer lists the bundle's spot as `stale`; no vacancy, prompt,
+invitation or message changes.
+test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_suggestions_and_old_approval_messages_give_the_neutral_answer`
+
+#### NOTIFICATIONS-CONFIG-97: Join requests and the coach's side give the neutral answer for a class with no engine session (rule 18)
+Given a class that has not started and has no engine session row, when a student asks to join it, the coach
+accepts that student's pending request, and the coach sets another student's side for it, then the request
+and the accept are refused `class_closed`, the pending request stays pending (not superseded), and the side is
+written with no vacancy, invitation or engine row created.
+test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_join_requests_and_the_coachs_side_give_the_neutral_answer`
+
+#### NOTIFICATIONS-CONFIG-98: Enrolment and the attendance sheet write only the presence for a class with no engine session (rule 18)
+Given a class that has not started and has no engine session row, with an open old vacancy left for an absent
+student, when the coach adds another student to that occurrence and the sheet marks the absent student present
+again, then both presences are written, the added student gets the "added to a class" message, and the old
+vacancy is neither closed nor reconciled; no engine session row is created. A semi-automatic coach's sheet
+save that clears that absence answers 200 with `approvalBundle` null and the presence written, never a 409
+after the write (PAD-944 review).
+test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_enrolment_and_the_sheet_write_only_the_presence` (+1 more)
+
+#### NOTIFICATIONS-CONFIG-99: The student's answers and the waiting list give the neutral answer for a class with no engine session (rule 18)
+Given a class that has not started and has no engine session row, with its regular reminded and another
+student offered its waiting list, when the regular answers the attendance request "yes", the regular cancels,
+the other student answers the offer "yes", and the coach puts a third student on the class's waiting list,
+then the answer is `expired`, the cancel 409, the offer `expired`, and the coach's add 409 `class_closed`;
+"may confirm" reads false and "come back" none; no waiting-list row, vacancy, invitation or engine session
+is written.
+test: `backend/padel_app/tests/test_pad944_no_session_is_neutral.py` › `test_the_students_answers_and_the_waiting_list_give_the_neutral_answer`
 
 #### NOTIFICATIONS-CONFIG-102: On web the notice is read with "Settings saved", never replaced by it (rule 3a)
 Given a coach on web Settings → Notifications who has automatic acceptance on, when they switch the
@@ -1154,6 +1310,14 @@ test: `frontend/apps/web/src/pages/SettingsPage.engineNotice.test.tsx` › `the 
 test: `frontend/apps/web/src/components/calendar/pad973-switch-copy.test.ts` › `[NOTIFICATIONS-CONFIG-103] the coach switch says reminders and invitations on all classes`
 
 ### Decided
+- **Occurrences no engine runs after PAD-944 wave 2a; the drain (rule 18): no class drains any more (the lead,
+  10 Dec 2026, PAD-944 wave 6; the owner can reverse it).** The drain was the swap plan's and the coordinator's
+  (PAD-912), and "a session the old engine started stays on it" was R's with the owner away (PAD-917/918); with
+  the old engine's tick retired (wave 2a) such a session got nothing. Option (a) of the earlier open question,
+  without its exception: the adoption run switches any coach still on `old` and adopts every not-started
+  occurrence; old leftovers expire with no message. CONFIG-51, 61 and 67 retired; CONFIG-50, 63, 77, 78, 81, 83
+  and 84 amended; CONFIG-94 new. Prod read before it (10 Dec 2026, 06:43 UTC): six rows, all on `new` with a
+  switch time; no coach without a row; no not-started, non-cancelled class without an engine session.
 - **A students'-list member skipped by the same-day restriction (rule 6e; PAD-958): rule 6e stands (the owner,
   9 Dec 2026).** The waiting list is not a bypass of the same-day restriction; nothing is built, and the
   waiting-list row shows no coach-facing reason. The coach can invite such a student by hand (a manual
@@ -1162,6 +1326,21 @@ test: `frontend/apps/web/src/components/calendar/pad973-switch-copy.test.ts` ›
   right place opened at 10:34:22, and the coach invited him by hand at 16:34.
 
 ### Open questions
+- **Remove the `maxTotal` setting coaches see (PAD-944 wave 5; for the owner).** The new engine never reads
+  it (swap decision 3), so the row on web and iOS sets nothing. Options: (a) remove the row from both
+  clients (the stored value stays, old builds still show it); (b) keep showing it. The lead's pick: (a),
+  written in rule 14. The branch is held until the owner confirms.
+- **Does an invitation the old engine withdrew for side balance, before the switch, still count (PAD-944 wave
+  3b; the lead, 10 Dec 2026, for the owner).** `academy_class_service._withdrawn_for_balance` reads old
+  invitations retired `side_balanced` (invitations rule 2d) to let such a student join the class's waiting
+  list while it has places. Nothing has written such a row since 26 Nov 2026 (the last old invitation), and
+  the rows before stay. Kept as it is (the lead: make-up balances are seen by coaches and students and
+  history rows count); the owner to say whether those pre-switch rows should still count.
+- **For the owner at PAD-944's release: rule 10f (the owner's, 2 Oct 2026) now has nothing to ask about.** Since
+  wave 3a nothing is past due (every class is the new engine's), so the timing save's past-due dialog is never
+  shown. Options: (a) remove the dialog and its send client from web and iOS (the server keeps its shapes for
+  App Store builds 35–39); (b) keep it. The lead's pick: (a), done in wave 5 and written in rule 10f; the
+  branch is held, so the owner sees this before it ships.
 - The timing floor (rule on `between_rounds`/`between_groups`, swap decision 7) — Decision (coordinator, owner away, PAD-912, 2026-11-11; the owner can reverse it): the clients'
   15-minute floor drops to const:ENGINE_T_FLOOR with the new timing controls
   (`notifications.engine-settings`, const:ENGINE_T_FLOOR there).

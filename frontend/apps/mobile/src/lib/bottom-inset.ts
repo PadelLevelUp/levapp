@@ -1,7 +1,8 @@
 /**
  * mobile.android-runtime rule 11 (PAD-730): who keeps content out from under the system navigation bar.
  *
- * With `edgeToEdgeEnabled` (app.json) Android draws the app under its navigation bar: 48 dp of
+ * Android draws the app edge to edge (mandatory since Expo SDK 58 / Android 16; before that,
+ * `edgeToEdgeEnabled` in app.json), so the app sits under its navigation bar: 48 dp of
  * back/home/recent buttons with 3-button navigation, about 24 dp with gestures. iOS has only the
  * home indicator, which its screens already handle. So on Android:
  * - the root Stack pads every screen's content by the bottom inset (`rootContentBottomPadding`),
@@ -57,4 +58,21 @@ export function screenBottomInset(os: OS, insetBottom: number): number {
 
 export function useScreenBottomInset(): number {
   return screenBottomInset(Platform.OS, useSafeAreaInsets().bottom);
+}
+
+/** The bottom padding, in dp, a form's scroll content had before it took the inset (`pb-12`). */
+export const FORM_CONTENT_BOTTOM = 48;
+
+/**
+ * The bottom padding of a keyboard form's scroll content (rule 12, criterion 23): new class, new event
+ * and edit event are `KEYBOARD_SCREENS`, so the root Stack gives them no padding, and their save button
+ * is the last thing in the scroll. On Android the content takes the inset itself, so the button ends
+ * 48 dp above the navigation bar instead of resting on it. iOS keeps its 48.
+ */
+export function formContentBottomPadding(os: OS, insetBottom: number): number {
+  return FORM_CONTENT_BOTTOM + (os === "android" ? insetBottom : 0);
+}
+
+export function useFormContentBottomPadding(): number {
+  return formContentBottomPadding(Platform.OS, useSafeAreaInsets().bottom);
 }

@@ -164,6 +164,9 @@ def serialize_calendar_event(obj, *, override_id: str | None = None, override_da
             {
                 "type": "block",
                 "blockType": obj.type,
+                # calendar.student-blockers rule 27: the web drag reads the save's preview only for a student's own
+                # blocker (the flag rule 19 reads, not the type). Additive; installed builds ignore it.
+                "blocksAutoInvitations": bool(getattr(obj, "blocks_auto_invitations", False)),
                 "isRecurring": True if obj.recurrence_rule else False,
                 # PAD-372 (classes.class-requests rule 3): the drag starts from a feed
                 # item, so the marker rides here as well as on the block detail.

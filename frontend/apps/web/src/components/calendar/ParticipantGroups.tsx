@@ -64,6 +64,16 @@ export function ParticipantGroups({ participants, presences, roster, onOpen }: P
                     {row.name}
                   </span>
                 </button>
+                {row.joinedByRequest ? (
+                  // PAD-976 (rule 32): the student let themselves in; the coach did not give this place.
+                  <span
+                    data-testid="participant-joined-by-request"
+                    title={t("calendar.participants.joinedByRequestHint")}
+                    className="flex h-[22px] shrink-0 items-center rounded-md bg-[#E8F1FF] px-1.5 text-[11px] font-semibold text-[#1355DC]"
+                  >
+                    {t("calendar.participants.joinedByRequest")}
+                  </span>
+                ) : null}
                 {row.side ? (
                   <span
                     data-testid="participant-side"

@@ -23,6 +23,8 @@ from datetime import datetime, timedelta
 import pytest
 from padel_app.sql_db import db
 from padel_app.models import Presence
+from padel_app.tests.helpers import pin_clock
+from padel_app.tests.seed_helpers import _on_engine
 
 
 # ---------------------------------------------------------------------------
@@ -167,6 +169,29 @@ def _world(app, suffix=""):
     }
 
 
+def _engine_pool(w):
+    """PAD-944 3b: the students the engine would consider for the class (its pool), the class on the engine."""
+    from padel_app.models import EngineSession
+    from padel_app.services.engine_store import TableStore
+
+    if db.session.get(EngineSession, w["instance"].id) is None:
+        _on_engine(w["instance"], w["coach"].id)
+    return {int(st.id) for st in TableStore().snapshot(str(w["instance"].id)).pool}
+
+
+def _ids(w):
+    return {"coach_user": w["coach_user"].id, "instance": w["instance"].id}
+
+
+def _manual(app, client, ids, player_ids):
+    from flask_jwt_extended import create_access_token
+
+    app.config["JWT_SECRET_KEY"] = "test-secret"
+    token = create_access_token(identity=str(ids["coach_user"]))
+    body = {"model": "LessonInstance", "originalId": ids["instance"], "playerIds": player_ids}
+    return client.post("/api/app/notify/manual", json=body, headers={"Authorization": f"Bearer {token}"})
+
+
 # ---------------------------------------------------------------------------
 # Defaults
 # ---------------------------------------------------------------------------
@@ -190,48 +215,33 @@ def test_defaults_are_receives_everything(app):
 
 @pytest.mark.criterion("NOTIFICATIONS-STUDENT-BLOCK-PREFERENCES-7")
 def test_auto_block_removes_student_from_eligibility(app):
-    from padel_app.services.notification_service import get_eligible_students
     with app.app_context():
         w = _world(app, "-auto")
-
-        before = get_eligible_students(
-            w["vacancy"], w["instance"], w["coach"].id, w["config"], 1,
-        )
-        assert {cp.player_id for cp in before} == {w["p1"].id, w["p2"].id}
+        # PAD-944 3b: on the engine, "eligible" is the engine's pool
+        assert _engine_pool(w) == {w["p1"].id, w["p2"].id}
 
         _block(w["s1"], auto=True, reason="Estou lesionado")
 
-        after = get_eligible_students(
-            w["vacancy"], w["instance"], w["coach"].id, w["config"], 1,
-        )
-        assert {cp.player_id for cp in after} == {w["p2"].id}
+        assert _engine_pool(w) == {w["p2"].id}
 
 
 @pytest.mark.criterion("NOTIFICATIONS-STUDENT-BLOCK-PREFERENCES-7")
 def test_block_all_also_removes_student_from_eligibility(app):
-    from padel_app.services.notification_service import get_eligible_students
     with app.app_context():
         w = _world(app, "-autoall")
         _block(w["s1"], every=True)
 
-        after = get_eligible_students(
-            w["vacancy"], w["instance"], w["coach"].id, w["config"], 1,
-        )
-        assert {cp.player_id for cp in after} == {w["p2"].id}
+        assert _engine_pool(w) == {w["p2"].id}
 
 
 @pytest.mark.criterion("NOTIFICATIONS-STUDENT-BLOCK-PREFERENCES-5")
 def test_manual_only_block_does_not_touch_auto_eligibility(app):
     """The three levels are independent — blocking MANUAL leaves AUTO alone."""
-    from padel_app.services.notification_service import get_eligible_students
     with app.app_context():
         w = _world(app, "-manonly")
         _block(w["s1"], manual=True)
 
-        after = get_eligible_students(
-            w["vacancy"], w["instance"], w["coach"].id, w["config"], 1,
-        )
-        assert {cp.player_id for cp in after} == {w["p1"].id, w["p2"].id}
+        assert _engine_pool(w) == {w["p1"].id, w["p2"].id}
 
 
 # ---------------------------------------------------------------------------
@@ -239,26 +249,27 @@ def test_manual_only_block_does_not_touch_auto_eligibility(app):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.criterion("NOTIFICATIONS-STUDENT-BLOCK-PREFERENCES-8")
-def test_manual_block_skips_student_without_creating_an_event(app):
-    from padel_app.models.notification_event import NotificationEvent
+def test_manual_block_skips_student_without_creating_an_event(app, client, monkeypatch):
+    from padel_app.models import EngineInvitation, NotificationEvent
     from padel_app.models.messages import Message
-    from padel_app.services.notification_service import send_manual_notifications
     with app.app_context():
         w = _world(app, "-man")
         _block(w["s1"], manual=True, reason="Estou de férias")
+        _on_engine(w["instance"], w["coach"].id)    # PAD-944 3b: on the engine
+        p1, p2, iid = w["p1"].id, w["p2"].id, w["instance"].id
+        pin_clock(monkeypatch, datetime(2030, 6, 1, 10))
+        ids = _ids(w)
 
-        events = send_manual_notifications(
-            w["instance"].id, [w["p1"].id, w["p2"].id], w["coach"].id,
-        )
+        res = _manual(app, client, ids, [p1, p2])
 
-        assert len(events) == 1
-        assert events[0].player_id == w["p2"].id
-
-        # The decisive assertion: no orphan event for the blocked student.
-        assert NotificationEvent.query.filter_by(player_id=w["p1"].id).count() == 0
-
-        texts = Message.query.filter_by(message_type="notification_invite").all()
-        assert len(texts) == 1
+        assert res.status_code == 200
+        assert res.get_json()["sent"] == 1
+        assert [(b["playerId"], b["reason"]) for b in res.get_json()["blocked"]] == [(p1, "Estou de férias")]
+        # The decisive assertion: nothing stored for the blocked student.
+        assert EngineInvitation.query.filter_by(lesson_instance_id=iid, player_id=p1).count() == 0
+        assert [e.player_id for e in EngineInvitation.query.filter_by(lesson_instance_id=iid).all()] == [p2]
+        assert NotificationEvent.query.count() == 0
+        assert Message.query.filter_by(message_type="notification_invite").count() == 1
 
 
 @pytest.mark.criterion("NOTIFICATIONS-STUDENT-BLOCK-PREFERENCES-8")
@@ -286,18 +297,21 @@ def test_manual_block_reports_the_student_and_their_reason(app):
 
 
 @pytest.mark.criterion("NOTIFICATIONS-STUDENT-BLOCK-PREFERENCES-5")
-def test_auto_only_block_does_not_stop_a_manual_invitation(app):
+def test_auto_only_block_does_not_stop_a_manual_invitation(app, client, monkeypatch):
     """Independence in the other direction — the coach can still hand-pick."""
-    from padel_app.services.notification_service import send_manual_notifications
+    from padel_app.models import EngineInvitation
     with app.app_context():
         w = _world(app, "-automan")
         _block(w["s1"], auto=True)
+        _on_engine(w["instance"], w["coach"].id)    # PAD-944 3b: on the engine
+        p1, iid = w["p1"].id, w["instance"].id
+        pin_clock(monkeypatch, datetime(2030, 6, 1, 10))
+        ids = _ids(w)
 
-        events = send_manual_notifications(
-            w["instance"].id, [w["p1"].id], w["coach"].id,
-        )
-        assert len(events) == 1
-        assert events[0].player_id == w["p1"].id
+        res = _manual(app, client, ids, [p1])
+
+        assert res.status_code == 200 and res.get_json()["sent"] == 1
+        assert [e.player_id for e in EngineInvitation.query.filter_by(lesson_instance_id=iid).all()] == [p1]
 
 
 # ---------------------------------------------------------------------------

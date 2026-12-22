@@ -182,10 +182,23 @@ async function pollForNewInviteMessage(
 
 /** A one-hour slot starting about 20 h from now on the machine's (club) clock, never past 22:00: inside
  *  the seed coach's invitation window (24 h before the class), so one planning run asks for the group at
- *  once (PAD-944; notifications.engine-planning rule 14). The same slot as pad672-join-side's. */
+ *  once (PAD-944; notifications.engine-planning rule 14).
+ *
+ *  Never on Monday when today is Sunday. The seed's "E2E Academy Class" is the first Monday after today at
+ *  10:00, with E2E Student in it, and on a Sunday that Monday is tomorrow:
+ *  - a slot over it is refused (409 busy_same_hour: E2E Student is already in a class at that hour);
+ *  - and from Sunday 10:00 its invitation window is open, so the engine invites E2E Student Two to it,
+ *    which postpones them for every other class that club day (engine-tiers rule 10): the queue below
+ *    would not list them.
+ *  So on a Sunday the slot stays on Sunday: an hour from now, or ten minutes from now after 20:00 (a run
+ *  after 23:50 on a Sunday still lands on Monday). */
 function slotAboutTwentyHoursAhead(): { date: string; startTime: string; endTime: string } {
-  const start = new Date(Date.now() + 20 * 3600_000);
+  const now = new Date();
+  let start = new Date(now.getTime() + 20 * 3600_000);
   if (start.getHours() >= 22) start.setHours(21, 0, 0, 0);
+  if (now.getDay() === 0 && start.getDate() !== now.getDate()) {
+    start = new Date(now.getTime() + (now.getHours() < 20 ? 3600_000 : 600_000));
+  }
   start.setMinutes(start.getMinutes() - (start.getMinutes() % 5), 0, 0);
   const pad = (n: number) => String(n).padStart(2, "0");
   const date = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;

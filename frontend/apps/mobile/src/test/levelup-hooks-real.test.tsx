@@ -9,6 +9,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 // A View, not a Text: react-native's Text is the font-class guard's (R-025) and nothing here renders copy.
 import { View } from "react-native";
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { version as reactVersion } from "react";
 
 import { useCoachRoster } from "@levelup/hooks";
@@ -34,6 +36,16 @@ describe("@levelup/hooks under the mobile harness (PAD-406)", () => {
     );
     await view.flush();
     expect(view.byTestId("roster").props.accessibilityLabel).toBe("2 players");
-    expect(reactVersion).toBe("19.1.0");
+    // One React, whatever its version: the tree renders with the app's pinned React, and the
+    // React that @levelup/hooks and its react-query resolve is the very file the app resolves.
+    const appManifest = new URL("../../package.json", import.meta.url);
+    const appPin = JSON.parse(readFileSync(appManifest, "utf8")).dependencies.react;
+    expect(reactVersion).toBe(appPin);
+    const fromApp = createRequire(appManifest).resolve("react");
+    const hooksRequire = createRequire(new URL("../../../../packages/hooks/package.json", import.meta.url));
+    const fromHooks = hooksRequire.resolve("react");
+    const fromReactQuery = createRequire(hooksRequire.resolve("@tanstack/react-query")).resolve("react");
+    expect(fromHooks).toBe(fromApp);
+    expect(fromReactQuery).toBe(fromApp);
   });
 });

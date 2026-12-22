@@ -97,9 +97,13 @@ onFlowComplete:
       id: "past-due-dialog"
     timeout: 4000
     optional: true
-- tapOn:
-    id: "past-due-decline"
-    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "past-due-decline"
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "past-due-decline"
 
 # ── The server holds it ──
 - evalScript: "${output.after = json(http.get(output.api + '/api/app/notify/config', { headers: { 'Authorization': 'Bearer ' + output.coachTok } }).body).engine}"

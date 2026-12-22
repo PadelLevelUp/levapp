@@ -21,17 +21,21 @@ from padel_app.invitation_engine.snapshot import SIDES, Invitation, SessionSnaps
 from padel_app.utils.dates import utc_to_wall_naive, wall_to_utc_naive
 
 
-def _fire_at(snapshot: SessionSnapshot, shape: FirstInvite | AttendanceRequest) -> datetime | None:
-    """A timing shape's instant for the session, naive UTC, or ``None`` for ``none``; the scheduler's
-    ``_fire_time_utc`` semantics. ``hours_before`` counts real hours back from the real start, across
-    a daylight-saving change; the day forms take the class's own wall date minus the days, at the
-    coach's Lisbon time (R-023)."""
+def fire_at(start: datetime, shape: FirstInvite | AttendanceRequest) -> datetime | None:
+    """A timing shape's instant for a class starting at ``start`` (its Lisbon wall clock), naive UTC, or
+    ``None`` for ``none``; the scheduler's ``_fire_time_utc`` semantics. ``hours_before`` counts real hours
+    back from the real start, across a daylight-saving change; the day forms take the class's own wall
+    date minus the days, at the coach's Lisbon time (R-023)."""
     if shape.type == "none":
         return None
     if shape.type == "hours_before":
-        return wall_to_utc_naive(snapshot.start) - timedelta(hours=shape.hours)
-    day = snapshot.start.date() - timedelta(days=shape.days_before)
+        return wall_to_utc_naive(start) - timedelta(hours=shape.hours)
+    day = start.date() - timedelta(days=shape.days_before)
     return wall_to_utc_naive(datetime.combine(day, shape.at))
+
+
+def _fire_at(snapshot: SessionSnapshot, shape: FirstInvite | AttendanceRequest) -> datetime | None:
+    return fire_at(snapshot.start, shape)
 
 
 def first_invite_at(snapshot: SessionSnapshot, settings: EngineSettings) -> datetime | None:

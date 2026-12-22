@@ -146,6 +146,7 @@
     "info": "Informação",
     "emailFieldPlaceholder": "Email",
     "phoneFieldPlaceholder": "Telefone",
+    "phoneInvalid": "Este número não é válido. Confirma o indicativo e o número.",
     "addToClassesTitle": "Adicionar {{name}} a aulas",
     "addToClassesDescription": "Selecione uma ou mais aulas para adicionar este jogador.",
     "noClassesThisWeek": "Nenhuma aula esta semana.",

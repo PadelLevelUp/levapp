@@ -74,7 +74,13 @@ test("US-PAD-664: three states with a second signal, a remembered filter that ke
 
   const configRes = await request.get(`${API_ROOT}/app/notify/config`, { headers: coachAuth });
   expect(configRes.ok()).toBeTruthy();
-  const savedVisible = Boolean((await configRes.json()).openSpotsVisible);
+  const savedConfig = await configRes.json();
+  const savedVisible = Boolean(savedConfig.openSpotsVisible);
+  // The seed's academy class (e2e-student, this coach) is on next Monday, so on a Saturday `day` is the
+  // student's second class with this coach that day and the coach's same-day restriction (on in the seed,
+  // new engine) refuses the waiting-list join. That restriction is not under test here: pinned off, and
+  // the whole restrictions object put back in `finally` (as pad358 and semi-auto-approval do).
+  const savedRestrictions = (savedConfig.restrictions ?? {}) as Record<string, unknown>;
 
   const rosterRes = await request.get(`${API_ROOT}/app/coach_players`, { headers: coachAuth });
   expect(rosterRes.ok()).toBeTruthy();
@@ -86,7 +92,7 @@ test("US-PAD-664: three states with a second signal, a remembered filter that ke
 
   try {
     expect(
-      (await request.post(`${API_ROOT}/app/notify/config`, { headers: coachAuth, data: { openSpotsVisible: true } })).ok(),
+      (await request.post(`${API_ROOT}/app/notify/config`, { headers: coachAuth, data: { openSpotsVisible: true, restrictions: { ...savedRestrictions, noSameDayClass: { enabled: false } } } })).ok(),
     ).toBeTruthy();
     await addClass(request, coachAuth, { name: ENROLLED, date: day, startTime: "08:00", endTime: "09:00", maxPlayers: 4, playerIds: [student!.playerId] });
     await addClass(request, coachAuth, { name: OPEN, date: day, startTime: "10:00", endTime: "11:00", maxPlayers: 4, playerIds: [] });
@@ -164,6 +170,6 @@ test("US-PAD-664: three states with a second signal, a remembered filter that ke
     expect(((await places.json()) as Array<{ classTitle: string }>).some((p) => p.classTitle === FULL)).toBe(true);
   } finally {
     await removeClassesOnDay(request, coachAuth, day, (e) => ALL_TITLES.includes(e.title));
-    await request.post(`${API_ROOT}/app/notify/config`, { headers: coachAuth, data: { openSpotsVisible: savedVisible } });
+    await request.post(`${API_ROOT}/app/notify/config`, { headers: coachAuth, data: { openSpotsVisible: savedVisible, restrictions: savedRestrictions } });
   }
 });

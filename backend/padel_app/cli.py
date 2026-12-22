@@ -358,7 +358,7 @@ def _register_engine(app):
     @click.argument("coach_id", type=int)
     @click.option("--yes", is_flag=True, help="Confirm: the switch is one way (notifications.config rule 18).")
     def engine_switch(coach_id, yes):
-        """Switch COACH_ID to the new engine; their sessions not yet inviting go to it."""
+        """Switch COACH_ID to the new engine; every not-started session of theirs goes to it (PAD-944 wave 6)."""
         from padel_app.services.engine_switch import switch_coach
 
         _config(coach_id)
@@ -393,24 +393,24 @@ def _register_engine(app):
 
 def _register_blockers(app):
     """calendar.student-blockers rule 24 (the owner, 10 Dec 2026): the repair of block marks a deleted block
-    left behind. A dry run by default (writes and sends nothing); ``--apply`` gives back the places still
-    free, silently. Run by the operator, on the owner's go for prod; nothing runs it automatically."""
+    left behind. A dry run by default (writes and sends nothing); ``--apply`` asks each coach, Yes or No, about
+    the orphaned marks (rule 28) and gives nothing back itself. Run by the operator, on the owner's go for prod; nothing runs it automatically."""
     from flask.cli import AppGroup
 
     blockers = AppGroup("blockers", help="Students' availability blocks: repair the marks a deleted block left.")
 
     @blockers.command("repair-marks")
-    @click.option("--apply", "apply_", is_flag=True, default=False, help="Give the places back (default: dry run).")
+    @click.option("--apply", "apply_", is_flag=True, default=False, help="Ask the coaches (default: dry run).")
     def repair_marks(apply_):
-        """List every orphaned block mark (presence id, class id, start, action); with --apply, give back the free ones."""
+        """List every orphaned block mark (presence id, class id, start, action); with --apply, ask each coach about them (rule 28)."""
         from padel_app.services.blocker_undo_service import repair_orphan_block_marks
 
         rows = repair_orphan_block_marks(dry_run=not apply_)
         click.echo("presence_id\tclass_id\tstart\taction")
         for r in rows:
             click.echo(f"{r['presenceId']}\t{r['lessonInstanceId']}\t{r['start']}\t{r['action']}")
-        restored = sum(1 for r in rows if r["action"] == "restored")
-        click.echo(f"{'applied' if apply_ else 'dry run'}: {len(rows)} orphaned marks, {restored} "
-                   f"{'given back' if apply_ else 'would be given back'}")
+        asked = sum(1 for r in rows if r["action"] == "asked")
+        click.echo(f"{'applied' if apply_ else 'dry run'}: {len(rows)} orphaned marks, {asked} "
+                   f"{'asked about' if apply_ else 'would be asked about'}")
 
     app.cli.add_command(blockers)

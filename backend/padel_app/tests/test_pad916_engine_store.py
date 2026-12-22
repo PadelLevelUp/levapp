@@ -217,9 +217,8 @@ def test_a_no_is_the_students_answer_and_its_lateness_is_the_notice(app):
 def test_a_new_engine_enrolment_writes_only_the_presence(app, monkeypatch):
     """classes.instance-enrollment rule 14: ``enrol(..., new_engine=True)`` writes the presence (a
     returning student's absence cleared) and nothing else: no vacancy closed or reconciled, no
-    reminder pass armed, no ``added_to_class`` message, even from the coach's own hand. The same
-    calls without ``new_engine`` do all three, so the spies can see them."""
-    from padel_app import scheduler
+    ``added_to_class`` message, even from the coach's own hand. The same calls without ``new_engine``
+    do both, so the spies can see them. (PAD-944 wave 2b: the old engine's late-ask arming is gone.)"""
     from padel_app.models.lesson_instances import LessonInstance
     from padel_app.models.presences import Presence
     from padel_app.services import lesson_service as ls
@@ -227,7 +226,6 @@ def test_a_new_engine_enrolment_writes_only_the_presence(app, monkeypatch):
     from padel_app.services import system_messages as sm
 
     calls = []
-    monkeypatch.setattr(scheduler, "arm_ask_for_student", lambda *a, **k: calls.append("armed"))
     monkeypatch.setattr(ns, "reconcile_vacancies", lambda *a, **k: calls.append("reconciled"))
     monkeypatch.setattr(ns, "_open_vacancy_for", lambda *a, **k: calls.append("own vacancy") or None)
     monkeypatch.setattr(sm, "notify_student_added_to_class", lambda *a, **k: calls.append("added_to_class"))
@@ -248,7 +246,7 @@ def test_a_new_engine_enrolment_writes_only_the_presence(app, monkeypatch):
 
     ls.enrol(int(y), inst, "coach")                                       # the old engine's enrolment
     db.session.commit()
-    assert {"armed", "reconciled", "added_to_class"} <= set(calls)
+    assert "added_to_class" in calls and "reconciled" not in calls
 
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-53")

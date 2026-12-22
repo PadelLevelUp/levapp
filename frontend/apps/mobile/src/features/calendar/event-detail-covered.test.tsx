@@ -37,6 +37,7 @@ vi.mock("@/components/ui/alert-dialog", () => {
   return { AlertDialog: nothing, AlertDialogAction: nothing, AlertDialogCancel: nothing, AlertDialogContent: nothing, AlertDialogDescription: nothing, AlertDialogFooter: nothing, AlertDialogHeader: nothing, AlertDialogTitle: nothing };
 });
 vi.mock("@/features/calendar/class-scope-dialog", () => ({ ClassScopeDialog: () => null }));
+vi.mock("@levelup/api/src/resources/calendar", async (orig) => ({ ...(await orig<object>()), previewCalendarBlock: vi.fn(async () => ({ classesToMark: [] })) }));
 const calendar = vi.hoisted(() => ({ block: {} as Record<string, unknown>, edit: vi.fn() }));
 vi.mock("@/features/calendar/hooks", () => ({
   useCalendarBlock: () => ({ data: calendar.block, isPending: false, isError: false }),
@@ -73,6 +74,7 @@ describe("a blocker edited from the calendar's block screen (PAD-772)", () => {
     await n.flush();
     expect(toast.success).toHaveBeenCalledWith("availability.covered.marked:1"); // the count, and nothing is asked
     expect(n.queryByTestId("blocker-covered-dialog")).toBeNull();
+    expect(n.queryByTestId("blocker-warning-dialog")).toBeNull();
     expect(calendar.edit).toHaveBeenCalledTimes(1);
   });
 

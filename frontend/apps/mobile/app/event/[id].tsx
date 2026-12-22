@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { isHoldOccurrenceLocked, lightTheme } from "@levelup/config";
+import * as calendarApi from "@levelup/api/src/resources/calendar";
 import { router, useLocalSearchParams } from "expo-router";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
@@ -39,6 +40,7 @@ import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
 import { TimePickerInput } from "@/components/ui/time-picker-input";
 import { toast } from "@/components/ui/toast";
+import { useBlockerSaveWarning } from "@/features/availability/blocker-warning-dialog";
 import { useBlockerSaveFollowUp } from "@/features/availability/use-blocker-save-follow-up";
 import { ClassScopeDialog } from "@/features/calendar/class-scope-dialog";
 import {
@@ -57,6 +59,7 @@ import {
 import { useDateLocale } from "@/lib/date-locale";
 import { cn } from "@/lib/utils";
 import { keyboardAvoidingBehavior } from "@/lib/keyboard-avoiding";
+import { useFormContentBottomPadding } from "@/lib/bottom-inset";
 
 // Monday-first, matching web's EventDetailSheet and app/event/new.tsx. Values
 // only: the chip letter is `availability.dayInitials.<value>` and its a11y label
@@ -82,6 +85,8 @@ function capitalize(value: string): string {
  */
 export default function EventDetailScreen() {
   const { t } = useTranslation();
+  // mobile.android-runtime rule 12 (PAD-730): the save button ends clear of Android's navigation bar.
+  const formBottom = useFormContentBottomPadding();
   const dateLocale = useDateLocale();
   const params = useLocalSearchParams<{
     id?: string;
@@ -101,6 +106,8 @@ export default function EventDetailScreen() {
   const editEvent = useEditEvent();
   // PAD-772 (calendar.student-blockers rules 19-21): the question after a student's blocker save that covers classes.
   const afterSave = useBlockerSaveFollowUp();
+  // Rule 27: the warning before a student's blocker save that would mark classes.
+  const warning = useBlockerSaveWarning();
   const removeEvent = useRemoveEvent();
 
   const [isEditing, setIsEditing] = React.useState(false);
@@ -160,10 +167,17 @@ export default function EventDetailScreen() {
     }
     let updated: { markedClasses?: unknown };
     try {
-      updated = (await editEvent.mutateAsync({
-        blockId: originalId,
-        data: draftToPayload(draft),
-      })) as { markedClasses?: unknown };
+      const body = draftToPayload(draft);
+      const send = async () =>
+        (await editEvent.mutateAsync({ blockId: originalId, data: body })) as { markedClasses?: unknown };
+      if (block?.blocksAutoInvitations === true) {
+        // Rule 27: only the student's own blocker is previewed; "Não" sends nothing and leaves the form as it was.
+        const guarded = await warning.guard(() => calendarApi.previewCalendarBlock(originalId, body), send, { kind: "change" });
+        if (!guarded.saved) return;
+        updated = guarded.result;
+      } else {
+        updated = await send();
+      }
       setIsEditing(false);
       setDraft(null);
       toast.success(t("calendar.eventDetail.eventUpdated"));
@@ -204,6 +218,7 @@ export default function EventDetailScreen() {
 
   return (
     <Screen edges={["top"]} testID="event-detail">
+      {warning.dialog}
       <View className="flex-row items-center gap-2 border-b border-border px-2 py-2">
         <Pressable
           testID="event-detail-back"
@@ -251,6 +266,7 @@ export default function EventDetailScreen() {
           <ScrollView
             className="flex-1"
             contentContainerClassName="gap-4 p-4 pb-12"
+            contentContainerStyle={{ paddingBottom: formBottom }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
           >

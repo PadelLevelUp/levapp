@@ -8,9 +8,13 @@ import {
   infoEmailEditable,
   infoRequired,
   missingSetup,
+  tidyPhoneField,
+  splitStoredPhone,
   type InfoDraft,
   type InfoEditSession,
+  type PhoneFieldValue,
 } from "@levelup/config";
+import { PhoneWithCountryField } from "@/components/players/PhoneWithCountryField";
 import type { CoachLevel, CoachPlayer, PlayerSide } from "@/types";
 import { SIDE_LABEL_KEYS } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,6 +53,12 @@ export function PlayerInfoBlock({
 }: PlayerInfoBlockProps) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<InfoDraft>(() => infoDraftOf(player));
+  // messaging.whatsapp-handoff rule 5 (PAD-972): the phone has the country list; the draft's phone changes
+  // only when the coach edits it, so a stored number is not rewritten by saving another field.
+  const [phoneField, setPhoneField] = useState<PhoneFieldValue>(() => splitStoredPhone(player.phone));
+  // Criterion 21: an edited number that cannot be used is not saved; the field says so and the edit stays open.
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const [phoneInvalid, setPhoneInvalid] = useState(false);
   const [saving, setSaving] = useState(false);
   const levelTriggerRef = useRef<HTMLButtonElement>(null);
   const sideTriggerRef = useRef<HTMLButtonElement>(null);
@@ -63,6 +73,9 @@ export function PlayerInfoBlock({
   useEffect(() => {
     if (!editing) return;
     setDraft(infoDraftOf(player));
+    setPhoneField(splitStoredPhone(player.phone));
+    setPhoneTouched(false);
+    setPhoneInvalid(false);
     if (session === "complete") {
       const target = missing[0] === "level" && hasLevels ? levelTriggerRef.current : sideTriggerRef.current;
       target?.focus();
@@ -75,6 +88,10 @@ export function PlayerInfoBlock({
   const set = <K extends keyof InfoDraft>(key: K, value: InfoDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
 
   const handleSave = async () => {
+    if (phoneTouched && !tidyPhoneField(phoneField).ok) {
+      setPhoneInvalid(true);
+      return;
+    }
     const updates = infoChanges(player, draft);
     if (Object.keys(updates).length === 0) {
       onCancel();
@@ -134,20 +151,34 @@ export function PlayerInfoBlock({
             )}
           </div>
 
-          <div className="flex items-center gap-2 min-w-0">
+          {/* messaging.whatsapp-handoff rule 5: editing, the country list and the number take the whole row. */}
+          <div data-testid="player-info-phone-row" className={`flex items-center gap-2 min-w-0 ${editing ? "sm:col-span-2" : ""}`}>
             <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
             {editing ? (
-              <Input
-                value={draft.phone}
-                data-testid="player-info-phone-input"
-                onChange={(e) => set("phone", e.target.value)}
+              <PhoneWithCountryField
+                value={phoneField}
+                onChange={(next) => {
+                  setPhoneField(next);
+                  setPhoneTouched(true);
+                  setPhoneInvalid(false);
+                  const tidied = tidyPhoneField(next);
+                  if (tidied.ok) set("phone", tidied.phone);
+                }}
+                testId="player-info-phone"
+                numberTestId="player-info-phone-input"
                 placeholder={t("players.phoneFieldPlaceholder")}
-                className="h-8 text-sm"
+                className="flex-1"
+                inputClassName="h-8 text-sm"
               />
             ) : (
               <span className="truncate" data-testid="player-info-phone">{player.phone || t("players.noPhone")}</span>
             )}
           </div>
+          {editing && phoneInvalid && (
+            <p className="text-xs text-destructive sm:col-span-2" role="alert" data-testid="player-info-phone-invalid">
+              {t("players.phoneInvalid")}
+            </p>
+          )}
 
           <div className="flex flex-col gap-1 min-w-0">
             {fieldLabel("players.card.levelField", editing && required.level)}

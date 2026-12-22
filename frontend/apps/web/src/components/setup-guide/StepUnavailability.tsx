@@ -29,7 +29,8 @@ import {
 } from "@levelup/config";
 import { useAvailabilityBlockers, useDeleteSchedule, useSaveSchedule } from "@levelup/hooks";
 import { Button } from "@/components/ui/button";
-import type { ScheduleInput } from "@/api/availability";
+import { previewSchedule, type ScheduleInput } from "@/api/availability";
+import { useBlockerSaveWarning } from "@/components/availability/BlockerWarningDialog";
 import { ScheduleEditor } from "./ScheduleEditor";
 import type { SetupGuide } from "./useSetupGuide";
 
@@ -61,20 +62,28 @@ export function StepUnavailability({
   const [failed, setFailed] = useState(false);
   const end = saved ? scheduleEnd(saved.rows) : null;
 
+  const warning = useBlockerSaveWarning();
+
   /**
-   * One schedule save (calendar.student-blockers rules 19, 21, 26): only the PUT. The server marks the classes
-   * the rows newly cover; the hook re-reads the calendar and dashboard after every save, and nothing is asked.
+   * One schedule save (calendar.student-blockers rules 19, 21, 26, 27): the preview first; when the rows would mark
+   * classes the warning asks, and only "Sim, guardar" sends the PUT. The server marks the classes the rows newly
+   * cover; the hook re-reads the calendar and dashboard after every save. Resolves false on "Não" (nothing sent).
    */
-  const saveSchedule = (scheduleId: string, data: ScheduleInput) => save.mutateAsync({ scheduleId, data });
+  const saveSchedule = async (scheduleId: string, data: ScheduleInput) =>
+    (
+      await warning.guard(() => previewSchedule(scheduleId, data), () => save.mutateAsync({ scheduleId, data }), {
+        // "Prolongar" and the editor on the saved schedule change it; a preset or a new schedule adds one.
+        kind: saved?.scheduleId === scheduleId ? "change" : "new",
+      })
+    ).saved;
 
   const write = async (scheduleId: string, schedule: Schedule, endDate: string) => {
     setFailed(false);
     try {
-      await saveSchedule(scheduleId, {
+      return await saveSchedule(scheduleId, {
         title: schedule.name,
         blockers: scheduleToBlockerInputs(schedule, { startDate: today, endDate }),
       });
-      return true;
     } catch {
       setFailed(true);
       return false;
@@ -147,6 +156,7 @@ export function StepUnavailability({
     <div className="flex flex-col gap-4" data-testid="setup-unavailability">
       <h1 className="font-display text-2xl font-bold">{t("setupGuide.unavailability.title")}</h1>
       <p className="text-sm text-muted-foreground">{t("setupGuide.unavailability.body")}</p>
+      {warning.dialog}
 
       {saved && (
         <div

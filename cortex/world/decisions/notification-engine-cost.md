@@ -113,7 +113,8 @@ out of the request path (§4.2), still without redesigning the job model.
 
 - The three batched stages above (backend only; no API, web or iOS change).
 - `backend/scripts/notification_cost_probe.py` so the numbers can be reproduced after
-  any engine change.
+  any engine change. Removed with the old engine in PAD-944 wave 3b (10 Dec 2026), with
+  `opening_cost_probe.py`: both measured the old engine only; the numbers above stay as the record.
 - `notifications.invitations`: a non-functional rule that a wave costs a bounded number
   of statements independent of roster size, with the test as its criterion.
 

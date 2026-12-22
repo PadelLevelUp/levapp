@@ -10,6 +10,8 @@ export {
   editCalendarBlock,
   deleteCalendarBlock,
   rescheduleCalendarBlock,
+  previewCalendarBlock,
+  previewRescheduleBlock,
 } from "@levelup/api/src/resources/calendar";
 
 export async function getCalendarEvents(

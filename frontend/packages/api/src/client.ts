@@ -19,6 +19,12 @@ export interface ApiClientOptions {
    * shell never inherits a promise it can't keep.
    */
   capabilities?: readonly string[];
+  /**
+   * Capabilities that hold only once something at runtime has happened, read on every request and sent
+   * after `capabilities` (notifications.push-actions rule 10, PAD-936: `push-actions` only once the
+   * notification category is registered).
+   */
+  extraCapabilities?: () => readonly string[];
 }
 
 /** The header the server reads capabilities from (PAD-352). */
@@ -45,8 +51,9 @@ export const LONG_REQUEST_TIMEOUT_MS = 120_000;
  * - a 401 removes the token and invokes `onUnauthorized`
  */
 export function createApiClient(options: ApiClientOptions): AxiosInstance {
-  const { baseURL, storage, onUnauthorized, capabilities } = options;
-  const declared = (capabilities ?? []).join(", ");
+  const { baseURL, storage, onUnauthorized, capabilities, extraCapabilities } = options;
+  const fixed = capabilities ?? [];
+  const declaredNow = () => [...fixed, ...(extraCapabilities?.() ?? [])].join(", ");
 
   const api = axios.create({ baseURL, timeout: REQUEST_TIMEOUT_MS });
 
@@ -55,6 +62,7 @@ export function createApiClient(options: ApiClientOptions): AxiosInstance {
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    const declared = declaredNow();
     if (declared) {
       config.headers[CAPABILITIES_HEADER] = declared;
     }

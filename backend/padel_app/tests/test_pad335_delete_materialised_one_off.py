@@ -126,34 +126,6 @@ def test_delete_materialised_one_off_removes_the_class(app, one_off_with_confirm
         "deleted one-off resurrected on the next calendar fetch"
 
 
-@pytest.mark.criterion("CLASSES-DELETE-1")
-def test_delete_materialised_one_off_cancels_the_lesson_reminder_job(
-    app, one_off_with_confirmed_attendance, monkeypatch
-):
-    """classes.delete rule 4: the parent's occurrence job is cancelled too, not
-    only the instance's (a job for a deleted lesson would 404 on fire)."""
-    coach_id, lesson_id, instance_id, date = one_off_with_confirmed_attendance
-    import padel_app.scheduler as scheduler
-    from padel_app.services.lesson_service import remove_class_service
-
-    cancelled = []
-    monkeypatch.setattr(scheduler, "cancel_lesson_occurrence_job",
-                        lambda lid, d: cancelled.append(("lesson", lid, d)))
-    monkeypatch.setattr(scheduler, "_maybe_cancel_instance",
-                        lambda iid: cancelled.append(("instance", iid)))
-
-    with app.app_context():
-        result, status = remove_class_service({
-            "event": {"model": "LessonInstance", "originalId": instance_id,
-                      "date": date.isoformat()},
-            "scope": "single",
-        })
-        assert status == 200, result
-
-    assert ("instance", instance_id) in cancelled
-    assert ("lesson", lesson_id, date.isoformat()) in cancelled
-
-
 # ---------------------------------------------------------------------------
 # Review round (Session A, 2026-09-16): two sibling branches of the same defect.
 # ---------------------------------------------------------------------------

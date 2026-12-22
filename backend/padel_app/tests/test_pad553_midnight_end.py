@@ -46,8 +46,7 @@ def _create(app, start, end, *, recurring=False):
         if recurring:
             data.update({"recurrenceRule": {"frequency": "weekly", "daysOfWeek": [(day.weekday() + 1) % 7]},
                          "endDate": (day + timedelta(weeks=3)).isoformat()})
-        with patch(PATCHES[0]), patch(PATCHES[1]), patch("padel_app.utils.expo_push.send_expo_push_to_user"), \
-                patch("padel_app.scheduler._maybe_schedule_lesson"):
+        with patch(PATCHES[0]), patch(PATCHES[1]), patch("padel_app.utils.expo_push.send_expo_push_to_user"):
             lesson = add_class_service(data, coach, club)
         return lesson.id, day
 

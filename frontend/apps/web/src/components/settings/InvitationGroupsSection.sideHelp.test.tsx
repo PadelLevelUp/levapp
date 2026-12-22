@@ -14,13 +14,19 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 
 import { DEFAULT_INVITATION_GROUPS, InvitationGroupsSection, SIDE_BALANCE_EXAMPLES } from "./InvitationGroupsSection";
 
+const ENGINE = {
+  method: "fixed" as const,
+  perTier: undefined,
+  fallback: { betweenRoundsMinutes: 10, betweenGroupsMinutes: 20 },
+  onChange: () => {},
+};
 const HELP_PARTS = ["intro", ...SIDE_BALANCE_EXAMPLES, "special"];
 const sideRuleCount = DEFAULT_INVITATION_GROUPS.flatMap((g) => g.rules).filter((r) => r.attribute === "side").length;
 
 describe("PAD-564 the side criterion says it balances the class (rule 6)", () => {
   it("[NOTIFICATIONS-GROUPS-1] labels the side rule as balancing, keeps the level label, and shows the examples under it", () => {
     expect(sideRuleCount).toBeGreaterThan(0);
-    render(<InvitationGroupsSection groups={DEFAULT_INVITATION_GROUPS} onChange={() => {}} />);
+    render(<InvitationGroupsSection groups={DEFAULT_INVITATION_GROUPS} onChange={() => {}} engine={ENGINE} />);
 
     const helps = screen.getAllByTestId("invitation-group-side-help");
     expect(helps).toHaveLength(sideRuleCount);

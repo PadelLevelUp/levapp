@@ -5,7 +5,6 @@
  */
 export type SteppedRestrictionKey =
   | "maxSimultaneous"
-  | "maxTotal"
   | "maxInactiveTime"
   | "minTimeBeforeClass"
   | "maxInvitesPerStudentPerDay"
@@ -19,7 +18,6 @@ export interface RestrictionBound {
 
 export const RESTRICTION_BOUNDS: Record<SteppedRestrictionKey, RestrictionBound> = {
   maxSimultaneous: { min: 1, max: 20, step: 1 },
-  maxTotal: { min: 1, max: 50, step: 1 },
   maxInactiveTime: { min: 15, max: 1440, step: 15 }, // minutes
   minTimeBeforeClass: { min: 5, max: 240, step: 5 }, // minutes
   maxInvitesPerStudentPerDay: { min: 1, max: 10, step: 1 },

@@ -85,7 +85,7 @@ def test_an_invitation_goes_out_as_its_bubble(app, pushes):
 
 def test_the_sorry_the_placement_and_the_side_go_out_as_their_messages(app, pushes):
     """Invitations NB5, message-templates N1-N2: the sorry is a ``waiting_list_offer`` message
-    ``{engine, invitationId, lessonInstanceId}``; an automatic entry an ``added_to_class`` from
+    ``{engine, invitationId, lessonInstanceId, startsAt}``; an automatic entry an ``added_to_class`` from
     ``waiting_list_added``; a side set an ``engine_side_moved`` ``{engine, lessonInstanceId, side}`` from
     ``side_moved``, ``{sideName}`` filled."""
     store, (a,), (_, x, y) = _seed(app)
@@ -98,7 +98,8 @@ def test_the_sorry_the_placement_and_the_side_go_out_as_their_messages(app, push
                      fx.Message(a, NOW + timedelta(minutes=2), y, "side_moved")])
     _send()
     [sorry] = _messages("waiting_list_offer")
-    assert sorry.msg_metadata == {"engine": "new", "invitationId": store.invitation_id(a, x), "lessonInstanceId": int(a)}
+    assert sorry.msg_metadata == {"engine": "new", "invitationId": store.invitation_id(a, x), "lessonInstanceId": int(a),
+                                  "startsAt": START.isoformat()}  # messaging.whatsapp-handoff HANDOFF-18
     [added] = _messages("added_to_class")
     assert added.msg_metadata["engine"] == "new" and added.msg_metadata["lessonInstanceId"] == int(a)
     assert "lista de espera" in added.text and "{" not in added.text

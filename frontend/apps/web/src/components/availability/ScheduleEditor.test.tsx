@@ -14,6 +14,8 @@ vi.mock("@levelup/api/src/resources/availability", () => ({
   listBlockers: vi.fn(),
   putSchedule: vi.fn().mockResolvedValue([]),
   deleteSchedule: vi.fn().mockResolvedValue(undefined),
+  // calendar.student-blockers rule 27: the preview answers no class here, so nothing is asked before the PUT.
+  previewSchedule: vi.fn().mockResolvedValue({ classesToMark: [] }),
 }));
 
 import * as availabilityApi from "@levelup/api/src/resources/availability";

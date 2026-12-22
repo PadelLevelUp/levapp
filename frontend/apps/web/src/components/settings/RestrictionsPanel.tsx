@@ -457,20 +457,6 @@ export function RestrictionsPanel({ restrictions, excludedPlayerNames = {}, onCh
       />
 
       <RestrictionRow
-        label={t("settings.restrictions.maxTotal")}
-        description={t("settings.restrictions.maxTotalDescription")}
-        enabled={restrictions.maxTotal.enabled}
-        value={restrictions.maxTotal.value}
-        unit={t("settings.restrictions.total")}
-        boundKey="maxTotal"
-        showValue
-        disabled={disabled}
-        onToggle={() => update("maxTotal", { enabled: !restrictions.maxTotal.enabled })}
-        onIncrement={() => update("maxTotal", { value: stepRestriction("maxTotal", restrictions.maxTotal.value, 1) })}
-        onDecrement={() => update("maxTotal", { value: stepRestriction("maxTotal", restrictions.maxTotal.value, -1) })}
-      />
-
-      <RestrictionRow
         label={t("settings.restrictions.maxInactiveTime")}
         description={t("settings.restrictions.maxInactiveTimeDescription")}
         enabled={restrictions.maxInactiveTime.enabled}

@@ -41,7 +41,7 @@ With it (and the Podfile patch below), the Maestro launch smoke passes: `launchA
 **Related (same session, same Mac):**
 - PAD-467: Xcode 27 / iOS 27 SDK readiness. On the iOS **27** runtime the app traps earlier, at scene creation (UIScene not adopted).
 - The Xcode 27 pod deployment-target error needs a second local patch: an `ios/Podfile` post_install that raises pod targets below 15.1 to 15.1.
-- `scripts/check-xcode.sh` (#477) refuses Xcode 27 for release archives.
+- `scripts/check-xcode.sh` (#477) refused Xcode 27 for release archives; since Expo SDK 58 (PAD-512) it checks UIScene adoption instead (see `code/mobile/store-archives-on-xcode-26-beside-27.md`).
 
 **Type:** `missing-criterion` records only the gap: nothing states that the debug client launches on the release Mac's simulator. No root cause is claimed beyond the crash frame.
 

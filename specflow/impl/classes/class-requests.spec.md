@@ -106,8 +106,10 @@ held on the coach's calendar while the request is open.
      exactly as `classes.create` stores a class.
    - Free blocks are computed in the calendar's own `HH:MM` strings.
    - The module's one clock, `_now_wall_clock`, is the club's clock (`club_now_naive`). So today's
-     free blocks start at the next quarter hour of Lisbon now, and a slot that has started on the
-     club's clock is refused (rule 7). Before PAD-256 this clock was UTC, so in summer it offered
+     free blocks start at the next quarter hour of Lisbon now that has **not started**: seconds count, so a
+     read at 11:30:58 offers 11:45 and a read at exactly 11:30:00 offers 11:30. A slot that has started on
+     the club's clock is refused (rule 7). When Send is refused that way (`in_the_past`), the private step reads the free
+     times again, so the started time is no longer offered. Before PAD-256 this clock was UTC, so in summer it offered
      and accepted slots that had started up to an hour earlier.
    - A service function's `now` is therefore a club wall-clock value. The request's `decided_at`
      is an event timestamp and is stored in UTC (`wall_to_utc_naive(now)`).
@@ -779,6 +781,19 @@ test: `frontend/packages/config/src/private-request-summary.test.ts` › `the su
 - **And** the requester of the second, accepted six hours before the class, is counted as coming
 - **And** the invited student is told and no question is sent to them while the class is off
 test: `backend/padel_app/tests/test_pad951_accept_starts_off.py` › `test_a_class_made_by_accepting_a_request_starts_off` (+1 more: `test_the_others_are_not_asked_while_the_class_is_off`)
+
+#### CLASSES-CLASS-REQUESTS-69: Today's offered start times never include one that has started (rule 8)
+- **Given** a coach free all day today and a student reading the coach's availability for today
+- **When** the read happens at hh:30:58, at hh:30:00 exactly, and at hh:29:59
+- **Then** today's first free time is hh:45, hh:30 and hh:30 respectively: a quarter hour that has started, even by a second, is not offered
+- **And** the free blocks the coach reads (rule 1) start at the same time
+test: `backend/padel_app/tests/test_class_request_started_slot.py` › `test_today_starts_at_a_quarter_hour_that_has_not_started`
+
+#### CLASSES-CLASS-REQUESTS-70: A send refused as in the past reads the free times again (rule 8)
+- **Given** the private step's time step with a time picked, on web and on iOS
+- **When** Send is refused with `409 in_the_past`
+- **Then** the picked time is cleared and the free times are read again, so the list shows only times that have not started
+test: `frontend/packages/hooks/src/usePrivateRequestDraft.test.tsx` › `[CLASSES-CLASS-REQUESTS-70] reread() reads the free times again`; `frontend/apps/web/src/components/class-requests/wizard/PrivateClassStep.startedSlot.test.tsx` › `[CLASSES-CLASS-REQUESTS-70] a send refused as in the past reads the free times again`; `frontend/apps/mobile/src/features/class-requests/wizard/private-started-slot.test.tsx` › `[CLASSES-CLASS-REQUESTS-70] a send refused as in the past reads the free times again`
 
 ### Waves (rule 21)
 1. **Recording, before any step code.** Files: `frontend/packages/config/src/private-request-bodies.fixture.ts` (the two bodies as literals), web `.../wizard/PrivateClassStep.bodies.test.tsx`, iOS `.../wizard/private-bodies.test.tsx`. Check: both tests pass on the OLD single-form step (criterion 59's baseline); no other file changes.

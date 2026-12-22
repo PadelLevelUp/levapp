@@ -192,17 +192,3 @@ def recap_flagged_lessons(coach, *, now=None):
 
         cutoff = datetime.combine(new_end + timedelta(days=1), time.min)
         delete_future_instances(lesson, cutoff)
-
-        # Reschedule reminder jobs within the new horizon (no-op in tests).
-        try:
-            from padel_app.scheduler import (
-                schedule_lesson_reminder_jobs,
-                cancel_lesson_reminder_jobs,
-            )
-
-            if lesson.coaches_relations:
-                coach_id = lesson.coaches_relations[0].coach_id
-                cancel_lesson_reminder_jobs(lesson.id, from_date=new_end + timedelta(days=1))
-                schedule_lesson_reminder_jobs(lesson.id, coach_id)
-        except Exception:
-            pass

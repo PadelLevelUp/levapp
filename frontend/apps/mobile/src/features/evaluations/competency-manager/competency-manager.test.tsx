@@ -28,7 +28,7 @@
  *    that `mount()` wraps around every render, a fresh client per test. Until PAD-406 the
  *    workspace held two Reacts (root 18.3.1, this app's 19.1.0), react-query called the root
  *    copy's hooks inside a React 19 tree, and `@levelup/hooks` had to be shimmed; with one
- *    React 19.1.0 it mounts for real. A refetch is a real
+ *    React (19.1.0 then, 19.3.0 since SDK 58) it mounts for real. A refetch is a real
  *    `client.invalidateQueries({ queryKey: queryKeys.evaluationCompetencies })`: one query,
  *    refetched once for every row that reads it. Re-proven against a mutant on 2026-10-22: an
  *    effect that clears the typed name whenever the list's data changes fails the refetch test.

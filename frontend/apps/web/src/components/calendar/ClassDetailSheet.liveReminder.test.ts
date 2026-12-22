@@ -25,6 +25,8 @@ describe("the sheet refetches when the reminder lands (rule 27, B-542)", () => {
     const after = src.slice(src.indexOf("reminderArrivedFor("));
     const block = after.slice(0, after.indexOf("if (!canManage) return;"));
     expect(block).toContain("getClassInstance(");
-    expect(block).toContain("setClassInstance");
+    // PAD-967 (calendar.event-detail rule 31): the read lands through `landFor`, which drops it if the
+    // sheet moved to another class meanwhile.
+    expect(block).toMatch(/landFor\(openEvent\)/);
   });
 });

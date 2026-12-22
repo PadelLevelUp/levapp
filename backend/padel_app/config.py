@@ -297,6 +297,15 @@ class Config:
     APPLE_CLIENT_IDS = [v.strip() for v in os.getenv("APPLE_CLIENT_IDS", "").split(",") if v.strip()]
     # auth.landing-page rule 10 (PAD-617): the site's demo request, per IP.
     AUTH_RATE_LIMIT_DEMO = os.getenv("AUTH_RATE_LIMIT_DEMO", "5/3600")
+    # client.usage-events rule 12 (PAD-957): the usage-events route, per IP (signed-out callers reach it).
+    AUTH_RATE_LIMIT_USAGE_EVENTS = os.getenv("AUTH_RATE_LIMIT_USAGE_EVENTS", "60/60")
+    # client.usage-events rules 7, 8 (PAD-957): the switch. Events are forwarded only when it is on AND a
+    # PostHog project key AND the id secret are set; none has a value in any committed file, so unset is off
+    # (the route still answers 202 and sends nothing). Turning it on for prod is the owner's step.
+    USAGE_EVENTS_ENABLED = os.getenv("USAGE_EVENTS_ENABLED", "").strip().lower() in ("1", "true", "yes", "on")
+    POSTHOG_PROJECT_KEY = os.getenv("POSTHOG_PROJECT_KEY", "")
+    USAGE_EVENTS_ID_SECRET = os.getenv("USAGE_EVENTS_ID_SECRET", "")
+    POSTHOG_HOST = os.getenv("POSTHOG_HOST", "https://eu.i.posthog.com")
     # PAD-617: the HubSpot form the demo request is forwarded to (the GitHub repo variable
     # HUBSPOT_DEMO_FORM_ID / _STAGING). Unset → the endpoint answers 503 and the site offers email.
     HUBSPOT_DEMO_FORM_ID = os.getenv("HUBSPOT_DEMO_FORM_ID", "")

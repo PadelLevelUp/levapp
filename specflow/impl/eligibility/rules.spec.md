@@ -311,7 +311,7 @@ test: `backend/padel_app/tests/test_pad481_level_direction.py` › `test_saving_
 test: `frontend/packages/config/src/rule-values.test.ts` › `[ELIGIBILITY-RULES-19] a bar rule needs a value exactly when its operation takes one, and 0 or "2" is a value` (+ web `frontend/apps/web/src/components/settings/EligibilitySection.test.tsx` › `[ELIGIBILITY-RULES-19] marks a rule with no value`, `frontend/apps/web/src/components/settings/NotificationsEngineSection.blankValue.test.tsx` › `[ELIGIBILITY-RULES-19] a blank bar rule refuses the Save, sends nothing and opens the section`; iOS `frontend/apps/mobile/src/features/settings/eligibility-section.test.tsx` › `[ELIGIBILITY-RULES-19] marks a rule with no value`, `frontend/apps/mobile/src/features/settings/auto-invite-section.blank-value.test.tsx` › `[ELIGIBILITY-RULES-19] a blank bar rule refuses the Save with its reason and sends nothing`)
 
 #### ELIGIBILITY-RULES-20: The invitation groups editor refuses to save a group rule with no value, and says why (rule 13)
-- **Given** a coach editing invitation groups, on web (old and new engine) and on iOS (the tiers editor, new engine only: iOS has no old-engine groups editor), who adds a group rule on any attribute whose value type is not `none` and leaves its value empty
+- **Given** a coach editing invitation groups, on web and on iOS (the tiers editor; the old-engine groups editor is gone since PAD-944 wave 5), who adds a group rule on any attribute whose value type is not `none` and leaves its value empty
 - **When** the editor shows the row
 - **Then** the row is marked as needing a value; a rule on `level`, `side` or `has_makeups` is never marked
 - **When** the coach presses Save

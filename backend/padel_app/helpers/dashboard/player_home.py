@@ -337,7 +337,7 @@ def _vacancy_invite_items(*, player_id: int, now: datetime) -> List[Dict[str, An
             {
                 "kind": "vacancy_invite",
                 "id": f"notification-{event.id}",
-                # The answer goes through respond_to_notification, keyed by event.
+                # An old invitation: its answer is "expired" since PAD-944 wave 4 (invitations NB8).
                 "notificationEventId": int(event.id),
             }
         )

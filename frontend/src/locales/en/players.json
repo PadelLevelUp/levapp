@@ -146,6 +146,7 @@
     "info": "Info",
     "emailFieldPlaceholder": "Email",
     "phoneFieldPlaceholder": "Phone",
+    "phoneInvalid": "This number is not valid. Check the country code and the number.",
     "addToClassesTitle": "Add {{name}} to Classes",
     "addToClassesDescription": "Select one or more classes to add this player to.",
     "noClassesThisWeek": "No classes this week.",

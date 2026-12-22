@@ -43,18 +43,15 @@ def _side_effect_rows():
 def test_a_quiet_materialisation_writes_only_the_occurrence_and_its_roster_rows(app, tmp_path, monkeypatch):
     """[IMPORT-ONBOARDING-RUNNER-27] (the materialise and enrol part of rule 22; the full apply is not built).
 
-    A past Monday of the class: the instance and one row per roster student exist, unvalidated; no reminder
-    job, engine adoption, waiting-list fan-out, vacancy work or message was started, and no side-effect
+    A past Monday of the class: the instance and one row per roster student exist, unvalidated; no engine
+    adoption, waiting-list fan-out, vacancy work or message was started, and no side-effect
     table grew. The control (not quiet) starts the same work, so the guards bind.
     """
-    from padel_app import scheduler
     from padel_app.models import Lesson, LessonInstance, Presence
     from padel_app.services import engine_switch, lesson_service, notification_service, system_messages
 
     ids = _roster_class(app, tmp_path)
     called = []
-    monkeypatch.setattr(scheduler, "_maybe_schedule_instance", lambda *a, **k: called.append("reminder jobs"))
-    monkeypatch.setattr(scheduler, "arm_ask_for_student", lambda *a, **k: called.append("ask for student"))
     monkeypatch.setattr(engine_switch, "on_occurrence_created", lambda *a, **k: called.append("engine adoption"))
     monkeypatch.setattr(notification_service, "_sync_standing_entries_for_new_instance",
                         lambda *a, **k: called.append("waiting list"))
@@ -75,7 +72,7 @@ def test_a_quiet_materialisation_writes_only_the_occurrence_and_its_roster_rows(
         # Control: the ordinary path on another date does the work the quiet one skipped.
         other = lesson_service.get_or_materialize_instance(lesson, past + timedelta(weeks=1))
         assert other.id != instance.id
-        assert "reminder jobs" in called and "engine adoption" in called and "waiting list" in called
+        assert "engine adoption" in called and "waiting list" in called
         assert LessonInstance.query.filter_by(lesson_id=lesson.id).count() == 2
 
 
@@ -83,13 +80,11 @@ def test_a_quiet_materialisation_writes_only_the_occurrence_and_its_roster_rows(
 def test_a_quiet_enrolment_of_a_guest_writes_only_the_row(app, tmp_path, monkeypatch):
     """[IMPORT-ONBOARDING-RUNNER-27] A guest (a student off the class's roster) is enrolled with source
     `import`, validated, through `enrol`, and starts no reminder, vacancy or message."""
-    from padel_app import scheduler
     from padel_app.models import Lesson, Player, Presence, User
     from padel_app.services import lesson_service
 
     ids = _roster_class(app, tmp_path)
     called = []
-    monkeypatch.setattr(scheduler, "arm_ask_for_student", lambda *a, **k: called.append("ask for student"))
     with app.app_context():
         lesson = db.session.get(Lesson, ids["lesson_id"])
         guest = Player.query.join(User, Player.user_id == User.id).filter(User.name == "Bruno Faria").one()  # on the other class, not this one

@@ -202,16 +202,21 @@ def _push_message(msg, player_user_id: int, instance_id: int | None) -> None:
     student = db.session.get(User, player_user_id)
     language = getattr(student, "language", None) or "pt"
     title = "New message" if str(language).startswith("en") else "Nova mensagem"
+    from padel_app.services.push_action_guard import web_push_fields
+
     send_push_notification(
         user_id=player_user_id,
         title=title,
         body=(msg.text or "")[:100],
         url=f"/messages/{msg.conversation_id}?message={msg.id}",
+        # notifications.push-actions rule 12 (PAD-936): the web Yes/No, for an unanswered first-kind message.
+        extra=web_push_fields(msg, language),
     )
     push_data = {"type": "message", "conversationId": msg.conversation_id, "messageId": msg.id}
     if instance_id is not None:
         push_data["classInstanceId"] = instance_id
     from padel_app.services.messaging_service import get_unread_count
+    from padel_app.services.push_action_guard import push_category
     from padel_app.utils.expo_push import send_expo_push_to_user
     send_expo_push_to_user(
         player_user_id,
@@ -219,6 +224,8 @@ def _push_message(msg, player_user_id: int, instance_id: int | None) -> None:
         body=(msg.text or "")[:100],
         data=push_data,
         badge=get_unread_count(player_user_id),
+        # notifications.push-actions rule 4 (PAD-936): the Yes/No buttons, for a declaring build only.
+        category=push_category(msg),
     )
 
 

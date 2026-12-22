@@ -125,8 +125,10 @@ appId: com.padellevelup.app
     visible:
       id: "evaluation-delete-confirm"
     timeout: 10000
-- tapOn:
-    id: "evaluation-delete-confirm"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "evaluation-delete-confirm"
 - extendedWaitUntil:
     visible:
       id: "evaluation-history-empty"

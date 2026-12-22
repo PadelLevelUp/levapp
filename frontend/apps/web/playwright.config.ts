@@ -58,7 +58,7 @@ export default defineConfig({
       // repro and the fix are proven. Opt in with `--project=webkit`; CI's lanes stay chromium.
       name: "webkit",
       use: { ...devices["Desktop Safari"] },
-      testMatch: /pad559-.*\.spec\.ts/,
+      testMatch: /pad(559|967)-.*\.spec\.ts/,
     },
   ],
 

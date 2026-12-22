@@ -111,3 +111,11 @@ export async function reportMessage(
 ): Promise<void> {
   await getApi().post(`/app/messages/${messageId}/report`, { reason });
 }
+
+/** messaging.whatsapp-handoff rule 9 (PAD-972): the coach opened WhatsApp from this message. */
+export async function recordWhatsappOpened(
+  messageId: string | number
+): Promise<{ messageId: number; whatsappOpenedAt: string }> {
+  const res = await getApi().post(`/app/messages/${messageId}/whatsapp-opened`);
+  return res.data;
+}

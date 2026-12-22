@@ -23,6 +23,8 @@ export type ReminderServerAnswer = {
   action?: string | null;
   duplicate?: boolean;
   proactive?: boolean;
+  /** PAD-975 (engine-store rule 27): a return placed the student but left them unanswered until the reminder. */
+  awaitingReminder?: boolean;
 };
 
 /** What settles on the row, or `null` when the client must write nothing. */
@@ -139,6 +141,12 @@ export function reminderAnswerOutcome(
   answer: ReminderServerAnswer | null | undefined
 ): AnswerOutcome {
   const action = answer?.action;
+  // PAD-975 (attendance.confirm rule 28, engine-store rule 27): "Afinal vou" put the student back in the
+  // class but more than 24 hours ahead and before the reminder, so they have NOT confirmed: nothing is
+  // recorded as an answer, and the screen says they will confirm when the reminder comes.
+  if (action === "confirmed" && answer?.awaitingReminder === true) {
+    return { record: null, messageKey: "calendar.detail.backAwaitingReminder", tone: "success" };
+  }
 
   // A repeat tap is success: the answer the student wanted recorded IS recorded.
   // `duplicate` rides along with the action it repeated, so it needs no branch

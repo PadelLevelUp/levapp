@@ -18,6 +18,15 @@ test.describe("phone navigation", () => {
     }
   });
 
+  // ADMIN-PHONE-CONSOLE-1 on /engine-health with the new engine's block drawn: the E2E seed's coach is on the
+  // new engine (PAD-944), and the block's tiers table (40rem wide) must scroll inside its card, not widen the page.
+  test("PAD-572: engine health with the new engine's block fits 375 px", async ({ page, signedIn }) => {
+    expect(signedIn.role).toBe("operator");
+    await page.goto("/engine-health");
+    await expect(page.getByTestId("admin-eh-engine-tiers-table-scroll")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  });
+
   test("PAD-572: the drawer carries the session block and navigates", async ({ page, signedIn }) => {
     await page.goto("/");
     await page.getByTestId("admin-menu-button").click();

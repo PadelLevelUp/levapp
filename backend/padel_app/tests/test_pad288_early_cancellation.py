@@ -36,6 +36,10 @@ def _seed(app, ids, start_offset_hours):
         if Association_CoachLessonInstance.query.filter_by(lesson_instance_id=instance_id).first() is None:
             db.session.add(Association_CoachLessonInstance(coach_id=ids["coach_id"], lesson_instance_id=instance_id))
             db.session.commit()
+        # PAD-944 3b: on the engine
+        from padel_app.models import LessonInstance
+        from padel_app.tests.seed_helpers import _on_engine
+        _on_engine(db.session.get(LessonInstance, instance_id), ids["coach_id"])
     return instance_id
 
 
@@ -53,7 +57,7 @@ def _coach_messages(app):
 
 @pytest.mark.criterion("ATTENDANCE-CONFIRM-23")
 def test_a_cancellation_a_month_ahead_frees_the_spot_messages_the_coach_and_does_not_push(app):
-    from padel_app.models import LessonInstance, Presence, Vacancy
+    from padel_app.models import LessonInstance, Presence
     from padel_app.serializers.presence import serialize_presence
 
     ids = _seed_coach_and_student(app)
@@ -68,8 +72,6 @@ def test_a_cancellation_a_month_ahead_frees_the_spot_messages_the_coach_and_does
     assert len(_coach_messages(app)) == 1
 
     with app.app_context():
-        vacancy = Vacancy.query.filter_by(lesson_instance_id=instance_id, status="open").one()
-        assert vacancy.invite_not_before is not None
         presence = Presence.query.filter_by(lesson_instance_id=instance_id, player_id=ids["student_id"]).one()
         # PAD-271 M5: lateness is derived from response + responded_at (no column).
         from padel_app.services.presence_response import presence_late_cancellation

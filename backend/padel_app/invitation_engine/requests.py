@@ -135,9 +135,12 @@ class CoachSetsSide:
 class CoachInvites:
     """The coach invites students by hand (engine-answers rule 15; the owner's decision 17): each gets a
     counting invitation of the coach's-list tier at once, a reopened row, or a refusal with a reason.
-    The route has refused the student's own blocks already (``notifications.manual`` NM1)."""
+    The route has refused the student's own blocks already (``notifications.manual`` NM1).
+    ``across_sides`` names the students the coach confirmed across sides (NM5; the owner, 10 Dec 2026): one
+    whose sides fit no open spot type is offered every open spot type, the side named, instead of refused."""
 
     students: tuple[str, ...]
+    across_sides: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

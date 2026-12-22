@@ -11,6 +11,7 @@ import {
   ScrollView,
   TextInput,
   View,
+  type TextInputInstance,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useAuth } from "@/auth/AuthContext";
@@ -63,7 +64,7 @@ export default function ForgotPasswordScreen() {
   const [passwordError, setPasswordError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [focused, setFocused] = React.useState(false);
-  const codeRef = React.useRef<TextInput>(null);
+  const codeRef = React.useRef<TextInputInstance>(null);
 
   React.useEffect(() => {
     if (countdown <= 0) return;

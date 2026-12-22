@@ -62,8 +62,10 @@ onFlowComplete:
       visible:
         id: "class-scope-single"
     commands:
-      - tapOn:
-          id: "class-scope-single"
+      - runFlow:
+          file: ../subflows/press-dialog-action.yaml
+          env:
+            ACTION_ID: "class-scope-single"
 - extendedWaitUntil:
     visible:
       text: "E2E Academy Edit"
@@ -113,8 +115,10 @@ onFlowComplete:
       visible:
         id: "class-scope-single"
     commands:
-      - tapOn:
-          id: "class-scope-single"
+      - runFlow:
+          file: ../subflows/press-dialog-action.yaml
+          env:
+            ACTION_ID: "class-scope-single"
 - extendedWaitUntil:
     visible:
       text: "E2E Academy Class"
