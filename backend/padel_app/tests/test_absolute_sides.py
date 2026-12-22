@@ -353,3 +353,51 @@ def test_released_builds_bodies_are_stored_as_the_absolute_side_at_the_join(app,
     with app.app_context():
         entry = WaitingListEntry.query.filter_by(player_id=ids["player_id"], is_active=True).one()
         assert (entry.side, entry.sides) == stored
+
+
+# ── NOTIFICATIONS-ENGINE-ANSWERS-40: one rule for every return, regular or not ──────────────────────────────
+
+def _return(regular: bool, going_sides: str, held: str | None, link_now: str = "L"):
+    """A student whose side with the coach is now ``link_now`` returns to a class of 4 where ``going_sides`` are
+    placed (e.g. "RRL"); ``held`` is the side they last held there. Returns the effects."""
+    from padel_app.invitation_engine import EngineSettings
+    from padel_app.invitation_engine.answers import handle
+    from padel_app.invitation_engine.requests import RegularReturns, Returns
+    from padel_app.invitation_engine.snapshot import Placement, SessionSnapshot, Student
+    from padel_app.tests.test_invitation_engine_answers import NOW, SENT, START
+
+    me = Student("me", 3, frozenset(link_now))
+    going = tuple(Placement(f"g{i}", side, "invitation", SENT) for i, side in enumerate(going_sides))
+    people = {"me": me, **{p.student: Student(p.student, 3, frozenset(p.side)) for p in going}}
+    snap = SessionSnapshot(
+        "S", 3, 4, START, regulars=(me,) if regular else (), going=going,
+        absent=frozenset({"me"}) if regular else frozenset(), left_by_cancel=frozenset() if regular else frozenset({"me"}),
+        students=people, held_sides={"me": held} if held else {})
+    request = RegularReturns("me") if regular else Returns("me")
+    return handle(snap, EngineSettings(), request, NOW).effects
+
+
+def _placed_side(effects):
+    from padel_app.invitation_engine import effects as fx
+
+    placed = [e for e in effects if isinstance(e, fx.Placed) and e.student == "me"]
+    return placed[0].side if placed else "none"
+
+
+@pytest.mark.criterion("NOTIFICATIONS-ENGINE-ANSWERS-40")
+@pytest.mark.parametrize("regular", [True, False], ids=["regular", "not-a-regular"])
+@pytest.mark.parametrize("going,held,link,expected", [
+    ("RL", "R", "L", "R"),        # both free: the side last held
+    ("RRL", "R", "L", "L"),       # right full, left free, side now left: placed left, no sorry
+    ("RRL", None, "L", "L"),      # no side last held: a side that fits them now
+    ("RRLL", "R", "L", "none"),   # class full: neither
+    ("RL", "R", "LR", "R"),       # plays both now, held right free: on the right
+    ("RRL", "R", "LR", None),     # plays both now, held right full: any free side, with no side given
+], ids=["both-free", "held-full-now-free", "no-held", "neither", "both-now-held-free", "both-now-held-full"])
+def test_every_return_takes_the_side_last_held_if_free_else_a_side_that_fits_now(regular, going, held, link, expected):
+    from padel_app.invitation_engine import effects as fx
+
+    effects = _return(regular, going, held, link)
+    assert _placed_side(effects) == expected, effects
+    if expected == "none" and regular:
+        assert any(isinstance(e, fx.Message) and e.student == "me" for e in effects)   # the sorry

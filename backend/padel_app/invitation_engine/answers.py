@@ -263,18 +263,22 @@ def return_sides(snapshot: SessionSnapshot, sid: str) -> frozenset[Side] | None:
         if sid not in snapshot.left_by_cancel or student is None:
             return None
         sides = student.sides
-    held = snapshot.held_sides.get(sid)
-    if held is not None and len(sides) == 1:              # rule 16: the side last held, else their side now
-        sides = frozenset({held})
     if sid in snapshot.busy_same_time:                    # rule 10: never two sessions at one hour
         return frozenset()
-    return open_sides(snapshot) & sides
-
-
-def _held_or(snapshot: SessionSnapshot, sid: str, sides: frozenset[str]) -> frozenset[str]:
-    """Rule 16's sides for a return: the side last held for a one-sided student, else their sides."""
+    free = open_sides(snapshot)
     held = snapshot.held_sides.get(sid)
-    return frozenset({held}) if held is not None and len(sides) == 1 else sides
+    if held is not None and held in free:                 # rule 16: the side last held, if it is free,
+        return frozenset({held})
+    return free & sides                                   # else a side that fits them now
+
+
+def _return_place(snapshot: SessionSnapshot, sid: str, sides: frozenset[str], free: frozenset[Side]) -> Side | None:
+    """Rule 16 (one rule for every return): the side last held when it is free; else as someone with ``sides``
+    (their sides with the coach now): their one side, or no side for a student who plays both."""
+    held = snapshot.held_sides.get(sid)
+    if held is not None and free == frozenset({held}):
+        return held
+    return _return_side(sides, free)
 
 
 def _return_side(sides: frozenset[str], open_: frozenset[Side]) -> Side | None:
@@ -292,8 +296,7 @@ def _regular_returns(snapshot: SessionSnapshot, sid: str, now: datetime) -> tupl
         return ()
     if not sides:                                          # their spot was taken: "sorry" (sheet 63, E6)
         return (Message(snapshot.id, now, sid, KIND_SORRY),)
-    return (Placed(snapshot.id, now, sid, _return_side(_held_or(snapshot, sid, regular.sides), sides),
-                   "regular_returns"),
+    return (Placed(snapshot.id, now, sid, _return_place(snapshot, sid, regular.sides, sides), "regular_returns"),
             Absence(snapshot.id, now, sid, "none"), *planner.close_same_hour(snapshot, sid, now))
 
 
@@ -307,7 +310,7 @@ def _returns(snapshot: SessionSnapshot, sid: str, now: datetime) -> tuple[Effect
     sides = return_sides(snapshot, sid)
     if not sides:
         return ()
-    side = _return_side(_held_or(snapshot, sid, snapshot.students[sid].sides), sides)
+    side = _return_place(snapshot, sid, snapshot.students[sid].sides, sides)
     return (Placed(snapshot.id, now, sid, side, "returns"), Absence(snapshot.id, now, sid, "none"),
             *[WaitingListLeft(snapshot.id, now, sid, w.list) for w in snapshot.waiting_list if w.student == sid],
             *planner.close_same_hour(snapshot, sid, now))
