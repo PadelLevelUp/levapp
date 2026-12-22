@@ -635,8 +635,10 @@ Coaches configure the notification engine: timing, restrictions, matching rules,
     - **The student's side choice.** With `waitingListSideChoice` on, a student joining a new-engine
       class's waiting list picks "O meu lado" / "My side", "O outro lado" / "The other side" or "Ambos" /
       "Both" (proposed) instead of an absolute side, on web (`ClassSideChoice`) and iOS
-      (`ClassSideSheet`); the join sends `sides: "own"|"other"|"both"`
-      (`notifications.engine-settings` rule 4).
+      (`ClassSideSheet`). The client turns the choice into the absolute side it means (own: the side
+      shown as the student's; other: the opposite one; both: `both`) and the join sends that `side`; a
+      build that sends `sides` alone is turned into the same absolute side by the server at the join
+      (`notifications.engine-settings` rule 4: a side choice is fixed when it is made).
     - **What the student's class payloads carry.** Every student-facing class payload (the calendar event,
       the academy class, the class detail) carries `engineVersion` (`"old"` | `"new"`, the session's
       engine by rule 18; for an occurrence not yet materialised, the engine rule 18 would assign it now,
@@ -1105,8 +1107,8 @@ test: `frontend/apps/mobile/src/features/settings/auto-invite-section.new-engine
 #### NOTIFICATIONS-CONFIG-73: A student picks own, other or both side when the coach turned the side choice on (rule 20)
 Given a new-engine class whose coach has `waitingListSideChoice` on, on web and on iOS
 When a student joins its waiting list
-Then they are offered "O meu lado", "O outro lado" and "Ambos", the join sends `sides`, and with the setting off the choice is today's
-test: `frontend/packages/config/src/waiting-list-side-choice.test.ts` › `offers own, other or both only when the coach turned it on`
+Then they are offered "O meu lado", "O outro lado" and "Ambos", the join sends the absolute `side` the choice means (left, right or both), and with the setting off the choice is today's
+test: `frontend/packages/config/src/waiting-list-side-choice.test.ts` › `offers own, other or both only when the coach turned it on, and sends the absolute side`
 
 #### NOTIFICATIONS-CONFIG-74: Student class payloads say the session's engine and the side-choice flag (rule 20)
 Given a student reading a new-engine class whose coach has `waitingListSideChoice` on, and an old-engine
@@ -1121,11 +1123,11 @@ tier 2's pair is 29 and 20 (its null side takes the coach's 20, not `maxInactive
 coach's pair 10/null tier 3's is 10 and 30; a saved non-null value of 0 is refused.
 test: `backend/padel_app/tests/test_engine_settings_mapping.py` › `test_a_half_set_tier_pair_falls_back`
 
-#### NOTIFICATIONS-CONFIG-76: After side_full, waiting joins the asked side's list in own/other terms (rule 20)
+#### NOTIFICATIONS-CONFIG-76: After side_full, waiting joins the asked side's list (rule 20)
 Given the side choice on, a left-only student asking for the right side and a {left, right} student asking
-for the left, both refused `side_full`, when each chooses to wait, then the first joins with `sides:
-"other"` and the second with `sides: "own"`, the same on web and iOS (one helper).
-test: `frontend/packages/config/src/waiting-list-side-choice.test.ts` › `after side_full the asked side becomes own or other`
+for the left, both refused `side_full`, when each chooses to wait, then the first joins with `side:
+"right"` and the second with `side: "left"`, the same on web and iOS (one helper).
+test: `frontend/packages/config/src/waiting-list-side-choice.test.ts` › `after side_full waiting joins the asked side, sent as that side`
 
 #### NOTIFICATIONS-CONFIG-77: A coach is drained when no future occurrence of theirs is old-engine (rule 18)
 Given a switched coach, then `flask engine drain-state <coach>` reports engine `new`, no old-engine
