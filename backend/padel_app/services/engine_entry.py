@@ -491,26 +491,37 @@ def answer_attendance_request(instance, presence, action: str, now: datetime | N
 # --- waiting lists (notifications.waiting-list; engine-settings rule 4) ----------------------------
 
 
-def _sides_choice(requested: str | None, own_sides: frozenset[str]) -> str:
-    """The student's own/other/both choice from the side the app sent (engine-settings rule 4)."""
-    if requested in (None, "both") or len(own_sides) != 1:
-        return "both" if requested == "both" else "own"
-    return "own" if TO_ENGINE_SIDE.get(requested) in own_sides else "other"
+def _fixed_side(side: str | None, sides: str | None, own_sides: frozenset[str]) -> tuple[str | None, str | None]:
+    """engine-settings rule 4 (the orchestrator, 22 Dec 2026): the student's side choice as the absolute set it
+    means **at the join**, as the entry stores it: ``(fixed side, sides)``. Left or right is the entry's fixed
+    side (``"L"``/``"R"``); either is ``(None, "both")``. ``side`` is what the app sent (left, right or both);
+    ``sides`` an older build's relative choice (own, other, both), read against ``own_sides``, the student's
+    sides with the coach now. Nothing sent: no choice, ``(None, None)`` (rule 4: where the student made no choice, nothing is fixed).
+    Nothing relative is stored, so a later change of the student's side with the coach changes nothing."""
+    if side in TO_ENGINE_SIDE:
+        return TO_ENGINE_SIDE[side], None
+    if side == "both" or sides == "both":
+        return None, "both"
+    if sides in ("own", "other"):
+        if len(own_sides) != 1:                     # a student who plays both (or none): either
+            return None, "both"
+        (own,) = own_sides
+        return (own if sides == "own" else ("R" if own == "L" else "L")), None
+    return None, None
 
 
-def student_joins_waiting_list(player, instance, side: str | None, now: datetime | None = None):
-    """The student's own join of the students' list, with the side they sent as their own/other/both
-    choice (none sent, none passed). A refusal is a 409 with the engine's code.
+def student_joins_waiting_list(player, instance, side: str | None, now: datetime | None = None,
+                               sides: str | None = None):
+    """The student's own join of the students' list, with the side they chose fixed as an absolute side
+    (``_fixed_side``). A refusal is a 409 with the engine's code.
     Returns ``(entry, created)`` as the route expects."""
     from padel_app.models.waiting_list_entry import WaitingListEntry
-    from padel_app.services.engine_store import TableStore
 
-    student = str(player.id)
     before = WaitingListEntry.query.filter_by(lesson_instance_id=instance.id, player_id=player.id,
                                               is_active=True).first()
     if before is not None:
         return before, False
-    refused = _join_students_list(instance, player.id, side, now)
+    refused = _join_students_list(instance, player.id, side, now, sides=sides)
     if refused is not None:
         if refused.reason == "already_on_list":
             # booking rule 6 (BOOKING-23): a double tap whose read above missed the other tap's row answers as
@@ -525,19 +536,21 @@ def student_joins_waiting_list(player, instance, side: str | None, now: datetime
     return entry, True
 
 
-def _join_students_list(instance, player_id: int, side: str | None, now: datetime | None = None):
-    """The engine's students'-list join (engine-settings rule 4) with ``side`` as the student's
-    own/other/both choice (none sent, none passed). Returns the engine's refusal, or None."""
+def _own_sides(instance, player_id: int) -> frozenset[str]:
+    """The student's sides with the class's coach now, as the engine reads them."""
     from padel_app.services.engine_store import TableStore
 
+    return TableStore()._students(_coach_of(instance), [], {}, extra=[player_id])[str(player_id)].sides
+
+
+def _join_students_list(instance, player_id: int, side: str | None, now: datetime | None = None, *,
+                        sides: str | None = None):
+    """The engine's students'-list join (engine-settings rule 4), the choice fixed at the join
+    (``_fixed_side``). Returns the engine's refusal, or None."""
     student = str(player_id)
-    sides = None
-    if side is not None:
-        # The side the student sent (the join route's side round trip since PAD-672), in the engine's
-        # own/other/both terms; none sent, none passed.
-        own = TableStore()._students(_coach_of(instance), [], {}, extra=[player_id])[student].sides
-        sides = _sides_choice(side, own)
-    return refusal(handle(instance, rq.JoinWaitingList(student, "students", sides=sides), now), student)
+    own = _own_sides(instance, player_id) if sides in ("own", "other") else frozenset()
+    fixed, rest = _fixed_side(side, sides, own)
+    return refusal(handle(instance, rq.JoinWaitingList(student, "students", side=fixed, sides=rest), now), student)
 
 
 def request_moves_to_waiting_list(instance, player_id: int, side: str, now: datetime | None = None) -> bool:
@@ -750,8 +763,11 @@ def sorry_joins_waiting_list(instance, player, config, now: datetime | None = No
     if WaitingListEntry.query.filter_by(lesson_instance_id=instance.id, player_id=player.id,
                                         is_active=True).first() is not None:
         return {"action": "added_to_waiting_list", "alreadyWaiting": True}
-    sides = "own" if config is not None and config.waiting_list_side_choice else None
-    effects = handle(instance, rq.JoinWaitingList(str(player.id), "students", sides=sides), now)
+    # engine-settings rule 4: "own" when the coach offers the choice, fixed to the student's side now.
+    choice = "own" if config is not None and config.waiting_list_side_choice else None
+    own = _own_sides(instance, player.id) if choice else frozenset()
+    fixed, rest = _fixed_side(None, choice, own)
+    effects = handle(instance, rq.JoinWaitingList(str(player.id), "students", side=fixed, sides=rest), now)
     refused = refusal(effects, player.id)
     if refused is not None and refused.reason == "already_on_list":
         return {"action": "added_to_waiting_list", "alreadyWaiting": True}

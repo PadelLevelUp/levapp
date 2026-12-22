@@ -100,7 +100,7 @@ def list_academy_classes(player, coach_id, *, lesson_type=LESSON_LIST_TYPES[0], 
     }
 
 
-def join_class_waiting_list_service(player, model, original_id, date_str, *, side=None,
+def join_class_waiting_list_service(player, model, original_id, date_str, *, side=None, sides=None,
                                     private_confirmed=None, now=None):
     """Rule 6: the student's own place on a full class's waiting list. Returns
     ``(entry, created)`` — ``created`` is False when they were already on it."""
@@ -158,7 +158,8 @@ def join_class_waiting_list_service(player, model, original_id, date_str, *, sid
         # sides and refusals itself (notifications.waiting-list, engine-settings rule 4).
         from padel_app.services.engine_entry import student_joins_waiting_list
 
-        entry, created = student_joins_waiting_list(player, instance, side, now)
+        # engine-settings rule 4: an older build's relative `sides` is fixed to an absolute side at the join.
+        entry, created = student_joins_waiting_list(player, instance, side, now, sides=sides)
         if created and entry is not None:
             _tell_coach_of_waiting_list_join(player, instance, coach_id)
             _publish_waiting_list_changed(entry)

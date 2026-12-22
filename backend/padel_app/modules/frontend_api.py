@@ -2648,6 +2648,7 @@ def join_class_waiting_list_route():
     data = request.get_json() or {}
     entry, created = join_class_waiting_list_service(
         player, data.get("model"), data.get("originalId"), data.get("date"), side=data.get("side"),
+        sides=data.get("sides") if data.get("sides") in ("own", "other", "both") else None,  # engine-settings rule 4
         private_confirmed=data.get("privateConfirmed"),  # PAD-929 (join-requests rule 22)
     )
     return jsonify({"lessonInstanceId": entry.lesson_instance_id, "onWaitingList": True,

@@ -414,3 +414,29 @@ def _register_blockers(app):
                    f"{'asked about' if apply_ else 'would be asked about'}")
 
     app.cli.add_command(blockers)
+
+    waiting_list = AppGroup("waiting-list", help="Waiting lists: entries whose side is still relative.")
+
+    @waiting_list.command("relative-sides")
+    @click.option("--apply", "apply_", is_flag=True, default=False,
+                  help="Convert the exact entries (default: dry run, writes nothing).")
+    def relative_sides(apply_):
+        """notifications.engine-settings rule 4: list every students'-list entry stored as own/other (the
+        choice relative to the student's side with the coach), what it means with the link now and whether
+        its conversion is exact; with --apply, convert the exact ones only. The rest are the owner's call."""
+        from padel_app.services.relative_sides import convert
+        from padel_app.sql_db import db
+        from padel_app.utils.dates import utc_to_wall_naive, utcnow_naive
+
+        rows = convert(db.session.connection(), utc_to_wall_naive(utcnow_naive()), apply=apply_)
+        if apply_:
+            db.session.commit()
+        click.echo("entry_id\tclass_id\tplayer_id\tstart\tstored\tlink_side\tmeans_now\texact")
+        for r in rows:
+            click.echo(f"{r['entryId']}\t{r['lessonInstanceId']}\t{r['playerId']}\t{r['start']}\t{r['stored']}\t"
+                       f"{r['linkSide']}\t{r['meansNow']}\t{'yes' if r['exact'] else 'no'}")
+        exact = sum(1 for r in rows if r["exact"])
+        click.echo(f"{'applied' if apply_ else 'dry run'}: {len(rows)} relative entries, {exact} exact "
+                   f"{'converted' if apply_ else 'would be converted'}, {len(rows) - exact} left for the owner")
+
+    app.cli.add_command(waiting_list)
