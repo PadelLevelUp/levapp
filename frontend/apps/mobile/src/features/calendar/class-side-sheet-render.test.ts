@@ -38,7 +38,7 @@ describe("the side sheet", () => {
     expect(SHEET).toMatch(/testID="class-side-play-both"|"class-side-play-both"/);
     expect(SHEET).toContain('sendRequest("both")');
     expect(SHEET).toContain("joinClassWaitingList(event, side)");
-    expect(SHEET).toContain("joinList(full.requestedSide)");
+    expect(SHEET).toContain("joinList(sideFullWaitingSide(full.requestedSide))");
   });
 
   it("[CLASSES-JOIN-REQUESTS-41] builds every action button with SideSheetButton, never a Pressable style function (PAD-843)", () => {

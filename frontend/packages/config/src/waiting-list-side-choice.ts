@@ -1,8 +1,10 @@
 /**
  * PAD-920 (notifications.config rule 20; notifications.engine-settings rule 4): with the coach's
  * `waitingListSideChoice` on, a student joining a new-engine class's waiting list picks their side
- * relative to their own, "my side", "the other side" or "both", and the join sends `sides`. Otherwise
- * (the setting off, or an old-engine class) the choice is today's absolute one, and this returns null.
+ * relative to their own, "my side", "the other side" or "both". The join sends the absolute side that
+ * choice means (engine-settings rule 4, the orchestrator, 22 Dec 2026: a side choice is fixed when it is
+ * made). Otherwise (the setting off, or an old-engine class) the choice is today's absolute one, and
+ * `waitingListSideChoice` returns null.
  */
 import type { PlayerSide, WaitingListSides } from "@levelup/types";
 
@@ -25,20 +27,24 @@ export function waitingListSideChoice(cls: {
   return cls.engineVersion === "new" && cls.waitingListSideChoice === true ? WAITING_LIST_SIDE_OPTIONS : null;
 }
 
-/** The waiting-list join's body addition: `{sides}` with the relative choice, nothing otherwise. */
-export function waitingListJoinSides(choice: WaitingListSides | null): { sides?: WaitingListSides } {
-  return choice ? { sides: choice } : {};
+/**
+ * The absolute side a relative choice means for this student now (notifications.config rule 20,
+ * criterion 73): own is their side, other the opposite one, both is both; a student who plays both
+ * sides (or has none) gets both for own and other. The join sends this as `side`, never `sides`.
+ */
+export function waitingListAbsoluteSide(
+  choice: WaitingListSides,
+  profileSide: PlayerSide | null | undefined,
+): PlayerSide {
+  if (choice === "both" || (profileSide !== "left" && profileSide !== "right")) return "both";
+  if (choice === "own") return profileSide;
+  return profileSide === "left" ? "right" : "left";
 }
 
 /**
- * After a `side_full` refusal with the side choice on (notifications.config rule 20, criterion 76),
- * waiting joins the asked side's list in the choice's terms: "own" when that side is one of the
- * student's sides (a student who plays both, or has no side, counts as own), "other" when it is not.
+ * After a `side_full` refusal (notifications.config rule 20, criterion 76), waiting joins the list of
+ * the side the student asked for, sent as that absolute side, whatever the coach's side-choice setting.
  */
-export function waitingListSidesFor(
-  askedSide: "left" | "right",
-  studentSide: PlayerSide | null | undefined,
-): WaitingListSides {
-  if (studentSide !== "left" && studentSide !== "right") return "own";
-  return askedSide === studentSide ? "own" : "other";
+export function sideFullWaitingSide(requested: PlayerSide): PlayerSide {
+  return requested;
 }

@@ -144,7 +144,7 @@ describe("409 side_full", () => {
 describe("PAD-920 the relative side choice on a new-engine waiting list (notifications.config rule 20)", () => {
   beforeEach(() => api.joinClassWaitingList.mockReset());
 
-  it("[NOTIFICATIONS-CONFIG-73] offers own, other or both and sends `sides` when the coach turned it on", async () => {
+  it("[NOTIFICATIONS-CONFIG-73] offers own, other or both and sends the absolute side when the coach turned it on", async () => {
     api.joinClassWaitingList.mockResolvedValue({});
     const props = renderSheet({
       mode: "waiting",
@@ -153,8 +153,8 @@ describe("PAD-920 the relative side choice on a new-engine waiting list (notific
     expect(screen.queryByTestId("class-side-left")).toBeNull();
     fireEvent.click(screen.getByTestId("waiting-list-side-other"));
     fireEvent.click(screen.getByTestId("class-side-send"));
-    await waitFor(() => expect(api.joinClassWaitingList).toHaveBeenCalledWith(EVENT, undefined, "other"));
-    // A left player's "other side" is the right side, for the caller's own state.
+    // A left player's "other side" is the right side, sent as `side` (engine-settings rule 4, 22 Dec 2026).
+    await waitFor(() => expect(api.joinClassWaitingList).toHaveBeenCalledWith(EVENT, "right"));
     expect(props.onWaitingListJoined).toHaveBeenCalledWith("right");
   });
 
@@ -164,7 +164,7 @@ describe("PAD-920 the relative side choice on a new-engine waiting list (notific
     expect(screen.queryByTestId("waiting-list-side-own")).toBeNull();
   });
 
-  it("[NOTIFICATIONS-CONFIG-76] after side_full, waiting joins the asked side's list as own or other", async () => {
+  it("[NOTIFICATIONS-CONFIG-76] after side_full, waiting joins the asked side's list, sent as that side", async () => {
     api.createClassJoinRequest.mockRejectedValue(sideFull(["left"], "right"));
     api.joinClassWaitingList.mockResolvedValue({});
     renderSheet({
@@ -175,8 +175,8 @@ describe("PAD-920 the relative side choice on a new-engine waiting list (notific
     fireEvent.click(screen.getByTestId("class-side-right"));
     fireEvent.click(screen.getByTestId("class-side-send"));
     fireEvent.click(await screen.findByTestId("class-side-stay-waiting"));
-    // A left player asked for the right side: they wait on "the other side", with no second question.
-    await waitFor(() => expect(api.joinClassWaitingList).toHaveBeenCalledWith(EVENT, undefined, "other"));
+    // A left player asked for the right side: they wait for the right, sent as "right", with no second question.
+    await waitFor(() => expect(api.joinClassWaitingList).toHaveBeenCalledWith(EVENT, "right"));
     expect(screen.queryByTestId("waiting-list-side-options")).toBeNull();
   });
 });

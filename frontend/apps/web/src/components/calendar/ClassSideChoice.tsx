@@ -27,7 +27,8 @@ import {
   sideWordKey,
   type SideFull,
   type WaitingListSideOption,
-  waitingListSidesFor,
+  sideFullWaitingSide,
+  waitingListAbsoluteSide,
 } from "@levelup/config";
 import type { WaitingListSides } from "@levelup/types";
 import { Badge } from "@/components/ui/badge";
@@ -64,14 +65,6 @@ export interface ClassSideChoiceProps {
   privateWarning?: boolean;
   /** The server answered `private_unconfirmed` (a stale class): the caller reads the class again. */
   onPrivateUnconfirmed?: () => void;
-}
-
-const OTHER_SIDE: Record<"left" | "right", PlayerSide> = { left: "right", right: "left" };
-
-/** The absolute side a relative choice reads as for the caller's own state ("both" when unknown). */
-function absoluteOf(choice: WaitingListSides, profileSide: PlayerSide | null | undefined): PlayerSide {
-  if (choice === "both" || (profileSide !== "left" && profileSide !== "right")) return "both";
-  return choice === "own" ? profileSide : OTHER_SIDE[profileSide];
 }
 
 export function ClassSideChoice({
@@ -158,20 +151,8 @@ export function ClassSideChoice({
     }
   };
 
-  const joinListRelative = async (choice: WaitingListSides) => {
-    setBusy(true);
-    try {
-      await joinClassWaitingList(event, undefined, choice, ...confirm);
-      onWaitingListJoined?.(absoluteOf(choice, profileSide));
-      onOpenChange(false);
-    } catch (err) {
-      if (unconfirmed(err)) return;
-      onFailed?.(err, "waiting");
-      onOpenChange(false);
-    } finally {
-      setBusy(false);
-    }
-  };
+  // engine-settings rule 4 (22 Dec 2026): the relative choice is sent as the absolute side it means now.
+  const joinListRelative = (choice: WaitingListSides) => joinList(waitingListAbsoluteSide(choice, profileSide));
 
   const word = (side: PlayerSide) => t(sideWordKey(side));
   const relative = waiting && relativeChoice ? relativeChoice : null;
@@ -209,13 +190,8 @@ export function ClassSideChoice({
               <Button
                 variant="outline"
                 disabled={busy}
-                onClick={() => {
-                  // PAD-920 (rule 20, criterion 76): with the side choice on, waiting joins the asked
-                  // side's list in the choice's terms, "own" or "other".
-                  if (relativeChoice && full.requestedSide !== "both") {
-                    void joinListRelative(waitingListSidesFor(full.requestedSide, profileSide));
-                  } else void joinList(full.requestedSide);
-                }}
+                // Rule 20, criterion 76: waiting joins the asked side's list, sent as that side.
+                onClick={() => void joinList(sideFullWaitingSide(full.requestedSide))}
                 data-testid="class-side-stay-waiting"
               >
                 {t("calendar.sidePick.stayWaiting", { requested: word(full.requestedSide) })}
