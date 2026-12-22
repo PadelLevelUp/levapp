@@ -14,7 +14,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 from padel_app.sql_db import db
-from padel_app.tests.test_notification_integration import (
+from padel_app.tests.seed_helpers import (
     PATCHES,
     _create_coach,
     _create_coach_player,
@@ -131,11 +131,10 @@ def test_a_saved_invitation_start_is_recorded_and_a_template_is_not(app):
             invitation_start_type="days_before_at_time", invitation_start_value=7,
             invitation_start_time="19:00",
         )
-        with patch("padel_app.scheduler.reschedule_all_future_jobs"):
-            update_config(coach.id, {
-                "invitationStartTiming": {"type": "days_before_at_time", "days": 2, "time": "19:00"},
-                "messageTemplates": {"pt": {"reminder_declined": "Combinado."}},
-            })
+        update_config(coach.id, {          # PAD-944 3b: no reschedule call to patch any more
+            "invitationStartTiming": {"type": "days_before_at_time", "days": 2, "time": "19:00"},
+            "messageTemplates": {"pt": {"reminder_declined": "Combinado."}},
+        })
 
         (row,) = _changes(coach.id)
         assert (row.key, row.before, row.after) == ("invitation_start_value", 7, 2)

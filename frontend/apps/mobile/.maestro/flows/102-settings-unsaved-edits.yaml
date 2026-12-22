@@ -53,8 +53,10 @@ appId: com.padellevelup.app
     timeout: 10000
 
 # ── Keep editing: stays, every edit intact ──
-- tapOn:
-    id: "settings-unsaved-keep"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "settings-unsaved-keep"
 - assertNotVisible:
     id: "settings-unsaved-dialog"
 - assertVisible:
@@ -71,8 +73,10 @@ appId: com.padellevelup.app
     timeout: 10000
 
 # ── Discard: the section list is shown, nothing was sent ──
-- tapOn:
-    id: "settings-unsaved-discard"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "settings-unsaved-discard"
 - assertNotVisible:
     id: "settings-unsaved-dialog"
 - assertVisible:

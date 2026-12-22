@@ -106,4 +106,54 @@ describe("the old builds' keys on a new-engine bubble (notifications.invitations
       expect(engineInviteState(shimmed, "student", now)).toEqual(engineInviteState(plain, "student", now));
     }
   });
+
+  it("[NOTIFICATIONS-WAITING-LIST-OWNER-RULES-3] a credits-spent bubble reads the credits line", () => {
+    // PAD-669 (waiting-list-owner-rules rule 2): the standing list's last credit closed this offer.
+    for (const viewer of ["student", "coach"] as const) {
+      expect(
+        engineInviteState(meta({ state: "credits_spent", countsUntil: AFTER }), viewer, NOW),
+      ).toMatchObject({ state: "credits_spent", buttons: false, labelKey: "messages.waitingListCreditsSpent" });
+    }
+    expect(localeT("pt")("messages.waitingListCreditsSpent")).toBe("Já usaste os créditos da lista de espera");
+    expect(localeT("en")("messages.waitingListCreditsSpent")).toBe("Your waiting-list credits are used up");
+  });
+});
+
+describe("a started invitation says the answer that was given (the orchestrator's word, 11 Dec 2026)", () => {
+  it("[NOTIFICATIONS-INVITATIONS-138] a started invitation says the answer that was given", () => {
+    const started = (over: Partial<EngineInviteMeta>, viewer: "student" | "coach") =>
+      engineInviteState(meta({ startsAt: BEFORE, ...over }), viewer, NOW);
+    const read = (lng: string, over: Partial<EngineInviteMeta>, viewer: "student" | "coach") => {
+      const view = started(over, viewer);
+      expect(view).toMatchObject({ state: "started", buttons: false });
+      return localeT(lng)(view.labelKey as string);
+    };
+    const yes = { state: "answered", response: "yes", answeredBy: "student" } as const;
+    const no = { state: "answered", response: "no", answeredBy: "student" } as const;
+    const coachYes = { ...yes, answeredBy: "coach" } as const;
+    const coachNo = { ...no, answeredBy: "coach" } as const;
+
+    expect(read("pt", yes, "student")).toBe("Respondeste Sim · A aula já começou.");
+    expect(read("pt", no, "student")).toBe("Respondeste Não · A aula já começou.");
+    expect(read("pt", yes, "coach")).toBe("Respondeu Sim · A aula já começou.");
+    expect(read("pt", no, "coach")).toBe("Respondeu Não · A aula já começou.");
+    for (const viewer of ["student", "coach"] as const) {
+      expect(read("pt", coachYes, viewer)).toBe("Marcado como aceite pelo treinador · A aula já começou.");
+      expect(read("pt", coachNo, viewer)).toBe("Marcado como recusado pelo treinador · A aula já começou.");
+      expect(read("en", coachYes, viewer)).toBe("Marked as accepted by the coach · The class has started.");
+      expect(read("en", coachNo, viewer)).toBe("Marked as declined by the coach · The class has started.");
+    }
+    expect(read("en", yes, "student")).toBe("You answered Yes · The class has started.");
+    expect(read("en", no, "student")).toBe("You answered No · The class has started.");
+    expect(read("en", yes, "coach")).toBe("Answered Yes · The class has started.");
+    expect(read("en", no, "coach")).toBe("Answered No · The class has started.");
+
+    // No answer, or any other state: today's line alone.
+    for (const over of [{ state: "open" }, { state: "sorry" }, { state: "withdrawn" }, { state: "answered" }] as const) {
+      for (const viewer of ["student", "coach"] as const) {
+        expect(started(over as Partial<EngineInviteMeta>, viewer).labelKey).toBe("messages.engineInvite.classStarted");
+      }
+    }
+    expect(read("pt", { state: "open" }, "student")).toBe("A aula já começou.");
+  });
 });

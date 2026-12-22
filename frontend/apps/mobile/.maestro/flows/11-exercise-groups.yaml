@@ -76,8 +76,10 @@ appId: com.padellevelup.app
     visible:
       id: "group-delete-confirm"
     timeout: 10000
-- tapOn:
-    id: "group-delete-confirm"
+- runFlow:
+    file: ../subflows/press-dialog-action.yaml
+    env:
+      ACTION_ID: "group-delete-confirm"
 - extendedWaitUntil:
     visible:
       id: "group-add"

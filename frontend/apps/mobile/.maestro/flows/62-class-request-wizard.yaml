@@ -132,9 +132,12 @@ appId: com.padellevelup.app
       id: "wizard-slots-ready"
     direction: DOWN
     timeout: 30000
+# The SECOND start, not the first: the first can start in the ~40 s before Send and is then refused as
+# in_the_past (main, run 48766681378: 11:30 offered at 11:30:58). The second is 30 min later. Not the last
+# chip: which one is last depends on the length and the day's free time.
 - tapOn:
     id: "wizard-slot-.*"
-    index: 0
+    index: 1
 - scrollUntilVisible:
     element:
       id: "wizard-send"

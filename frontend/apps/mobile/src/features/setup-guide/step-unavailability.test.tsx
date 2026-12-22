@@ -28,7 +28,7 @@ vi.mock("@levelup/api/src/resources/availability", async (orig) => {
   const f = await import("@/test/setup-guide-fixtures");
   return {
     ...(await orig<object>()),
-    listBlockers: f.api.listBlockers, putSchedule: f.api.putSchedule, deleteSchedule: f.api.deleteSchedule,
+    listBlockers: f.api.listBlockers, putSchedule: f.api.putSchedule, previewSchedule: f.api.previewSchedule, deleteSchedule: f.api.deleteSchedule,
   };
 });
 vi.mock("@/components/ui/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -180,6 +180,7 @@ describe("step 3, unavailability (iOS)", () => {
     // Only the PUT is made, no dialog appears, and the guide moved on once it succeeded.
     expect(api.putSchedule).toHaveBeenCalledTimes(1);
     expect(n.queryByTestId("blocker-covered-dialog")).toBeNull();
+    expect(n.queryByTestId("blocker-warning-dialog")).toBeNull();
     expect(nav.replace).toHaveBeenLastCalledWith("/setup-guide?step=coach_link");
     // The server marked the classes the rows cover; the calendar, class screens and dashboard are read again.
     const keys = invalidated.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));

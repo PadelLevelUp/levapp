@@ -34,6 +34,24 @@
     "noUnreadConversations": "No unread conversations",
     "reply": "Reply",
     "copy": "Copy",
+    "whatsapp": {
+      "action": "Send by WhatsApp",
+      "mark": "Can be sent by WhatsApp",
+      "introActivation": "To answer, create your account:",
+      "introClass": "To answer, open the class:",
+      "introApp": "Reply in the LevApp app:",
+      "phoneTitle": "{{name}}'s mobile number",
+      "phoneDescription": "There is no number WhatsApp can use. Choose the country code and type the number.",
+      "countryCode": "Country code",
+      "number": "Number",
+      "noCode": "Code not on the list",
+      "save": "Save",
+      "saved": "Number saved. You can now send by WhatsApp.",
+      "saveFailed": "Could not save the number. Try again.",
+      "unusable": "WhatsApp cannot use this number: check the country code and the number.",
+      "openFailed": "Could not open WhatsApp.",
+      "opened": "Opened in WhatsApp · {{time}}"
+    },
     "cancel": "Cancel",
     "messageDeleted": "Message deleted",
     "edited": "edited",
@@ -159,6 +177,12 @@
     "engineInvite": {
       "sorry": "You said yes, but the spot had already been taken.",
       "classStarted": "The class has started.",
+      "startedYouYes": "You answered Yes · The class has started.",
+      "startedYouNo": "You answered No · The class has started.",
+      "startedYes": "Answered Yes · The class has started.",
+      "startedNo": "Answered No · The class has started.",
+      "startedByCoachYes": "Marked as accepted by the coach · The class has started.",
+      "startedByCoachNo": "Marked as declined by the coach · The class has started.",
       "notCounting": "No answer · no longer counts",
       "withdrawn": "The coach withdrew this invitation.",
       "closedSameHour": "Already in another class at the same time",
@@ -167,6 +191,18 @@
     },
     "engineAlert": {
       "openClass": "Open class"
+    },
+    "blockReturn": {
+      "yes": "Yes",
+      "no": "No",
+      "restored": "Back in",
+      "keptFull": "No place",
+      "notNeeded": "No longer needed",
+      "notBack": "Not added back",
+      "pending": "In progress…",
+      "expired": "Expired: the classes have started.",
+      "failed": "Could not answer. Try again.",
+      "outcomeFailed": "Failed — add them by hand"
     }
   }
 }

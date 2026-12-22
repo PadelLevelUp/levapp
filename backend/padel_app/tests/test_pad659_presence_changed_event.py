@@ -45,6 +45,9 @@ def _class_with_student(app, ids, *, days=3):
     with app.app_context():
         enrol(ids["student_id"], db.session.get(LessonInstance, cls["instance_id"]), "coach")
         db.session.commit()
+        from padel_app.services.engine_entry import coach_added
+
+        coach_added(db.session.get(LessonInstance, cls["instance_id"]), [ids["student_id"]])   # the engine's add
         inst = db.session.get(LessonInstance, cls["instance_id"])
         return {
             "instance_id": cls["instance_id"],
@@ -71,7 +74,10 @@ def test_a_reminder_answer_tells_the_coach(app, monkeypatch):
     c = _class_with_student(app, ids)
     events = _capture(monkeypatch)
     with app.app_context():
-        send_class_reminders(c["instance_id"])  # PAD-570: "Vou" only once asked
+        from padel_app.models.lesson_instances import LessonInstance
+        from padel_app.services.engine_entry import coach_asks_attendance
+
+        coach_asks_attendance(db.session.get(LessonInstance, c["instance_id"]), {})  # PAD-570: "Vou" only once asked
         events.clear()
         assert respond_to_reminder(c["instance_id"], "yes", c["student_user_id"]) == {"action": "confirmed"}
     assert _presence_events(events) == [_expected(c, ids)]

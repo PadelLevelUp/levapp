@@ -38,7 +38,9 @@ import { EventDetailSheet } from "@/components/calendar/EventDetailSheet";
 import { effectiveFilledSpots, filterStudentEvents, isHoldOccurrenceLocked } from "@levelup/config";
 import { busySameHourDescription } from "@/components/calendar/busySameHourDescription";
 import { endBeforeStartToast, isEndBeforeStartRefusal } from "@/components/calendar/endBeforeStart";
-import { addCalendarBlock, rescheduleCalendarBlock } from "@/api/calendar";
+import { addCalendarBlock } from "@/api/calendar";
+import { rescheduleBlock } from "@/components/calendar/rescheduleBlock";
+import { useBlockerSaveWarning } from "@/components/availability/BlockerWarningDialog";
 import { useCalendar } from "@/hooks/useCalendar";
 import type { CalendarEvent, ClassInstance, CoachLevel, CoachPlayer } from "@/types";
 import type { CloneTemplate } from "@levelup/types";
@@ -108,6 +110,8 @@ const NO_LEVELS: CoachLevel[] = [];
 export default function CalendarPage() {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
+  // calendar.student-blockers rule 27: a drag of a student's own blocker warns before it marks classes.
+  const blockWarning = useBlockerSaveWarning();
   const { user, token } = useAuth();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -526,13 +530,8 @@ export default function CalendarPage() {
 
     try {
       if (event.type === 'block') {
-        await rescheduleCalendarBlock(event.originalId as number, {
-          occDate: event.date,
-          newDate,
-          newStartTime,
-          newEndTime,
-          scope,
-        });
+        // calendar.student-blockers rule 27: "Não" sends nothing and the card stays where it was.
+        if (!(await rescheduleBlock(event, { occDate: event.date, newDate, newStartTime, newEndTime, scope }, blockWarning.guard))) return;
       } else {
         await editClass(event, { date: newDate, startTime: newStartTime, endTime: newEndTime }, scope);
       }
@@ -728,6 +727,7 @@ export default function CalendarPage() {
         existingEvents={allEvents}
       />
 
+      {blockWarning.dialog}
       <RescheduleDialog
         open={!!pendingDrop}
         event={pendingDrop?.event ?? null}

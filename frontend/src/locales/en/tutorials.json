@@ -20,30 +20,16 @@
       "blockedTitle": "Right now the engine would contact nobody",
       "clearTitle": "Nothing stops a send right now",
       "approvalRequired": "You are in semi-automatic mode: before anything is sent, you would be asked to approve this list.",
-      "waitingList": "Asked first, from the waiting list (in the order they joined):",
-      "waitingListStanding": "(standing entry)",
-      "spot": "A {{side}}-side spot at level {{level}} — {{source}}",
-      "spotNoLevel": "A {{side}}-side spot with no level — {{source}}",
-      "roundTitle": "Round {{number}}",
       "rank": "#{{rank}}",
       "lookupTitle": "Why isn't … invited?",
       "lookupPlaceholder": "Type a student's name",
       "notInvited": "{{name}}:",
-      "invitedPosition": "Invited in round {{round}}, position {{rank}} — {{status}}",
-      "roundReason": "Round {{round}}: {{reason}}",
       "changeClass": "Change class",
       "changePlayer": "Change student",
       "classWhen": "{{weekday}}, {{day}} at {{time}}"
     },
     "rounds": {
-      "everyone": "Everyone eligible",
       "empty": "Nobody matches this round's criteria."
-    },
-    "sendStatus": {
-      "first_batch": "first batch",
-      "queued": "waiting",
-      "daily_quota": "over today's limit",
-      "unknown": "not sent"
     },
     "gates": {
       "auto_notify_disabled": "The automatic invitation engine is switched off.",
@@ -52,84 +38,15 @@
       "invitation_window": "Invitations only open at {{opensAt}}.",
       "quiet_hours": "Quiet hours — invitations resume at {{until}}.",
       "min_time_before_class": "Less than {{minutes}} minutes remain before the class.",
-      "max_total_reached": "{{sent}} invitations were already sent for this class (limit {{limit}}).",
       "last_invite_before": "Past the last invitation time",
       "class_auto_invites_off": "Automatic invitations are off for this class",
-      "unknown": "This check is not recognised by this version of the app."
-    },
-    "gatesOk": {
-      "auto_notify_disabled": "Invitation engine is on",
-      "class_notifications_disabled": "Notifications are on for this class",
-      "class_over": "The class has not started yet",
-      "invitation_window": "Invitation window is open",
-      "quiet_hours": "Outside quiet hours",
-      "min_time_before_class": "There is still time before the class",
-      "max_total_reached": "Per-class invitation limit not reached ({{sent}}/{{limit}})"
-    },
-    "stages": {
-      "departing_player": "This is the student who cancels — the spot is theirs.",
-      "already_enrolled": "Already enrolled in this class.",
-      "declined_this_class": "Said no to an invitation for this class, so they are not asked again for it.",
-      "already_invited": "Already has a pending invitation for this spot.",
-      "offered_another_spot": "Already has a pending invitation for another spot in this class.",
-      "eligibility": "Below the eligibility bar for this class:",
-      "excluded_by_coach": "You excluded this student from automatic invitations (Settings › Notifications › Restrictions).",
-      "inactive_account": "The account is not active and inactive accounts are excluded.",
-      "has_class_same_day": "They already have another class that day, and students with a class that day are excluded.",
-      "pending_invite_same_day": "They have an unanswered invitation for another class that day; they can be invited again once they answer or it ends.",
-      "unavailable": "Marked themselves unavailable at this class's time.",
-      "auto_invites_off": "Switched automatic invitations off.",
-      "no_round_matched": "Matches no round's criteria:",
-      "invited": "Would be invited.",
-      "unknown": "Not invited this time."
+      "unknown": "This check is not recognised by this version of the app.",
+      "not_planned": "This class is not on the invitation engine yet."
     },
     "rules": {
-      "level": {
-        "same_as_vacancy": "same level as the spot",
-        "same_level": "same level as the spot",
-        "one_above_vacancy": "one level above the spot",
-        "one_below_vacancy": "one level below the spot",
-        "all_above_vacancy": "any level above the spot",
-        "all_below_vacancy": "any level below the spot",
-        "same_as_class": "same level as the class",
-        "equal_or_above_class": "level equal to or above the class",
-        "equal_or_below_class": "level equal to or below the class",
-        "one_below_or_above_class": "at most one level away",
-        "within_n_of_class": "at most {{value}} levels away",
-        "within_n_above_class": "at most {{value}} levels above (the class's level included)",
-        "within_n_below_class": "at most {{value}} levels below (the class's level included)"
-      },
       "side": {
         "same_as_vacancy": "balance the class sides",
         "same_side": "balance the class sides"
-      },
-      "unjustified_absences": {
-        "max_unjustified_absences": "at most {{value}} unjustified absences",
-        "less_than": "fewer than {{value}} unjustified absences",
-        "less_than_or_equal": "at most {{value}} unjustified absences",
-        "equals": "exactly {{value}} unjustified absences",
-        "greater_than": "more than {{value}} unjustified absences",
-        "greater_than_or_equal": "at least {{value}} unjustified absences"
-      },
-      "justified_absences": {
-        "less_than": "fewer than {{value}} justified absences",
-        "less_than_or_equal": "at most {{value}} justified absences",
-        "equals": "exactly {{value}} justified absences",
-        "greater_than": "more than {{value}} justified absences",
-        "greater_than_or_equal": "at least {{value}} justified absences"
-      },
-      "attendance_rate": {
-        "less_than": "attendance below {{value}}%",
-        "less_than_or_equal": "attendance up to {{value}}%",
-        "equals": "attendance of {{value}}%",
-        "greater_than": "attendance above {{value}}%",
-        "greater_than_or_equal": "attendance of at least {{value}}%"
-      },
-      "has_makeups": {
-        "is_true": "has make-ups owed"
-      },
-      "subscription_status": {
-        "equals": "account {{value}}"
       }
     },
     "eligibility": {
@@ -150,51 +67,6 @@
       "noMakeups": "has no make-ups owed",
       "subscription": "account status: {{actual}}",
       "generic": "rule \"{{attribute}}\" not met"
-    },
-    "priority": {
-      "levelSame": "same level",
-      "levelBelow": "{{n}} below",
-      "levelAbove": "{{n}} above",
-      "levelUnknown": "level unknown",
-      "justifiedMisses": "justified misses {{pct}}%",
-      "makeupsOwed_zero": "no classes to make up",
-      "makeupsOwed_one": "{{count}} class to make up",
-      "makeupsOwed_other": "{{count}} classes to make up",
-      "attendance": "attendance {{pct}}%",
-      "playingSide": {
-        "exact": "exact side",
-        "both": "plays both sides",
-        "other": "other side"
-      },
-      "subscription": {
-        "active": "active account",
-        "inactive": "inactive account"
-      },
-      "unknown": "—"
-    },
-    "sides": {
-      "left": "left",
-      "right": "right",
-      "both": "both",
-      "none": "any"
-    },
-    "sideReason": {
-      "noSides": "Nobody on your roster plays a set side, so the spot keeps the leaving player's side.",
-      "fewer": {
-        "left": "Counting who is going plus the open spots on their reserved side, the class has {{left}} left and {{right}} right. Left players are asked until the sides are balanced; if the class changes meanwhile, the invitations of the side no longer needed are withdrawn.",
-        "right": "Counting who is going plus the open spots on their reserved side, the class has {{left}} left and {{right}} right. Right players are asked until the sides are balanced; if the class changes meanwhile, the invitations of the side no longer needed are withdrawn."
-      },
-      "tie": {
-        "left": "Counting who is going plus the open spots on their reserved side, the class has {{left}} left and {{right}} right and the leaving player played left, so left players are asked first to keep it balanced.",
-        "right": "Counting who is going plus the open spots on their reserved side, the class has {{left}} left and {{right}} right and the leaving player played right, so right players are asked first to keep it balanced."
-      },
-      "balancedAny": "Counting who is going plus the open spots on their reserved side, the class is balanced ({{left}} left + {{right}} right) and the leaving player had no set side, so the side did not influence this choice."
-    },
-    "sideRoster": "Now {{goingLeft}} left and {{goingRight}} right going (without the student who cancels); open spots: {{openLeft}} left and {{openRight}} right.",
-    "levelSource": {
-      "player": "level taken from the student who cancels",
-      "class": "level taken from the class (the student has none)",
-      "none": "neither the student nor the class has a level"
     },
     "engine": {
       "stage": {

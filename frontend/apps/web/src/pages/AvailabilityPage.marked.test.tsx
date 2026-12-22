@@ -22,6 +22,8 @@ const api = vi.hoisted(() => ({
   createBlocker: vi.fn(),
   updateBlocker: vi.fn(),
   deleteBlocker: vi.fn(),
+  // calendar.student-blockers rule 27: the preview answers no class here, so nothing is asked before the save.
+  previewBlocker: vi.fn(async () => ({ classesToMark: [] })),
 }));
 vi.mock("@/api/availability", () => api);
 
@@ -60,7 +62,8 @@ describe("a block save says how many classes it marked (PAD-772)", () => {
     // No dialog, no other write than the save, and the calendar and dashboard are read again.
     expect(screen.queryByTestId("blocker-covered-dialog")).toBeNull();
     expect(api.createBlocker).toHaveBeenCalledTimes(1);
-    expect(Object.keys(api)).toEqual(["listBlockers", "createBlocker", "updateBlocker", "deleteBlocker"]);
+    expect(Object.keys(api)).toEqual(["listBlockers", "createBlocker", "updateBlocker", "deleteBlocker", "previewBlocker"]);
+    expect(screen.queryByTestId("blocker-warning-dialog")).toBeNull();
     expect(keys(invalidated)).toEqual(expect.arrayContaining([JSON.stringify(["calendar-events"]), JSON.stringify(["dashboard"])]));
     expect(await screen.findByTestId("blocker-card-5")).toBeTruthy();
   });

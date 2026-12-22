@@ -24,7 +24,7 @@ import { initReactI18next } from "react-i18next";
 //   (PAD-39, locked) — the two platforms intentionally diverge here until
 //   the mobile retrofit lands full pt coverage.
 // - compatibilityJSON is left at i18next's current default (Intl.PluralRules
-//   -based plurals). RN 0.81's Hermes ships with ICU/Intl support, so the
+//   -based plurals). RN 0.88's Hermes ships with ICU/Intl support, so the
 //   legacy `v4` compatibility shim isn't needed.
 // - Initial language: device locale via expo-localization (pt if the device
 //   is set to pt, otherwise en). This is overridden once the signed-in

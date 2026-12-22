@@ -101,6 +101,7 @@ export const api = {
   }),
   listBlockers: vi.fn(async (): Promise<unknown[]> => []),
   putSchedule: vi.fn(async (): Promise<unknown[]> => []),
+  previewSchedule: vi.fn(async (): Promise<{ classesToMark: unknown[] }> => ({ classesToMark: [] })),
   deleteSchedule: vi.fn(async () => undefined),
   getDashboard: vi.fn(async (): Promise<unknown> => dashboardPayload()),
   sendProfileReminder: vi.fn(async () => ({ ok: true as const })),
@@ -162,6 +163,7 @@ export async function resetGuideFixtures() {
   });
   api.listBlockers.mockImplementation(async () => []);
   api.putSchedule.mockImplementation(async () => []);
+  api.previewSchedule.mockImplementation(async () => ({ classesToMark: [] }));
   api.getDashboard.mockImplementation(async () => dashboardPayload());
   api.sendProfileReminder.mockImplementation(async () => ({ ok: true as const }));
   refreshUser.mockClear();

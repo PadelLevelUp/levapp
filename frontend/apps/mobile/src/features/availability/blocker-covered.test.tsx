@@ -34,7 +34,7 @@ vi.mock("@/features/availability/BlockerSheet", async () => {
       p.open ? React.createElement(Pressable, { testID: "blocker-save", onPress: () => p.onSubmit({ date: "2026-12-02", startTime: "08:00", endTime: "09:00", isRecurring: false }) }) : null,
   };
 });
-const blockerApi = vi.hoisted(() => ({ createBlocker: vi.fn(), listBlockers: vi.fn() }));
+const blockerApi = vi.hoisted(() => ({ previewBlocker: vi.fn(async () => ({ classesToMark: [] })), createBlocker: vi.fn(), listBlockers: vi.fn() }));
 vi.mock("@levelup/api/src/resources/availability", async (orig) => ({ ...(await orig<object>()), ...blockerApi }));
 
 import AvailabilityScreen from "../../../app/(tabs)/availability";
@@ -73,7 +73,8 @@ describe("the iOS availability tab after a block save (PAD-772)", () => {
     expect(n.queryByTestId("blocker-covered-dialog")).toBeNull();
     expect(toast.success).toHaveBeenCalledWith("availability.covered.marked:2");
     expect(blockerApi.createBlocker).toHaveBeenCalledTimes(1);
-    expect(Object.keys(blockerApi).sort()).toEqual(["createBlocker", "listBlockers"]);
+    expect(Object.keys(blockerApi).sort()).toEqual(["createBlocker", "listBlockers", "previewBlocker"]);
+    expect(n.queryByTestId("blocker-warning-dialog")).toBeNull();
     expect(keysOf(invalidate)).toEqual(expect.arrayContaining(['["calendar-events"]', '["dashboard"]']));
     expect(n.queryByTestId("blocker-card-5")).not.toBeNull();
   });
@@ -84,6 +85,7 @@ describe("the iOS availability tab after a block save (PAD-772)", () => {
     expect(toast.success).not.toHaveBeenCalledWith(expect.stringContaining("availability.covered"));
     n = await saveABlock({}); // an older server sends no key
     expect(n.queryByTestId("blocker-covered-dialog")).toBeNull();
+    expect(n.queryByTestId("blocker-warning-dialog")).toBeNull();
     expect(keysOf(invalidate)).not.toContain('["calendar-events"]');
   });
 });

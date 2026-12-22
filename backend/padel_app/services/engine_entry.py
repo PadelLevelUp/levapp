@@ -306,6 +306,18 @@ def _settle_unsettled_yes(instance, player_id: int, now: datetime) -> None:
     _settle_reminder(instance, player_id, "yes", at, read=True)
 
 
+def _returned_answer(instance, player_id: int) -> dict:
+    """The answer to a placed return (engine-store rule 27, attendance.confirm rule 28): ``confirmed``, with
+    ``awaitingReminder`` when the store left the student unanswered until the reminder asks them. Additive:
+    a build that does not read it keeps its ``confirmed`` handling and re-reads the class."""
+    from padel_app.models.presences import Presence
+
+    fresh = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=player_id).first()
+    if fresh is not None and fresh.status != "absent" and not fresh.confirmed:
+        return {"action": "confirmed", "awaitingReminder": True}
+    return {"action": "confirmed"}
+
+
 def _recorded(effects, kind, student: str) -> bool:
     return any(isinstance(e, kind) and e.student == student for e in effects)
 
@@ -443,16 +455,20 @@ def answer_attendance_request(instance, presence, action: str, now: datetime | N
         except UnitConflict:
             return {"action": "spot_filled"}
         if _recorded(effects, fx.Placed, student):
-            _settle_reminder(instance, presence.player_id, "yes", now, read=True)
-            return {"action": "confirmed"}
+            answer = _returned_answer(instance, presence.player_id)
+            if not answer.get("awaitingReminder"):         # rule 27: a waiting return answered no reminder
+                _settle_reminder(instance, presence.player_id, "yes", now, read=True)
+            return answer
         # Nothing placed: a second tap (another device) read the presence before the first one placed
         # them. Read it again, after the unit: going now is a repeat yes, else the place went.
         from padel_app.models.presences import Presence
 
         fresh = Presence.query.filter_by(lesson_instance_id=instance.id, player_id=presence.player_id).first()
         if fresh is not None and fresh.status != "absent":
-            _settle_unsettled_yes(instance, presence.player_id, now)
-            return {"action": "confirmed", "duplicate": True}
+            answer = _returned_answer(instance, presence.player_id)
+            if not answer.get("awaitingReminder"):
+                _settle_unsettled_yes(instance, presence.player_id, now)
+            return {**answer, "duplicate": True}
         return {"action": "spot_filled"}
     effects = handle(instance, rq.ConfirmAttendance(student), now)
     if _recorded(effects, fx.Answered, student):
@@ -810,15 +826,43 @@ def open_sides(instance) -> list[str]:
     return sorted(TO_APP_SIDE[v] for v in sides)
 
 
-def coach_invites(instance, player_ids, now: datetime | None = None) -> tuple[list[int], dict[int, str]]:
+def side_ask(instance, coach_id: int, player_ids) -> list[dict]:
+    """classes.instance-enrollment rule 16 (PAD-965): of the students a coach is about to add to this
+    new-engine session, those whose sides (their side with this coach: ``both`` is both) contain no open
+    side while the session has one, as ``{playerId, playerSides, openSides}``. ``[]`` for an occurrence that
+    is not a new-engine session yet, and when the session has no open place at all. A student with no side
+    is not asked (the engine leaves them unplaced)."""
+    from padel_app.models.Association_CoachPlayer import Association_CoachPlayer
+    from padel_app.services.engine_switch import new_engine_ids
+
+    ids = [int(p) for p in player_ids]
+    if not ids or getattr(instance, "id", None) is None or not new_engine_ids([instance.id]):
+        return []
+    opened = open_sides(instance)
+    if not opened:
+        return []
+    links = {cp.player_id: cp.side for cp in Association_CoachPlayer.query.filter(
+        Association_CoachPlayer.coach_id == coach_id, Association_CoachPlayer.player_id.in_(ids)).all()}
+    asked = []
+    for pid in ids:
+        sides = {"left": ["left"], "right": ["right"], "both": ["left", "right"]}.get(links.get(pid), [])
+        if sides and not set(sides) & set(opened):
+            asked.append({"playerId": pid, "playerSides": sides, "openSides": opened})
+    return asked
+
+
+def coach_invites(instance, player_ids, now: datetime | None = None, *,
+                  across_sides=()) -> tuple[list[int], dict[int, str]]:
     """notifications.manual NM1 (engine-answers rule 15): the coach's invitation by hand on a new-engine
     session, one ``CoachInvites`` for the students the route let through. Returns the students invited
     (``Invited`` or ``Reopened``) and the engine's refusals by student (``no_open_spot``,
-    ``already_in_class``, ``same_hour``, ``already_invited``)."""
+    ``already_in_class``, ``same_hour``, ``already_invited``). ``across_sides``: the students the coach
+    confirmed across sides (NM5), passed to the engine as they are among ``player_ids``."""
     students = tuple(str(p) for p in player_ids)
     if not students:
         return [], {}
-    effects = handle(instance, rq.CoachInvites(students), now)
+    across = frozenset(str(p) for p in across_sides) & frozenset(students)
+    effects = handle(instance, rq.CoachInvites(students, across), now)
     session = str(instance.id)
     sent = sorted({int(e.student) for e in effects
                    if isinstance(e, (fx.Invited, fx.Reopened)) and e.session == session and e.student in students})

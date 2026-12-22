@@ -14,6 +14,21 @@ export function isForegroundReturn(previous: AppStateStatus | null, next: AppSta
   return previous === null || previous === "background" || previous === "unknown";
 }
 
+const STATUSES: ReadonlySet<string> = new Set<AppStateStatus>(["active", "background", "inactive", "extension", "unknown"]);
+
+/**
+ * `AppState.currentState` as an `AppStateStatus`. React Native 0.88 types it `string | null |
+ * undefined` (it is null before the native module reports); anything that is not a known status
+ * reads as "unknown", which the functions here already treat as the first state.
+ */
+export function toAppStateStatus(state: string | null | undefined): AppStateStatus {
+  return state != null && isAppStateStatus(state) ? state : "unknown";
+}
+
+function isAppStateStatus(state: string): state is AppStateStatus {
+  return STATUSES.has(state);
+}
+
 /** True when the app left for real (focus manager → unfocused). */
 export function isBackgrounded(next: AppStateStatus): boolean {
   return next === "background";

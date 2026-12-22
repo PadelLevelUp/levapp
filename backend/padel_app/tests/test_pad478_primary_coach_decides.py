@@ -93,12 +93,10 @@ def substituted(app, live_scheduler, monkeypatch):
                "module": live_scheduler, "sched": live_scheduler._scheduler}
 
 
-def _run_every_pass_as(module, coach_id):
-    """What can reach a class on behalf of `coach_id`: the startup and daily walks, and that
-    coach's own settings save."""
-    module._reschedule_for_coach(coach_id)
-    module._schedule_lesson_occurrences_for_coach(coach_id)
-    module.reschedule_all_future_jobs(coach_id)
+def _run_every_pass_as(module, coach_id, instance_id):
+    """What can reach a class on behalf of `coach_id`: the occurrence's derivation, triggered by that
+    coach. (PAD-944 wave 2b: the startup and daily walks and the settings save no longer derive jobs.)"""
+    module.schedule_instance_jobs(instance_id, coach_id)
 
 
 # ── co-coach ────────────────────────────────────────────────────────────────
@@ -110,7 +108,7 @@ def test_a_co_coach_with_a_past_time_does_not_remove_the_primary_coachs_jobs(co_
     co_coached["module"].schedule_instance_jobs(co_coached["instance"], co_coached["primary"])
     assert _fire_times(co_coached["sched"], co_coached["instance"]) == (FUTURE_AT, FUTURE_AT)
 
-    _run_every_pass_as(co_coached["module"], co_coached["second"])
+    _run_every_pass_as(co_coached["module"], co_coached["second"], co_coached["instance"])
 
     assert _fire_times(co_coached["sched"], co_coached["instance"]) == (FUTURE_AT, FUTURE_AT)
 
@@ -120,20 +118,9 @@ def test_a_co_coach_with_a_future_time_does_not_arm_jobs_the_primary_coach_does_
     _store_timing(co_coached["primary"], PAST)
     _store_timing(co_coached["second"], FUTURE)
 
-    _run_every_pass_as(co_coached["module"], co_coached["second"])
+    _run_every_pass_as(co_coached["module"], co_coached["second"], co_coached["instance"])
 
     assert _fire_times(co_coached["sched"], co_coached["instance"]) == (None, None)
-
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-13")
-def test_the_startup_loop_over_every_coach_leaves_the_primary_coachs_jobs(co_coached, app):
-    """`_startup_reschedule` walks Coach.query.all(): the co-coach is reached after the primary."""
-    _store_timing(co_coached["primary"], FUTURE)
-    _store_timing(co_coached["second"], PAST)
-
-    co_coached["module"]._startup_reschedule(app)
-
-    assert _fire_times(co_coached["sched"], co_coached["instance"]) == (FUTURE_AT, FUTURE_AT)
 
 
 # ── substitute ──────────────────────────────────────────────────────────────
@@ -145,7 +132,7 @@ def test_the_lessons_coach_with_a_past_time_does_not_remove_the_substitutes_jobs
     substituted["module"].schedule_instance_jobs(substituted["instance"], substituted["primary"])
     assert _fire_times(substituted["sched"], substituted["instance"]) == (FUTURE_AT, FUTURE_AT)
 
-    _run_every_pass_as(substituted["module"], substituted["lesson_coach"])
+    _run_every_pass_as(substituted["module"], substituted["lesson_coach"], substituted["instance"])
 
     assert _fire_times(substituted["sched"], substituted["instance"]) == (FUTURE_AT, FUTURE_AT)
 
@@ -155,7 +142,7 @@ def test_the_lessons_coach_with_a_future_time_does_not_arm_jobs_the_substitute_d
     _store_timing(substituted["primary"], PAST)
     _store_timing(substituted["lesson_coach"], FUTURE)
 
-    _run_every_pass_as(substituted["module"], substituted["lesson_coach"])
+    _run_every_pass_as(substituted["module"], substituted["lesson_coach"], substituted["instance"])
 
     assert _fire_times(substituted["sched"], substituted["instance"]) == (None, None)
 
@@ -170,42 +157,6 @@ def test_the_invitation_job_carries_the_primary_coach(co_coached):
 
     job = co_coached["sched"].get_job(f"invite_start_{co_coached['instance']}")
     assert list(job.args) == [co_coached["instance"], co_coached["primary"]]
-
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-13")
-def test_an_occurrence_job_follows_the_lessons_first_coach(app, live_scheduler, monkeypatch):
-    """A class not materialised yet, with two coaches on the lesson: its occurrence job is
-    derived from the first one assigned, whoever's walk reaches it."""
-    from padel_app.models.Association_CoachLesson import Association_CoachLesson
-    from padel_app.models.clubs import Club
-    from padel_app.models.lessons import Lesson
-
-    pin_clock(monkeypatch, NOW_UTC)
-    with app.app_context():
-        first, second = _new_coach("lesson-first"), _new_coach("lesson-second")
-        club = Club(name="Club occ", description="", location="Lisboa")
-        db.session.add(club)
-        db.session.flush()
-        lesson = Lesson(title="Two coaches", start_datetime=CLASS_WALL, end_datetime=CLASS_WALL.replace(hour=19),
-                        is_recurring=False, type="academy", max_players=4, color="#000000",
-                        status="active", club_id=club.id)
-        db.session.add(lesson)
-        db.session.flush()
-        db.session.add(Association_CoachLesson(coach_id=first, lesson_id=lesson.id))
-        db.session.add(Association_CoachLesson(coach_id=second, lesson_id=lesson.id))
-        db.session.commit()
-        _store_timing(first, FUTURE)
-        _store_timing(second, PAST)
-        job_id = f"reminder_lesson_{lesson.id}_2027-07-12"
-
-        live_scheduler._schedule_lesson_occurrences_for_coach(first)
-        assert live_scheduler._scheduler.get_job(job_id).trigger.run_date.replace(tzinfo=None) == FUTURE_AT
-
-        live_scheduler._schedule_lesson_occurrences_for_coach(second)
-        live_scheduler.reschedule_all_future_jobs(second)
-
-        job = live_scheduler._scheduler.get_job(job_id)
-        assert job is not None and job.trigger.run_date.replace(tzinfo=None) == FUTURE_AT
 
 
 # ── the same rule everywhere (second review of #496) ────────────────────────
@@ -269,7 +220,7 @@ def test_a_co_coachs_derivation_creates_no_configuration_for_the_primary_coach(c
     _store_timing(co_coached["second"], FUTURE)
     assert NotificationConfig.query.filter_by(coach_id=co_coached["primary"]).count() == 0
 
-    _run_every_pass_as(co_coached["module"], co_coached["second"])
+    _run_every_pass_as(co_coached["module"], co_coached["second"], co_coached["instance"])
 
     assert NotificationConfig.query.filter_by(coach_id=co_coached["primary"]).count() == 0
     # ...and the class is armed from the primary coach's DEFAULTS (48 h before the class),
@@ -279,8 +230,8 @@ def test_a_co_coachs_derivation_creates_no_configuration_for_the_primary_coach(c
 
 @pytest.mark.criterion("NOTIFICATIONS-CONFIG-25")
 def test_the_derivation_runs_under_the_primary_coachs_lock_whoever_triggers_it(co_coached, monkeypatch):
-    """Rule 10e: one derivation at a time per PRIMARY coach, for a save, the startup pass and
-    the daily pass alike, with the configuration read inside the lock."""
+    """Rule 10e: one derivation at a time per PRIMARY coach, whoever triggers it, with the
+    configuration read inside the lock."""
     module = co_coached["module"]
     _store_timing(co_coached["primary"], FUTURE)
     held = []
@@ -292,9 +243,7 @@ def test_the_derivation_runs_under_the_primary_coachs_lock_whoever_triggers_it(c
 
     monkeypatch.setattr(module, "_reconcile_date_job", spy)
 
-    module.reschedule_all_future_jobs(co_coached["second"])      # a co-coach's save
-    module._reschedule_for_coach(co_coached["second"])           # the startup walk
-    module._schedule_lesson_occurrences_for_coach(co_coached["second"])
+    module.schedule_instance_jobs(co_coached["instance"], co_coached["second"])   # a co-coach triggers it
 
     assert held and all(locked for _kind, locked in held), held
     assert not module._coach_reschedule_lock(co_coached["primary"]).locked()
@@ -340,62 +289,7 @@ def test_the_configuration_is_read_with_the_lock_already_held(co_coached):
     with _pytest.MonkeyPatch.context() as patch:
         patch.setattr(module, "_saved_config", spy)
         module.schedule_instance_jobs(co_coached["instance"], co_coached["second"])
-        module._schedule_lesson_occurrences_for_coach(co_coached["primary"])
-        module.reschedule_all_future_jobs(co_coached["primary"])
+        module.schedule_instance_jobs(co_coached["instance"], co_coached["primary"])
 
     assert held and all(held), held
-
-
-def test_a_lessons_lock_is_released_before_its_instances_are_derived(substituted, monkeypatch):
-    """The lesson's coach is L, the occurrence's is X. Deriving the instance (X's lock) while
-    still holding the lesson's (L's) would nest two coaches' locks; with the mirror-image
-    class on another thread that is a deadlock, broken only by the 30 s bound."""
-    module = substituted["module"]
-    _store_timing(substituted["primary"], FUTURE)
-    _store_timing(substituted["lesson_coach"], FUTURE)
-    lesson_lock_held = []
-    real = module.schedule_instance_jobs
-
-    def spy(instance_id, coach_id, **kwargs):
-        lesson_lock_held.append(module._coach_reschedule_lock(substituted["lesson_coach"]).locked())
-        return real(instance_id, coach_id, **kwargs)
-
-    monkeypatch.setattr(module, "schedule_instance_jobs", spy)
-    module._schedule_lesson_occurrences_for_coach(substituted["lesson_coach"])
-
-    assert lesson_lock_held == [False]
-
-
-@pytest.mark.criterion("NOTIFICATIONS-CONFIG-25")
-def test_the_lesson_walk_reads_the_configuration_with_the_lock_already_held(app, live_scheduler, monkeypatch):
-    """The same order for a class that is not materialised yet (`schedule_lesson_reminder_jobs`)."""
-    from padel_app.models.Association_CoachLesson import Association_CoachLesson
-    from padel_app.models.clubs import Club
-    from padel_app.models.lessons import Lesson
-
-    pin_clock(monkeypatch, NOW_UTC)
-    with app.app_context():
-        coach = _new_coach("walk")
-        club = Club(name="Club walk", description="", location="Lisboa")
-        db.session.add(club)
-        db.session.flush()
-        lesson = Lesson(title="Walked", start_datetime=CLASS_WALL, end_datetime=CLASS_WALL.replace(hour=19),
-                        is_recurring=False, type="academy", max_players=4, color="#000000",
-                        status="active", club_id=club.id)
-        db.session.add(lesson)
-        db.session.flush()
-        db.session.add(Association_CoachLesson(coach_id=coach, lesson_id=lesson.id))
-        db.session.commit()
-        _store_timing(coach, FUTURE)
-        held = []
-        real = live_scheduler._saved_config
-
-        def spy(coach_id):
-            held.append(live_scheduler._coach_reschedule_lock(coach_id).locked())
-            return real(coach_id)
-
-        monkeypatch.setattr(live_scheduler, "_saved_config", spy)
-        assert live_scheduler.schedule_lesson_reminder_jobs(lesson.id, coach) == 1
-
-        assert held == [True]
 

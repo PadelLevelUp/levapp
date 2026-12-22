@@ -148,6 +148,7 @@
       "markUnjustified": "Mark {{name}}'s absence unjustified"
     },
     "detail": {
+      "loadFailed": "Could not load this class.",
       "typePrivate": "Private",
       "typeAcademy": "Academy",
       "date": "Date",
@@ -238,7 +239,6 @@
       "cancel": "Cancel",
       "save": "Save",
       "attendanceSavedTitle": "Attendance saved",
-      "approvalNeededDescription": "Approval needed to invite replacements",
       "invitesQueuedDescription": "Invitations to replace them are being sent",
       "invitesSentDescription_one": "Sent an invite to {{count}} player",
       "invitesSentDescription_other": "Sent an invite to {{count}} players",
@@ -282,6 +282,7 @@
       "confirmAttendanceDone": "Confirmed — see you there.",
       "notYetAsked": "You can't confirm yet: wait for your coach's reminder. If you can't make it, say so now.",
       "alreadyMarked": "Your coach has already recorded your attendance for this class.",
+      "backAwaitingReminder": "You're back in the class. You'll confirm when the reminder comes.",
       "declinedFinalHint": "You said you're not coming. If you change your mind, talk to your coach.",
       "comeBack": "I can come after all",
       "spotTaken": "Your spot has been taken",
@@ -416,6 +417,15 @@
       "classStarted": "This class has already started; invitations are closed.",
       "noOpenSpot": "This class has no open spots.",
       "alreadyInvited": "Already holding an open invitation for this class: {{names}}",
+      "acrossSides": {
+        "title": "Invite for the other side?",
+        "body": "These students do not play on the side of the open place. If they say yes, they take that side for this class only.",
+        "line": "{{name}} plays {{side}}; the open place is on the {{open}}.",
+        "left": "left",
+        "right": "right",
+        "confirm": "Invite anyway",
+        "cancel": "Cancel"
+      },
       "refusedNoOpenSpot": "No open place on a side they play: {{names}}",
       "refusedAlreadyInClass": "Already in the class: {{names}}",
       "refusedSameHour": "Already in another class at that time: {{names}}",
@@ -509,7 +519,14 @@
       "sideTitle": "Accept into a spot on the other side?",
       "sideGoneLeft": "There is no spot on the left any more in this class. If you accept, {{name}} takes a right spot and plays left. Confirm?",
       "sideGoneRight": "There is no spot on the right any more in this class. If you accept, {{name}} takes a left spot and plays right. Confirm?",
-      "sideConfirm": "Accept anyway"
+      "sideConfirm": "Accept anyway",
+      "sideAskTitle": "Choose the side",
+      "sideAskBody": "No open place on this student's side. Which side do you add them on?",
+      "sideAskOver": "No open place on the {{side}}: adding them there puts the class over on that side.",
+      "sideAskLeft": "Left",
+      "sideAskRight": "Right",
+      "sideAskSideLeft": "left",
+      "sideAskSideRight": "right"
     },
     "eligibility": {
       "title": "Eligibility",
@@ -715,7 +732,9 @@
       "fullProfile": "View full profile",
       "close": "Close",
       "openProfile": "View {{name}}'s profile",
-      "popupLabel": "Player profile"
+      "popupLabel": "Player profile",
+      "joinedByRequest": "Asked to join",
+      "joinedByRequestHint": "Joined by their own request, accepted automatically."
     },
     "sidePick": {
       "title": "Which side do you want to play in this class?",

@@ -8,11 +8,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "cover",
-      "backgroundColor": "#0d1a30"
-    },
     "ios": {
       "supportsTablet": false,
       "associatedDomains": [
@@ -38,7 +33,6 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "intentFilters": [
         {
@@ -123,6 +117,18 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "backgroundColor": "#0d1a30",
+          "resizeMode": "cover",
+          "imageWidth": 200,
+          "ios": {
+            "enableFullScreenImage_legacy": true
+          }
+        }
+      ],
       "expo-secure-store",
       "expo-font",
       "@react-native-community/datetimepicker",

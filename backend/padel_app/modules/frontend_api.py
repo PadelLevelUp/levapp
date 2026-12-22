@@ -1019,6 +1019,16 @@ def report_message(message_id):
     return jsonify({"ok": True}), 201
 
 
+@bp.post("/messages/<int:message_id>/whatsapp-opened")
+@jwt_required()
+def whatsapp_opened(message_id):
+    """messaging.whatsapp-handoff rule 9 (PAD-972): the coach opened WhatsApp from this message. One record per
+    message, the latest opening (criterion 19); only a coach of the conversation's student may record it."""
+    from padel_app.services.whatsapp_handoff import record_whatsapp_opened, serialize_opening
+
+    return jsonify(serialize_opening(record_whatsapp_opened(current_user(), message_id)))
+
+
 @bp.get("/public-web-origin")
 def public_web_origin_route():
     """PAD-595 (players.join-token rule 3, players.invite-completion, clubs.coach-invitation,
@@ -1951,6 +1961,17 @@ def put_calendar_block(block_id):
     return jsonify(body)
 
 
+@bp.post("/calendar_block/<int:block_id>/preview")
+@jwt_required()
+def preview_calendar_block(block_id):
+    """calendar.student-blockers rule 27: what the `PUT` would mark now, written nowhere."""
+    from padel_app.services.blocker_preview_service import preview_calendar_block as preview
+
+    user = current_user()
+    data = request.get_json() or {}
+    return jsonify({"classesToMark": preview(user, block_id, data, is_student=current_player() is not None)})
+
+
 @bp.delete("/calendar_block/<int:block_id>")
 @jwt_required()
 def delete_calendar_block(block_id):
@@ -1985,6 +2006,17 @@ def reschedule_block(block_id):
     if marks:
         _rule24_give_back(user)  # rule 24: what the move no longer covers
     return "", 204
+
+
+@bp.post("/reschedule_block/<int:block_id>/preview")
+@jwt_required()
+def preview_reschedule_block(block_id):
+    """calendar.student-blockers rule 27: what the drag would mark now, written nowhere."""
+    from padel_app.services.blocker_preview_service import preview_reschedule
+
+    user = current_user()
+    data = request.get_json() or {}
+    return jsonify({"classesToMark": preview_reschedule(user, block_id, data, is_student=current_player() is not None)})
 
 
 # -------------------------------------------------------------------
@@ -2042,6 +2074,24 @@ def create_availability_blocker():
     return jsonify(body), 201
 
 
+@bp.post("/availability_blockers/preview")
+@jwt_required()
+def preview_availability_blocker():
+    """calendar.student-blockers rule 27: what the `POST` (or, with `id`, the `PUT`) would mark now, written nowhere."""
+    from padel_app.services.blocker_preview_service import preview_create, preview_update
+
+    user = _require_student()
+    data = request.get_json() or {}
+    block_id = data.get("id")
+    if block_id is None:
+        return jsonify({"classesToMark": preview_create(user, data)})
+    try:
+        block_id = int(block_id)
+    except (TypeError, ValueError):
+        abort(400, "id must be a block id")
+    return jsonify({"classesToMark": preview_update(user, block_id, data)})
+
+
 @bp.put("/availability_blockers/<int:block_id>")
 @jwt_required()
 def update_availability_blocker(block_id):
@@ -2095,6 +2145,19 @@ def put_availability_schedule(schedule_id):
     mark_saved(user, before, rows)  # rules 19-20: what the new rows newly cover; the answer stays a bare list
     _rule24_give_back(user)  # rule 24: what the new rows no longer cover
     return jsonify([serialize_calendar_block(b) for b in rows])
+
+
+@bp.post("/availability_schedules/<schedule_id>/preview")
+@jwt_required()
+def preview_availability_schedule(schedule_id):
+    """calendar.student-blockers rule 27: what the schedule `PUT` would mark now, written nowhere."""
+    from padel_app.services.blocker_preview_service import preview_schedule
+
+    user = _require_student()
+    try:
+        return jsonify({"classesToMark": preview_schedule(user, schedule_id, request.get_json(silent=True) or {})})
+    except ScheduleError as exc:
+        return _schedule_refusal(exc)
 
 
 @bp.post("/availability_schedules/<schedule_id>/covered_classes")
@@ -2934,14 +2997,7 @@ def _player_in_class(player_id, lesson_id, instance_id=None):
 @bp.post("/class_instance/presences/confirm")
 @jwt_required()
 def confirm_presences():
-    from padel_app.scheduler import _compute_invite_start_dt
-    from padel_app.services.notification_service import (
-        _ensure_vacancy_for_player,
-        _is_semi_auto,
-        get_or_create_config,
-        trigger_invitations,
-    )
-    from padel_app.utils.dates import utcnow_naive
+    from padel_app.services.notification_service import _is_semi_auto, get_or_create_config
 
     data = request.get_json() or {}
     # PAD-258 / audit H4 — attendance.confirm rule 17: this was JWT-only with
@@ -2994,7 +3050,11 @@ def confirm_presences():
     approval_bundle = None
     if cleared_an_absence and presences:
         instance = presences[0].lesson_instance
-        if instance and instance.start_datetime > club_now_naive():
+        from padel_app.services.engine_switch import engine_for
+
+        # notifications.config rule 18 (PAD-944 review, CONFIG-98): with no engine session there is nothing to
+        # re-derive, and the recompute's 409 would answer an error for a save that was written.
+        if instance and instance.start_datetime > club_now_naive() and engine_for(instance) == "new":
             config = get_or_create_config(coach.id)
             if _is_semi_auto(config):
                 # A suggestion born of the cleared absence is withdrawn and the class's
@@ -3004,50 +3064,8 @@ def confirm_presences():
                 recomputed = _approvals.recompute_suggestions(instance.id, coach.id)
                 if recomputed.get("state") == "pending":
                     approval_bundle = recomputed.get("bundle")
-    has_absences = any(p.status == "absent" for p in presences)
-    if has_absences and presences:
-        coach = current_coach()
-        instance = presences[0].lesson_instance
-        # PAD-256: class times are wall-clock (R-023).
-        if instance and instance.start_datetime > club_now_naive():
-            config = get_or_create_config(coach.id)
-            if _is_semi_auto(config):
-                # Semi-automatic: create pending vacancies for the absent
-                # players and bundle ONE approval prompt instead of sending.
-                from padel_app.services.replacement_approval_service import (
-                    create_approval_prompts,
-                )
-                pending_vacancies = []
-                for p in presences:
-                    if p.status != "absent":
-                        continue
-                    vacancy = _ensure_vacancy_for_player(instance, coach.id, p.player_id)
-                    if vacancy is not None and vacancy.approval_status == "pending":
-                        pending_vacancies.append(vacancy)
-                if pending_vacancies:
-                    approval_bundle = create_approval_prompts(
-                        pending_vacancies, instance, coach.id, config
-                    )
-            else:
-                invite_start_dt = _compute_invite_start_dt(instance, config.get_invitation_start_timing())
-                # Only send invitations if the invitation window has opened.
-                # If not yet open, the invite_start scheduler job will call trigger_invitations
-                # at the configured time, which will find the absent presences and invite.
-                if invite_start_dt is None or utcnow_naive() >= invite_start_dt:
-                    # PAD-733: the sheet is committed; the invitations go out from the scheduler
-                    # within seconds (notifiedPlayers stays empty, invitationsQueued says so), or
-                    # inline when no scheduler runs in this process.
-                    from padel_app.scheduler import arm_invitations_now
-
-                    if arm_invitations_now(instance.id, coach.id):
-                        invitations_queued = True
-                    else:
-                        try:
-                            notified_players = trigger_invitations(instance, coach.id) or []
-                        except Exception:
-                            from padel_app.sql_db import db
-                            db.session.rollback()
-
+    # PAD-944 3b (notifications.config rule 18): an absence the sheet saves reaches the engine through
+    # confirm_presences_service (add_presences); nothing here invites outside it.
     return jsonify({
         "presences": serialize_presences(presences),
         "notifiedPlayers": notified_players,
@@ -3753,3 +3771,22 @@ def snooze_needs_you_item_route(item_id):
 
     until = snooze_item(coach_id=coach.id, item_id=item_id)
     return jsonify({"itemId": item_id, "snoozedUntil": until.isoformat()})
+
+
+@bp.post("/block_return_questions/<int:message_id>/answer")
+@jwt_required()
+def answer_block_return_question(message_id):
+    """calendar.student-blockers rule 28 (the owner's words of 20 Dec 2026): the coach's Yes or No on the question
+    about a student's block marks. Body ``{answer: "yes" | "no"}``; the coach's own question only (403)."""
+    from padel_app.services.block_return_question import QuestionRefused, answer
+
+    user = current_user()
+    if not getattr(user, "coach", None):
+        abort(403)
+    value = (request.get_json(silent=True) or {}).get("answer")
+    if value not in ("yes", "no"):
+        abort(400, "answer must be yes or no")
+    try:
+        return jsonify(answer(message_id, user.id, value == "yes"))
+    except QuestionRefused as exc:
+        return jsonify({"error": exc.code}), exc.status

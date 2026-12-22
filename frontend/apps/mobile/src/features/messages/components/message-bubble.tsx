@@ -37,13 +37,14 @@ import { Text } from "@/components/ui/text";
 import { toast } from "@/components/ui/toast";
 import { lightImpact } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
-import { approvalBundleFrom } from "@/features/notifications/approval-bundle";
+import { useWhatsappOffered } from "@/features/messages/whatsapp-handoff";
 import { ReplacementApprovalCard } from "@/features/notifications/replacement-approval-card";
+import { BlockReturnQuestion } from "./block-return-question";
 import type { EngineAlertClassRoute } from "../engine-message";
 import { inviteState } from "../invite-state";
 import { reminderState } from "../reminder-state";
 import { waitingListOfferState } from "../waiting-list-state";
-import { formatMessageTime } from "../utils";
+import { formatMessageTime, formatOpenedAt } from "../utils";
 import { EngineAlertLink } from "./engine-alert-link";
 import type { ContextMenuAnchor } from "./message-context-menu";
 
@@ -202,6 +203,7 @@ function MessageBubbleImpl({
 }: MessageBubbleProps) {
   countBubbleRender();
   const { t, i18n } = useTranslation();
+  const whatsappOffered = useWhatsappOffered(message);
 
   // PAD-281 / B-077 and rule 10a (PAD-461): the coach's proposal AND the
   // student's very first request are both questions in chat, so their answers
@@ -352,16 +354,14 @@ function MessageBubbleImpl({
     </View>
   );
 
-  // PAD-168: `replacement_approval` messages rendered as plain text on iOS, so
-  // a coach could not complete a semi-automatic approval from the phone at
-  // all. Web reads the bundle straight off metadata and guards on bundleId +
-  // a non-empty vacancy list; that guard is `approvalBundleFrom`.
-  const isReplacementApproval =
-    message.messageType === "replacement_approval";
-  // PAD-920 (semi-auto-approval N4, N5): a new-engine request is read first; it has no bundle.
-  const approvalBundle = isReplacementApproval
-    ? isEngineApproval(message.metadata) && engineApprovalRequest(message.metadata as EngineApprovalMeta) ? (message.metadata as EngineApprovalMeta) : approvalBundleFrom(message.metadata)
-    : null;
+  // PAD-920 (semi-auto-approval N4, N5): a new-engine request draws its card. PAD-944: an old
+  // `replacement_approval` message (a bundleId, no engine request) shows its stored text only.
+  const approvalBundle =
+    message.messageType === "replacement_approval" &&
+    isEngineApproval(message.metadata) &&
+    engineApprovalRequest(message.metadata as EngineApprovalMeta)
+      ? (message.metadata as EngineApprovalMeta)
+      : null;
   const [confirmingLateCancel, setConfirmingLateCancel] =
     React.useState(false);
 
@@ -518,7 +518,10 @@ function MessageBubbleImpl({
                 own ? "text-primary-foreground" : "text-foreground"
               )}
             >
-              {message.content}
+              {/* PAD-944: an old approval request with no stored text reads as a neutral line. */}
+              {message.messageType === "replacement_approval" && !isEngineApproval(message.metadata) && !message.content?.trim()
+                ? t("notificationsUi.replacementApproval.oldRequest")
+                : message.content}
             </Text>
 
             {/* messaging.conversation-detail rule 16 (PAD-492): the time's size and colour. */}
@@ -535,6 +538,16 @@ function MessageBubbleImpl({
             ) : null}
 
             <View className="mt-0.5 flex-row items-center gap-1 self-end">
+              {/* messaging.whatsapp-handoff rule 8 (PAD-972): this message carries "Enviar por WhatsApp" in its menu. */}
+              {whatsappOffered ? (
+                <Ionicons
+                  testID={`message-whatsapp-mark-${message.id}`}
+                  accessibilityLabel={t("messages.whatsapp.mark")}
+                  name="logo-whatsapp"
+                  size={12}
+                  color={own ? withAlpha(lightTheme.primaryForeground, 0.7) : lightTheme.mutedForeground}
+                />
+              ) : null}
               <Text
                 className={cn(
                   "text-[11px]",
@@ -550,6 +563,18 @@ function MessageBubbleImpl({
                 <StatusIcon status={message.status} />
               ) : null}
             </View>
+            {/* messaging.whatsapp-handoff rule 9 (PAD-972): served only to a coach of the student. */}
+            {message.whatsappOpenedAt ? (
+              <Text
+                testID={`message-whatsapp-opened-${message.id}`}
+                className={cn(
+                  "mt-0.5 self-end text-[11px]",
+                  own ? "text-primary-foreground opacity-70" : "text-muted-foreground"
+                )}
+              >
+                {t("messages.whatsapp.opened", { time: formatOpenedAt(message.whatsappOpenedAt) })}
+              </Text>
+            ) : null}
           </View>
 
           {message.reactions && message.reactions.length > 0 ? (
@@ -600,15 +625,18 @@ function MessageBubbleImpl({
           ) : null}
         </View>
 
-        {/* Replacement-approval prompt, semi-automatic mode (PAD-168). Web
-            renders it in exactly this slot — after the bubble, before the
-            reminder area. Own messages are read-only: a coach looking at the
-            copy they sent has nothing to approve on it. */}
+        {/* Replacement-approval request, semi-automatic mode. Web renders it in
+            exactly this slot — after the bubble, before the reminder area. Own
+            messages are read-only: a coach looking at the copy they sent has
+            nothing to approve on it. */}
         {approvalBundle ? (
           <View className="mt-1.5 self-start">
-            <ReplacementApprovalCard bundle={approvalBundle} readOnly={own} queueAsOf={message.timestamp} />
+            <ReplacementApprovalCard bundle={approvalBundle} readOnly={own} />
           </View>
         ) : null}
+
+        {/* calendar.student-blockers rule 28: the coach's Yes/No on a student's block marks (Assistant conversation). */}
+        {message.messageType === "block_return_question" && !own ? <BlockReturnQuestion message={message} /> : null}
 
         {/* Attendance-reminder response area (PAD-151), mirroring web's
             notification_reminder block. Own messages never get buttons — a

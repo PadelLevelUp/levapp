@@ -1,7 +1,6 @@
 import "@/api/client";
 import type {
   AbsenceJustification,
-  ApprovalBundle,
   AttendanceGranularity,
   ClassInstance,
   PendingValidation,
@@ -41,8 +40,6 @@ export async function confirmClassPresences(
   invitationsQueued?: boolean;
   /** PAD-567: the player ids this call cleared. */
   cleared?: number[];
-  /** Present in semi-automatic mode when absences created vacancies awaiting approval */
-  approvalBundle?: ApprovalBundle;
 }> {
   if (USE_MOCK_DATA) {
     console.log("[mock] confirmClassPresences", classInstance.id, presences);

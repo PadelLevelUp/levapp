@@ -324,7 +324,7 @@ def test_the_restrictions_setter_reads_loose_booleans_too(app):
 
 def test_a_none_reminder_timing_reads_back_as_none_and_schedules_nothing(app):
     from padel_app.models.notification_config import NotificationConfig
-    from padel_app.scheduler import _fire_time_utc
+    from padel_app.utils.fire_time import fire_time_utc as _fire_time_utc
 
     with app.app_context():
         cfg = NotificationConfig(coach_id=1)

@@ -86,20 +86,27 @@ export function classEditRefusal<T extends Participants>(original: T, draft: T):
   return classBarRefusal(buildClassEditChanges(original, draft) as { eligibilityRules?: GroupRule[] | null });
 }
 
-export interface EditFlowDeps<T extends Participants, E> {
+export interface EditFlowDeps<T extends Participants, E, S = never> {
   original: T;
   draft: T;
-  eligibility: (added: string[]) => Promise<{ ineligible: E[] }>;
+  /** `sideAsk` (classes.instance-enrollment rule 16, PAD-965) is optional: absent from older servers. */
+  eligibility: (added: string[]) => Promise<{ ineligible: E[]; sideAsk?: S[] }>;
   finalize: (changes: Record<string, unknown>) => Promise<void>;
-  ui: { nothingToSave: () => void; askEligibility: (failing: E[], changes: Record<string, unknown>) => void };
+  /** Only a `single`-scope save asks the side; a series add ignores `sideAsk`. */
+  scope?: "single" | "future";
+  ui: {
+    nothingToSave: () => void;
+    askEligibility: (failing: E[], changes: Record<string, unknown>, sideAsk: S[]) => void;
+  };
 }
 
 /**
  * Edit, as web's ClassDetailSheet.commitEdit: build the change set (fields and
  * participants), save nothing when it is empty, and ask first when an added
- * student fails the bar (eligibility.enforcement rule 7d). A failed check saves.
+ * student fails the bar (eligibility.enforcement rule 7d) or, for one occurrence,
+ * when the student's side has no open place (rule 16: `sideAsk`). A failed check saves.
  */
-export async function commitClassEdit<T extends Participants, E>(deps: EditFlowDeps<T, E>): Promise<void> {
+export async function commitClassEdit<T extends Participants, E, S = never>(deps: EditFlowDeps<T, E, S>): Promise<void> {
   const changes = buildClassEditChanges(deps.original, deps.draft);
   if (Object.keys(changes).length === 0) {
     deps.ui.nothingToSave();
@@ -108,9 +115,10 @@ export async function commitClassEdit<T extends Participants, E>(deps: EditFlowD
   const added = Array.isArray(changes.addPlayers) ? (changes.addPlayers as string[]) : [];
   if (added.length > 0) {
     try {
-      const { ineligible } = await deps.eligibility(added);
-      if (ineligible.length > 0) {
-        deps.ui.askEligibility(ineligible, changes);
+      const { ineligible, sideAsk } = await deps.eligibility(added);
+      const asks = deps.scope === "single" ? (sideAsk ?? []) : [];
+      if (ineligible.length > 0 || asks.length > 0) {
+        deps.ui.askEligibility(ineligible, changes, asks);
         return;
       }
     } catch {

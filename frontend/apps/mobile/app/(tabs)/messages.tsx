@@ -305,7 +305,7 @@ export default function MessagesScreen() {
               <View className="py-4">
                 <ActivityIndicator color={lightTheme.primary} />
               </View>
-            ) : null
+            ) : undefined
           }
         />
       )}

@@ -25,6 +25,8 @@ onFlowComplete:
     id: "settings-nav-notifications"
 # PAD-944: the seed's coach is on the new engine, whose controls (notifications.config rule 20,
 # CONFIG-72) sit above this section, so the header is below the fold: wait for the screen, then scroll.
+# iOS (PAD-512, 10 Dec): Maestro on iOS lists only what is on screen and counts a clipped element as
+# visible, so the scroll is centred or the tap at the header's hidden centre misses.
 - extendedWaitUntil:
     visible:
       id: "settings-auto-invite"
@@ -133,6 +135,19 @@ onFlowComplete:
     element:
       id: "settings-back"
     direction: UP
+# iOS, RN 0.88 (PAD-512, 10 Dec): Maestro counts the row as visible while it is still clipped under
+# the header, so the scroll can stop there and the tap hit the header's back button (left Settings),
+# as in flow 309. The row is the first thing on the page and cannot be centred (centerElement timed
+# out at the top once the new-engine controls made the page longer), so pull the page fully to the
+# top before the tap.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          direction: DOWN
+          duration: 400
+      - waitForAnimationToEnd
 - tapOn:
     id: "settings-back"
 - extendedWaitUntil:
@@ -143,6 +158,8 @@ onFlowComplete:
     id: "settings-nav-notifications"
 # PAD-944: the seed's coach is on the new engine, whose controls (notifications.config rule 20,
 # CONFIG-72) sit above this section, so the header is below the fold: wait for the screen, then scroll.
+# iOS (PAD-512, 10 Dec): Maestro on iOS lists only what is on screen and counts a clipped element as
+# visible, so the scroll is centred or the tap at the header's hidden centre misses.
 - extendedWaitUntil:
     visible:
       id: "settings-auto-invite"

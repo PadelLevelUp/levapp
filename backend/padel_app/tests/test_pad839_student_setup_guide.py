@@ -334,18 +334,22 @@ def _class_on(app, coach_id, player_id, start):
 
 @pytest.mark.criterion("DASHBOARD-STUDENT-SETUP-GUIDE-26")
 def test_a_schedule_keeps_auto_invitations_away_in_its_hours(client, app):
-    from padel_app.models.notification_config import NotificationConfig
-    from padel_app.services.notification_service import get_eligible_students
+    """PAD-944 3b: on the engine. The engine's own refusal is the snapshot's `blocked` (availability_blocker)."""
+    from padel_app.services.engine_store import TableStore
+    from padel_app.tests.seed_helpers import _on_engine
+    from padel_app.utils.dates import utcnow_naive
 
     student_id, player_id = _student(app)
     _, coach_id = _coach(app)
     assert _put(client, app, student_id, [_row("09:00", "11:00"), _row("15:00", "20:00")]).status_code == 200
     with app.app_context():
-        at_ten, vac_ten = _class_on(app, coach_id, player_id, datetime(2026, 11, 17, 10, 0))
-        at_noon, vac_noon = _class_on(app, coach_id, player_id, datetime(2026, 11, 17, 12, 0))
-        cfg = NotificationConfig.query.filter_by(coach_id=coach_id).first()
-        assert player_id not in {cp.player_id for cp in get_eligible_students(vac_ten, at_ten, coach_id, cfg, 1)}
-        assert player_id in {cp.player_id for cp in get_eligible_students(vac_noon, at_noon, coach_id, cfg, 1)}
+        at_ten, _ = _class_on(app, coach_id, player_id, datetime(2026, 11, 17, 10, 0))
+        at_noon, _ = _class_on(app, coach_id, player_id, datetime(2026, 11, 17, 12, 0))
+        _on_engine(at_ten, coach_id)
+        _on_engine(at_noon, coach_id)
+        store = TableStore(clock=utcnow_naive)
+        assert str(player_id) in store.snapshot(str(at_ten.id)).blocked
+        assert str(player_id) not in store.snapshot(str(at_noon.id)).blocked
 
 
 @pytest.mark.criterion("DASHBOARD-STUDENT-SETUP-GUIDE-26")

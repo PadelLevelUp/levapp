@@ -8,20 +8,14 @@ import type {
 } from "@levelup/types";
 import type {
   PlayerSide,
-  ApprovalAction,
-  ApprovalSuggestionState,
-  ApprovalVacancyResult,
   ClassWaitingListScopeRequest,
   CoachClassWaitingListRow,
   EligibilityCheckEntry,
   EligibilityCheckResult,
   EligibilityImpact,
-  InviteExplain,
   InviteSimulation,
   InviteSimulationRequest,
-  MessageTemplates,
   NotificationConfig,
-  NotificationEventItem,
   StandingWaitingListEntry,
   StudentGroup,
 } from "@levelup/types";
@@ -50,57 +44,12 @@ export async function updateNotificationConfig(
 ): Promise<
   NotificationConfig & {
     eligibilityImpact?: EligibilityImpact;
-    /** PAD-478 (notifications.config rule 10c): the configuration is saved, but the server could
-     *  not re-arm the reminder and invitation jobs of classes already scheduled. */
-    rescheduleFailed?: boolean;
-    /** PAD-478 (rule 10f): present on a timing save. The classes whose reminder time is already
-     *  past under what was just saved. The save sent nothing for them; the form asks the coach. */
-    pastDue?: PastDue;
-    /** The timing is saved, but the server could not make that check. */
-    pastDueUnknown?: boolean;
     /** PAD-672 (rule 3a): `auto_accept_off` — this save switched the mode to semi-automatic, which
      *  turned automatic acceptance of join requests off in the same save. */
     notice?: "auto_accept_off";
   }
 > {
   const res = await getApi().post("/app/notify/config", data);
-  return res.data;
-}
-
-/** One class the coach is asked about (notifications.config rule 10f). */
-export interface PastDueClass {
-  /** `i:<instanceId>`, or `o:<lessonId>:<date>` for a class not materialised yet. Opaque to the form. */
-  key: string;
-  title: string;
-  /** The class's wall-clock start, without a zone: `2027-07-12T18:00:00`. */
-  startsAt: string;
-  students: number;
-}
-
-export interface PastDue {
-  reminders: PastDueClass[];
-  /** Set when sending is not permitted now (the coach's quiet hours): the UTC instant a yes is sent at. */
-  quietUntil: string | null;
-}
-
-export interface PastDueSendResult {
-  sent: number;
-  scheduledFor: string | null;
-  classes: { key: string; sent: number; scheduledFor: string | null }[];
-  skipped: number;
-}
-
-/** The most classes one send request may name; the server answers 400 above it
- *  (`MAX_KEYS` in past_due_service.py, tied by test_pad478_ask_before_sending.py). The form
- *  sends a longer list in several requests. */
-export const PAST_DUE_SEND_MAX = 200;
-
-/**
- * The coach's explicit yes (rule 10f). The keys are a request, not an instruction: the server
- * checks each class again and runs the ordinary reminder pass for those still past due.
- */
-export async function sendPastDueReminders(keys: string[]): Promise<PastDueSendResult> {
-  const res = await getApi().post("/app/notify/past_due/send", { reminders: keys });
   return res.data;
 }
 
@@ -122,16 +71,7 @@ export async function checkEligibility(
     date: date ?? null,
     playerIds,
   });
-  return { ineligible: res.data?.ineligible ?? [] };
-}
-
-export async function toggleLessonNotifications(
-  model: string,
-  originalId: string,
-  date: string
-): Promise<{ notificationsEnabled: boolean }> {
-  const res = await getApi().post("/app/notify/toggle_class", { model, originalId, date });
-  return res.data;
+  return { ineligible: res.data?.ineligible ?? [], sideAsk: res.data?.sideAsk ?? [] };
 }
 
 /**
@@ -185,9 +125,14 @@ export async function sendManualNotifications(
   model: string,
   originalId: string,
   date: string,
-  playerIds: string[]
+  playerIds: string[],
+  /** notifications.manual NM5: the students the coach confirmed across sides; omitted when none. */
+  acrossSides?: string[]
 ): Promise<{ sent: number; blocked: BlockedStudent[] }> {
-  const res = await getApi().post("/app/notify/manual", { model, originalId, date, playerIds });
+  const body = acrossSides && acrossSides.length > 0
+    ? { model, originalId, date, playerIds, acrossSides }
+    : { model, originalId, date, playerIds };
+  const res = await getApi().post("/app/notify/manual", body);
   return { blocked: [], ...res.data };
 }
 
@@ -210,11 +155,6 @@ export async function checkAvailabilityConflicts(
   return res.data?.blocked ?? [];
 }
 
-export async function getNotificationActivity(): Promise<NotificationEventItem[]> {
-  const res = await getApi().get("/app/notify/activity");
-  return res.data;
-}
-
 export async function getNotificationGroups(
   model: string,
   originalId: string,
@@ -226,9 +166,34 @@ export async function getNotificationGroups(
   return res.data;
 }
 
+/**
+ * notifications.push-actions rules 2 and 12 (PAD-936): an answer given from a push notification's button
+ * names the message it came from, and the server applies it only while that message is still a live
+ * question. Without `messageId` the body is exactly today's (every bubble tap sends none).
+ */
+export interface PushAnswerOptions {
+  messageId?: number;
+}
+
+/** The server's reply to a push answer whose message is no longer a live question: nothing changed. */
+export interface PushAnswerStale {
+  action: "stale";
+  messageId: number;
+  message: unknown;
+}
+
+export function isStaleAnswer(result: unknown): result is PushAnswerStale {
+  return !!result && typeof result === "object" && (result as { action?: unknown }).action === "stale";
+}
+
+function withMessageId<T extends object>(body: T, opts?: PushAnswerOptions): T & { messageId?: number } {
+  return opts?.messageId != null ? { ...body, messageId: opts.messageId } : body;
+}
+
 export async function respondToNotification(
   notificationEventId: number,
-  action: "yes" | "no"
+  action: "yes" | "no",
+  opts?: PushAnswerOptions
   // "expired" is PAD-68 (the class already started; nothing recorded) and
   // "spot_filled_waiting_list_offered" is the "sorry, just filled" path; since
   // PAD-621 it sends no waiting_list_offer (the bubble offers the list) and the
@@ -243,7 +208,7 @@ export async function respondToNotification(
     | "expired"
     | "unknown";
 }> {
-  const res = await getApi().post("/app/notify/respond", { notificationEventId, action });
+  const res = await getApi().post("/app/notify/respond", withMessageId({ notificationEventId, action }, opts));
   return res.data;
 }
 
@@ -265,34 +230,10 @@ export async function withdrawInvitation(
   return res.data;
 }
 
-export async function respondToApproval(
-  bundleId: string,
-  action: ApprovalAction
-): Promise<{
-  action: ApprovalAction;
-  /** PAD-545: the bundle was replaced by a recompute; every vacancy answers "stale". */
-  superseded?: boolean;
-  vacancies: { vacancyId: number; result: ApprovalVacancyResult }[];
-}> {
-  const res = await getApi().post("/app/notify/approval/respond", { bundleId, action });
-  return res.data;
-}
-
-/** PAD-545 (semi-auto-approval rule 12): the class's suggestion state, for its coach. */
-export async function getApprovalSuggestions(instanceId: number): Promise<ApprovalSuggestionState> {
-  const res = await getApi().get(`/app/notify/approval/instance/${instanceId}`);
-  return res.data;
-}
-
-/** PAD-545: recompute the class's suggestions from its state now; sends nothing. */
-export async function recomputeApprovalSuggestions(instanceId: number): Promise<ApprovalSuggestionState> {
-  const res = await getApi().post(`/app/notify/approval/instance/${instanceId}/recompute`);
-  return res.data;
-}
-
 export async function respondToReminder(
   lessonInstanceId: number,
-  action: "yes" | "no"
+  action: "yes" | "no",
+  opts?: PushAnswerOptions
   // The server's full vocabulary, which this type used to under-declare (B-074):
   // - "confirmed" / "declined" — the answer was recorded;
   // - "expired" (PAD-68) — the class already started, nothing was recorded;
@@ -316,8 +257,10 @@ export async function respondToReminder(
     | "already_declined"
     | "already_marked";
   duplicate?: boolean;
+  // PAD-975: a return that waits for the reminder (still `confirmed`, so older builds keep working).
+  awaitingReminder?: boolean;
 }> {
-  const res = await getApi().post("/app/notify/respond_reminder", { lessonInstanceId, action });
+  const res = await getApi().post("/app/notify/respond_reminder", withMessageId({ lessonInstanceId, action }, opts));
   return res.data;
 }
 
@@ -348,7 +291,8 @@ export async function cancelAttendance(
 
 export async function respondToWaitingList(
   lessonInstanceId: number,
-  action: "yes" | "no"
+  action: "yes" | "no",
+  opts?: PushAnswerOptions
   // PAD-124: the student answers the `waiting_list_offer` message they get when
   // the spot they wanted was just filled. "expired" mirrors PAD-68 — a class that
   // has already started can no longer take a waiting-list entry, so nothing is
@@ -359,12 +303,7 @@ export async function respondToWaitingList(
   code?: string;
   alreadyWaiting?: boolean;
 }> {
-  const res = await getApi().post("/app/notify/respond_waiting_list", { lessonInstanceId, action });
-  return res.data;
-}
-
-export async function updateMessageTemplates(templates: Partial<MessageTemplates>): Promise<NotificationConfig> {
-  const res = await getApi().post("/app/notify/config", { messageTemplates: templates });
+  const res = await getApi().post("/app/notify/respond_waiting_list", withMessageId({ lessonInstanceId, action }, opts));
   return res.data;
 }
 
@@ -437,8 +376,8 @@ export async function simulateInvites(req: InviteSimulationRequest): Promise<Inv
 /** Why one roster player is, or is not, invited for that hypothetical vacancy. */
 export async function explainInviteCandidate(
   req: InviteSimulationRequest & { playerId: string | number },
-  // settings.tutorials NT5: a new-engine class answers per spot type (invite-simulation N5).
-): Promise<InviteExplain | EngineExplain> {
+  // settings.tutorials NT5: the answer is per spot type (invite-simulation N5).
+): Promise<EngineExplain> {
   const res = await getApi().post("/app/notify/invite_simulation/explain", req);
   return res.data;
 }
@@ -497,14 +436,17 @@ export async function withdrawEngineInvitation(invitationId: number): Promise<{ 
   return res.data;
 }
 
+/** What a class's approval state answers: the engine's state, or `{state: "none"}` for a class with no engine session. */
+export type ClassApprovalState = EngineApprovalState | { state: "none"; semiAutomatic?: boolean };
+
 /** A class's approval state; a new-engine session answers `{engine: "new", ...}` (semi-auto-approval N1). */
-export async function getApprovalState(instanceId: number): Promise<ApprovalSuggestionState | EngineApprovalState> {
+export async function getApprovalState(instanceId: number): Promise<ClassApprovalState> {
   const res = await getApi().get(`/app/notify/approval/instance/${instanceId}`);
   return res.data;
 }
 
 /** Recompute from the class; a dismissed new-engine session is reopened and re-planned (N3). */
-export async function recomputeApprovalState(instanceId: number): Promise<ApprovalSuggestionState | EngineApprovalState> {
+export async function recomputeApprovalState(instanceId: number): Promise<ClassApprovalState> {
   const res = await getApi().post(`/app/notify/approval/instance/${instanceId}/recompute`);
   return res.data;
 }
@@ -512,5 +454,19 @@ export async function recomputeApprovalState(instanceId: number): Promise<Approv
 /** "Sim" (with the students the coach removed) or "Ignorar" on a new-engine request (N2). */
 export async function respondToEngineApproval(body: EngineApprovalRespondBody): Promise<EngineApprovalRespondResult> {
   const res = await getApi().post("/app/notify/approval/respond", body);
+  return res.data;
+}
+
+/** calendar.student-blockers rule 28: the coach's Yes or No on the question about a student's block marks. */
+export interface BlockReturnAnswerResult {
+  messageId: number;
+  state: "open" | "answered" | "expired";
+  answer: "yes" | "no" | null;
+  classes: { lessonInstanceId: number; start: string; outcome: "restored" | "kept_full" | "not_needed" | "failed" | null }[];
+  duplicate: boolean;
+}
+
+export async function answerBlockReturnQuestion(messageId: number, answer: "yes" | "no"): Promise<BlockReturnAnswerResult> {
+  const res = await getApi().post(`/app/block_return_questions/${messageId}/answer`, { answer });
   return res.data;
 }

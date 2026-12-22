@@ -126,8 +126,10 @@ onFlowComplete:
       visible:
         id: "overlap-confirm"
     commands:
-      - tapOn:
-          id: "overlap-confirm"
+      - runFlow:
+          file: ../subflows/press-dialog-action.yaml
+          env:
+            ACTION_ID: "overlap-confirm"
 - extendedWaitUntil:
     visible:
       id: "unavailable-confirm"
@@ -138,8 +140,10 @@ onFlowComplete:
       visible:
         id: "unavailable-confirm"
     commands:
-      - tapOn:
-          id: "unavailable-confirm"
+      - runFlow:
+          file: ../subflows/press-dialog-action.yaml
+          env:
+            ACTION_ID: "unavailable-confirm"
 - extendedWaitUntil:
     visible:
       id: "screen-calendar"

@@ -2,6 +2,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { PortalHost } from "@rn-primitives/portal";
+import { BLOCKER_SHEET_PORTAL_HOST } from "./portal-hosts";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   blockerDraftError,
@@ -28,7 +29,7 @@ import { keyboardAvoidingBehavior } from "@/lib/keyboard-avoiding";
 const DAYS_OF_WEEK = [1, 2, 3, 4, 5, 6, 0];
 
 /** The iOS picker dialogs render here, inside the sheet's Modal, not behind it. */
-const SHEET_PORTAL_HOST = "blocker-sheet";
+const SHEET_PORTAL_HOST = BLOCKER_SHEET_PORTAL_HOST;
 
 interface BlockerSheetProps {
   open: boolean;

@@ -6,6 +6,10 @@
 # two days out, a manual invitation; everything restored on completion. Asserted by id (PAD-320):
 # the relation sits in the chip wrapper's id (`calendar-relation-<variant>`) because Maestro cannot
 # read attributes. Flow number 270 is from la-1410-SessionB's wave-15 block.
+# Since #1177 the seed coach is on the new engine with restrictions.noSameDayClass on, and e2e-student has the
+# seeded Monday academy class: on a Saturday (today + 2) the class below falls on that Monday and the student's waiting-list
+# join is refused (same_day_class). The flow pins the restriction off and puts the saved restrictions back
+# on completion, as the web twin (#1192). A top-level noSameDayClass key does nothing.
 appId: com.padellevelup.app
 onFlowComplete:
   - evalScript: "${output.cleanup && output.cleanup()}"
@@ -22,7 +26,10 @@ onFlowComplete:
 - evalScript: "${output.add = function (name, start, end, max, ids) { return json(http.post(output.api + '/api/app/add_class', { headers: output.auth, body: JSON.stringify({ name: name, classType: 'academy', maxPlayers: max, levelId: output.student.levelId, date: output.day, startTime: start, endTime: end, playerIds: ids, isRecurring: false, notificationsEnabled: false }) }).body); }}"
 - evalScript: "${output.wasVisible = !!json(http.get(output.api + '/api/app/notify/config', { headers: output.auth }).body).openSpotsVisible}"
 - evalScript: "${output.made = []}"
-- evalScript: "${output.cleanup = function () { http.post(output.api + '/api/app/notify/config', { headers: output.auth, body: JSON.stringify({ openSpotsVisible: output.wasVisible }) }); output.made.forEach(function (m) { http.post(output.api + '/api/app/remove_class', { headers: output.auth, body: JSON.stringify({ event: { model: m.model || 'Lesson', originalId: m.originalId, date: output.day }, scope: 'single' }) }); }); }}"
+- evalScript: "${output.cleanup = function () { http.post(output.api + '/api/app/notify/config', { headers: output.auth, body: JSON.stringify({ openSpotsVisible: output.wasVisible }) }); if (output.savedRestrictions) { http.post(output.api + '/api/app/notify/config', { headers: output.auth, body: JSON.stringify({ restrictions: output.savedRestrictions }) }); } output.made.forEach(function (m) { http.post(output.api + '/api/app/remove_class', { headers: output.auth, body: JSON.stringify({ event: { model: m.model || 'Lesson', originalId: m.originalId, date: output.day }, scope: 'single' }) }); }); }}"
+- evalScript: "${output.savedRestrictions = json(http.get(output.api + '/api/app/notify/config', { headers: output.auth }).body).restrictions}"
+- evalScript: "${output.sameDayOff = (function () { var r = JSON.parse(JSON.stringify(output.savedRestrictions || {})); r.noSameDayClass = { enabled: false }; var c = json(http.post(output.api + '/api/app/notify/config', { headers: output.auth, body: JSON.stringify({ restrictions: r }) }).body); return !!(c.restrictions && c.restrictions.noSameDayClass && c.restrictions.noSameDayClass.enabled === false); })()}"
+- assertTrue: "${output.sameDayOff === true}"
 - evalScript: "${output.visible = json(http.post(output.api + '/api/app/notify/config', { headers: output.auth, body: JSON.stringify({ openSpotsVisible: true }) }).body).openSpotsVisible}"
 - assertTrue: "${output.visible === true}"
 - evalScript: "${output.made.push(output.add('E2E 664 Enrolled iOS', '08:00', '09:00', 4, [output.student.playerId]))}"

@@ -311,16 +311,24 @@ def test_one_active_standing_entry_per_coach_player_and_scope(app):
 
 # ── #588 review: a coach-added row is group 0; credits below 1 are refused ───
 
-def test_a_coach_added_row_is_asked_first_as_group_zero(app, monkeypatch):
+def test_a_coach_added_row_is_asked_first(app, monkeypatch):
+    """On the engine (PAD-944 wave 3b): the coach's list is the first tier, so with one place open and one
+    invitation at a time, the student the coach put on the class's list is the one invited."""
+    from padel_app.models import EngineInvitation, LessonInstance
+    from padel_app.services.engine_runner import run_tick
     from padel_app.tests.helpers import pin_clock
-    from padel_app.tests.test_pad446_waiting_list_group_zero import NOW as WL_NOW, _invites, _io, _seed, _trigger
+    from padel_app.tests.seed_helpers import _on_engine
+    from padel_app.tests.test_pad446_waiting_list_group_zero import NOW as WL_NOW, _io, _seed
 
     pin_clock(monkeypatch, WL_NOW)
     with app.app_context(), _io():
-        instance_id, coach_id, _, (r0, r1, carla) = _seed(enrolled=0, candidates=3, max_players=1, max_sim=1)
+        # An even capacity (engine-spots rule 4) with one student going leaves one place open.
+        instance_id, coach_id, _, (r0, r1, carla) = _seed(enrolled=1, candidates=3, max_players=2, max_sim=1)
+        _on_engine(db.session.get(LessonInstance, instance_id), coach_id)
         assert _add(coach_id, instance_id, carla, scope="occurrence")["action"] == "added"
-        _trigger(instance_id, coach_id)
-        assert _invites(instance_id) == [(carla, 0)], _invites(instance_id)
+        run_tick(WL_NOW)
+        invited = [r.player_id for r in EngineInvitation.query.filter_by(lesson_instance_id=instance_id)]
+        assert invited == [carla], invited
 
 
 def test_a_series_entry_ignores_the_credits_old_builds_still_send(app, monkeypatch):

@@ -29,7 +29,7 @@ vi.mock("@/features/availability/BlockerSheet", async () => {
       p.open ? React.createElement(Pressable, { testID: "blocker-save", onPress: () => p.onSubmit({ date: "2027-01-20", startTime: "08:00", endTime: "09:00", isRecurring: false }) }) : null,
   };
 });
-const blockerApi = vi.hoisted(() => ({ createBlocker: vi.fn(), deleteBlocker: vi.fn(), listBlockers: vi.fn() }));
+const blockerApi = vi.hoisted(() => ({ previewBlocker: vi.fn(async () => ({ classesToMark: [] })), createBlocker: vi.fn(), deleteBlocker: vi.fn(), listBlockers: vi.fn() }));
 vi.mock("@levelup/api/src/resources/availability", async (orig) => ({ ...(await orig<object>()), ...blockerApi }));
 
 import { ToastHost } from "@/components/ui/toast";

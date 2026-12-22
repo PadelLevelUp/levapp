@@ -4,12 +4,14 @@
  * Xcode 27 rejects a pod whose deployment target is below the iOS 27 SDK's range (15.0+): on
  * 2026-09-29 `ReachabilitySwift` (12.0, via expo-updates) and `RNSVG` (12.4) failed the build.
  * Xcode 26 only warned. At the end of the Podfile's `post_install`, every pod build configuration below
- * the app's own minimum (15.1, the Expo 54 template's `platform :ios`) is lifted to it. Nothing
- * runs below 15.1 anyway, so under Xcode 26.6 only those targets' build settings move.
+ * the app's own minimum (16.4 since Expo SDK 58, its template's `platform :ios`; 15.1 under SDK 54)
+ * is lifted to it. Nothing runs below the app's minimum anyway, so only those targets' build
+ * settings move. Still needed on SDK 58: slider (9.0), datetimepicker (11.0) and
+ * safe-area-context (12.4) declare targets below 15.
  *
  * Kept free of Expo imports so `src/lib/pod-deployment-floor.test.ts` can test it directly.
  */
-const FLOOR = "15.1";
+const FLOOR = "16.4";
 const BEGIN = "# @levapp/pod-deployment-floor (PAD-467) begin";
 const END = "# @levapp/pod-deployment-floor (PAD-467) end";
 

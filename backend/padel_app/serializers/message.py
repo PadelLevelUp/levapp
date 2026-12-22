@@ -138,12 +138,17 @@ def reminder_come_backs(messages, viewer_id) -> dict:
     return out
 
 
-def serialize_message(message, last_read_at, *, class_deleted=False, viewer_id=None, come_backs=None):
+def serialize_message(message, last_read_at, *, class_deleted=False, viewer_id=None, come_backs=None,
+                      whatsapp_opens=None):
     """One message, as ``viewer_id`` reads it (None: whatever every participant may see).
 
     ``comeBack`` (attendance.confirm rule 32) is served only when a viewer is named: a reminder's
     student reads it; a payload for no one in particular (a live event) leaves the key out, so a client
     keeps what it last read. ``come_backs``: a per-occurrence cache a list shares.
+
+    ``whatsappOpenedAt`` (messaging.whatsapp-handoff rule 9): served only when ``whatsapp_opens`` is given, which
+    `serialize_conversation_detail` does for a coach of the conversation's student alone; ``null`` when the message
+    was never opened in WhatsApp. Everyone else, and every live event, gets no key.
 
     `class_deleted` comes from `deleted_class_message_ids` when a list is
     serialised. A single message on the realtime path (just created or edited,
@@ -169,6 +174,7 @@ def serialize_message(message, last_read_at, *, class_deleted=False, viewer_id=N
 
     is_read = bool(last_read_at and message.sent_at <= last_read_at)
     come_back = {} if viewer_id is None else {"comeBack": reminder_come_back(message, viewer_id, come_backs)}
+    opened = {} if whatsapp_opens is None else {"whatsappOpenedAt": whatsapp_opens.get(message.id)}
 
     return {
         "id": message.id,
@@ -193,4 +199,5 @@ def serialize_message(message, last_read_at, *, class_deleted=False, viewer_id=N
         # messaging.messages rule 6 / conversation-detail rule 16 (PAD-492).
         "isAutomatic": is_automatic(message),
         **come_back,
+        **opened,
     }

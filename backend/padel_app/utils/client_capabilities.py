@@ -91,6 +91,12 @@ PRIVATE_CONFIRM = "private-confirm"
 # Retire once no App Store build older than the first declaring one is in use.
 NOTIFICATION_SOUND = "notification-sound"
 
+# PAD-936 (notifications.push-actions rule 4): the build registers the notification category
+# `answer_yes_no` and answers from it, so its Expo pushes for a Yes/No message may carry
+# `categoryId`. Declared at device registration and stored on the token, like `notification-sound`.
+# Switching it off sends every token today's payload.
+PUSH_ACTIONS = "push-actions"
+
 # PAD-533 (admin.clubs-and-switches rule 6): every capability the server knows, with its kind.
 # "feature": switching it off hides a feature from every client. "compat": switching it off sends
 # every client down the old-client path (the legacy shape, or the legacy, looser request check).
@@ -101,6 +107,7 @@ CAPABILITIES = {
     FULL_CLASSES: "feature",
     EVALUATIONS: "feature",
     NOTIFICATION_SOUND: "feature",
+    PUSH_ACTIONS: "feature",
     CLASS_TYPE_DEFAULTS: "compat",
     COACH_INVITE_EMAIL: "compat",
     TERMS_ACCEPTANCE: "compat",

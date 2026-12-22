@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { ENV, MARKER, applyReleaseSigning } = require("../../plugins/release-signing-gradle.js");
@@ -5,34 +7,10 @@ const { ENV, MARKER, applyReleaseSigning } = require("../../plugins/release-sign
 /**
  * PAD-355 — a Play bundle is signed with the owner's upload key, read from the environment at
  * Gradle time; without it the build keeps the template's debug key (the emulator lane). The
- * excerpt is the Expo SDK 54 template's (`expo-template-bare-minimum` 54.0.x, app/build.gradle).
+ * fixture is the Expo SDK 58 template's whole `app/build.gradle` (`expo-template-bare-minimum`
+ * 58.0.38), unchanged — the file the prebuild hands the plugin.
  */
-const TEMPLATE = `android {
-    defaultConfig {
-        versionCode 1
-    }
-    signingConfigs {
-        debug {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
-        }
-    }
-    buildTypes {
-        debug {
-            signingConfig signingConfigs.debug
-        }
-        release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
-            def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
-            shrinkResources enableShrinkResources.toBoolean()
-        }
-    }
-}
-`;
+const TEMPLATE = readFileSync(join(__dirname, "__fixtures__", "sdk58-template.app.build.gradle"), "utf8");
 
 describe("with-release-signing (PAD-355)", () => {
   it("[MOBILE-ANDROID-PLAY-BUNDLE-1] adds a release signing config that reads the upload key from the environment", () => {

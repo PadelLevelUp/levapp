@@ -157,6 +157,9 @@ def test_putting_back_a_student_who_cancelled_tells_them(app):
     # them too — what is under test is the message the RE-ADD sends
     before = len(_added_messages(app, ids["student_user_id"]))
     with app.app_context():
+        from padel_app.tests.seed_helpers import _on_engine
+        # PAD-944 3b: on the engine
+        _on_engine(db.session.get(LessonInstance, iid), ids["coach_id"])
         with patch(PATCHES[0]), patch(PATCHES[1]), \
              patch("padel_app.utils.expo_push.send_expo_push_to_user"):
             respond_to_reminder(iid, "yes", ids["student_user_id"])

@@ -110,6 +110,10 @@ Stated as observable records; storage is the engine package's (PAD-902).
     (Tomás's point 2, owner ruling 2026-11-11):** when the student is placed in another session at the
     same hour (`notifications.engine-tiers` rule 3), their open invitations for other sessions at that
     hour close (`notifications.engine-answers` rule 10); a student cannot play two sessions at once.
+    **A second exception (the owner, 10 Dec 2026, PAD-669):** when a placement spends a standing entry's
+    last credit, the student's other open invitations that entry paid for close
+    (`notifications.engine-store` rule 11, `notifications.waiting-list-owner-rules` rule 2); a student
+    cannot take a second class on a credit already spent.
 11. **Nobody left (§6 step 4).** When a spot type has uncovered spots and **no candidate in any tier**
     (no counting invitation fits it and no uninvited student fits it), the run emits a
     const:COACH_ALERT for the session. The alert carries a reason code (const:ALERT_NO_CANDIDATE, the

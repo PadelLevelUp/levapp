@@ -240,7 +240,7 @@ export function CoachRequestsScreen({ proposeFor }: { /** Rule 16: open the prop
             <Text className="text-sm text-muted-foreground">…</Text>
           ) : first.isError ? (
             <Text className="text-sm text-destructive">{t("classRequests.loadFailed")}</Text>
-          ) : searchText.trim() ? null : (
+          ) : searchText.trim() ? undefined : (
             <Text className="text-sm text-muted-foreground" testID="coach-requests-empty">{t("classRequests.table.empty")}</Text>
           )
         }

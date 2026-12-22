@@ -85,6 +85,9 @@ def _one_off(app, coach_id, player_id, *, start=None, hours_ahead=72):
         db.session.commit()
         with patch(PATCHES[2]), patch(PATCHES[3]), patch("padel_app.utils.expo_push.send_expo_push_to_user"):
             enrol(player_id, inst, "coach")
+        from padel_app.tests.seed_helpers import _on_engine
+        # PAD-944 3b: on the engine
+        _on_engine(inst, coach_id)
         return inst.id
 
 
@@ -92,12 +95,7 @@ def _edit(app, model, original_id, day, scope, updates):
     from padel_app.services.lesson_service import edit_class_service
 
     with app.app_context(), patch(PATCHES[0]), patch(PATCHES[1]), patch(PATCHES[2]), patch(PATCHES[3]), \
-            patch("padel_app.utils.expo_push.send_expo_push_to_user"), \
-            patch("padel_app.scheduler._maybe_schedule_instance"), \
-            patch("padel_app.scheduler.cancel_lesson_reminder_jobs"), \
-            patch("padel_app.scheduler.schedule_lesson_reminder_jobs"), \
-            patch("padel_app.scheduler.prune_lesson_reminder_jobs"), \
-            patch("padel_app.scheduler.move_lesson_reminder_jobs"):
+            patch("padel_app.utils.expo_push.send_expo_push_to_user"):
         result, status = edit_class_service({
             "event": {"model": model, "originalId": original_id, "date": day.isoformat()},
             "scope": scope,
@@ -293,26 +291,6 @@ def test_the_students_own_leaving_sends_no_removal_notice(app):
         db.session.commit()
 
     assert _notices(app, ids["rita_user"]) == []
-
-
-@pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-40")
-def test_the_freed_seat_follows_the_vacancy_flow_unchanged(app):
-    from padel_app.services import notification_service
-
-    ids = _people(app)
-    lesson_id, start = _weekly(app, ids["coach_id"], [ids["rita"]])
-    instance_id = _materialise(app, lesson_id, start.date())
-    real, calls = notification_service.vacancies_after_class_edit, []
-
-    def spy(inst, **kwargs):
-        calls.append((inst.id, kwargs.get("place_freed")))
-        return real(inst, **kwargs)
-
-    with patch.object(notification_service, "vacancies_after_class_edit", side_effect=spy):
-        _edit(app, "LessonInstance", instance_id, start.date(), "single", {"removePlayers": [ids["rita"]]})
-
-    assert (instance_id, True) in calls, "the seat opens through the same call as before"
-    assert len(_notices(app, ids["rita_user"])) == 1
 
 
 @pytest.mark.criterion("CLASSES-INSTANCE-ENROLLMENT-41")

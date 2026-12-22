@@ -8,7 +8,9 @@
 # The second leg carries the `-1` suffix; the first keeps `movement-a1`.
 #
 # Mirrors: apps/web/e2e/exercise-management/tactical-board-movement-legs.spec.ts
-# PAD-710 batch 4: its Android scrolls go through subflows/board-show-*.yaml, which search both ways
+# iOS (11 Dec 2026, SDK 58): the court sits below the toolbar on the iPhone 17 Pro too, so the board-show scrolls
+# run on both platforms (they search both ways and stop once the target shows); the flow asserts nothing mid-playback.
+# PAD-710 batch 4: its scrolls go through subflows/board-show-*.yaml, which search both ways
 # (listed here so a change to them re-runs this flow in the PR's changed job).
 # PAD-728: tapping piece-a2 is the guard for pieces drawn at absolute coordinates; as a translated
 # <G x y> its reported bounds were ~67 px right of the drawn token on the lane, and the tap missed.
@@ -47,8 +49,6 @@ appId: com.padellevelup.app
       id: "tactical-board"
     timeout: 15000
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "piece-b2"
@@ -61,24 +61,18 @@ appId: com.padellevelup.app
 # ── A cone at the centre is the first leg's target ──
 # PAD-710 (Android lane): the board's toolbar and its court do not fit on the phone together and Android exposes only on-screen elements; scrollUntilVisible swipes from the centre (the court) and the court eats the gesture, so the Android steps scroll by swiping the page margin (subflows/board-show-*.yaml).
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-toolbar.yaml
     env:
       TARGET: "board-tool-cone"
 - tapOn:
     id: "board-tool-cone"
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "court-surface"
 - tapOn:
     id: "court-surface"
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "piece-cone-1"
@@ -87,32 +81,24 @@ appId: com.padellevelup.app
 
 # ── A1: first leg to the cone, second leg to another point; both drawn ──
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-toolbar.yaml
     env:
       TARGET: "board-tool-movement"
 - tapOn:
     id: "board-tool-movement"
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "piece-a1"
 - tapOn:
     id: "piece-a1"
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "piece-cone-1"
 - tapOn:
     id: "piece-cone-1"
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "movement-a1"
@@ -124,25 +110,15 @@ appId: com.padellevelup.app
 # a small page offset puts the tap off the court and no piece is drawn (runs 43505514297,
 # 43523452495). On Android, bring the court on screen and tap a point of court-surface itself,
 # clear of the pieces (court bounds and pieces read from run 43517077504).
+# iOS (11 Dec 2026, SDK 58): the screen point "40%, 45%" missed the court there too (it sits below the toolbar),
+# so both platforms bring the court on screen and tap court-surface itself.
 - runFlow:
-    when:
-      platform: iOS
-    commands:
-      - tapOn:
-          point: "40%, 45%"
-- runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "court-surface"
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - tapOn:
-          id: "court-surface"
-          point: "30%, 12%"
+- tapOn:
+    id: "court-surface"
+    point: "30%, 12%"
 # PAD-710 (Android lane): give the new piece time to render before board-show-court checks it;
 # otherwise it swipes the court away from a leg that was about to appear (run 43505514297; the
 # diagnostic in 43517077504 saw movement-a1-1 right after the tap without any swipe).
@@ -152,8 +128,6 @@ appId: com.padellevelup.app
     timeout: 5000
     optional: true
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "movement-a1-1"
@@ -164,8 +138,6 @@ appId: com.padellevelup.app
 
 # ── Undo removes only the last leg ──
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-toolbar.yaml
     env:
       TARGET: "board-undo"
@@ -174,8 +146,6 @@ appId: com.padellevelup.app
 - assertNotVisible:
     id: "movement-a1-1"
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "movement-a1"
@@ -189,16 +159,12 @@ appId: com.padellevelup.app
 # not asserted: Maestro cannot observe the board mid-playback on iOS (B-114);
 # the shared timeline tests in @levelup/config prove the order.
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-toolbar.yaml
     env:
       TARGET: "board-tool-ball"
 - tapOn:
     id: "board-tool-ball"
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "piece-cone-1"
@@ -208,25 +174,15 @@ appId: com.padellevelup.app
 # a small page offset puts the tap off the court and no piece is drawn (runs 43505514297,
 # 43523452495). On Android, bring the court on screen and tap a point of court-surface itself,
 # clear of the pieces (court bounds and pieces read from run 43517077504).
+# iOS (11 Dec 2026, SDK 58): the screen point "40%, 45%" missed the court there too (it sits below the toolbar),
+# so both platforms bring the court on screen and tap court-surface itself.
 - runFlow:
-    when:
-      platform: iOS
-    commands:
-      - tapOn:
-          point: "40%, 45%"
-- runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "court-surface"
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - tapOn:
-          id: "court-surface"
-          point: "30%, 12%"
+- tapOn:
+    id: "court-surface"
+    point: "30%, 12%"
 # PAD-710 (Android lane): give the new piece time to render before board-show-court checks it;
 # otherwise it swipes the court away from a leg that was about to appear (run 43505514297; the
 # diagnostic in 43517077504 saw movement-a1-1 right after the tap without any swipe).
@@ -236,48 +192,36 @@ appId: com.padellevelup.app
     timeout: 5000
     optional: true
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "ball-number-0"
 - assertVisible:
     id: "ball-number-0"
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "movement-order-a1"
 - assertVisible:
     id: "movement-order-a1"
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-toolbar.yaml
     env:
       TARGET: "board-tool-movement"
 - tapOn:
     id: "board-tool-movement"
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "piece-a2"
 - tapOn:
     id: "piece-a2"
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "piece-cone-1"
 - tapOn:
     id: "piece-cone-1"
 - runFlow:
-    when:
-      platform: Android
     file: ../subflows/board-show-court.yaml
     env:
       TARGET: "movement-order-a2"

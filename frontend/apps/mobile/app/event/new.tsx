@@ -33,6 +33,7 @@ import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { useAddEvent } from "@/features/calendar/hooks";
 import { keyboardAvoidingBehavior } from "@/lib/keyboard-avoiding";
+import { useFormContentBottomPadding } from "@/lib/bottom-inset";
 
 // Monday-first, matching web's AddEventSheet. Values only: the chip label is
 // `availability.dayInitials.<value>` and the a11y label
@@ -56,6 +57,8 @@ type FieldErrors = Partial<
 
 export default function NewEventScreen() {
   const { t } = useTranslation();
+  // mobile.android-runtime rule 12 (PAD-730): the save button ends clear of Android's navigation bar.
+  const formBottom = useFormContentBottomPadding();
   const params = useLocalSearchParams<{ date?: string }>();
   const addEvent = useAddEvent();
 
@@ -198,6 +201,7 @@ export default function NewEventScreen() {
         <ScrollView
           className="flex-1"
           contentContainerClassName="gap-4 p-4 pb-12"
+          contentContainerStyle={{ paddingBottom: formBottom }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >

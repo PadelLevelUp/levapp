@@ -39,6 +39,7 @@ import {
   walkInEmptyReason,
   walkInOptions,
   presentCount,
+  validateBanner,
   validationGroup,
   type PresenceMark,
   classWhenLabel,
@@ -917,6 +918,7 @@ function ClassDetail({
   onUnvalidate: () => void;
 }) {
   const { t } = useTranslation();
+  const banner = validateBanner(remaining, isValidated);
   // PAD-660 rule 8: the attendance inbox is the coach's — their name for each student.
   const displayName = useCoachDisplayName();
   const available = roster.filter(
@@ -946,22 +948,24 @@ function ClassDetail({
         </DialogDescription>
       </DialogHeader>
 
-      <p
-        className={cn(
-          "flex items-center gap-2 rounded-lg px-3 py-2 text-sm",
-          remaining > 0
-            ? "bg-yellow-50 text-yellow-900 dark:bg-yellow-950/40 dark:text-yellow-200"
-            : "bg-success/10 text-success-strong"
-        )}
-        data-testid={remaining > 0 ? "validate-undecided-summary" : undefined}
-      >
-        {/* PAD-443 (attendance.validation rule 24): "N jogadores por decidir", with the alert icon,
-            in the yellow "needs a decision" hue — never the warning amber "Justificada" uses (PAD-441). */}
-        {remaining > 0 && <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />}
-        {remaining > 0
-          ? t("presences.validate.awaiting", { count: remaining })
-          : t("presences.validate.readyBanner")}
-      </p>
+      {/* Rule 24a (the orchestrator's word, 11 Dec 2026): the "all answered" banner only before validation;
+          the shared validateBanner decides it, as on iOS. */}
+      {banner && (
+        <p
+          className={cn(
+            "flex items-center gap-2 rounded-lg px-3 py-2 text-sm",
+            banner.tone === "undecided"
+              ? "bg-yellow-50 text-yellow-900 dark:bg-yellow-950/40 dark:text-yellow-200"
+              : "bg-success/10 text-success-strong"
+          )}
+          data-testid={banner.tone === "undecided" ? "validate-undecided-summary" : "validate-ready-banner"}
+        >
+          {/* PAD-443 (attendance.validation rule 24): "N jogadores por decidir", with the alert icon,
+              in the yellow "needs a decision" hue — never the warning amber "Justificada" uses (PAD-441). */}
+          {banner.tone === "undecided" && <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />}
+          {t(banner.key, banner.params)}
+        </p>
+      )}
 
       <ul className="space-y-2">
         {sortPlayers(klass.players, edits, displayName).map((player) => {
