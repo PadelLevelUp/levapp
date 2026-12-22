@@ -173,11 +173,15 @@ Stated as observable records; storage is the engine package's (PAD-902).
       holding presences with the capacity and never read invitations). The coach's `fill_never_held`
       setting (`notifications.engine-settings` rule 11) is not read: a return takes back a place the
       student held; it is not a fill (as `RegularReturns` today).
-    - **The side they return to is the side they last held (the orchestrator's decision of 22 Dec 2026, under the owner's "no exceptions, better rules": "the side last held, else the link
-      side now").** For a student who plays one side with the coach now, their sides above are the side
-      they last held in this session (`presences.assigned_side`) when one is stored, else the side with
-      the coach now; so a change of that side after they left changes nothing. A student who plays either
-      side now returns to either, placed with no side, as before (NOTIFICATIONS-ENGINE-ANSWERS-35, 36).
+    - **The side they return to (the orchestrator's decisions of 22 Dec 2026: "one rule for every return,
+      regular or not").** A return takes **the side they last held** in this session
+      (`presences.assigned_side`) **if it is free**; if it is not, or none is stored, the student is placed as
+      someone with their sides with the coach now: their one side if they play one side, else any free side
+      with no side given (as before, NOTIFICATIONS-ENGINE-ANSWERS-35, 36). So a coach's change of their side
+      after they left never costs them a free place: right full and left free with their side now left
+      places them left. The sorry (a regular) or nothing (anyone else) comes only when neither the side last
+      held nor a side that fits them now is free. A student who plays both sides now and whose side last
+      held is free returns on that side. There is no regular/non-regular branch.
     - **Same hour.** A student placed in another session at the same hour, a regular included, is
       refused: nothing placed, nothing sent to them, no sorry (rule 10). So `comeBack` never offers a return the
       store's same-hour guard would refuse (`attendance.confirm` rule 32).
@@ -463,8 +467,16 @@ test: `backend/padel_app/tests/test_absolute_sides.py` › `test_a_yes_lands_on_
 #### NOTIFICATIONS-ENGINE-ANSWERS-39: "Afinal vou" returns to the side last held after the coach changes the student's side (rule 16)
 Given a right-side student who held a right place and cancelled, with a right place and a left place free,
 when the coach sets them to the left and they tap "Afinal vou", then they are placed on the right; with no
-right place free they get no place, even with the left one free.
+right place free and the left one free, they are placed on the left.
 test: `backend/padel_app/tests/test_absolute_sides.py` › `test_afinal_vou_returns_to_the_side_last_held`
+
+#### NOTIFICATIONS-ENGINE-ANSWERS-40: Every return takes the side last held if free, else a side that fits them now (rule 16)
+Given a regular and, separately, a student who is not a regular, each of whom held a right place and left,
+and whose side the coach then set to the left, when they return: with both sides free they are placed on the
+right; with the right full and the left free they are placed on the left (no sorry); with no side last held
+stored they are placed on the left. With neither side free, the regular gets the sorry and the other student
+nothing. A student who plays both sides now and held the right is placed on the right while it is free.
+test: `backend/padel_app/tests/test_absolute_sides.py` › `test_every_return_takes_the_side_last_held_if_free_else_a_side_that_fits_now`
 
 #### NOTIFICATIONS-ENGINE-ANSWERS-36: A regular's return is unchanged (rule 16)
 - **Given** a session whose left-only regular said No, with a left place free, and again with the left side full
