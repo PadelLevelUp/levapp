@@ -422,9 +422,11 @@ accept for it answer `409 class_closed` (`notifications.config` rule 18, NOTIFIC
       student's side with the coach is only the screen's default; it never narrows a `both` request. So
       with direct join on, a `both` request is placed on any open side (NJ1, CLASSES-JOIN-REQUESTS-66), and
       `side_full` answers it only when no side is open.
-    - **Accepting** enrols the student with the request's side written on their presence for that
-      occurrence (`presences.side`, PAD-551's per-occurrence side; `both` too since slice 3,
-      `classes.instance-enrollment` rule 13a) unless it is empty, and
+    - **Accepting**, by the coach or at once by a direct join (NJ1; the orchestrator, 22 Dec 2026: the
+      place held keeps the side asked), enrols the student with the request's side written on their
+      presence for that occurrence (`presences.side`, PAD-551's per-occurrence side; `both` too since
+      slice 3, `classes.instance-enrollment` rule 13a) unless it is empty or the client named none (an
+      older client's request records the side with the coach, which is not written on the presence), and
       closes a spot of that side (rule 6, `vacancy_for_joiner`, which reads that side).
     - **A pending request whose side lost its last spot** (an invitation's "yes" or another accepted
       request filled it — rule 10's fill paths — or a coach's enrolment closed it,
@@ -795,6 +797,15 @@ test: `backend/padel_app/tests/test_join_request_side_full_direct_join_off.py` �
 - **Then** the answer is `201` accepted and the student is placed on the left
 - **And** the same student naming `left` is placed on the left, a student whose side is `both` naming `both` is placed, the same `both` request with direct join off is `pending` and places nobody, and the same student's request from a client that does not declare `join-side` is read as their side (right) and answers `409 side_full` with `sides` `["left"]`
 test: `backend/padel_app/tests/test_join_both_side_one_sided_student.py` › `test_a_right_student_asking_both_is_placed_on_the_open_left`
+
+
+#### CLASSES-JOIN-REQUESTS-67: A direct join writes the side asked on the presence, as an accept does (rule 20)
+- **Given** a class with direct join on and only a left place free, and a right-side student
+- **When** they ask with side `both`, or with side `left`, and are placed on the left at once
+- **Then** their presence's side for the occurrence is `both` (read "Ambos → esquerda", `classes.instance-enrollment`
+  rule 13a) or `left`, never empty; a `both` student asking `both` gets `both`; an older client that names no side
+  gets no side written
+test: `backend/padel_app/tests/test_direct_join_keeps_the_side_asked.py` › `test_a_direct_join_keeps_the_side_asked_on_the_presence` (+ `test_control_an_older_client_names_no_side_and_writes_none`)
 
 #### CLASSES-JOIN-REQUESTS-61: A same-day student is told the real reason on the two refusals (new-engine section NJ6)
 - **Given** a new-engine class whose coach keeps the same-day setting on, a student going to another of that coach's classes that day, and a student below the class's bar with no other class that day
