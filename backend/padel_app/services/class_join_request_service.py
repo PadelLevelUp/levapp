@@ -310,7 +310,8 @@ def create_join_request_service(player, model, original_id, date_str, *, note=No
 
 #: NJ1: the engine's refusals the route answers with a 409; anything else (``ineligible``) waits.
 HARD_REFUSALS = ("already_enrolled", "class_closed", "already_on_list", "busy_same_hour", "side_full")
-_ENGINE_SIDE = {"left": "L", "right": "R"}
+#: classes.join-requests rule 20 / NJ1: the absolute set of sides a request names (``both`` is either side).
+_ENGINE_SIDES = {"left": frozenset({"L"}), "right": frozenset({"R"}), "both": frozenset({"L", "R"})}
 _APP_SIDE = {"L": "left", "R": "right"}
 
 
@@ -332,7 +333,7 @@ def _join_new_engine(player, instance, coach_id, side, note, now, *, check_side=
     if existing is not None:
         return existing, False
     if settings_for(session).direct_join:
-        effects = handle(instance, rq.DirectJoin(student, _ENGINE_SIDE.get(side)), now)
+        effects = handle(instance, rq.DirectJoin(student, _ENGINE_SIDES.get(side)), now)
         refused = next((e for e in effects if isinstance(e, fx.Refused) and e.student == student), None)
         if refused is not None and refused.reason in HARD_REFUSALS:
             extra = {}
