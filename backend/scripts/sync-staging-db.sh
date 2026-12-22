@@ -16,7 +16,9 @@
 #                        restored yet (~/staging-sync.state). Otherwise exit before
 #                        touching staging. Live prod is never read.
 #   reload (by hand)     the newest nightly dump, even if already restored.
-#   live   (by hand)     the PAD-200 path: pg_dump of live prod. Records no state.
+#   live   (by hand)     the PAD-200 path: pg_dump of live prod. Records no state. Only where
+#                        prod's database is in the same Postgres container: on staging's own
+#                        machine (PAD-974) it is refused before anything is touched.
 #
 # Contract:
 #   * every personal column is scrubbed after a restore (PAD-606, staging-scrub.sql), and
@@ -96,19 +98,29 @@ command -v docker >/dev/null || skip "docker not found"
 docker inspect "$PG_CONTAINER" >/dev/null 2>&1 || skip "container '$PG_CONTAINER' not found"
 docker inspect "$APP_CONTAINER" >/dev/null 2>&1 || skip "container '$APP_CONTAINER' not found"
 
+pg() { docker exec "$PG_CONTAINER" psql -U "$PG_USER" -d "$1" -Atc "$2"; }
+
+# PAD-974 (rule 5): `live` copies prod's database from THIS Postgres container. On staging's own
+# machine there is none (or an empty one, e.g. a container made with prod's POSTGRES_DB recipe):
+# a copy would wipe staging and restore nothing. Refuse before the free-space guard and before
+# anything is stopped; the job stays green (rule 7's shape) and its summary shows the SKIPPED line.
+if [ "$MODE" = "live" ]; then
+  SOURCE_USERS=$(pg "$SOURCE_DB" "select count(*) from users;" 2>/dev/null) || SOURCE_USERS=""
+  case "$SOURCE_USERS" in
+    ''|*[!0-9]*|0) skip "live mode needs the production database on this server; use auto or reload ($SOURCE_DB: ${SOURCE_USERS:-not here})" ;;
+  esac
+fi
+
 FREE_MB=$(df -Pm / | awk 'NR==2 {print $4}')
 if [ -z "$FREE_MB" ] || [ "$FREE_MB" -lt "$MIN_FREE_MB" ]; then
   skip "only ${FREE_MB:-?} MB free on /, need ${MIN_FREE_MB} MB"
 fi
-
-pg() { docker exec "$PG_CONTAINER" psql -U "$PG_USER" -d "$1" -Atc "$2"; }
 
 # ── 2b. Pick the source; in auto mode, stop here if it is already restored ──
 # Everything up to the `docker stop` below must leave staging untouched: a push
 # whose dump is already loaded costs one `gsutil ls` and nothing else (rule 2).
 DUMP=""
 if [ "$MODE" = "live" ]; then
-  SOURCE_USERS=$(pg "$SOURCE_DB" "select count(*) from users;" 2>/dev/null || echo "?")
   log "mode live: source $SOURCE_DB has $SOURCE_USERS users; target $TARGET_DB; ${FREE_MB} MB free"
 else
   BACKUP_CONFIG="${BACKUP_CONFIG:-$HOME/.backup.env}"
