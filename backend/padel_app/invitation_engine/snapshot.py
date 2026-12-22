@@ -174,6 +174,9 @@ class SessionSnapshot:
     pool: tuple[Student, ...] = ()                    # visible club students not in the session
     absent: frozenset[str] = frozenset()              # regulars who said they are not going
     left_by_cancel: frozenset[str] = frozenset()      # not regulars, left by a cancellation or a No (answers rule 16)
+    # Per student who left the session: the side they last held in it (answers rule 16, the orchestrator,
+    # 22 Dec 2026: "the side last held, else the link side now").
+    held_sides: dict[str, Side] = field(default_factory=dict)
     coach_removed: frozenset[str] = frozenset()       # regulars the coach removed from this session (still in regulars)
     said_no: frozenset[str] = frozenset()             # answered No for this session (a gate, plan §3)
     busy_same_time: frozenset[str] = frozenset()      # going to another session at the same time (a gate)

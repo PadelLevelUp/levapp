@@ -180,6 +180,12 @@ def _sides(app_side: str | None) -> frozenset[str]:
     return frozenset({SIDE_FROM_APP[app_side]}) if app_side in SIDE_FROM_APP else frozenset({"L", "R"})
 
 
+def _held_sides(presences) -> dict[str, str]:
+    """engine-answers rule 16: the side each student who left last held (``assigned_side``)."""
+    return {str(p.player_id): SIDE_FROM_APP[p.assigned_side] for p in presences
+            if p.status == "absent" and p.assigned_side in SIDE_FROM_APP}
+
+
 def _same_type(stored, spot_type: SpotType) -> bool:
     """A stored alert ``[side, level, spots]`` is of ``spot_type``; one stored with no level is of the session's
     level whatever it is (rule 12), so raising or clearing it replaces the one stored before the fix."""
@@ -747,6 +753,7 @@ class TableStore:
         # Engine-answers rule 16: who is not a regular and left by their own No or cancellation may return.
         left_by_cancel = frozenset(str(p.player_id) for p in presences if p.status == "absent"
                                    and p.left_reason == "cancel" and str(p.player_id) not in regular_ids)
+        held_sides = _held_sides(presences)
         invitations = tuple(self._invitation(r) for r in EngineInvitation.query.filter_by(lesson_instance_id=iid)
                             .order_by(EngineInvitation.sent_at, EngineInvitation.id).all())
         waiting = tuple(
@@ -819,7 +826,7 @@ class TableStore:
             end=end,
             regulars=tuple(students[s] for s in sorted(regular_ids, key=int) if s in students),
             going=going, invitations=invitations, waiting_list=waiting, pool=pool, absent=absent,
-            left_by_cancel=left_by_cancel,
+            left_by_cancel=left_by_cancel, held_sides=held_sides,
             coach_removed=coach_removed,
             said_no=frozenset(i.student for i in invitations if i.answer == "no"),
             confirmed=frozenset(confirmed), busy_same_time=busy, elsewhere=elsewhere,
@@ -870,7 +877,8 @@ class TableStore:
             id=session, level=None, capacity=inst.effective_max_players, start=inst.start_datetime,
             end=_end_of(inst), regulars=(me,) if regular else (),
             going=tuple(self._placement(p) for p in presences if _going(p)),
-            absent=absent, left_by_cancel=cancelled, busy_same_time=busy, students={student: me})
+            absent=absent, left_by_cancel=cancelled, busy_same_time=busy, students={student: me},
+            held_sides=_held_sides([own] if own is not None else []))
 
     @staticmethod
     def _own_blocks(inst, links, users) -> dict[str, list[str]]:

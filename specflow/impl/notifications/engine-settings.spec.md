@@ -59,13 +59,29 @@ behaviour, `notifications.engine-planning` rule 13). Backend only in this wave (
    coach's removal and being busy at that time.
 4. **`wl-sides`** (`waiting_list_side_choice`, default off; D12: group 0 has no spot-type rules). When
    on, the clients offer a student joining the students' list the choice of own side, other side or
-   both. **The setting only decides whether the choice is offered** (R, PAD-918): a side the client
-   sends is always passed to the engine, as own, other or both (today's route already carries left,
-   right or both, PAD-672), and the student is a candidate only for the spot types it allows; when
-   nothing is sent, no choice is passed and they are a candidate for every type. An other-side
-   invitation or placement names the side (D11).
+   both. **The setting only decides whether the choice is offered** (R, PAD-918).
+   **A side choice is an absolute set of sides, fixed when it is made (the orchestrator's decision of 22 Dec 2026, under the owner's "no exceptions, better rules").** At the join the
+   choice becomes left, right or either: from the side the client sends (left, right or both, PAD-672), or,
+   from a client that sends the relative choice (`sides`: own, other, both, `notifications.config` rule 20),
+   against the student's side with the coach (`coach_in_player.side`) **at that moment**. Left or right is
+   stored as the entry's fixed side (below); either ("Ambos", or own for a student who plays both) as
+   `sides` `both`. The student is a candidate only for the spot types that set allows, and **a later change
+   of their side with the coach changes nothing already chosen**. The side with the coach is only the
+   choice offered first on screen. A choice, once made, is fixed. Where the student made no choice, nothing
+   is fixed: an invitation asks and the student's Yes is the choice; where nobody is asked (automatic entry,
+   a regular's seat), the side with the coach at that moment decides. So a join that sends nothing stores
+   no choice and they are a candidate for every type, as before (the orchestrator, 22 Dec 2026). An
+   other-side invitation or placement names the side (D11).
+   **Entries stored before this rule** with `sides` `own` or `other` keep their old reading (relative to
+   the side with the coach when read) until converted. A data migration converts each one whose link has
+   not changed since the join (`coach_in_player.updated_at` not null and not after the entry's
+   `joined_at`) on a class not started: own becomes the link's side, other the opposite one, and a link
+   that plays both (or none) gives either. Every other one is left as it is and listed by
+   `flask waiting-list relative-sides` (a dry run unless `--apply`, which converts only the exact ones the
+   same way), for the owner to decide.
    **A fixed side (PAD-937, `classes.join-requests` NJ5).** A students'-list entry may instead carry one
-   side, left or right; only rule 20's move of a join request writes one (the side the request asked).
+   side, left or right; rule 20's move of a join request writes one (the side the request asked), and so
+   does a student's own left or right choice (above).
    Such an entry is admitted, offered and placed by automatic entry for that side only, whatever the
    student's own sides, so a student who plays both sides is never placed on the other side by the move.
    An entry with no fixed side behaves as above.
@@ -200,6 +216,32 @@ test: `backend/padel_app/tests/invitation_scenarios/test_scenarios.py` › `test
 Given `wl-sides` on and a student who chose "other side only", when only a spot of their own side opens,
 then they are not invited or placed for it.
 test: `backend/padel_app/tests/invitation_scenarios/test_scenarios.py` › `test_scenario[34-waiting-list-so-para-o-lado-contrario]`
+
+#### NOTIFICATIONS-ENGINE-SETTINGS-27: A waiting-list choice keeps its side when the coach changes the student's side (rule 4)
+Given a left-side student on the students' list who chose the right (the full side), and automatic entry on,
+when the coach sets them to the right and then a right place opens, then they are placed on the right; with
+their side unchanged the same holds.
+test: `backend/padel_app/tests/test_absolute_sides.py` › `test_a_waiting_list_entry_keeps_its_side_when_the_coach_changes_the_students_side`
+
+#### NOTIFICATIONS-ENGINE-SETTINGS-28: Every client's waiting-list join is stored as an absolute side (rule 4)
+Given a left-side student, when they join the students' list sending `side` left, right or both, or (an
+older build with the side choice on) `sides` own, other or both, or nothing, then the entry stores the fixed
+side left, right, left, right, or `sides` `both` for both, and no choice for nothing; a both-sides student's
+own is stored as either; the join's answer echoes the stored side.
+test: `backend/padel_app/tests/test_absolute_sides.py` › `test_every_clients_join_is_stored_as_an_absolute_side`
+
+#### NOTIFICATIONS-ENGINE-SETTINGS-29: The migration converts only the relative entries whose link is unchanged (rule 4)
+Given active students'-list entries on classes not started, stored `own` and `other` with links unchanged
+since the join, one `other` whose link changed after it, one on a two-sided link, and one on a started
+class, when the data migration runs (twice), then the unchanged ones get their absolute side, the two-sided
+one becomes either, and the changed one and the started one are as they were.
+test: `backend/padel_app/tests/test_absolute_sides.py` › `test_the_migration_converts_only_the_exact_relative_entries`
+
+#### NOTIFICATIONS-ENGINE-SETTINGS-30: The relative-sides command lists what it cannot convert and writes nothing without --apply (rule 4)
+Given the entries of NOTIFICATIONS-ENGINE-SETTINGS-29, when `flask waiting-list relative-sides` runs, then
+it prints each relative entry with its class, its stored choice, the side it meant with the link now, and
+whether it is exact, and writes nothing; with `--apply` it converts the exact ones only.
+test: `backend/padel_app/tests/test_absolute_sides.py` › `test_the_relative_sides_command_dry_runs_and_applies_only_exact_rows`
 
 #### NOTIFICATIONS-ENGINE-SETTINGS-9: A direct join takes an open spot of the joiner's side, even after their No (rule 5)
 Given `direct-join` on, when an eligible student who said No to an invitation joins a session with a

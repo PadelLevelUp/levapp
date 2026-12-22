@@ -102,8 +102,9 @@ def test_a_yes_to_the_sorrys_offer_joins_the_students_list(app, monkeypatch):
 
         assert respond_to_waiting_list(int(session), "yes", _user(sorry), now=NOW) == {
             "action": "added_to_waiting_list"}
-        joined = {w.student: (w.list, w.sides) for w in store.snapshot(session).waiting_list}
-        assert joined[sorry] == ("students", "own")
+        joined = {w.student: (w.list, w.side, w.sides) for w in store.snapshot(session).waiting_list}
+        # engine-settings rule 4 (22 Dec 2026): "own" is fixed at the join to the student's side then (left).
+        assert joined[sorry] == ("students", "L", None)
 
         assert respond_to_waiting_list(int(session), "yes", _user(listed), now=NOW) == {
             "action": "added_to_waiting_list", "alreadyWaiting": True}

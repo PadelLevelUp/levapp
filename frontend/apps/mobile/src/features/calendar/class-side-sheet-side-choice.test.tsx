@@ -1,8 +1,8 @@
 /**
  * PAD-920 (notifications.config rule 20, "The student's side choice"), the iOS half: with the coach's
  * `waitingListSideChoice` on, a waiting-list join on a new-engine class offers "my side / the other
- * side / both" and the join sends `sides`; with the setting off, an old-engine class, or a join
- * request, the sheet is today's absolute choice.
+ * side / both" and the join sends the absolute side the choice means (engine-settings rule 4, 22 Dec
+ * 2026); with the setting off, an old-engine class, or a join request, the sheet is today's absolute choice.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderNative } from "@/test/render-native";
@@ -45,7 +45,7 @@ describe("ClassSideSheet: the students' own/other/both choice", () => {
     await on.press("waiting-list-side-other");
     await on.press("class-side-send");
     await on.flush();
-    expect(joinClassWaitingList).toHaveBeenCalledWith(expect.objectContaining({ originalId: 5 }), undefined, "other");
+    expect(joinClassWaitingList).toHaveBeenCalledWith(expect.objectContaining({ originalId: 5 }), "right");
     expect(onJoined).toHaveBeenCalledWith("right");
 
     // The setting off, an old-engine class, or a join request: today's absolute sides.
@@ -73,15 +73,14 @@ describe("ClassSideSheet: the students' own/other/both choice", () => {
     expect(joinClassWaitingList).toHaveBeenCalledWith(base, "left");
   });
 
-  it("[NOTIFICATIONS-CONFIG-76] after side_full the asked side becomes own or other", async () => {
-    // With the coach's side choice on, "stay waiting" joins the asked side's list at once, in
-    // own/other terms: a left student who asked for the right waits as "other"; a student whose side
-    // is the asked one, or who plays both, waits as "own". No choice is reopened.
+  it("[NOTIFICATIONS-CONFIG-76] after side_full waiting joins the asked side's list, sent as that side", async () => {
+    // With the coach's side choice on, "stay waiting" joins the asked side's list at once, sent as the
+    // absolute side asked for, whatever the student's own side. No choice is reopened.
     const event = { ...base, engineVersion: "new" as const, waitingListSideChoice: true };
     const cases: Array<[profile: "left" | "right" | "both", asked: "left" | "right", sides: string]> = [
-      ["left", "right", "other"],
-      ["left", "left", "own"],
-      ["both", "left", "own"],
+      ["left", "right", "right"],
+      ["left", "left", "left"],
+      ["both", "left", "left"],
     ];
     for (const [profile, asked, sides] of cases) {
       joinClassWaitingList.mockClear();
@@ -95,7 +94,7 @@ describe("ClassSideSheet: the students' own/other/both choice", () => {
       await n.press("class-side-stay-waiting");
       await n.flush();
       for (const id of RELATIVE) expect(n.queryByTestId(id)).toBeNull();
-      expect(joinClassWaitingList).toHaveBeenCalledWith(expect.objectContaining({ originalId: 5 }), undefined, sides);
+      expect(joinClassWaitingList).toHaveBeenCalledWith(expect.objectContaining({ originalId: 5 }), sides);
       n.root.unmount();
     }
   });

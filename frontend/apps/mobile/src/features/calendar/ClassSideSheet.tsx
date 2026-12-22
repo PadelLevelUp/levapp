@@ -9,10 +9,10 @@ import {
   sideFullOf,
   sideHintKey,
   sideLabelKey,
+  sideFullWaitingSide,
   sideWordKey,
-  waitingListJoinSides,
   waitingListSideChoice,
-  waitingListSidesFor,
+  waitingListAbsoluteSide,
   type SideFull,
 } from "@levelup/config";
 import { joinClassWaitingList } from "@levelup/api/src/resources/academyClasses";
@@ -63,13 +63,6 @@ interface ClassSideSheetProps {
   privateWarning?: boolean;
   /** The server answered `private_unconfirmed` (a stale class): the caller reads the class again. */
   onPrivateUnconfirmed?: () => void;
-}
-
-/** The absolute side a relative waiting-list choice stands for, for the screen's "waiting on …" line. */
-function sideOfRelative(choice: WaitingListSides, profileSide: PlayerSide | null | undefined): PlayerSide {
-  if (choice === "both" || (profileSide !== "left" && profileSide !== "right")) return "both";
-  if (choice === "own") return profileSide;
-  return profileSide === "left" ? "right" : "left";
 }
 
 // The waiting-list theme (the owner's PAD-673 mock): the app's warning token, a soft amber fill.
@@ -168,20 +161,8 @@ export function ClassSideSheet({
     }
   };
 
-  const joinListRelative = async (choice: WaitingListSides) => {
-    setBusy(true);
-    try {
-      await joinClassWaitingList(event, undefined, waitingListJoinSides(choice).sides, ...confirm);
-      onWaitingListJoined?.(sideOfRelative(choice, profileSide));
-      onClose();
-    } catch (err) {
-      if (unconfirmed(err)) return;
-      onFailed?.(err, "waiting");
-      onClose();
-    } finally {
-      setBusy(false);
-    }
-  };
+  // engine-settings rule 4 (22 Dec 2026): the relative choice is sent as the absolute side it means now.
+  const joinListRelative = (choice: WaitingListSides) => joinList(waitingListAbsoluteSide(choice, profileSide));
 
   const button = (
     testID: string,
@@ -252,11 +233,9 @@ export function ClassSideSheet({
               {button(
                 "class-side-stay-waiting",
                 t("calendar.sidePick.stayWaiting", { requested: word(full.requestedSide) }),
-                // Rule 20 (CONFIG-76): with the side choice on, staying joins the asked side's list in
-                // own/other terms (one shared helper with web), never with an absolute side.
-                waitingListSideChoice(event) && full.requestedSide !== "both"
-                  ? () => void joinListRelative(waitingListSidesFor(full.requestedSide as "left" | "right", profileSide))
-                  : () => void joinList(full.requestedSide),
+                // Rule 20 (CONFIG-76): staying joins the asked side's list, sent as that side (one shared
+                // helper with web).
+                () => void joinList(sideFullWaitingSide(full.requestedSide)),
                 "outline",
                 busy
               )}

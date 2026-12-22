@@ -124,9 +124,9 @@ def test_a_capable_client_joins_its_sides_waiting_list_while_the_other_side_has_
     assert resp.status_code == 201, resp.get_data(as_text=True)[:300]
     with app.app_context():
         entry = WaitingListEntry.query.filter_by(player_id=ids["player_id"]).one()
-        # The engine stores the student's own choice as `sides`, no fixed side (engine-settings rule 4: only
-        # rule 20's move writes one; PAD-944 finding F7, accepted).
-        assert (entry.is_active, entry.side, entry.sides) == (True, None, "own")
+        # engine-settings rule 4 (the orchestrator, 22 Dec 2026): the choice is fixed at the join as the
+        # absolute side it means, never stored relative to the side with the coach.
+        assert (entry.is_active, entry.side, entry.sides) == (True, "left", None)
 
 
 @pytest.mark.parametrize("headers,body", [(OLD_CLIENT, {}), (CAPABLE, {"side": "left"})],
@@ -236,8 +236,8 @@ def test_the_side_full_answer_names_the_requested_side_and_the_waiting_list_echo
     refused = _ask(client, ids, CAPABLE, side="left").get_json()
     assert (refused["code"], refused["requestedSide"]) == ("side_full", "left")
     joined = _wait(client, ids, CAPABLE, side="left")
-    # The list's answer echoes the stored side, none on the engine (finding F7: the choice is `sides`).
-    assert joined.status_code == 201 and joined.get_json()["side"] is None
+    # The list's answer echoes the stored side: the absolute side fixed at the join (engine-settings rule 4).
+    assert joined.status_code == 201 and joined.get_json()["side"] == "left"
 
 
 @pytest.mark.parametrize("profile_side", ["left", None])
