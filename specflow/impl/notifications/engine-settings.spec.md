@@ -72,8 +72,10 @@ behaviour, `notifications.engine-planning` rule 13). Backend only in this wave (
 5. **`direct-join`** (`direct_join`, default off: the plan has none). When on, an eligible student who
    sees the session with a spot on a side they fit joins it at once, any time until the class starts:
    before the invitation start, alongside open invitations, and after their own No to an invitation
-   (the "said No" gate is about invitations). With their side full the join is refused and only the
-   waiting list is offered. At the engine swap it is set from the coach's `auto_accept_join_requests`.
+   (the "said No" gate is about invitations). The sides they fit are the ones their join names, as an
+   absolute set (`both` is either side, whatever their side with the coach); a join that names none is
+   read against their side with the coach (`classes.join-requests` rule 20, NJ1). With none of those sides
+   open the join is refused and only the waiting list is offered. At the engine swap it is set from the coach's `auto_accept_join_requests`.
 6. **`other-side-groups`.** A tier with `side: other` (`settings.Tier`): for a spot of value v it admits
    students whose subset does not contain v; for an `either` spot it admits nobody
    (`notifications.engine-spots` rule 7). The invitation names the side (D11). The PDF's base groups 5

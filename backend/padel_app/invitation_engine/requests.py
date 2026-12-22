@@ -25,8 +25,12 @@ class Answer:
 
 @dataclass(frozen=True)
 class DirectJoin:
+    """A student's join (engine-settings rule 5). ``sides`` is the absolute set the request names (classes.join-requests
+    rule 20: ``both`` is {L, R}, whatever the student's side with the coach); ``None`` when it names none (an older
+    client), which reads the student's own sides."""
+
     student: str
-    side: Side | None = None
+    sides: frozenset[Side] | None = None
 
 
 @dataclass(frozen=True)

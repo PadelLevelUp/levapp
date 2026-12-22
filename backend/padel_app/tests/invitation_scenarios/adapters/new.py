@@ -258,7 +258,8 @@ class NewAdapter:
         if event in ("accepts", "declines"):
             return rq.Answer(who, event == "accepts")
         if event == "joins_directly":
-            return rq.DirectJoin(who, params.get("side"))
+            side = params.get("side")
+            return rq.DirectJoin(who, frozenset({side}) if side else None)
         if event == "joins_waiting_list":
             return rq.JoinWaitingList(who, "students", sides=params["sides"])
         if event == "coach_adds_to_waiting_list":
