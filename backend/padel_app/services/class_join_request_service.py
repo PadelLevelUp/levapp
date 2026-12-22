@@ -345,6 +345,10 @@ def _join_new_engine(player, instance, coach_id, side, note, now, *, check_side=
                                    status="accepted", created_at=now, decided_at=now, note=note, side=side)
             db.session.add(row)
             db.session.commit()
+            if check_side:
+                # Rule 20 (CLASSES-JOIN-REQUESTS-67): the place held keeps the side asked, as a coach's accept
+                # writes it; an older client named none (its row holds the side with the coach), so none is written.
+                _side_for_enrolment(row, instance)
             # NJ7 (CLASSES-JOIN-REQUESTS-65): rule 21's message reaches the coach on a direct join too, once,
             # after the placement has committed; the bubble reads the live status and shows it decided.
             _notify_coach_of_request(row, instance)
