@@ -347,7 +347,9 @@ def _direct_join(snapshot: SessionSnapshot, settings: EngineSettings, request: D
     visible = sid in snapshot.pool_ids
     if student is None or not visible or not planner._eligible(student, snapshot, settings):
         return (Refused(snapshot.id, now, sid, "direct_join", "ineligible"),)
-    sides = open_sides(snapshot, settings) & (frozenset({request.side}) if request.side else student.sides)
+    # classes.join-requests rule 20 / NJ1: the sides the request names, absolute ("both" is either side, whatever the
+    # student's own); only a request naming none reads the student's sides.
+    sides = open_sides(snapshot, settings) & (request.sides if request.sides is not None else student.sides)
     if not sides:
         return (Refused(snapshot.id, now, sid, "direct_join", "side_full", open_sides(snapshot, settings)),)
     return _placed(snapshot, sid, _hardest(snapshot, settings, sid, sides, now), "direct", now, answered_by=None)

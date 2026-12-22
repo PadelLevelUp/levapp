@@ -146,7 +146,7 @@ def test_an_engine_placement_on_another_side_clears_a_stale_session_side(app, mo
 
         NotificationConfig.query.filter_by(coach_id=coach.id).one().auto_accept_join_requests = True   # direct join
         db.session.commit()
-        effects = engine_entry.handle(instance, rq.DirectJoin(str(flexible), "R"))   # the engine places them right
+        effects = engine_entry.handle(instance, rq.DirectJoin(str(flexible), frozenset({"R"})))   # the engine places them right
         assert [e.side for e in effects if type(e).__name__ == "Placed"] == ["R"]
         engine_entry.replan([instance.id])                                   # a later unit
         assert _placement(instance, flexible) == (("right", None), ("R", False))
